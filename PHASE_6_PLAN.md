@@ -415,6 +415,14 @@ A4 masih terbuka), return value tetap tidak ditangkap (A5, menunggu
 tahap material), parameter streamer tetap global dan array Ex tetap
 singleton (R7 dinyatakan eksplisit, bukan fitur baru).
 
+**Status validasi Windows (27 Desember 2026):** kompilasi nyata
+pawncc SA-MP Bent terbukti (`validation/pawn-compile.json`, commit
+bukti `13f192c`): 12 ekspor exit 0, 0 error, negative test gagal
+seperti diharapkan. Kompilasi open.mp **belum terbukti**: qawno tidak
+ditemukan di PC Bent pada lokasi umum yang diperiksa, run memakai
+`--samp-only` dan open.mp ditandai skipped-by-flag, bukan lulus.
+Material tetap tahap terpisah menunggu keputusan Bent.
+
 ## P6-5. UI performance — hierarchy ribuan objek
 
 **Tujuan:** scene ribuan objek tetap responsif tanpa merusak selection,
