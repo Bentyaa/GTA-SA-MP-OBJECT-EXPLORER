@@ -13,8 +13,9 @@ use crate::assets::explorer::{
     PawnPresetRow, TexturePage,
 };
 use crate::assets::summary::{
-    ColEntrySummary, ColSummary, ConversionRow, DffSummary, GeometrySummary, RasterSummary,
-    TxdSummary,
+    ColEntrySummary, ColSummary, CollisionBoxOut, CollisionFaceGroupOut, CollisionMeshOut,
+    CollisionModelOut, CollisionPayload, CollisionShadowOut, CollisionSphereOut, ConversionRow,
+    DffSummary, GeometrySummary, RasterSummary, TxdSummary,
 };
 use crate::assets::{col, convert, dff, explorer, img, query, store, txd};
 use crate::db::{objects, Database};
@@ -312,6 +313,206 @@ pub fn decode_col_entry(state: DbState<'_>, entry_name: String) -> AppResult<Col
         entries,
         warnings: archive.warnings,
     })
+}
+
+/// Hard cap on faces shipped to the viewer per COL entry (mesh + shadow,
+/// summed over every model in the entry). Above this the IPC payload and the
+/// non-indexed viewer geometry get unwieldy, so the command fails clearly
+/// instead of truncating geometry silently.
+pub const MAX_PAYLOAD_FACES: usize = 120_000;
+
+/// Pure payload builder (no DB) so it can be unit-tested directly.
+///
+/// Decisions, kept consistent for every model:
+/// * `body == None` (malformed/unsupported) → empty spheres/boxes/face
+///   groups, `mesh`/`shadow` = `None`, `body_status` passed through as-is.
+///   No geometry is ever fabricated.
+/// * `material_min/max` come from mesh face materials; when a model has no
+///   faces they fall back to the sphere/box surface material byte
+///   (`surface[0]`, same byte range per COL_FORMAT_RESEARCH.md); when it has
+///   neither they are `None`. Shadow face materials are excluded — the
+///   shadow mesh is an overlay, not the collision surface.
+/// * `total_faces`/`total_vertices` count the collision mesh only (shadow
+///   excluded), matching the corpus totals in COL_FORMAT_RESEARCH.md; the
+///   face cap above is the one place mesh+shadow are summed.
+/// * `unsupported_models` counts every model whose body was not decoded
+///   (unsupported *and* malformed); per-model `body_status` says which.
+pub fn build_collision_payload(
+    entry_name: &str,
+    archive: &col::ColArchive,
+) -> AppResult<CollisionPayload> {
+    let payload_faces: usize = archive
+        .models
+        .iter()
+        .map(|m| m.face_count() + m.shadow_face_count())
+        .sum();
+    if payload_faces > MAX_PAYLOAD_FACES {
+        return Err(AppError::Format(format!(
+            "collision payload for '{entry_name}' has {payload_faces} faces (mesh+shadow),              exceeding MAX_PAYLOAD_FACES={MAX_PAYLOAD_FACES}; payload ditolak, geometri tidak dipotong diam-diam"
+        )));
+    }
+
+    let mut total_vertices = 0i64;
+    let mut total_faces = 0i64;
+    let mut total_spheres = 0i64;
+    let mut total_boxes = 0i64;
+    let mut supported_models = 0i64;
+
+    let models: Vec<CollisionModelOut> = archive
+        .models
+        .iter()
+        .map(|m| {
+            if m.body_supported {
+                supported_models += 1;
+            }
+            let Some(body) = m.body.as_ref() else {
+                return CollisionModelOut {
+                    magic: m.magic.clone(),
+                    name: m.name.clone(),
+                    model_id: m.model_id,
+                    flags: m.flags,
+                    bbox_min: m.bbox_min,
+                    bbox_max: m.bbox_max,
+                    bounding_sphere: m.bounding_sphere,
+                    body_supported: m.body_supported,
+                    body_status: m.body_status.clone(),
+                    body_bytes: m.body_bytes as i64,
+                    spheres: Vec::new(),
+                    boxes: Vec::new(),
+                    mesh: None,
+                    face_groups: Vec::new(),
+                    shadow: None,
+                    material_min: None,
+                    material_max: None,
+                    padding_bytes: 0,
+                    trailing_bytes: 0,
+                    warnings: Vec::new(),
+                };
+            };
+
+            total_vertices += body.vertices.len() as i64;
+            total_faces += body.faces.len() as i64;
+            total_spheres += body.spheres.len() as i64;
+            total_boxes += body.boxes.len() as i64;
+
+            let material_range = if !body.faces.is_empty() {
+                let mut it = body.faces.iter().map(|f| f.material);
+                let first = it.next().unwrap_or(0);
+                Some(it.fold((first, first), |(lo, hi), v| (lo.min(v), hi.max(v))))
+            } else {
+                let mut it = body
+                    .spheres
+                    .iter()
+                    .map(|s| s.surface[0])
+                    .chain(body.boxes.iter().map(|b| b.surface[0]));
+                it.next().map(|first| {
+                    it.fold((first, first), |(lo, hi), v| (lo.min(v), hi.max(v)))
+                })
+            };
+
+            let mesh = if body.faces.is_empty() {
+                None
+            } else {
+                Some(CollisionMeshOut {
+                    positions: body.vertices.iter().flat_map(|v| *v).collect(),
+                    indices: body
+                        .faces
+                        .iter()
+                        .flat_map(|f| f.indices.map(|i| i as u32))
+                        .collect(),
+                    face_materials: body.faces.iter().map(|f| f.material).collect(),
+                    face_lights: body.faces.iter().map(|f| f.light).collect(),
+                    vertex_count: body.vertices.len() as i64,
+                    face_count: body.faces.len() as i64,
+                })
+            };
+            let shadow = body.shadow.as_ref().filter(|sh| !sh.faces.is_empty()).map(|sh| {
+                CollisionShadowOut {
+                    positions: sh.vertices.iter().flat_map(|v| *v).collect(),
+                    indices: sh
+                        .faces
+                        .iter()
+                        .flat_map(|f| f.indices.map(|i| i as u32))
+                        .collect(),
+                    face_materials: sh.faces.iter().map(|f| f.material).collect(),
+                }
+            });
+
+            CollisionModelOut {
+                magic: m.magic.clone(),
+                name: m.name.clone(),
+                model_id: m.model_id,
+                flags: m.flags,
+                bbox_min: m.bbox_min,
+                bbox_max: m.bbox_max,
+                bounding_sphere: m.bounding_sphere,
+                body_supported: m.body_supported,
+                body_status: m.body_status.clone(),
+                body_bytes: m.body_bytes as i64,
+                spheres: body
+                    .spheres
+                    .iter()
+                    .map(|s| CollisionSphereOut {
+                        center: s.center,
+                        radius: s.radius,
+                        surface: s.surface,
+                    })
+                    .collect(),
+                boxes: body
+                    .boxes
+                    .iter()
+                    .map(|b| CollisionBoxOut {
+                        min: b.min,
+                        max: b.max,
+                        surface: b.surface,
+                    })
+                    .collect(),
+                mesh,
+                face_groups: body
+                    .face_groups
+                    .iter()
+                    .map(|g| CollisionFaceGroupOut {
+                        min: g.min,
+                        max: g.max,
+                        start_face: g.start_face,
+                        end_face: g.end_face,
+                    })
+                    .collect(),
+                shadow,
+                material_min: material_range.map(|(lo, _)| lo),
+                material_max: material_range.map(|(_, hi)| hi),
+                padding_bytes: body.padding_bytes as i64,
+                trailing_bytes: body.trailing_bytes as i64,
+                warnings: body.warnings.clone(),
+            }
+        })
+        .collect();
+
+    let unsupported_models = models.len() as i64 - supported_models;
+    Ok(CollisionPayload {
+        entry_name: entry_name.to_string(),
+        magic: archive.magic.clone(),
+        models,
+        warnings: archive.warnings.clone(),
+        total_vertices,
+        total_faces,
+        total_spheres,
+        total_boxes,
+        supported_models,
+        unsupported_models,
+    })
+}
+
+/// Full collision geometry for one COL entry, for the Three.js overlay.
+/// Coordinates stay in GTA Z-up space; the frontend converts (x,z,-y) to
+/// match the GLB pipeline.
+#[tauri::command]
+pub fn collision_payload(state: DbState<'_>, entry_name: String) -> AppResult<CollisionPayload> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    let bytes = read_entry_bytes(&conn, &entry_name)?;
+    let archive = col::parse(&bytes)?;
+    build_collision_payload(&entry_name, &archive)
 }
 
 #[tauri::command]
@@ -703,3 +904,168 @@ pub fn ide_coverage(state: DbState<'_>) -> AppResult<crate::ide_catalog::IdeCove
     crate::ide_catalog::coverage(&conn)
 }
 
+
+#[cfg(test)]
+mod collision_payload_tests {
+    use super::*;
+    use crate::assets::col::{
+        ColArchive, ColBody, ColBox, ColFace, ColFaceGroup, ColModel, ColShadowMesh, ColSphere,
+    };
+
+    fn model(name: &str, magic: &str, status: &str, body: Option<ColBody>) -> ColModel {
+        ColModel {
+            magic: magic.to_string(),
+            name: name.to_string(),
+            model_id: 1234,
+            flags: 26,
+            bbox_min: [-1.0, -2.0, -3.0],
+            bbox_max: [1.0, 2.0, 3.0],
+            bounding_sphere: [0.0, 0.0, 0.0, 2.5],
+            num_spheres: 0,
+            num_boxes: 0,
+            num_faces: 0,
+            body_supported: body.is_some(),
+            body_status: status.to_string(),
+            body_bytes: 999,
+            body,
+        }
+    }
+
+    fn full_body() -> ColBody {
+        ColBody {
+            flags: 26,
+            spheres: vec![ColSphere {
+                center: [0.0, 1.0, 2.0],
+                radius: 0.5,
+                surface: [40, 0, 0, 0],
+            }],
+            boxes: vec![ColBox {
+                min: [-1.0; 3],
+                max: [1.0; 3],
+                surface: [41, 0, 0, 0],
+            }],
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            faces: vec![
+                ColFace { indices: [0, 1, 2], material: 5, light: 10 },
+                ColFace { indices: [0, 1, 3], material: 9, light: 20 },
+            ],
+            face_groups: vec![ColFaceGroup {
+                min: [-1.0; 3],
+                max: [1.0; 3],
+                start_face: 0,
+                end_face: 1,
+            }],
+            shadow: Some(ColShadowMesh {
+                vertices: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                faces: vec![ColFace { indices: [0, 1, 2], material: 77, light: 0 }],
+            }),
+            padding_bytes: 2,
+            trailing_bytes: 0,
+            vertices_outside_bbox: 0,
+            warnings: vec!["contoh warning".to_string()],
+        }
+    }
+
+    #[test]
+    fn payload_carries_real_geometry_and_totals() {
+        let archive = ColArchive {
+            magic: "COL3".to_string(),
+            models: vec![model("house", "COL3", "ok", Some(full_body()))],
+            warnings: vec!["arsip".to_string()],
+        };
+        let payload = build_collision_payload("house.col", &archive).expect("payload");
+        assert_eq!(payload.entry_name, "house.col");
+        assert_eq!(payload.total_vertices, 4);
+        assert_eq!(payload.total_faces, 2, "shadow faces excluded from total");
+        assert_eq!(payload.total_spheres, 1);
+        assert_eq!(payload.total_boxes, 1);
+        assert_eq!(payload.supported_models, 1);
+        assert_eq!(payload.unsupported_models, 0);
+        let m = &payload.models[0];
+        assert_eq!(m.body_status, "ok");
+        // Face materials win over sphere/box surface bytes (40/41) and the
+        // shadow material (77) is excluded.
+        assert_eq!(m.material_min, Some(5));
+        assert_eq!(m.material_max, Some(9));
+        let mesh = m.mesh.as_ref().expect("mesh");
+        assert_eq!(mesh.positions.len(), 12);
+        assert_eq!(mesh.indices, vec![0, 1, 2, 0, 1, 3]);
+        assert_eq!(mesh.face_materials, vec![5, 9]);
+        assert_eq!(mesh.face_lights, vec![10, 20]);
+        assert_eq!(mesh.vertex_count, 4);
+        assert_eq!(mesh.face_count, 2);
+        assert_eq!(m.face_groups.len(), 1);
+        assert_eq!(m.shadow.as_ref().expect("shadow").face_materials, vec![77]);
+        assert_eq!(m.padding_bytes, 2);
+        assert_eq!(m.warnings, vec!["contoh warning".to_string()]);
+    }
+
+    #[test]
+    fn material_range_falls_back_to_surface_bytes_without_faces() {
+        let mut body = full_body();
+        body.faces.clear();
+        body.vertices.clear();
+        body.shadow = None;
+        let archive = ColArchive {
+            magic: "COL2".to_string(),
+            models: vec![model("prims", "COL2", "ok", Some(body))],
+            warnings: Vec::new(),
+        };
+        let payload = build_collision_payload("prims.col", &archive).expect("payload");
+        let m = &payload.models[0];
+        assert!(m.mesh.is_none());
+        assert_eq!(m.material_min, Some(40));
+        assert_eq!(m.material_max, Some(41));
+    }
+
+    #[test]
+    fn malformed_and_unsupported_models_ship_no_geometry() {
+        let archive = ColArchive {
+            magic: "COL3".to_string(),
+            models: vec![
+                model("broken", "COL3", "malformed: face #0 rusak", None),
+                model("legacy", "COLL", "unsupported: COLL v1", None),
+                model("empty", "COL2", "ok", Some(ColBody::default())),
+            ],
+            warnings: Vec::new(),
+        };
+        let payload = build_collision_payload("mix.col", &archive).expect("payload");
+        assert_eq!(payload.supported_models, 1);
+        assert_eq!(payload.unsupported_models, 2);
+        for m in &payload.models[..2] {
+            assert!(!m.body_supported);
+            assert!(m.spheres.is_empty() && m.boxes.is_empty() && m.face_groups.is_empty());
+            assert!(m.mesh.is_none() && m.shadow.is_none());
+            assert_eq!(m.material_min, None);
+            assert_eq!(m.material_max, None);
+        }
+        assert_eq!(payload.models[0].body_status, "malformed: face #0 rusak");
+        assert_eq!(payload.models[1].body_status, "unsupported: COLL v1");
+        // Supported but empty body: also no mesh, no material range.
+        assert!(payload.models[2].mesh.is_none());
+        assert_eq!(payload.models[2].material_min, None);
+    }
+
+    #[test]
+    fn payload_face_cap_counts_mesh_plus_shadow() {
+        let mut body = full_body();
+        body.faces = vec![ColFace { indices: [0, 1, 2], material: 1, light: 0 }; MAX_PAYLOAD_FACES];
+        // Mesh alone is exactly at the cap; one shadow face pushes it over.
+        let archive = ColArchive {
+            magic: "COL3".to_string(),
+            models: vec![model("huge", "COL3", "ok", Some(body.clone()))],
+            warnings: Vec::new(),
+        };
+        let err = build_collision_payload("huge.col", &archive).expect_err("over cap");
+        assert!(err.to_string().contains("MAX_PAYLOAD_FACES"), "{err}");
+
+        body.shadow = None;
+        let archive = ColArchive {
+            magic: "COL3".to_string(),
+            models: vec![model("huge", "COL3", "ok", Some(body))],
+            warnings: Vec::new(),
+        };
+        let payload = build_collision_payload("huge.col", &archive).expect("at cap is allowed");
+        assert_eq!(payload.total_faces, MAX_PAYLOAD_FACES as i64);
+    }
+}

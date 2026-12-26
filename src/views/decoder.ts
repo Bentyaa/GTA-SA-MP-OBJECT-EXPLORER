@@ -233,7 +233,7 @@ export function createDecoderPanel(): DecoderHandle {
           {},
           el("span", {
             class: item.bodySupported ? "cat-chip" : "cat-chip cat-chip--warn",
-            text: item.bodySupported ? "body ok" : "body belum didukung",
+            text: item.bodySupported ? "body ok" : item.bodyStatus,
           }),
         ),
       ),
@@ -317,7 +317,8 @@ export function createDecoderPanel(): DecoderHandle {
     try {
       const summary = await decodeColEntry(name);
       renderCol(summary);
-      show("ok", "COL header ter-decode", `${formatNumber(summary.models)} entry; body mesh belum didukung (jujur, tidak diklaim).`);
+      const okCount = summary.entries.filter((e) => e.bodySupported).length;
+      show("ok", "COL ter-decode", `${formatNumber(summary.models)} entry; body ok ${formatNumber(okCount)}, tidak ter-decode ${formatNumber(summary.models - okCount)} (status per entry di tabel).`);
     } catch (error) {
       show("danger", "Decode COL gagal", error instanceof Error ? error.message : String(error));
     } finally {

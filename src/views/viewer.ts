@@ -1,5 +1,6 @@
 import {
   clearGlbCache,
+  collisionPayload,
   ensureGlb,
   explorerModels,
   favoritesList,
@@ -12,6 +13,7 @@ import {
 } from "../lib/api";
 import type { ViewContext } from "../lib/context";
 import type {
+  CollisionPayload,
   ExplorerModel,
   FavoriteRow,
   GlbCacheInfo,
@@ -21,9 +23,11 @@ import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
 import { queueStudioEntry } from "../studio/library";
 import {
+  DEFAULT_COLLISION_OPTIONS,
   Viewer3D,
   type BackgroundPreset,
   type CameraPreset,
+  type CollisionOptions,
   type DisplayMode,
   type LightingPreset,
 } from "../three/viewer";
@@ -100,6 +104,15 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     textureCache: new Map(),
     details: null,
   };
+
+  // ---- collision overlay state (Phase 5)
+  let selectionToken = 0;
+  let collisionData: CollisionPayload | null = null;
+  let collisionError: string | null = null;
+  let collisionLoading = false;
+  let collisionOptions: CollisionOptions = { ...DEFAULT_COLLISION_OPTIONS };
+  let collisionHost: HTMLElement | null = null;
+  let collisionDetails: ModelDetails | null = null;
 
   // ---------------- layout skeleton
   const listHost = el("div", { class: "viewer-list" });
@@ -447,6 +460,14 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     state.selected = model.entryName;
+    const token = ++selectionToken;
+    // Reset the collision overlay first so a previous model's geometry can
+    // never linger over the newly selected one.
+    collisionData = null;
+    collisionError = null;
+    collisionLoading = false;
+    collisionDetails = null;
+    viewer?.setCollision(null);
     renderList();
     showOverlay(`Memuat ${model.entryName}…`);
 
@@ -467,8 +488,15 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
 
       // 3) Metadata from SQLite (never fabricated).
       const details = await modelDetails(model.entryName);
+      if (token !== selectionToken || state.selected !== model.entryName) {
+        return; // stale selection; a newer model owns the inspector now
+      }
       state.details = details;
       renderInspector(model, details, stats);
+      // 4) Collision overlay from the sibling COL entry, when there is one.
+      if (details.colAvailable && details.colEntry) {
+        void loadCollision(model, details, token);
+      }
       // Trigger GLB cache badge refresh on next list render.
       model.glbCached = true;
       renderList();
@@ -476,6 +504,188 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       const message = error instanceof Error ? error.message : String(error);
       showError(message);
     }
+  }
+
+  // ---------------- collision overlay (Phase 5)
+  async function loadCollision(
+    model: ExplorerModel,
+    details: ModelDetails,
+    token: number,
+  ): Promise<void> {
+    if (!details.colEntry) {
+      return;
+    }
+    collisionLoading = true;
+    collisionError = null;
+    renderCollisionBlock();
+    try {
+      const payload = await collisionPayload(details.colEntry);
+      if (token !== selectionToken || state.selected !== model.entryName || disposed) {
+        return; // stale async result for a model that is no longer selected
+      }
+      collisionData = payload;
+      const wanted = details.modelName ?? model.entryName.replace(/\.dff$/i, "");
+      getViewer().setCollision(payload, wanted);
+      getViewer().setCollisionOptions(collisionOptions);
+    } catch (error) {
+      if (token !== selectionToken || state.selected !== model.entryName || disposed) {
+        return;
+      }
+      collisionData = null;
+      collisionError = error instanceof Error ? error.message : String(error);
+      viewer?.setCollision(null);
+    } finally {
+      if (token === selectionToken && state.selected === model.entryName) {
+        collisionLoading = false;
+        renderCollisionBlock();
+      }
+    }
+  }
+
+  function collisionToggle(
+    label: string,
+    key: keyof CollisionOptions,
+  ): HTMLElement {
+    const input = el("input", {
+      type: "checkbox",
+      checked: collisionOptions[key],
+      onchange: (event: Event) => {
+        collisionOptions = {
+          ...collisionOptions,
+          [key]: (event.target as HTMLInputElement).checked,
+        };
+        viewer?.setCollisionOptions(collisionOptions);
+      },
+    });
+    return el(
+      "label",
+      { class: "collision-toggle" },
+      input,
+      el("span", { text: label }),
+    );
+  }
+
+  function renderCollisionBlock(): void {
+    if (!collisionHost || !collisionDetails) {
+      return;
+    }
+    const details = collisionDetails;
+    const rows: HTMLElement[] = [
+      kv("COL tersedia", details.colAvailable ? "ya" : "tidak"),
+      kv("COL entry", details.colEntry ?? "—"),
+    ];
+
+    if (!details.colAvailable || !details.colEntry) {
+      rows.push(
+        el("div", {
+          class: "collision-status collision-status--none",
+          text: "Tidak ada COL untuk model ini; overlay collision tidak ditampilkan.",
+        }),
+      );
+    } else if (collisionLoading) {
+      rows.push(
+        el("div", {
+          class: "collision-status",
+          text: `Memuat collision dari ${details.colEntry}…`,
+        }),
+      );
+    } else if (collisionError) {
+      rows.push(
+        el("div", {
+          class: "collision-status collision-status--error",
+          text: `Gagal memuat collision: ${collisionError}`,
+        }),
+      );
+    } else if (collisionData) {
+      const info = viewer?.collisionInfo();
+      const model =
+        info && info.modelIndex >= 0 ? collisionData.models[info.modelIndex] : undefined;
+      if (!model) {
+        rows.push(
+          el("div", {
+            class: "collision-status collision-status--error",
+            text: "Payload collision kosong (tidak ada model di entry COL).",
+          }),
+        );
+      } else {
+        const statusKind = model.bodyStatus.startsWith("unsupported")
+          ? "unsupported"
+          : model.bodyStatus.startsWith("malformed")
+            ? "malformed"
+            : "ok";
+        const statusText =
+          statusKind === "ok"
+            ? "ok — body COL ter-decode dari file"
+            : statusKind === "unsupported"
+              ? `${model.bodyStatus} — body tidak didukung, tidak ada geometri yang digambar`
+              : `${model.bodyStatus} — body rusak, tidak ada geometri yang digambar`;
+        rows.push(
+          el("div", {
+            class: `collision-status collision-status--${statusKind}`,
+            text: statusText,
+          }),
+          kv(
+            "Model COL",
+            `${model.name || "(tanpa nama)"} · #${model.modelId} · ${model.magic}` +
+              (info?.matchedByName ? " · cocok nama" : " · pilihan pertama"),
+          ),
+          kv(
+            "Model di payload",
+            `${formatNumber(collisionData.models.length)} (${formatNumber(collisionData.supportedModels)} ok, ${formatNumber(collisionData.unsupportedModels)} tidak ter-decode)`,
+          ),
+          kv("Sphere", formatNumber(model.spheres.length)),
+          kv("Box", formatNumber(model.boxes.length)),
+          kv("Vertex", formatNumber(model.mesh?.vertexCount ?? 0)),
+          kv("Face", formatNumber(model.mesh?.faceCount ?? 0)),
+          kv("Face group", formatNumber(model.faceGroups.length)),
+          kv("Shadow face", formatNumber(model.shadow ? model.shadow.indices.length / 3 : 0)),
+          kv(
+            "Material byte",
+            model.materialMin !== null && model.materialMax !== null
+              ? `${model.materialMin}–${model.materialMax}`
+              : "—",
+          ),
+        );
+        if (info?.boxesTruncated || info?.spheresTruncated) {
+          rows.push(
+            el("div", {
+              class: "collision-note",
+              text:
+                `Helper primitif dibatasi: sphere digambar ${formatNumber(info.spheresDrawn)}/${formatNumber(info.spheres)}, ` +
+                `box ${formatNumber(info.boxesDrawn)}/${formatNumber(info.boxes)}.`,
+            }),
+          );
+        }
+        const warnings = [...collisionData.warnings, ...model.warnings];
+        if (warnings.length > 0) {
+          rows.push(
+            el(
+              "div",
+              { class: "collision-warnings" },
+              ...warnings.slice(0, 4).map((w) => el("div", { text: w })),
+            ),
+          );
+        }
+      }
+    }
+
+    rows.push(
+      el("div", {
+        class: "collision-note",
+        text: "Warna per indeks material file — nama material belum diverifikasi.",
+      }),
+      el(
+        "div",
+        { class: "collision-toggles" },
+        collisionToggle("Tampilkan collision", "visible"),
+        collisionToggle("Solid", "solid"),
+        collisionToggle("Wireframe", "wireframe"),
+        collisionToggle("BBox + bounding sphere", "bounds"),
+        collisionToggle("Sembunyikan model", "hideModel"),
+        collisionToggle("Overlay shadow", "shadow"),
+      ),
+    );
+    replace(collisionHost, ...rows);
   }
 
   // ---------------- inspector
@@ -535,16 +745,18 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       ),
     );
 
-    // --- Collision
+    // --- Collision (Phase 5 overlay; content refreshed async by loadCollision)
+    collisionDetails = details;
+    collisionHost = el("div", { class: "collision-host" });
     sections.push(
       el(
         "section",
         { class: "inspector-block" },
         el("h3", { class: "inspector-title", text: "Collision" }),
-        kv("COL available", details.colAvailable ? "ya" : "tidak"),
-        kv("COL entry", unknown(details.colEntry)),
+        collisionHost,
       ),
     );
+    renderCollisionBlock();
 
     // --- Textures (thumbnails, lazy)
     const texItems = details.textureNames.slice(0, 8);
@@ -894,9 +1106,27 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     }
   }
 
+  // Debug/validation hook (used by CDP scripts): read collision state and
+  // flip overlay options without driving the DOM.
+  const debugHook = {
+    collisionInfo: () => getViewer().collisionInfo(),
+    setCollisionOptions: (options: Partial<CollisionOptions>) => {
+      collisionOptions = { ...collisionOptions, ...options };
+      return getViewer().setCollisionOptions(collisionOptions);
+    },
+    selected: () => state.selected,
+  };
+  (window as unknown as { __objectExplorerViewer?: typeof debugHook }).__objectExplorerViewer =
+    debugHook;
+
   // ---------------- cleanup on route change
   const cleanup = (): void => {
     disposed = true;
+    selectionToken += 1;
+    const w = window as unknown as { __objectExplorerViewer?: typeof debugHook };
+    if (w.__objectExplorerViewer === debugHook) {
+      delete w.__objectExplorerViewer;
+    }
     viewer?.dispose();
     viewer = null;
   };

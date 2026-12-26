@@ -97,13 +97,52 @@ pub fn parse_gta_dat_refs(text: &str) -> Vec<String> {
 }
 
 fn resolve_ref(root: &Path, reference: &str) -> PathBuf {
-    let cleaned = reference.replace('/', "\\");
+    // gta.dat uses Windows separators and arbitrary case (DATA\\MAPS\\a.IDE).
+    // Normalise separators (Windows accepts `/` too) and fall back to a
+    // case-insensitive component walk so discovery also works on
+    // case-sensitive filesystems.
+    let cleaned = reference.replace('\\', "/");
     let candidate = PathBuf::from(&cleaned);
-    if candidate.is_absolute() {
+    let was_absolute = candidate.is_absolute();
+    let joined = if was_absolute {
         candidate
     } else {
-        root.join(cleaned)
+        root.join(&cleaned)
+    };
+    if joined.exists() {
+        return joined;
     }
+    let mut current = if was_absolute {
+        PathBuf::from("/")
+    } else {
+        root.to_path_buf()
+    };
+    for component in Path::new(&cleaned).components() {
+        let name = component.as_os_str().to_string_lossy().to_string();
+        if name == "/" || name.is_empty() {
+            continue;
+        }
+        let exact = current.join(&name);
+        if exact.exists() {
+            current = exact;
+            continue;
+        }
+        let matched = std::fs::read_dir(&current).ok().and_then(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .find(|path| {
+                    path.file_name()
+                        .map(|n| n.to_string_lossy().eq_ignore_ascii_case(&name))
+                        .unwrap_or(false)
+                })
+        });
+        match matched {
+            Some(path) => current = path,
+            None => return joined,
+        }
+    }
+    current
 }
 
 fn normalize_key(path: &Path) -> String {
@@ -289,7 +328,7 @@ pub fn discover(conn: &Connection, gta_dat: &Path) -> AppResult<IdeDiscovery> {
     }
 
     for (relative, category) in WELL_KNOWN_IDES {
-        let resolved = root.join(relative);
+        let resolved = resolve_ref(root, relative);
         if !resolved.is_file() {
             continue;
         }
@@ -781,7 +820,7 @@ mod tests {
         let gta = dir.join("data/gta.dat");
         let d = discover(&conn, &gta).unwrap();
         assert_eq!(d.total_refs, 3, "duplicate IDE line counted per line; files deduped");
-        assert_eq!(d.found_refs, 1);
+        assert_eq!(d.found_refs, 1, "discovery: {d:#?}");
         assert_eq!(d.missing_refs, 1);
         assert_eq!(d.summary.declared_missing, vec!["DATA\\MAPS\\missing.IDE".to_string()]);
         let map = d.files.iter().find(|f| f.category == "map" && f.exists).unwrap();

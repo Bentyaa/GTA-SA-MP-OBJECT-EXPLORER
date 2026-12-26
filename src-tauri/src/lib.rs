@@ -39,6 +39,7 @@ pub fn run() {
             commands::decode_dff_entry,
             commands::decode_txd_entry,
             commands::decode_col_entry,
+            commands::collision_payload,
             commands::convert_entry_to_glb,
             commands::list_conversions,
             commands::explorer_models,

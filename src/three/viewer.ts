@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { CollisionModelOut, CollisionPayload } from "../lib/types";
 
 export type DisplayMode = "textured" | "solid" | "wireframe" | "material" | "bbox";
 export type LightingPreset = "studio" | "outdoor" | "dim" | "flat";
@@ -34,6 +35,63 @@ interface CachedModel {
   originals: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
 }
 
+// ------------------------------------------------------- Phase 5 collision
+
+export interface CollisionOptions {
+  visible: boolean;
+  wireframe: boolean;
+  solid: boolean;
+  bounds: boolean;
+  hideModel: boolean;
+  shadow: boolean;
+}
+
+export const DEFAULT_COLLISION_OPTIONS: CollisionOptions = {
+  visible: true,
+  solid: true,
+  wireframe: true,
+  bounds: false,
+  hideModel: false,
+  shadow: false,
+};
+
+export interface CollisionInfo {
+  hasPayload: boolean;
+  entryName: string | null;
+  /** Models in the payload and how the displayed one was chosen. */
+  payloadModels: number;
+  supportedModels: number;
+  unsupportedModels: number;
+  modelIndex: number;
+  modelName: string | null;
+  modelMagic: string | null;
+  modelId: number | null;
+  bodyStatus: string | null;
+  bodySupported: boolean;
+  matchedByName: boolean;
+  spheres: number;
+  spheresDrawn: number;
+  spheresTruncated: boolean;
+  boxes: number;
+  boxesDrawn: number;
+  boxesTruncated: boolean;
+  vertices: number;
+  faces: number;
+  faceGroups: number;
+  shadowFaces: number;
+  materialMin: number | null;
+  materialMax: number | null;
+  /** False for COLL/COL4: header bbox/sphere were not decoded, never drawn. */
+  boundsAvailable: boolean;
+  modelHidden: boolean;
+  options: CollisionOptions;
+  /** Live scene objects per layer (0 when the layer has no geometry). */
+  objects: { solid: number; wireframe: number; shadow: number; primitives: number; bounds: number };
+}
+
+/** Cap on per-primitive helpers so a 30k-box archive cannot flood the scene. */
+const MAX_PRIMITIVE_HELPERS = 512;
+
 const BACKGROUNDS: Record<BackgroundPreset, number> = {
   obsidian: 0x07080c,
   void: 0x000000,
@@ -52,6 +110,19 @@ export class Viewer3D {
   private bboxHelper: THREE.Box3Helper | null = null;
   private lights: { ambient: THREE.AmbientLight; key: THREE.DirectionalLight; fill: THREE.DirectionalLight; hemi: THREE.HemisphereLight };
   private currentRoot: THREE.Group | null = null;
+  private collisionRoot = new THREE.Group();
+  private collisionSolid: THREE.Mesh | null = null;
+  private collisionWire: THREE.LineSegments | null = null;
+  private collisionShadow: THREE.Mesh | null = null;
+  private collisionPrimitives = new THREE.Group();
+  private collisionBounds = new THREE.Group();
+  private collisionPayloadData: CollisionPayload | null = null;
+  private collisionModel: CollisionModelOut | null = null;
+  private collisionModelIndex = -1;
+  private collisionMatchedByName = false;
+  private collisionSpheresDrawn = 0;
+  private collisionBoxesDrawn = 0;
+  private collisionOptions: CollisionOptions = { ...DEFAULT_COLLISION_OPTIONS };
   private cache = new Map<string, CachedModel>();
   private displayMode: DisplayMode = "textured";
   private r3fIdle = true;
@@ -132,6 +203,10 @@ export class Viewer3D {
 
     this.axes = new THREE.AxesHelper(2);
     this.scene.add(this.axes);
+
+    this.collisionRoot.name = "collisionRoot";
+    this.collisionRoot.add(this.collisionPrimitives, this.collisionBounds);
+    this.scene.add(this.collisionRoot);
 
     this.resolveResize = new ResizeObserver(() => this.resize());
     this.resolveResize.observe(container);
@@ -240,7 +315,7 @@ export class Viewer3D {
       this.applyDisplayMode(root);
     }
     if (this.bboxHelper) {
-      this.bboxHelper.visible = mode === "bbox";
+      this.bboxHelper.visible = mode === "bbox" && !this.collisionOptions.hideModel;
     }
     this.requestRender();
   }
@@ -418,11 +493,13 @@ export class Viewer3D {
     const box = new THREE.Box3().setFromObject(entry.root);
     if (!box.isEmpty()) {
       this.bboxHelper = new THREE.Box3Helper(box, new THREE.Color(0x8d7dff));
-      this.bboxHelper.visible = this.displayMode === "bbox";
+      this.bboxHelper.visible =
+        this.displayMode === "bbox" && !this.collisionOptions.hideModel;
       this.scene.add(this.bboxHelper);
     }
 
     this.applyDisplayMode(entry.root);
+    entry.root.visible = !this.collisionOptions.hideModel;
     if (this.autoFit) {
       this.fitCamera();
     }
@@ -484,6 +561,7 @@ export class Viewer3D {
   }
 
   clearCurrent(): void {
+    this.setCollision(null);
     if (this.currentRoot) {
       this.scene.remove(this.currentRoot);
       this.currentRoot = null;
@@ -581,7 +659,334 @@ export class Viewer3D {
     return [this.renderer.domElement.width, this.renderer.domElement.height];
   }
 
+  // ------------------------------------------------- Phase 5 collision overlay
+  //
+  // Every COL position is GTA Z-up and is converted (x, y, z) -> (x, z, -y),
+  // the same mapping the GLB pipeline uses, so the overlay lines up with the
+  // rendered model. Only data from the payload is drawn; a malformed or
+  // unsupported model produces no geometry at all.
+
+  /**
+   * Shows one model from a collision payload: the one whose name matches
+   * `modelName` (case-insensitive, extension ignored), else the first
+   * supported model, else the first model. `null` clears the overlay.
+   */
+  setCollision(payload: CollisionPayload | null, modelName?: string | null): CollisionInfo {
+    this.clearCollisionGeometry();
+    this.collisionPayloadData = payload;
+    this.collisionModel = null;
+    this.collisionModelIndex = -1;
+    this.collisionMatchedByName = false;
+
+    if (payload && payload.models.length > 0) {
+      const wanted = modelName ? stripExtension(modelName).toLowerCase() : null;
+      let index = wanted
+        ? payload.models.findIndex((m) => stripExtension(m.name).toLowerCase() === wanted)
+        : -1;
+      this.collisionMatchedByName = index >= 0;
+      if (index < 0) {
+        index = payload.models.findIndex((m) => m.bodySupported);
+      }
+      if (index < 0) {
+        index = 0;
+      }
+      this.collisionModelIndex = index;
+      this.collisionModel = payload.models[index];
+      this.buildCollisionGeometry(this.collisionModel);
+    }
+    this.applyCollisionOptions();
+    this.requestRender();
+    return this.collisionInfo();
+  }
+
+  setCollisionOptions(options: Partial<CollisionOptions>): CollisionInfo {
+    this.collisionOptions = { ...this.collisionOptions, ...options };
+    this.applyCollisionOptions();
+    this.requestRender();
+    return this.collisionInfo();
+  }
+
+  collisionInfo(): CollisionInfo {
+    const payload = this.collisionPayloadData;
+    const model = this.collisionModel;
+    return {
+      hasPayload: payload !== null,
+      entryName: payload?.entryName ?? null,
+      payloadModels: payload?.models.length ?? 0,
+      supportedModels: payload?.supportedModels ?? 0,
+      unsupportedModels: payload?.unsupportedModels ?? 0,
+      modelIndex: this.collisionModelIndex,
+      modelName: model?.name ?? null,
+      modelMagic: model?.magic ?? null,
+      modelId: model?.modelId ?? null,
+      bodyStatus: model?.bodyStatus ?? null,
+      bodySupported: model?.bodySupported ?? false,
+      matchedByName: this.collisionMatchedByName,
+      spheres: model?.spheres.length ?? 0,
+      spheresDrawn: this.collisionSpheresDrawn,
+      spheresTruncated: (model?.spheres.length ?? 0) > this.collisionSpheresDrawn,
+      boxes: model?.boxes.length ?? 0,
+      boxesDrawn: this.collisionBoxesDrawn,
+      boxesTruncated: (model?.boxes.length ?? 0) > this.collisionBoxesDrawn,
+      vertices: model?.mesh?.vertexCount ?? 0,
+      faces: model?.mesh?.faceCount ?? 0,
+      faceGroups: model?.faceGroups.length ?? 0,
+      shadowFaces: model?.shadow ? model.shadow.indices.length / 3 : 0,
+      materialMin: model?.materialMin ?? null,
+      materialMax: model?.materialMax ?? null,
+      boundsAvailable: model !== null && (model.magic === "COL2" || model.magic === "COL3"),
+      modelHidden: this.collisionOptions.hideModel && this.currentRoot !== null,
+      options: { ...this.collisionOptions },
+      objects: {
+        solid: this.collisionSolid ? 1 : 0,
+        wireframe: this.collisionWire ? 1 : 0,
+        shadow: this.collisionShadow ? 1 : 0,
+        primitives: this.collisionPrimitives.children.length,
+        bounds: this.collisionBounds.children.length,
+      },
+    };
+  }
+
+  private applyCollisionOptions(): void {
+    const o = this.collisionOptions;
+    this.collisionRoot.visible = o.visible && this.collisionModel !== null;
+    if (this.collisionSolid) {
+      this.collisionSolid.visible = o.solid;
+    }
+    if (this.collisionWire) {
+      this.collisionWire.visible = o.wireframe;
+    }
+    if (this.collisionShadow) {
+      this.collisionShadow.visible = o.shadow;
+    }
+    this.collisionBounds.visible = o.bounds;
+    // hideModel hides the GLB root only; per-mesh visibility from the
+    // display mode (e.g. bbox) is untouched, and the model bbox helper
+    // follows hideModel while remembering the display mode.
+    if (this.currentRoot) {
+      this.currentRoot.visible = !o.hideModel;
+    }
+    if (this.bboxHelper) {
+      this.bboxHelper.visible = this.displayMode === "bbox" && !o.hideModel;
+    }
+  }
+
+  private buildCollisionGeometry(model: CollisionModelOut): void {
+    // --- solid mesh: non-indexed, per-face colour from the material byte.
+    if (model.mesh && model.mesh.indices.length >= 3) {
+      const { positions, indices, faceMaterials } = model.mesh;
+      const faceCount = Math.floor(indices.length / 3);
+      const pos = new Float32Array(faceCount * 9);
+      const col = new Float32Array(faceCount * 9);
+      const color = new THREE.Color();
+      for (let f = 0; f < faceCount; f += 1) {
+        materialColor(faceMaterials[f] ?? 0, color);
+        for (let k = 0; k < 3; k += 1) {
+          const vi = indices[f * 3 + k] * 3;
+          const o = f * 9 + k * 3;
+          // GTA (x, y, z) -> Three (x, z, -y)
+          pos[o] = positions[vi];
+          pos[o + 1] = positions[vi + 2];
+          pos[o + 2] = -positions[vi + 1];
+          col[o] = color.r;
+          col[o + 1] = color.g;
+          col[o + 2] = color.b;
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      geometry.computeVertexNormals();
+      this.collisionSolid = new THREE.Mesh(
+        geometry,
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          roughness: 0.65,
+          metalness: 0,
+          depthWrite: false,
+        }),
+      );
+      this.collisionSolid.renderOrder = 10;
+      this.collisionRoot.add(this.collisionSolid);
+
+      // --- wireframe: unique undirected edges only.
+      const edges = new Set<number>();
+      const edgePos: number[] = [];
+      const pushVertex = (index: number): void => {
+        const vi = index * 3;
+        edgePos.push(positions[vi], positions[vi + 2], -positions[vi + 1]);
+      };
+      for (let f = 0; f < faceCount; f += 1) {
+        for (let k = 0; k < 3; k += 1) {
+          const a = indices[f * 3 + k];
+          const b = indices[f * 3 + ((k + 1) % 3)];
+          if (a === b) {
+            continue;
+          }
+          const key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
+          if (edges.has(key)) {
+            continue;
+          }
+          edges.add(key);
+          pushVertex(a);
+          pushVertex(b);
+        }
+      }
+      const wireGeometry = new THREE.BufferGeometry();
+      wireGeometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(new Float32Array(edgePos), 3),
+      );
+      this.collisionWire = new THREE.LineSegments(
+        wireGeometry,
+        new THREE.LineBasicMaterial({ color: 0x35e0d6, transparent: true, opacity: 0.85 }),
+      );
+      this.collisionWire.renderOrder = 11;
+      this.collisionRoot.add(this.collisionWire);
+    }
+
+    // --- shadow mesh overlay (distinct colour, off by default).
+    if (model.shadow && model.shadow.indices.length >= 3) {
+      const { positions, indices } = model.shadow;
+      const faceCount = Math.floor(indices.length / 3);
+      const pos = new Float32Array(faceCount * 9);
+      for (let f = 0; f < faceCount; f += 1) {
+        for (let k = 0; k < 3; k += 1) {
+          const vi = indices[f * 3 + k] * 3;
+          const o = f * 9 + k * 3;
+          pos[o] = positions[vi];
+          pos[o + 1] = positions[vi + 2];
+          pos[o + 2] = -positions[vi + 1];
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geometry.computeVertexNormals();
+      this.collisionShadow = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({
+          color: 0xff7d6b,
+          transparent: true,
+          opacity: 0.35,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      this.collisionShadow.renderOrder = 9;
+      this.collisionRoot.add(this.collisionShadow);
+    }
+
+    // --- spheres and boxes from the file, capped per primitive kind.
+    const sphereGeometry = new THREE.SphereGeometry(1, 14, 10);
+    const sphereMaterials = new Map<number, THREE.MeshBasicMaterial>();
+    this.collisionSpheresDrawn = Math.min(model.spheres.length, MAX_PRIMITIVE_HELPERS);
+    for (let i = 0; i < this.collisionSpheresDrawn; i += 1) {
+      const sphere = model.spheres[i];
+      const materialByte = sphere.surface[0] ?? 0;
+      let material = sphereMaterials.get(materialByte);
+      if (!material) {
+        material = new THREE.MeshBasicMaterial({
+          color: materialColor(materialByte, new THREE.Color()),
+          wireframe: true,
+          transparent: true,
+          opacity: 0.8,
+        });
+        sphereMaterials.set(materialByte, material);
+      }
+      const mesh = new THREE.Mesh(sphereGeometry, material);
+      const [cx, cy, cz] = sphere.center;
+      mesh.position.set(cx, cz, -cy);
+      mesh.scale.setScalar(Math.max(sphere.radius, 0.0001));
+      mesh.renderOrder = 11;
+      this.collisionPrimitives.add(mesh);
+    }
+    if (this.collisionSpheresDrawn === 0) {
+      sphereGeometry.dispose();
+    }
+
+    this.collisionBoxesDrawn = Math.min(model.boxes.length, MAX_PRIMITIVE_HELPERS);
+    for (let i = 0; i < this.collisionBoxesDrawn; i += 1) {
+      const box = model.boxes[i];
+      const helper = new THREE.Box3Helper(
+        gtaBoxToThree(box.min, box.max),
+        materialColor(box.surface[0] ?? 0, new THREE.Color()),
+      );
+      helper.renderOrder = 11;
+      this.collisionPrimitives.add(helper);
+    }
+
+    // --- header bounds, only when the header layout is verified (COL2/COL3).
+    if (model.magic === "COL2" || model.magic === "COL3") {
+      const bbox = new THREE.Box3Helper(
+        gtaBoxToThree(model.bboxMin, model.bboxMax),
+        new THREE.Color(0x8d7dff),
+      );
+      bbox.renderOrder = 12;
+      this.collisionBounds.add(bbox);
+      const [sx, sy, sz, radius] = model.boundingSphere;
+      if (radius > 0) {
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(radius, 24, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xffc46b,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.5,
+          }),
+        );
+        sphere.position.set(sx, sz, -sy);
+        sphere.renderOrder = 12;
+        this.collisionBounds.add(sphere);
+      }
+    }
+  }
+
+  private clearCollisionGeometry(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const disposeObject = (obj: THREE.Object3D): void => {
+      obj.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.geometry) {
+          geometries.add(mesh.geometry);
+        }
+        const mat = (child as THREE.Mesh).material as
+          | THREE.Material
+          | THREE.Material[]
+          | undefined;
+        if (Array.isArray(mat)) {
+          mat.forEach((m) => materials.add(m));
+        } else if (mat) {
+          materials.add(mat);
+        }
+      });
+    };
+    for (const obj of [this.collisionSolid, this.collisionWire, this.collisionShadow]) {
+      if (obj) {
+        this.collisionRoot.remove(obj);
+        disposeObject(obj);
+      }
+    }
+    this.collisionSolid = null;
+    this.collisionWire = null;
+    this.collisionShadow = null;
+    for (const group of [this.collisionPrimitives, this.collisionBounds]) {
+      for (const child of [...group.children]) {
+        group.remove(child);
+        disposeObject(child);
+      }
+    }
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+    this.collisionSpheresDrawn = 0;
+    this.collisionBoxesDrawn = 0;
+  }
+
   dispose(): void {
+    this.setCollision(null);
     this.disposed = true;
     this.pause();
     this.resolveResize.disconnect();
@@ -594,4 +999,29 @@ export class Viewer3D {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+function stripExtension(name: string): string {
+  return name.replace(/\.(dff|col|txd)$/i, "");
+}
+
+/**
+ * Deterministic colour per material byte (golden-angle hue). The byte is an
+ * index into the game's material table; names are not verified, so the UI
+ * labels this as colour-by-index only.
+ */
+function materialColor(material: number, out: THREE.Color): THREE.Color {
+  const hue = ((material * 137.508) % 360) / 360;
+  return out.setHSL(hue, 0.65, 0.55);
+}
+
+/** GTA AABB (Z-up) -> Three AABB (Y-up): (x, y, z) -> (x, z, -y) flips Y. */
+function gtaBoxToThree(
+  min: [number, number, number],
+  max: [number, number, number],
+): THREE.Box3 {
+  return new THREE.Box3(
+    new THREE.Vector3(min[0], min[2], -max[1]),
+    new THREE.Vector3(max[0], max[2], -min[1]),
+  );
 }

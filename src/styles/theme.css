@@ -2095,3 +2095,73 @@ svg {
 
 
 
+
+/* ------------------------------------------------ Phase 5 collision overlay */
+
+.collision-host {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.collision-status {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.collision-status--ok {
+  border-color: rgba(74, 222, 154, 0.4);
+  color: var(--accent-emerald);
+}
+
+.collision-status--unsupported,
+.collision-status--none {
+  border-color: rgba(255, 196, 107, 0.4);
+  color: var(--accent-amber);
+}
+
+.collision-status--malformed,
+.collision-status--error {
+  border-color: rgba(255, 125, 107, 0.45);
+  color: var(--accent-ember);
+}
+
+.collision-note {
+  margin: 4px 0;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.collision-warnings {
+  margin: 4px 0;
+  color: var(--accent-amber);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.collision-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+
+.collision-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.collision-toggle input[type="checkbox"] {
+  accent-color: var(--accent-cyan);
+  margin: 0;
+}

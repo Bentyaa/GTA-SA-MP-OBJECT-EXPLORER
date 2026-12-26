@@ -28,7 +28,7 @@ import {
   setModalBody,
   type ModalHandle,
 } from "../ui/modal";
-import { Studio3D, type GizmoMode, type StudioCameraPreset, type StudioSnap, type TransformSpaceMode } from "../three/studio";
+import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset, type StudioSnap, type TransformSpaceMode } from "../three/studio";
 import {
   AddItemsCommand,
   GroupCommand,
@@ -2055,13 +2055,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       syncVisuals();
       refreshAll();
     },
-    exportPawn: (target: PawnTarget, scope: "all" | "selected", precision = 3) => {
+    exportPawn: (
+      target: PawnTarget,
+      scope: "all" | "selected",
+      precision = 3,
+      extra?: Partial<PawnExportOptions>,
+    ) => {
       const result = exportPawn(buildExportItems(scope), {
         target,
         precision,
         comments: true,
         groupComments: true,
         sceneName: sceneMeta?.name ?? sceneName,
+        ...extra,
       });
       return {
         exported: result.exported,
@@ -2071,8 +2077,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       };
     },
     readBack: (id: string) => (studio ? studio.readItemTransform(id) : null),
-    gizmoProbe: (axis: "x" | "y" | "z", pixels = 45) =>
-      studio ? studio.gizmoProbe(axis, pixels) : null,
+    gizmoProbe: (
+      axisOrSpec: "x" | "y" | "z" | GizmoProbeSpec,
+      pixels = 45,
+    ) =>
+      studio
+        ? typeof axisOrSpec === "string"
+          ? studio.gizmoProbe(axisOrSpec, pixels)
+          : studio.gizmoProbe(axisOrSpec)
+        : null,
+    pickAt: (clientX: number, clientY: number) =>
+      studio ? studio.pickAt(clientX, clientY) : null,
+    instancedInfo: () => (studio ? studio.instancedInfo() : null),
+    flushInstanced: () => studio?.flushInstanced(),
     listScenes: () => sceneList(),
     deleteScene: (id: number) => sceneDelete(id),
     openExportDialog: () => openExportDialog(),
@@ -2103,6 +2120,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         objects: doc.items.length,
         visuals: s.itemCount(),
         templates: s.templateCount(),
+        instanced: s.instancedInfo(),
         renderer: s.rendererInfo(),
         memory: memory
           ? { usedJSHeapSize: memory.usedJSHeapSize ?? 0, jsHeapSizeLimit: memory.jsHeapSizeLimit ?? 0 }

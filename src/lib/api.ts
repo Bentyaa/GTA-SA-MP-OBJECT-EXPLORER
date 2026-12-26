@@ -2,6 +2,7 @@ import type {
   AssetListQuery,
   AssetOverview,
   CategoryCount,
+  CollisionPayload,
   ColSummary,
   ConversionRow,
   ConvertResult,
@@ -132,6 +133,11 @@ export function decodeTxdEntry(entryName: string): Promise<TxdSummary> {
 
 export function decodeColEntry(entryName: string): Promise<ColSummary> {
   return call<ColSummary>("decode_col_entry", { entryName });
+}
+
+/** Full COL geometry (spheres/boxes/mesh/shadow) for the viewer overlay. */
+export function collisionPayload(entryName: string): Promise<CollisionPayload> {
+  return call<CollisionPayload>("collision_payload", { entryName });
 }
 
 export function convertEntryToGlb(

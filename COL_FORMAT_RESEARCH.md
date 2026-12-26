@@ -130,7 +130,10 @@ each section's position. Record sizes:
 * Vertices are **not** counted in the header. The array is found by arithmetic:
   `vertexRegion = offsetFaces − offsetVertices`.
 * When the mesh has face groups, the group block sits directly **before** the
-  face array: `[groupCount u32][groupCount × 28 B]`, only when flag bit 8 is set.
+  face array: `[groupCount × 28 B][groupCount u32]` (records first, count
+  last, immediately before the faces), only when flag bit 8 is set.
+  *(Wording corrected in Phase 5: the count is read at `faceStart − 4`,
+  as `scripts/col-research.mjs` already did.)*
 * `payload = vertexRegion − (groupCount ? 4 + 28·groupCount : 0)`.
 * `payload` is `6·V` or `6·V + 2`. The 2-byte pad occurs when the vertex count
   is odd (keeps the face array 4-byte aligned). Both cases occur in the data
