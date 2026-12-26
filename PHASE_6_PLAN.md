@@ -696,13 +696,23 @@ failures 0. Run visual pertama **gagal** (video Bent): scene di
 sekitar origin (x 0..24, lane y 0/20/40, z=1, spawn 9,-12,1.5) berada
 di bawah permukaan tanah daerah farm, karakter jatuh menembus map,
 objek flowera kecil terlihat melayang, checklist visual tidak bisa
-dijalankan. Perbaikan: scene dipindah ke apron Los Santos
+dijalankan. Perbaikan pertama: scene dipindah ke apron Los Santos
 International Airport (base 1600,-2300, groundZ 13.5 dari anchor
 spawn bandara terdokumentasi, margin objek +0.5/pemain +1.5, teleport
 eksplisit bukan SetPlayerPosFindZ yang terdokumentasi gagal untuk
 tujuan jauh), model visual default diganti bar_gatebar01 #966 yang
-terbukti ada. Run ulang protokol visual menunggu; P6-6 belum terbukti
-visual sampai screenshot + catatan Bent ada.
+terbukti ada. Run visual kedua (27 Desember 2026, video Bent) juga
+**gagal**: base (1600,-2300) ternyata di dalam gedung terminal,
+objek tertanam di dinding dan hanya kotak merah kecil terlihat,
+checklist tidak bisa dinilai — anchor spawn membuktikan bandaranya,
+bukan tanah terbukanya. Perbaikan kedua: base dipindah ke garis
+tengah landasan pacu selatan 09R/27L (1500,-2593, groundZ 13.5;
+ujung landasan 1396..2074 di y=-2593 dan terminal sekitar y=-2286
+terdokumentasi dari data chart/IPL, lane y+0/+20/+40 dan objek jauh
+x+450 tetap di area terbuka landasan/antara-landasan), jarak antar
+objek 10 m dan viewpoint didekatkan untuk palang 7,27 m. Run ulang
+protokol visual menunggu; P6-6 belum terbukti visual sampai
+screenshot + catatan Bent ada.
 
 ## P6-7. COLL/COL4 research
 

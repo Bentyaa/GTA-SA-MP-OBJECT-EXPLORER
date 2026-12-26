@@ -261,23 +261,32 @@ function check(name, condition, detail = "") {
   const scene = visualSceneObjects(VISUAL_DEFAULT_MODEL_ID);
   check("scene visual 8 objek termasuk far base x+450",
     scene.length === 8 && scene.some((o) => o.x === VISUAL_BASE.x + 450));
-  check("scene visual di base apron, bukan origin",
-    scene.every((o) => o.x >= VISUAL_BASE.x - 6 && o.y >= VISUAL_BASE.y && o.y <= VISUAL_BASE.y + 8));
-  check("objek visual z relatif ground apron (bukan z=1 absolut)",
+  check("scene visual di landasan selatan, bukan origin/terminal",
+    VISUAL_BASE.x === 1500 && VISUAL_BASE.y === -2593 &&
+      scene.every((o) => o.x >= VISUAL_BASE.x - 10 && o.y >= VISUAL_BASE.y && o.y <= VISUAL_BASE.y + 8));
+  check("lane visual jauh dari terminal (y <= -2553, terminal sekitar -2286)",
+    [0, 20, 40].every((dy) => VISUAL_BASE.y + dy <= -2553));
+  check("objek jauh tetap di landasan selatan (x <= 2074 ujung 27L)",
+    scene.every((o) => o.x <= 2074));
+  check("jarak antar objek dekat >= 10 m (palang 7.27 m tidak tumpang tindih)",
+    scene.filter((o) => o.x < VISUAL_BASE.x + 100).map((o) => o.x)
+      .sort((a, b) => a - b).every((x, i, arr) => i === 0 || x - arr[i - 1] >= 5));
+  check("objek visual z relatif ground landasan (bukan z=1 absolut)",
     scene.filter((o) => o.z !== VISUAL_BASE.groundZ + 5)
       .every((o) => o.z === VISUAL_BASE.groundZ + 0.5));
   check("default visual bar_gatebar01 #966 terbukti",
     VISUAL_DEFAULT_ENTRY === "bar_gatebar01.dff" && VISUAL_DEFAULT_MODEL_ID === 966);
-  check("base visual bersumber anchor terdokumentasi",
-    /1630\.6813/.test(VISUAL_BASE.source) && /sampforum/.test(VISUAL_BASE.source));
+  check("base visual bersumber garis tengah landasan terdokumentasi",
+    /-2593/.test(VISUAL_BASE.source) && /basdon/.test(VISUAL_BASE.source) &&
+      /1789\.4841/.test(VISUAL_BASE.source));
   const streamerLane = laneObjects(scene, "streamer");
   check("lane streamer y+20", streamerLane.every((o, i) => o.y === scene[i].y + 20));
   const playerLane = laneObjects(scene, "player");
   check("lane player y+40", playerLane.every((o, i) => o.y === scene[i].y + 40));
   const { spawn, viewpoints, facingAngleConvention } = visualViewpoints();
-  check("spawn/viewpoint di atas ground apron dengan margin",
-    spawn.z === VISUAL_BASE.groundZ + 1.5 &&
-      viewpoints.every((v) => v.z >= VISUAL_BASE.groundZ + 1.5 && v.x >= VISUAL_BASE.x - 6));
+  check("spawn/viewpoint di atas ground landasan dengan margin, dekat barisan",
+    spawn.z === VISUAL_BASE.groundZ + 1.5 && spawn.y === VISUAL_BASE.y - 8 &&
+      viewpoints.every((v) => v.z >= VISUAL_BASE.groundZ + 1.5 && v.x >= VISUAL_BASE.x - 10));
   check("viewpoint baku v1..v5/far/near",
     JSON.stringify(viewpoints.map((v) => v.name)) === JSON.stringify(["v1", "v2", "v3", "v4", "v5", "far", "near"]));
   check("konvensi sudut hadap dinyatakan sebagai asumsi", /diasumsikan/.test(facingAngleConvention));

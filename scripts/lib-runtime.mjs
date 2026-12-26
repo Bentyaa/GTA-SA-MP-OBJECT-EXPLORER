@@ -103,19 +103,35 @@ export function fixtureObjects(modelId) {
 }
 
 /**
- * Visual scene base: Los Santos International Airport apron, flat paved
- * ground. Anchor: documented LS Airport spawn example
- * AddPlayerClass(265, 1630.6813, -2259.4365, 13.4938, ...) at
- * "Los Santos Airport" (SA-MP forum archive, accessed 27 Dec 2026:
- * https://sampforum.blast.hk/showthread.php?tid=112462&pid=481117);
- * airport centre X 1486 Y -2274 per https://gtatoday.com/maps/gta-san-andreas/los-santos-international-airport
- * Base is rounded to (1600, -2300) on the apron south-west of that
- * anchor with groundZ 13.5 from the anchor z; exact ground height at
- * every offset is NOT claimed — spawn/viewpoints sit 1.5 above it and
- * objects 0.5 above it so small ground variation cannot bury them or
- * drop the player through the map. The first visual run (27 Dec 2026)
- * placed the scene at the origin (farm area, ground well above z=1):
- * the player fell through the map and the checklist could not run.
+ * Visual scene base: centreline of the SOUTH runway (09R/27L) at Los
+ * Santos International Airport — open asphalt, no buildings. Runway
+ * endpoints documented at 09R (1396, -2593, 14) and 27L (2074, -2593,
+ * 14), width 35 m, with the north runway (09L/27R) centreline at
+ * y=-2494 (basdon.net aviation chart data, accessed 27 Dec 2026:
+ * https://basdon.net/article.php?title=Los_Santos_Airport&from=SALS);
+ * an LS airport checkpoint at (1789.4841, -2593.2522, 13.5469) on the
+ * same centreline (SA-MP forum archive filterscript, accessed 27 Dec
+ * 2026: https://sampforum.blast.hk/archive/index.php?thread-154745.html);
+ * runway surface pieces placed by the game at y=-2437.6/-2449.65,
+ * z=12.55 (CIT Tools IPL placements, accessed 27 Dec 2026:
+ * https://citwiki.com/CITtools/Objects/5002/ and
+ * https://citwiki.com/CITtools/Objects/4866/). Terminal buildings sit
+ * around y=-2286 (e.g. airpurt2_las placement 1756.09, -2286.5,
+ * https://citwiki.com/CITtools/Objects/4831/) — over 250 m north of
+ * this base, so lanes at y+0 (south runway), y+20 and y+40 (open
+ * ground between the runways, still 59 m south of the north runway
+ * centreline) and the far object at x+450 (1950, still on the south
+ * runway, which ends at x=2074) cannot intersect terminal geometry.
+ * groundZ 13.5 from the centreline checkpoint z; exact ground height
+ * at every offset is NOT claimed — spawn/viewpoints sit 1.5 above it
+ * and objects 0.5 above it.
+ *
+ * Failed visual runs (27 Dec 2026): (1) origin scene (farm area,
+ * ground well above z=1) — player fell through the map; (2) base
+ * (1600, -2300) rounded from a documented airport spawn anchor —
+ * that point is inside the terminal building, objects were embedded
+ * in walls. An airport spawn anchor proves the airport, not open
+ * ground; this base is anchored on the runway centreline itself.
  *
  * Teleports use explicit SetPlayerPos with that ground z + margin, not
  * SetPlayerPosFindZ: the native exists (open.mp docs
@@ -125,20 +141,30 @@ export function fixtureObjects(modelId) {
  * destination is far from the player — exactly the /far case here.
  */
 export const VISUAL_BASE = {
-  name: "apron Los Santos International Airport",
-  x: 1600,
-  y: -2300,
+  name: "landasan pacu selatan (09R/27L) Los Santos International Airport",
+  x: 1500,
+  y: -2593,
   groundZ: 13.5,
   source:
-    "anchor spawn bandara LS terdokumentasi (1630.6813, -2259.4365, 13.4938) " +
-    "https://sampforum.blast.hk/showthread.php?tid=112462&pid=481117; " +
-    "pusat bandara X 1486 Y -2274 https://gtatoday.com/maps/gta-san-andreas/los-santos-international-airport; " +
-    "base dibulatkan ke apron (1600, -2300), groundZ 13.5 dari z anchor; " +
+    "ujung landasan 09R (1396,-2593,14) dan 27L (2074,-2593,14), lebar 35 m, " +
+    "landasan utara y=-2494 https://basdon.net/article.php?title=Los_Santos_Airport&from=SALS; " +
+    "checkpoint bandara LS (1789.4841,-2593.2522,13.5469) di garis tengah yang sama " +
+    "https://sampforum.blast.hk/archive/index.php?thread-154745.html; " +
+    "gedung terminal sekitar y=-2286 (penempatan IPL airpurt2_las 1756.09,-2286.5 " +
+    "https://citwiki.com/CITtools/Objects/4831/), >250 m di utara base; " +
+    "base (1500,-2593) di garis tengah landasan selatan, groundZ 13.5, " +
     "tinggi tanah persis tiap offset tidak diklaim, margin +0.5 objek / +1.5 pemain",
 };
 
 /** Default visual model: proven in Bent's DB (Phase 5 screenshot, COL
- * decoded from barriers.col), larger and asymmetric vs flowera. */
+ * decoded from barriers.col). Size 7.27 m long, 0.5 m wide, 1.0 m
+ * high, has collision (CIT Tools barriers category / SOLS model page,
+ * accessed 27 Dec 2026: https://citwiki.com/CITtools/Objects/category/barriers/
+ * and https://solsroleplay.com/dev/gtasa_samp_model_id/model/966-bar_gatebar01/).
+ * In the second failed run it only looked like a small red box because
+ * it was embedded in the terminal wall; at the close viewpoints below
+ * a 7.27 m barrier arm is clearly visible, and scene spacing is 10 m
+ * so neighbouring arms do not overlap. */
 export const VISUAL_DEFAULT_ENTRY = "bar_gatebar01.dff";
 export const VISUAL_DEFAULT_MODEL_ID = 966;
 
@@ -148,7 +174,7 @@ export const VISUAL_DEFAULT_MODEL_ID = 966;
  * overlap: samp y+0, streamer/streamer-ex y+20, player y+40, all
  * relative to VISUAL_BASE. The far object (base x+450) sits beyond the
  * streamer default stream distance (300.0) from the spawn viewpoint
- * for the streaming checklist, still east along the airport apron.
+ * for the streaming checklist, still east along the same south runway.
  */
 export const VISUAL_LANES = { samp: 0, streamer: 20, "streamer-ex": 20, player: 40 };
 
@@ -157,13 +183,13 @@ export function visualSceneObjects(modelId) {
   const gz = groundZ + 0.5;
   return [
     { modelId, x: bx, y: by, z: gz, rx: 0, ry: 0, rz: 0, note: "acuan tegak rz=0, uji collision jalan menabrak palang" },
-    { modelId, x: bx + 6, y: by, z: gz, rx: 0, ry: 0, rz: 90, note: "orientasi rz=90" },
-    { modelId, x: bx + 12, y: by, z: gz, rx: 0, ry: 0, rz: 270, note: "orientasi rz=270 (ekspor menormalisasi -90 -> 270)" },
-    { modelId, x: bx + 18, y: by, z: gz, rx: 30, ry: 0, rz: 0, note: "miring rx=30" },
-    { modelId, x: bx + 24, y: by, z: groundZ + 5, rx: 0, ry: 0, rz: 45, note: "melayang ground+5, rz=45" },
-    { modelId, x: bx - 6, y: by, z: gz, rx: 0, ry: 0, rz: 180, note: "orientasi rz=180" },
-    { modelId, x: bx + 450, y: by, z: gz, rx: 0, ry: 0, rz: 0, note: "jauh base x+450 di apron timur: uji streaming menjauh/mendekat" },
-    { modelId, x: bx + 3, y: by + 8, z: gz, rx: 0, ry: 0, rz: 0, note: "di belakang barisan, cek tekstur jarak dekat" },
+    { modelId, x: bx + 10, y: by, z: gz, rx: 0, ry: 0, rz: 90, note: "orientasi rz=90" },
+    { modelId, x: bx + 20, y: by, z: gz, rx: 0, ry: 0, rz: 270, note: "orientasi rz=270 (ekspor menormalisasi -90 -> 270)" },
+    { modelId, x: bx + 30, y: by, z: gz, rx: 30, ry: 0, rz: 0, note: "miring rx=30" },
+    { modelId, x: bx + 40, y: by, z: groundZ + 5, rx: 0, ry: 0, rz: 45, note: "melayang ground+5, rz=45" },
+    { modelId, x: bx - 10, y: by, z: gz, rx: 0, ry: 0, rz: 180, note: "orientasi rz=180" },
+    { modelId, x: bx + 450, y: by, z: gz, rx: 0, ry: 0, rz: 0, note: "jauh base x+450 di landasan selatan yang sama: uji streaming menjauh/mendekat" },
+    { modelId, x: bx + 5, y: by + 8, z: gz, rx: 0, ry: 0, rz: 0, note: "di belakang barisan, cek tekstur jarak dekat" },
   ];
 }
 
@@ -629,7 +655,7 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints })
     "",
     "stock Teleport(playerid, Float:x, Float:y, Float:z, Float:angle)",
     "{",
-    "\t// SetPlayerPos eksplisit (z ground apron + margin), bukan SetPlayerPosFindZ:",
+    "\t// SetPlayerPos eksplisit (z ground landasan + margin), bukan SetPlayerPosFindZ:",
     "\t// native itu gagal (z=0, bawah tanah) untuk teleport jauh seperti /far.",
     "\tSetPlayerPos(playerid, x, y, z);",
     "\tSetPlayerFacingAngle(playerid, angle);",
@@ -672,16 +698,16 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints })
 export function visualViewpoints() {
   const { x: bx, y: by, groundZ } = VISUAL_BASE;
   const pz = groundZ + 1.5;
-  const spawn = { x: bx + 9, y: by - 12, z: pz, angle: 0 };
+  const spawn = { x: bx + 15, y: by - 8, z: pz, angle: 0 };
   return {
     base: VISUAL_BASE,
     spawn,
     viewpoints: [
       { name: "v1", ...spawn, note: "pandangan awal lane samp (base y+0) dari selatan" },
-      { name: "v2", x: bx + 6, y: by - 4, z: pz, angle: 0, note: "dekat objek rz=90 lane samp, cek orientasi + tekstur" },
-      { name: "v3", x: bx + 24, y: by - 8, z: groundZ + 6, angle: 0, note: "objek melayang ground+5 rz=45 lane samp (jatuh pendek ke apron)" },
-      { name: "v4", x: bx + 9, y: by + 8, z: pz, angle: 0, note: "pandangan lane streamer (base y+20) dari selatan" },
-      { name: "v5", x: bx + 9, y: by + 28, z: pz, angle: 0, note: "pandangan lane player (base y+40) dari selatan" },
+      { name: "v2", x: bx + 10, y: by - 4, z: pz, angle: 0, note: "dekat objek rz=90 lane samp, cek orientasi + tekstur" },
+      { name: "v3", x: bx + 40, y: by - 6, z: groundZ + 6, angle: 0, note: "objek melayang ground+5 rz=45 lane samp (jatuh pendek ke landasan)" },
+      { name: "v4", x: bx + 15, y: by + 12, z: pz, angle: 0, note: "pandangan lane streamer (base y+20) dari selatan" },
+      { name: "v5", x: bx + 15, y: by + 32, z: pz, angle: 0, note: "pandangan lane player (base y+40) dari selatan" },
       { name: "far", x: bx + 442, y: by + 20, z: pz, angle: 90, note: "dekat objek jauh lane streamer base x+450 (stream-in)" },
       { name: "near", ...spawn, note: "kembali ke spawn (objek jauh harus stream-out)" },
     ],

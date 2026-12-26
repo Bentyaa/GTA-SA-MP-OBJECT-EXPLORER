@@ -65,29 +65,45 @@ dibersihkan (kecuali `--keep-temp` atau ada kegagalan).
 
 ### Scene baku (8 objek per lane)
 
-Lokasi: **apron Los Santos International Airport**, base
-**(1600, -2300)**, groundZ **13.5**. Dasar koordinat: contoh spawn
-bandara LS terdokumentasi `AddPlayerClass(265, 1630.6813,
--2259.4365, 13.4938, ...)` "at the Los Santos Airport" (arsip forum
-SA-MP, diakses 27 Des 2026,
-<https://sampforum.blast.hk/showthread.php?tid=112462&pid=481117>) dan
-pusat bandara X 1486 Y -2274
-(<https://gtatoday.com/maps/gta-san-andreas/los-santos-international-airport>).
-Base dibulatkan ke apron datar di barat daya anchor itu; tinggi tanah
-persis tiap offset **tidak diklaim** — objek ditaruh groundZ+0.5 dan
-pemain groundZ+1.5 supaya variasi kecil tidak mengubur objek atau
-menjatuhkan pemain menembus map.
+Lokasi: **garis tengah landasan pacu selatan (09R/27L) Los Santos
+International Airport**, base **(1500, -2593)**, groundZ **13.5**.
+Dasar keterbukaan titik ini (bukan sekadar anchor spawn bandara):
+ujung landasan terdokumentasi 09R (1396, -2593, 14) dan 27L
+(2074, -2593, 14), lebar 35 m, landasan utara di y=-2494
+(<https://basdon.net/article.php?title=Los_Santos_Airport&from=SALS>,
+diakses 27 Des 2026); checkpoint bandara LS
+(1789.4841, -2593.2522, 13.5469) berada di garis tengah yang sama
+(<https://sampforum.blast.hk/archive/index.php?thread-154745.html>);
+gedung terminal berada sekitar y=-2286 (penempatan IPL `airpurt2_las`
+1756.09, -2286.5, <https://citwiki.com/CITtools/Objects/4831/>) —
+lebih dari 250 m di utara base. Lane y+0 di atas aspal landasan
+selatan, lane y+20 dan y+40 di tanah terbuka antara dua landasan
+(masih 59 m di selatan garis tengah landasan utara), objek jauh
+x+450 = 1950 tetap di landasan selatan yang sama (berakhir x=2074).
+Tinggi tanah persis tiap offset **tidak diklaim** — objek ditaruh
+groundZ+0.5 dan pemain groundZ+1.5.
+
+Model `bar_gatebar01` berukuran 7,27 m × 0,5 m × 1,0 m dan punya
+collision (<https://citwiki.com/CITtools/Objects/category/barriers/>,
+<https://solsroleplay.com/dev/gtasa_samp_model_id/model/966-bar_gatebar01/>);
+jarak antar objek dekat dibuat 10 m supaya palang tidak tumpang
+tindih dan viewpoint didekatkan, jadi orientasi/tekstur/collision
+bisa dinilai.
 
 > Run visual pertama (27 Des 2026) **gagal**: scene lama di sekitar
 > origin (x 0..24, z=1, daerah farm) berada di bawah permukaan tanah,
-> karakter jatuh menembus map, objek flowera kecil terlihat melayang,
-> checklist tidak bisa dijalankan. Bukti server-side run yang sama
-> tetap passed (samp/streamer/streamer-ex, fixture false) — yang
-> gagal hanya penempatan scene visual, dan itu yang diperbaiki di
-> sini. Run ulang menunggu.
+> karakter jatuh menembus map, checklist tidak bisa dijalankan.
+> Run visual kedua (27 Des 2026) juga **gagal**: base (1600, -2300)
+> yang dibulatkan dari anchor spawn bandara ternyata di dalam gedung
+> terminal, objek tertanam di dinding dan hanya kotak merah kecil
+> yang terlihat. Anchor spawn membuktikan bandaranya, bukan tanah
+> terbukanya — base sekarang dijangkar ke garis tengah landasan.
+> Bukti server-side tetap passed (samp/streamer/streamer-ex, fixture
+> false) — yang gagal hanya penempatan scene visual. Run ulang
+> menunggu.
 
 Teleport viewpoint memakai `SetPlayerPos` eksplisit dengan z ground
-apron + margin, **bukan** `SetPlayerPosFindZ`: native itu ada
+landasan + margin, **bukan** `SetPlayerPosFindZ`: native itu ada
 (dokumentasi open.mp dan mirror wiki SA-MP), tetapi keduanya
 mendokumentasikan kegagalan (z menjadi 0, di bawah tanah) bila tujuan
 jauh dari posisi pemain — persis kasus `/far` di protokol ini.
@@ -101,16 +117,16 @@ adaptasi tercatat di manifest).
 
 | # | Posisi lane samp (x, y, z) | Rotasi (rx, ry, rz) | Tujuan cek |
 |---|---|---|---|
-| 1 | 1600, -2300, 14 | 0, 0, 0 | acuan tegak; collision jalan menabrak palang |
-| 2 | 1606, -2300, 14 | 0, 0, 90 | orientasi rz=90 |
-| 3 | 1612, -2300, 14 | 0, 0, 270 | orientasi rz=270 (normalisasi ekspor) |
-| 4 | 1618, -2300, 14 | 30, 0, 0 | miring rx=30 |
-| 5 | 1624, -2300, 18.5 | 0, 0, 45 | melayang ground+5, rz=45 |
-| 6 | 1594, -2300, 14 | 0, 0, 180 | orientasi rz=180 |
-| 7 | 2050, -2300, 14 | 0, 0, 0 | jauh base x+450 di apron timur: streaming |
-| 8 | 1603, -2292, 14 | 0, 0, 0 | tekstur jarak dekat |
+| 1 | 1500, -2593, 14 | 0, 0, 0 | acuan tegak; collision jalan menabrak palang |
+| 2 | 1510, -2593, 14 | 0, 0, 90 | orientasi rz=90 |
+| 3 | 1520, -2593, 14 | 0, 0, 270 | orientasi rz=270 (normalisasi ekspor) |
+| 4 | 1530, -2593, 14 | 30, 0, 0 | miring rx=30 |
+| 5 | 1540, -2593, 18.5 | 0, 0, 45 | melayang ground+5, rz=45 |
+| 6 | 1490, -2593, 14 | 0, 0, 180 | orientasi rz=180 |
+| 7 | 1950, -2593, 14 | 0, 0, 0 | jauh base x+450 di landasan yang sama: streaming |
+| 8 | 1505, -2585, 14 | 0, 0, 0 | tekstur jarak dekat |
 
-Spawn: (1609, -2312, 15) menghadap barisan lane samp, interior 0,
+Spawn: (1515, -2601, 15) menghadap barisan lane samp, interior 0,
 virtual world 0. Perintah in-game (teleport di server salinan saja):
 
 | Perintah | Tujuan |
@@ -147,7 +163,7 @@ hasil yang sah (mis. model terlalu simetris untuk orientasi).
 4. **Collision terasa** — jalan menabrak objek #1 dari selatan:
    player tertahan palang barrier (tidak tembus). Catat perilaku
    persisnya, termasuk apakah palang terlihat melayang/terkubur
-   sebagian terhadap apron — itu catatan penempatan/model, bukan
+   sebagian terhadap landasan — itu catatan penempatan/model, bukan
    otomatis kegagalan ekspor.
 5. **Streaming menjauh/mendekat** (terutama lane streamer):
    - Dari spawn, objek jauh streamer (#7, x=2050, y=-2280) **tidak**
