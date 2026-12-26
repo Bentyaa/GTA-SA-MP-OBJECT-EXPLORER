@@ -710,9 +710,13 @@ tengah landasan pacu selatan 09R/27L (1500,-2593, groundZ 13.5;
 ujung landasan 1396..2074 di y=-2593 dan terminal sekitar y=-2286
 terdokumentasi dari data chart/IPL, lane y+0/+20/+40 dan objek jauh
 x+450 tetap di area terbuka landasan/antara-landasan), jarak antar
-objek 10 m dan viewpoint didekatkan untuk palang 7,27 m. Run ulang
-protokol visual menunggu; P6-6 belum terbukti visual sampai
-screenshot + catatan Bent ada.
+objek 10 m dan viewpoint didekatkan untuk palang 7,27 m. Run visual
+ketiga (27 Desember 2026, video Bent) **berhasil**: objek palang
+berdiri bebas di landasan, variasi orientasi dan objek melayang
+terlihat, teleport /far dan /near bekerja; Bent menyatakan hasilnya
+"cocok" untuk checklist visual. P6-6 terbukti server-side otomatis
+dan visual manual terstruktur; open.mp tetap belum terbukti
+(qawno/binary tidak ada).
 
 ## P6-7. COLL/COL4 research
 
