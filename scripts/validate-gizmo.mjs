@@ -252,7 +252,7 @@ await runMain("validate-gizmo", async () => {
     await runCase(rotateCase("y", "rz"));
     await runCase(rotateCase("z", "ry"));
     await runCase(scaleCase("x", "sx"));
-    # Scale handles are local: probe axis y/z map to item sy/sz (local GTA axes).
+    // Scale handles are local: probe axis y/z map to item sy/sz (local GTA axes).
     await runCase(scaleCase("y", "sy"));
     await runCase(scaleCase("z", "sz"));
     await runCase({
