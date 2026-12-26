@@ -1,0 +1,338 @@
+# PHASE_6_PLAN.md — Asset Intelligence & Mapping Compatibility
+
+> Rencana implementasi Phase 6 (27 Desember 2026), disusun dari
+> `PHASE_6_GAP_ANALYSIS.md`. Dokumen ini rencana, bukan klaim hasil.
+> Implementasi hanya dimulai setelah persetujuan Bent.
+>
+> Aturan keamanan Bent ditegakkan sebagai batas desain, bukan catatan
+> kaki: tidak mengubah/menghapus fitur Phase 1–5; tidak mengubah aset
+> GTA asli; tidak menyentuh `D:\SERVER_SAMP_CEF` atau server produksi;
+> tidak mengunduh dependensi/aset tanpa izin; tidak mengubah konfigurasi
+> Windows; tidak membuat Model ID/DFF/TXD/COL dari tebakan; tidak
+> menghapus duplikat tanpa provenance; semua perubahan punya tes regresi.
+
+## Prinsip desain Phase 6
+
+1. **Provenance dulu, keputusan kemudian.** Setiap relasi dan resolusi
+   harus bisa menjawab "dari file mana, baris mana, arsip mana, scan
+   kapan" sebelum UI berani menampilkan kesimpulan.
+2. **Aditif dan bisa dibandingkan.** Migrasi baru hanya menambah tabel/
+   kolom; angka lama (coverage Phase 5) harus bisa direproduksi sebagai
+   baseline sebelum angka baru dipercaya.
+3. **Deterministik.** Precedence nama/Model ID yang bentrok harus satu
+   aturan tertulis yang sama di impor, runtime, explorer, dan coverage —
+   mengakhiri tiga perilaku berbeda yang ada sekarang.
+4. **Unsupported tetap jujur.** COLL/COL4 dan material/collision ekspor
+   tidak diklaim sebelum bukti format/API dan validasi korpus/kompilasi
+   tersedia.
+5. **Ukur sebelum mengoptimalkan.** Virtualisasi hierarchy hanya setelah
+   pengukuran memisahkan biaya DOM dari `syncVisuals`/rebuild instanced.
+
+## Prioritas implementasi dan alasannya
+
+Urutan di bawah dipilih karena ketergantungan, bukan karena kemudahan:
+
+| Urutan | Item | Alasan urutan |
+|---|---|---|
+| P6-1 | Asset discovery multi-IMG | Fondasi data; tanpa arsip yang benar, resolver dan relasi mengolah data yang kurang |
+| P6-2 | Indeks isi COL + relasi aset | Memperbaiki link COL 0 dan mengganti scan O(semua COL) per model; dibutuhkan resolver |
+| P6-3 | Model ID resolver + precedence nama | Keputusan di atas data yang sudah lengkap; mengunci perilaku deterministik |
+| P6-4 | Audit mapping compatibility (Pawn) | Bergantung pada Model ID/relasi yang benar untuk peringatan yang akurat |
+| P6-5 | UI performance (ukur → virtualisasi) | Independen, tetapi menyentuh kontrak DOM; aman dikerjakan setelah jalur data stabil |
+| P6-6 | In-game validation terisolasi | Memvalidasi hasil P6-4 di lingkungan nyata; butuh ekspor final |
+| P6-7 | COLL/COL4 research | Riset berjalan paralel sejak awal (sampel dikumpulkan saat P6-1), parser hanya bila bukti cukup |
+
+Estimasi usaha kasar di bawah adalah estimasi perencanaan (hari kerja
+efektif termasuk tes), bukan janji; angka final mengikuti temuan
+investigasi Windows di awal tiap item.
+
+---
+
+## P6-1. Asset discovery multi-IMG
+
+**Tujuan:** membuktikan di mana 1.974 DFF + 2.025 TXD interior berada —
+IMG lain, direktori lain, atau memang tidak ada — tanpa data palsu.
+
+**Desain:**
+
+1. **Discovery IMG dari instalasi:** baca baris `IMG` dari `gta.dat`
+   (saat ini diabaikan) dan daftar kandidat `models/*.img` yang ada di
+   disk, tampilkan sebagai daftar terdeteksi dengan status
+   sudah/belum di-scan. Tidak ada scan otomatis tanpa persetujuan user;
+   discovery hanya membaca daftar file, bukan isi arsip.
+2. **Scan batch terurut:** scan semua IMG terpilih dulu, baru impor/
+   re-impor IDE, supaya `model_assets.resolved` yang dibekukan saat
+   impor IDE mencerminkan keadaan lengkap. UI/script harus menegakkan
+   urutan ini atau menandai coverage sebagai basi.
+3. **Invalidasi status basi:** re-scan IMG atau tambah IMG baru menandai
+   relasi/coverage lama sebagai perlu dihitung ulang (bukan diam-diam
+   menampilkan angka lama). Mekanisme persisnya (flag di `scan_runs`/
+   snapshot coverage) diputuskan saat implementasi dengan migrasi
+   aditif bila perlu.
+4. **Laporan discovery:** per arsip — entry per ekstensi, DFF/TXD yang
+   baru ter-resolve, yang tetap missing beserta file IDE asalnya, dan
+   bentrok nama antar-arsip yang terdeteksi (input untuk P6-3).
+5. Kategori IDE `samp`/`unreferenced` tetap opt-in, tetapi laporan harus
+   menyatakan eksplisit apakah keduanya ikut, supaya coverage tidak
+   terlihat lebih baik dari keadaan penuh.
+
+**Tidak dikerjakan:** mengekstrak isi IMG ke disk, mengubah arsip,
+mengunduh aset pengganti untuk yang benar-benar tidak ada.
+
+**Estimasi:** 2–4 hari (discovery + batch + laporan + tes), di luar
+waktu investigasi Windows Bent.
+
+**Status implementasi (27 Desember 2026):** selesai di workspace Muse
+(branch `phase6-asset-discovery`), **belum terbukti di aset nyata** —
+validasi Windows Bent masih menunggu. Yang terimplementasikan: modul
+`img_discovery` (discovery `IMG` dari gta.dat + kandidat `models/*.img`
+dengan status scan, tanpa scan otomatis), scan batch terurut
+(IMG dulu, IDE kemudian; kegagalan scan berhenti sebelum impor IDE),
+penanda coverage basi (migrasi aditif `0007`, ditandai setiap scan IMG,
+dibersihkan hanya oleh batch penuh), laporan discovery (per arsip per
+ekstensi, DFF/TXD resolved/missing, baru ter-resolve dari perbandingan
+sebelum/sesudah batch, missing beserta file IDE asal + klasifikasi,
+bentrok nama antar-arsip hanya dilaporkan), panel Asset Importer, dan
+script `scripts/img-discovery-report.mjs` untuk validasi Windows.
+Precedence nama bentrok tidak diubah. Tes regresi fixture multi-IMG
+sintetis ditambahkan; di Linux `cargo check --tests` lulus sedangkan
+`cargo test` gagal link library Tauri, jadi test Rust belum terjalankan
+di sini.
+
+## P6-2. Indeks isi COL dan relasi aset terpadu
+
+**Tujuan:** relasi Model ID → IDE → DFF → TXD → COL yang terlacak ke
+sumber asli dan mendukung arsip COL multi-model; link COL tidak lagi 0.
+
+**Desain:**
+
+1. **Migrasi aditif `0007`:** tabel indeks isi COL, mis. `col_models`
+   (entry COL asal, nama model, Model ID header, magic/versi,
+   body_status, offset dalam arsip, scan asal). Diisi dari
+   `col::model_index` yang sudah ada saat scan IMG/impor, bukan dengan
+   membaca ulang semua arsip per model.
+2. **Relasi COL dari indeks:** `model_assets` kind `col` di-resolve dari
+   `col_models` berdasarkan nama model dan/atau Model ID, dengan
+   provenance arsip asal tercatat. Aturan cocok nama vs ID dan apa yang
+   terjadi bila keduanya menunjuk arsip berbeda ditulis eksplisit dan
+   diuji; konflik dilaporkan, tidak dipilih diam-diam.
+3. **`find_col_archive` diganti jalur indeks** untuk `model_details`,
+   dengan fallback scan lama hanya bila indeks kosong (DB lama), supaya
+   perilaku Phase 5 tidak hilang sebelum indeks terisi.
+4. **Provenance sampai UI:** `ModelDetails` membawa arsip IMG asal
+   DFF/TXD, file/section/baris IDE, arsip COL asal; viewer menampilkan
+   itu. Navigasi silang minimal: COL entry → daftar model → viewer;
+   IDE missing → viewer bila DFF ada.
+5. **TXD:** relasi TXD dicatat dengan tingkat resolusinya
+   (IDE/basename/content) supaya content-scan mahal tidak diulang dan
+   hasilnya bisa diaudit. Penyatuan penuh resolver TXD ke
+   `model_assets` dilakukan hanya bila tidak mengubah hasil Phase 5
+   tanpa tercatat.
+6. **287 unresolved** diklasifikasikan dari data (tanpa IDE sama sekali,
+   IDE ada tetapi kategori opt-in belum diimpor, nama mirip tetapi tidak
+   sama) — klasifikasi, bukan pemberian Model ID.
+
+**Tidak dikerjakan:** relasi IPL/placement, TXD parent penuh, hash file
+sumber (dicatat sebagai kandidat Phase 7 bila provenance path+scan
+terbukti kurang).
+
+**Estimasi:** 4–7 hari (migrasi + indeks + relasi + UI provenance + tes).
+
+## P6-3. Model ID resolver dan precedence nama
+
+**Tujuan:** konflik 86 Model ID duplikat dan bentrok nama antar-arsip
+diselesaikan dengan aturan deterministik yang tercatat, tanpa menghapus
+definisi mana pun.
+
+**Desain:**
+
+1. **Aturan precedence tertulis** untuk (a) definisi IDE duplikat dan
+   (b) nama entry bentrok antar-arsip. Kandidat faktor, urutan final
+   diputuskan bersama Bent sebelum implementasi: kategori IDE
+   (map/core/gameplay vs samp/unreferenced), kelengkapan relasi
+   (DFF/TXD/COL ter-resolve), urutan discovery `gta.dat`, dan sebagai
+   penentu terakhir yang stabil: file + baris. Tidak ada faktor
+   "terakhir diimpor menang" tanpa tercatat.
+2. **Keputusan tercatat:** hasil resolusi disimpan/diturunkan dengan
+   alasan (definisi terpilih + kenapa + definisi lain yang kalah),
+   bisa ditampilkan di UI IDE per Model ID konflik. Definisi yang kalah
+   tetap ada di `ide_models` dan tetap bisa dilihat.
+3. **Satu aturan di semua jalur:** impor, coverage, explorer, viewer,
+   studio, exporter memakai resolver yang sama. Tiga perilaku precedence
+   berbeda yang ada sekarang diakhiri dan perubahan perilakunya
+   didokumentasikan sebagai baseline vs akhir.
+4. **Overlap SAMP-vs-map** diputuskan eksplisit sebagai kasus uji
+   resolver, bukan pengecualian diam-diam.
+5. Sample duplikat di UI diberi pagination/ekspor supaya 86 konflik
+   bisa diaudit penuh, bukan 60 pertama.
+
+**Tidak dikerjakan:** menghapus/menggabungkan definisi duplikat,
+mengubah Model ID, menebak definisi "yang benar" tanpa aturan.
+
+**Estimasi:** 3–5 hari setelah aturan precedence disetujui Bent.
+
+## P6-4. Audit mapping compatibility (ekspor Pawn)
+
+**Tujuan:** ekspor Pawn yang akurat terhadap batasan API SA-MP/open.mp
+yang benar-benar tersedia: koordinat, rotasi, Model ID, material,
+collision.
+
+**Desain:**
+
+1. **Audit dulu, ubah kemudian:** tabel audit per target
+   (samp/player/streamer/streamer-ex, SA-MP vs open.mp) — signatur,
+   rentang parameter, batas jumlah objek, perilaku model invalid,
+   stream/draw distance — diverifikasi dari sumber resmi/include lokal
+   Bent, bukan ingatan. Hasil audit menentukan perubahan; tidak ada
+   perubahan format sebelum audit disetujui.
+2. **Validasi rentang di exporter:** modelId, koordinat non-finite
+   (warning, bukan diam-diam 0), rotasi ternormalisasi, world/interior/
+   player/area/priority, jarak negatif — ditolak atau diperingatkan
+   dengan alasan tercatat di footer ekspor, mengikuti pola skip/warning
+   yang sudah ada.
+3. **Satu generator:** generator duplikat di viewer disatukan ke
+   exporter Studio atau dinyatakan eksplisit sebagai varian dengan
+   perbedaan terdokumentasi; perbedaan drawdistance 300.0 vs 0.0 tidak
+   boleh tetap ambigu.
+4. **Material/collision:** diputuskan berdasarkan audit apakah masuk
+   Phase 6 sebagai fitur (model + persistence + inspector + handle
+   capture + `SetObjectMaterial`/`SetDynamicObjectMaterial`) atau
+   dinyatakan eksplisit belum didukung dengan peringatan ekspor.
+   Keputusan ini butuh persetujuan Bent karena menyentuh model scene;
+   rencana ini tidak mengasumsikannya.
+5. **Kompilasi open.mp** dijalankan nyata (pawncc open.mp lokal Bent)
+   sebagai bagian audit, berdampingan dengan pawncc SA-MP yang sudah
+   terbukti.
+6. Celah test ditutup: Ex area/priority, grup interleaved, modelId 0,
+   non-finite, jarak negatif, skipInvisible=false.
+
+**Tidak dikerjakan:** RemoveBuilding, editor material-text penuh, atau
+target ekspor baru, kecuali audit + persetujuan Bent menyatakan lain.
+
+**Estimasi:** audit 1–2 hari; perbaikan validasi + penyatuan generator
+2–4 hari; material (bila disetujui) estimasi terpisah.
+
+## P6-5. UI performance — hierarchy ribuan objek
+
+**Tujuan:** scene ribuan objek tetap responsif tanpa merusak selection,
+grouping, undo/redo, inspector.
+
+**Desain:**
+
+1. **Ukur dulu:** benchmark hierarchy/seleksi/undo pada 500/1.000/2.000/
+   5.000 objek yang memisahkan biaya render DOM, `syncVisuals`, dan
+   rebuild instanced. Intervensi dipilih dari hasil ukur, bukan asumsi
+   bahwa DOM satu-satunya bottleneck.
+2. **Virtualisasi daftar tergrup:** yang divirtualisasi adalah daftar
+   visual yang sama (header grup + baris), tinggi baris dibuat tetap,
+   scroll position dan fokus dipertahankan, seleksi dari viewport
+   men-scroll baris tujuan ke tampilan.
+3. **Kontrak diperbarui sadar:** asersi `rows === objectCount` di
+   validasi diganti asersi virtualisasi (baris ter-render terbatas,
+   total logis benar, item tak ter-render tetap terseleksi/ter-undo
+   dengan benar).
+4. **Rebuild parsial** untuk seleksi/history bila pengukuran
+   membenarkannya, tanpa mengubah semantik command undo/redo.
+5. Range-select dan header grup interaktif hanya bila tidak mengganggu
+   virtualisasi; keduanya fitur baru, bukan syarat Phase 6.
+
+**Tidak dikerjakan:** menulis ulang studio, mengganti framework UI,
+virtualisasi Object Library (sudah terpaginasi).
+
+**Estimasi:** pengukuran 1 hari; virtualisasi + tes 3–6 hari tergantung
+hasil ukur.
+
+## P6-6. In-game validation terisolasi
+
+**Tujuan:** membuktikan objek hasil ekspor benar-benar tampil dan
+berperilaku benar di game, sejauh bisa dibuktikan tanpa menyentuh
+server produksi.
+
+**Desain:**
+
+1. **Pagar Phase 5 dipertahankan penuh:** server hanya dari salinan
+   `%TEMP%`, port uji, `announce 0`, `bind 127.0.0.1`, penolakan
+   `SERVER_SAMP_CEF`/path produksi, aset read-only, cleanup sendiri.
+2. **Perluasan otomasi server-side:** target streamer/player/Ex dan
+   server open.mp diuji setara runtime Phase 5 (objek diterima,
+   posisi/rotasi cocok, model invalid ditolak/dilaporkan), tetap
+   berlabel bukti server-side.
+3. **Bukti visual terstruktur manual:** protokol screenshot in-game
+   yang ditentukan di muka (scene uji baku dari ekspor aplikasi, posisi
+   kamera/koordinat catat, checklist: objek tampil, orientasi benar,
+   tekstur benar, collision terasa saat didekati, streaming saat
+   menjauh/mendekat). Screenshot + catatan Bent adalah bukti visual;
+   tidak diklaim sebagai otomasi.
+4. **Pemisahan label bukti** di laporan: server-side otomatis, visual
+   manual terstruktur, dan yang tetap belum teruji dinyatakan apa
+   adanya.
+
+**Tidak dikerjakan:** automasi client GTA, menyentuh server produksi,
+mengubah konfigurasi Windows/client Bent di luar salinan uji.
+
+**Estimasi:** otomasi server-side 2–4 hari; protokol visual 0,5 hari +
+waktu Bent menjalankan.
+
+## P6-7. COLL/COL4 research
+
+**Tujuan:** menentukan apakah COLL v1 dan COL4 bisa didukung dengan
+bukti, tanpa klaim sebelum parser + validasi korpus tersedia.
+
+**Desain:**
+
+1. **Kumpulkan populasi sampel dulu:** COLL dari `models/coll/*.col`
+   (14 entry tercatat) dan pencarian sampel COL4 di seluruh arsip yang
+   ter-discovery di P6-1. Bila COL4 tidak ditemukan di instalasi Bent,
+   hasil risetnya adalah "tidak ada sampel, tetap unsupported" — itu
+   hasil yang sah.
+2. **Standar bukti sama seperti COL2/COL3:** walk tiling exact atas
+   seluruh populasi, field header/body diterima hanya bila seluruh
+   populasi cocok atau pengecualian bisa dijelaskan, konstanta
+   diverifikasi terhadap data, bukan disalin dari ingatan/dokumentasi
+   pihak ketiga tanpa pembuktian lokal.
+3. **Dokumen riset dulu** (`COLL_COL4_RESEARCH.md` atau tambahan
+   `COL_FORMAT_RESEARCH.md`): layout terverifikasi, yang belum, dan
+   keputusan lanjut/tidak. Parser hanya ditulis bila dokumen riset
+   menyatakan bukti cukup dan Bent menyetujui.
+4. Bila parser ditulis: status unsupported diganti bertahap per versi,
+   validasi korpus penuh wajib, dan geometri yang belum terverifikasi
+   tetap tidak digambar.
+
+**Tidak dikerjakan:** decoder tebakan, mengunduh sampel/aset dari
+internet, mengklaim dukungan dari dokumentasi eksternal saja.
+
+**Estimasi:** riset 2–5 hari tergantung sampel; parser (bila layak)
+estimasi terpisah setelah riset.
+
+## Yang sengaja tidak dikerjakan di Phase 6
+
+- Menghapus/menggabungkan definisi IDE duplikat atau entry IMG duplikat.
+- Memberi Model ID ke DFF tanpa IDE, atau membuat aset pengganti.
+- IPL/placement import, TXD parent penuh, skinned mesh, export selain
+  GLB/Pawn, FTS5, packaging/auto-update (tertunda dari rencana lama,
+  di luar 7 tujuan).
+- Automasi client GTA in-game.
+- Dependensi baru apa pun tanpa persetujuan Bent; virtualisasi dan
+  resolver dirancang dengan stack yang ada.
+
+## Risiko regresi terbesar (lintas item)
+
+1. **Precedence senyap berubah** saat multi-IMG aktif (P6-1/P6-3):
+   model mengambil aset dari arsip lain tanpa terlihat. Mitigasi: aturan
+   deterministik + laporan bentrok + baseline vs akhir.
+2. **Angka coverage berubah tanpa jejak** (P6-1/P6-2): status basi dan
+   urutan scan/impor. Mitigasi: invalidasi eksplisit + laporan discovery
+   yang menyatakan kategori dan urutan.
+3. **Kontrak DOM hierarchy** (P6-5): seleksi/undo untuk item tak
+   ter-render. Mitigasi: ukur dulu, asersi validasi diperbarui sadar,
+   tes selection/grouping/undo/inspector pada skala besar.
+4. **Format ekspor berubah** (P6-4): mematahkan alur kerja user.
+   Mitigasi: audit + persetujuan sebelum perubahan format, test
+   pembanding output.
+5. **Lingkungan uji menyentuh produksi** (P6-6): mitigasi pagar salinan
+   terisolasi Phase 5 dipertahankan penuh.
+6. **Geometri tebakan** (P6-7): mitigasi riset mendahului parser,
+   unsupported tetap jujur.
+
+Kriteria keberhasilan terukur dan validasi Windows per item ada di
+`PHASE_6_VALIDATION_PLAN.md`.

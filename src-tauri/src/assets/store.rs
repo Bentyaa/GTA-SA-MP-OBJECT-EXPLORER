@@ -244,6 +244,14 @@ pub fn import_img(
     )?;
     tx.commit()?;
 
+    // Phase 6 P6-1: relations were frozen against the previous archive set,
+    // so coverage is stale until IDE files are re-imported after this scan
+    // (the ordered batch clears the marker).
+    crate::img_discovery::mark_coverage_stale(
+        conn,
+        "arsip IMG di-scan setelah impor IDE terakhir; coverage perlu dihitung ulang",
+    );
+
     Ok(ImgImportSummary {
         scan_id,
         source_id,

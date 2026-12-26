@@ -16,8 +16,11 @@ import type {
   IdeDiscovery,
   IdeImportSummary,
   IdeModelPage,
+  ImgDiscovery,
+  ImgDiscoveryReport,
   ImgEntryPage,
   ImgImportSummary,
+  ImgScanBatchResult,
   ModelDetails,
   ObjectRecord,
   PawnPresetInput,
@@ -253,4 +256,39 @@ export function ideLatestDiscovery(): Promise<IdeDiscovery | null> {
 
 export function ideCoverage(): Promise<IdeCoverage> {
   return call<IdeCoverage>("ide_coverage");
+}
+
+// ------------------------------------------- Phase 6: IMG discovery (P6-1)
+
+/** Read-only: list IMG archives declared by gta.dat / found under models. No scan. */
+export function imgDiscover(path: string): Promise<ImgDiscovery> {
+  return call<ImgDiscovery>("img_discover", { path });
+}
+
+/**
+ * Scan the selected IMG archives first, then re-import the given IDE files
+ * (backend enforces that order) and return the discovery report.
+ */
+export function imgScanBatch(
+  imgPaths: string[],
+  idePaths: string[],
+  includeSamp: boolean,
+  includeUnreferenced: boolean,
+): Promise<ImgScanBatchResult> {
+  return call<ImgScanBatchResult>("img_scan_batch", {
+    imgPaths,
+    idePaths,
+    includeSamp,
+    includeUnreferenced,
+  });
+}
+
+export function imgDiscoveryReport(
+  includeSamp: boolean,
+  includeUnreferenced: boolean,
+): Promise<ImgDiscoveryReport> {
+  return call<ImgDiscoveryReport>("img_discovery_report", {
+    includeSamp,
+    includeUnreferenced,
+  });
 }

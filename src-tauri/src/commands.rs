@@ -895,6 +895,66 @@ pub fn ide_latest_discovery(
     crate::ide_catalog::latest_discovery(&conn)
 }
 
+// ------------------------------------------- Phase 6 IPC (IMG discovery)
+
+/// Lists IMG archives declared by gta.dat plus models/*.img candidates with
+/// scan status. Read-only: no archive is scanned or opened.
+#[tauri::command]
+pub fn img_discover(
+    state: DbState<'_>,
+    path: String,
+) -> AppResult<crate::img_discovery::ImgDiscovery> {
+    let resolved = resolve_input_path(&path)?;
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::img_discovery::discover(&conn, &resolved)
+}
+
+/// Ordered batch: scan selected IMG archives first, then (re-)import IDE
+/// files. A scan failure stops before IDE import and marks coverage stale.
+#[tauri::command]
+pub fn img_scan_batch(
+    state: DbState<'_>,
+    cancel: CancelState<'_>,
+    img_paths: Vec<String>,
+    ide_paths: Vec<String>,
+    include_samp: bool,
+    include_unreferenced: bool,
+) -> AppResult<crate::img_discovery::ImgScanBatchResult> {
+    let img_resolved = img_paths
+        .iter()
+        .map(|p| resolve_input_path(p))
+        .collect::<AppResult<Vec<_>>>()?;
+    let ide_resolved = ide_paths
+        .iter()
+        .map(|p| resolve_input_path(p))
+        .collect::<AppResult<Vec<_>>>()?;
+    cancel.store(false, Ordering::SeqCst);
+    let db = database(&state)?;
+    let mut conn = db.lock()?;
+    crate::img_discovery::scan_batch(
+        &mut conn,
+        &img_resolved,
+        &ide_resolved,
+        include_samp,
+        include_unreferenced,
+        &cancel,
+    )
+}
+
+/// Discovery report from current DB state (per-archive extensions, missing
+/// DFF/TXD with IDE origin, cross-archive name conflicts, stale marker).
+#[tauri::command]
+pub fn img_discovery_report(
+    state: DbState<'_>,
+    include_samp: bool,
+    include_unreferenced: bool,
+) -> AppResult<crate::img_discovery::ImgDiscoveryReport> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::img_discovery::report(&conn, include_samp, include_unreferenced, Vec::new())
+}
+
 /// Coverage of imported IDE definitions against the scanned IMG archives:
 /// unique Model IDs, duplicate IDs, missing DFF/TXD/COL and unresolved DFFs.
 #[tauri::command]

@@ -19,6 +19,7 @@
     "validate:pawn-compile": "node scripts/validate-pawn-compile.mjs",
     "validate:runtime": "node scripts/validate-runtime.mjs",
     "report:ide-coverage": "node scripts/ide-coverage-report.mjs",
+    "report:img-discovery": "node scripts/img-discovery-report.mjs",
     "test:phase5": "node scripts/test-phase5.mjs"
   },
   "dependencies": {
