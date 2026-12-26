@@ -339,6 +339,18 @@ target ekspor baru, kecuali audit + persetujuan Bent menyatakan lain.
 **Estimasi:** audit 1–2 hari; perbaikan validasi + penyatuan generator
 2–4 hari; material (bila disetujui) estimasi terpisah.
 
+**Status audit (27 Desember 2026):** tahap audit selesai —
+`PAWN_COMPATIBILITY_AUDIT.md` (tabel API per target SA-MP vs open.mp
+dengan sumber, temuan bug/risiko/ambigu berkode B/R/A, perbandingan
+generator viewer vs exporter Studio, bahan keputusan
+material/collision, rencana perbaikan terurut). Keputusan Bent
+27 Des 2026: audit dulu, material/collision diputuskan setelah
+audit. **Menunggu persetujuan Bent** sebelum perubahan format
+ekspor, penyatuan generator, atau fitur material; belum ada kode
+yang diubah pada tahap ini. Kompilasi open.mp nyata masih
+prasyarat yang perlu dicek di PC Bent (pawncc qawno belum
+terkonfirmasi ada).
+
 ## P6-5. UI performance — hierarchy ribuan objek
 
 **Tujuan:** scene ribuan objek tetap responsif tanpa merusak selection,
