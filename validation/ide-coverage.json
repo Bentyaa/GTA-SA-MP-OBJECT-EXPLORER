@@ -1,0 +1,7634 @@
+{
+  "generatedAt": "2026-12-26T06:44:57.113Z",
+  "gtaDat": "D:\\GTA\\GTA SAMP ORI\\data\\gta.dat",
+  "flags": {
+    "includeSamp": false,
+    "includeUnreferenced": false,
+    "noImport": false
+  },
+  "discovery": {
+    "id": 1,
+    "createdAt": "2026-12-26 06:44:53",
+    "installRoot": "D:\\GTA\\GTA SAMP ORI",
+    "gtaDat": "D:\\GTA\\GTA SAMP ORI\\data\\gta.dat",
+    "totalRefs": 54,
+    "foundRefs": 54,
+    "missingRefs": 0,
+    "summary": {
+      "declaredMissing": [],
+      "filesTotal": 60,
+      "filesExisting": 60,
+      "defsByCategory": {
+        "core": 86,
+        "gameplay": 276,
+        "map": 14258,
+        "samp": 1448,
+        "unreferenced": 7
+      },
+      "filesByCategory": {
+        "core": 1,
+        "gameplay": 2,
+        "map": 54,
+        "samp": 1,
+        "unreferenced": 2
+      }
+    },
+    "files": [
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/vegepart.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\vegepart.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 8062,
+        "modelDefs": 171,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/barriers.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\barriers.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 1437,
+        "modelDefs": 33,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\dynamic.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 4611,
+        "modelDefs": 119,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic2.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\dynamic2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 10509,
+        "modelDefs": 246,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/multiobj.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\multiobj.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 5020,
+        "modelDefs": 125,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/procobj.IDE",
+        "relativePath": "DATA\\MAPS\\generic\\procobj.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 4755,
+        "modelDefs": 107,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAn.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 11107,
+        "modelDefs": 265,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn2.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAn2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 9565,
+        "modelDefs": 213,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAs.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 12575,
+        "modelDefs": 283,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs2.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAs2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 12364,
+        "modelDefs": 271,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAe.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 12249,
+        "modelDefs": 293,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe2.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAe2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 21906,
+        "modelDefs": 477,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw2.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAw2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 11060,
+        "modelDefs": 245,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAw.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 9411,
+        "modelDefs": 222,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAwn.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAwn.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 13092,
+        "modelDefs": 308,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAhills.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAhills.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 10601,
+        "modelDefs": 219,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAxref.IDE",
+        "relativePath": "DATA\\MAPS\\LA\\LAxref.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 10473,
+        "modelDefs": 227,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFn.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFn.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 11219,
+        "modelDefs": 273,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFs.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFs.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 18948,
+        "modelDefs": 430,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFse.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFse.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 30227,
+        "modelDefs": 668,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFe.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFe.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 16223,
+        "modelDefs": 411,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFw.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFw.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 16473,
+        "modelDefs": 418,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFxref.IDE",
+        "relativePath": "DATA\\MAPS\\SF\\SFxref.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 4631,
+        "modelDefs": 101,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasN.IDE",
+        "relativePath": "DATA\\MAPS\\vegas\\vegasN.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 23715,
+        "modelDefs": 530,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasS.IDE",
+        "relativePath": "DATA\\MAPS\\vegas\\vegasS.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 18656,
+        "modelDefs": 412,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
+        "relativePath": "DATA\\MAPS\\vegas\\vegasE.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 35542,
+        "modelDefs": 804,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasW.IDE",
+        "relativePath": "DATA\\MAPS\\vegas\\vegasW.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 25456,
+        "modelDefs": 559,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegaxref.IDE",
+        "relativePath": "DATA\\MAPS\\vegas\\vegaxref.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 5751,
+        "modelDefs": 125,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryN.IDE",
+        "relativePath": "DATA\\MAPS\\country\\countryN.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 11308,
+        "modelDefs": 262,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countN2.IDE",
+        "relativePath": "DATA\\MAPS\\country\\countN2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 35439,
+        "modelDefs": 791,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryS.IDE",
+        "relativePath": "DATA\\MAPS\\country\\countryS.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 18450,
+        "modelDefs": 431,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryE.IDE",
+        "relativePath": "DATA\\MAPS\\country\\countryE.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 34529,
+        "modelDefs": 764,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryW.IDE",
+        "relativePath": "DATA\\MAPS\\country\\countryW.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 19704,
+        "modelDefs": 475,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/counxref.IDE",
+        "relativePath": "DATA\\MAPS\\country\\counxref.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 8493,
+        "modelDefs": 193,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_LA.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\int_LA.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 6002,
+        "modelDefs": 146,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_SF.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\int_SF.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 1260,
+        "modelDefs": 28,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_veg.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\int_veg.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 4684,
+        "modelDefs": 84,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_cont.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\int_cont.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 385,
+        "modelDefs": 8,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelmap.IDE",
+        "relativePath": "DATA\\MAPS\\leveldes\\levelmap.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 3194,
+        "modelDefs": 84,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelxre.IDE",
+        "relativePath": "DATA\\MAPS\\leveldes\\levelxre.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 9897,
+        "modelDefs": 251,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int1.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_int1.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 2747,
+        "modelDefs": 37,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int2.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_int2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 10941,
+        "modelDefs": 29,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_intb.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_intb.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 5459,
+        "modelDefs": 31,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int3.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_int3.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 3252,
+        "modelDefs": 72,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int4.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_int4.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 2323,
+        "modelDefs": 59,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int5.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\gen_int5.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 4682,
+        "modelDefs": 106,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/savehous.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\savehous.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 1724,
+        "modelDefs": 40,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/stadint.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\stadint.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 2851,
+        "modelDefs": 78,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/seabed.IDE",
+        "relativePath": "DATA\\MAPS\\leveldes\\seabed.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 12039,
+        "modelDefs": 302,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\props.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 26326,
+        "modelDefs": 660,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props2.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\props2.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 21174,
+        "modelDefs": 523,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/propext.IDE",
+        "relativePath": "DATA\\MAPS\\interior\\propext.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 2340,
+        "modelDefs": 55,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/veh_mods/veh_mods.IDE",
+        "relativePath": "DATA\\MAPS\\veh_mods\\veh_mods.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 7323,
+        "modelDefs": 194,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/TXDCUT.IDE",
+        "relativePath": "DATA\\TXDCUT.IDE",
+        "category": "map",
+        "declaredBy": "gta.dat",
+        "exists": true,
+        "sizeBytes": 478,
+        "modelDefs": 0,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/default.ide",
+        "relativePath": "data\\default.ide",
+        "category": "core",
+        "declaredBy": "well-known",
+        "exists": true,
+        "sizeBytes": 4679,
+        "modelDefs": 86,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "weap",
+          "hier"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/vehicles.ide",
+        "relativePath": "data\\vehicles.ide",
+        "category": "gameplay",
+        "declaredBy": "well-known",
+        "exists": true,
+        "sizeBytes": 21093,
+        "modelDefs": 0,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "cars"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/peds.ide",
+        "relativePath": "data\\peds.ide",
+        "category": "gameplay",
+        "declaredBy": "well-known",
+        "exists": true,
+        "sizeBytes": 33401,
+        "modelDefs": 276,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "peds"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\SAMP/SAMP.ide",
+        "relativePath": "SAMP\\SAMP.ide",
+        "category": "samp",
+        "declaredBy": "SAMP folder",
+        "exists": true,
+        "sizeBytes": 89473,
+        "modelDefs": 1448,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp",
+          "peds"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data\\maps\\leveldes\\leveldes.ide",
+        "relativePath": "data\\maps\\leveldes\\leveldes.ide",
+        "category": "unreferenced",
+        "declaredBy": "scan",
+        "exists": true,
+        "sizeBytes": 360,
+        "modelDefs": 7,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "objs",
+          "tobj",
+          "path",
+          "2dfx",
+          "anim",
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data\\maps\\txd.ide",
+        "relativePath": "data\\maps\\txd.ide",
+        "category": "unreferenced",
+        "declaredBy": "scan",
+        "exists": true,
+        "sizeBytes": 323,
+        "modelDefs": 0,
+        "lineErrors": 0,
+        "duplicateRows": 0,
+        "sections": [
+          "txdp"
+        ],
+        "imported": false,
+        "importedRows": 0,
+        "lastImportedAt": null,
+        "lastScanStatus": null,
+        "parseError": ""
+      }
+    ]
+  },
+  "imports": [
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/vegepart.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\vegepart.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 11,
+        "sourceId": 11,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/vegepart.IDE",
+        "status": "completed",
+        "linesTotal": 183,
+        "modelsImported": 171,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 171,
+        "txdLinked": 171,
+        "colLinked": 0,
+        "durationMs": 40,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/barriers.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\barriers.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 12,
+        "sourceId": 12,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/barriers.IDE",
+        "status": "completed",
+        "linesTotal": 45,
+        "modelsImported": 33,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 33,
+        "txdLinked": 33,
+        "colLinked": 0,
+        "durationMs": 22,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\dynamic.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 13,
+        "sourceId": 13,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic.IDE",
+        "status": "completed",
+        "linesTotal": 131,
+        "modelsImported": 119,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 119,
+        "txdLinked": 119,
+        "colLinked": 0,
+        "durationMs": 28,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic2.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\dynamic2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 14,
+        "sourceId": 14,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic2.IDE",
+        "status": "completed",
+        "linesTotal": 258,
+        "modelsImported": 246,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 246,
+        "txdLinked": 246,
+        "colLinked": 0,
+        "durationMs": 33,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/multiobj.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\multiobj.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 15,
+        "sourceId": 15,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/multiobj.IDE",
+        "status": "completed",
+        "linesTotal": 137,
+        "modelsImported": 125,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 125,
+        "txdLinked": 125,
+        "colLinked": 0,
+        "durationMs": 26,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/procobj.IDE",
+      "relativePath": "DATA\\MAPS\\generic\\procobj.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 16,
+        "sourceId": 16,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/procobj.IDE",
+        "status": "completed",
+        "linesTotal": 119,
+        "modelsImported": 107,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 107,
+        "txdLinked": 107,
+        "colLinked": 0,
+        "durationMs": 24,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAn.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 17,
+        "sourceId": 17,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn.IDE",
+        "status": "completed",
+        "linesTotal": 277,
+        "modelsImported": 265,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 265,
+        "txdLinked": 265,
+        "colLinked": 0,
+        "durationMs": 33,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn2.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAn2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 18,
+        "sourceId": 18,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn2.IDE",
+        "status": "completed",
+        "linesTotal": 225,
+        "modelsImported": 213,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 213,
+        "txdLinked": 213,
+        "colLinked": 0,
+        "durationMs": 27,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAs.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 19,
+        "sourceId": 19,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs.IDE",
+        "status": "completed",
+        "linesTotal": 295,
+        "modelsImported": 283,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 283,
+        "txdLinked": 283,
+        "colLinked": 0,
+        "durationMs": 28,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs2.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAs2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 20,
+        "sourceId": 20,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs2.IDE",
+        "status": "completed",
+        "linesTotal": 283,
+        "modelsImported": 271,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 271,
+        "txdLinked": 271,
+        "colLinked": 0,
+        "durationMs": 31,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAe.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 21,
+        "sourceId": 21,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe.IDE",
+        "status": "completed",
+        "linesTotal": 305,
+        "modelsImported": 293,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 293,
+        "txdLinked": 293,
+        "colLinked": 0,
+        "durationMs": 27,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe2.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAe2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 22,
+        "sourceId": 22,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe2.IDE",
+        "status": "completed",
+        "linesTotal": 489,
+        "modelsImported": 477,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 477,
+        "txdLinked": 477,
+        "colLinked": 0,
+        "durationMs": 36,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw2.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAw2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 23,
+        "sourceId": 23,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw2.IDE",
+        "status": "completed",
+        "linesTotal": 257,
+        "modelsImported": 245,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 245,
+        "txdLinked": 245,
+        "colLinked": 0,
+        "durationMs": 38,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAw.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 24,
+        "sourceId": 24,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw.IDE",
+        "status": "completed",
+        "linesTotal": 234,
+        "modelsImported": 222,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 222,
+        "txdLinked": 222,
+        "colLinked": 0,
+        "durationMs": 33,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAwn.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAwn.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 25,
+        "sourceId": 25,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAwn.IDE",
+        "status": "completed",
+        "linesTotal": 320,
+        "modelsImported": 308,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 308,
+        "txdLinked": 308,
+        "colLinked": 0,
+        "durationMs": 37,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAhills.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAhills.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 26,
+        "sourceId": 26,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAhills.IDE",
+        "status": "completed",
+        "linesTotal": 231,
+        "modelsImported": 219,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 219,
+        "txdLinked": 219,
+        "colLinked": 0,
+        "durationMs": 31,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAxref.IDE",
+      "relativePath": "DATA\\MAPS\\LA\\LAxref.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 27,
+        "sourceId": 27,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAxref.IDE",
+        "status": "completed",
+        "linesTotal": 239,
+        "modelsImported": 227,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 227,
+        "txdLinked": 227,
+        "colLinked": 0,
+        "durationMs": 31,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFn.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFn.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 28,
+        "sourceId": 28,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFn.IDE",
+        "status": "completed",
+        "linesTotal": 285,
+        "modelsImported": 273,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 273,
+        "txdLinked": 273,
+        "colLinked": 0,
+        "durationMs": 31,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFs.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFs.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 29,
+        "sourceId": 29,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFs.IDE",
+        "status": "completed",
+        "linesTotal": 442,
+        "modelsImported": 430,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 430,
+        "txdLinked": 430,
+        "colLinked": 0,
+        "durationMs": 38,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFse.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFse.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 30,
+        "sourceId": 30,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFse.IDE",
+        "status": "completed",
+        "linesTotal": 680,
+        "modelsImported": 668,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 668,
+        "txdLinked": 668,
+        "colLinked": 0,
+        "durationMs": 48,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFe.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFe.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 31,
+        "sourceId": 31,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFe.IDE",
+        "status": "completed",
+        "linesTotal": 423,
+        "modelsImported": 411,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 411,
+        "txdLinked": 411,
+        "colLinked": 0,
+        "durationMs": 40,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFw.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFw.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 32,
+        "sourceId": 32,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFw.IDE",
+        "status": "completed",
+        "linesTotal": 430,
+        "modelsImported": 418,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 418,
+        "txdLinked": 418,
+        "colLinked": 0,
+        "durationMs": 37,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFxref.IDE",
+      "relativePath": "DATA\\MAPS\\SF\\SFxref.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 33,
+        "sourceId": 33,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFxref.IDE",
+        "status": "completed",
+        "linesTotal": 113,
+        "modelsImported": 101,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 101,
+        "txdLinked": 101,
+        "colLinked": 0,
+        "durationMs": 26,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasN.IDE",
+      "relativePath": "DATA\\MAPS\\vegas\\vegasN.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 34,
+        "sourceId": 34,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasN.IDE",
+        "status": "completed",
+        "linesTotal": 542,
+        "modelsImported": 530,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 530,
+        "txdLinked": 530,
+        "colLinked": 0,
+        "durationMs": 41,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasS.IDE",
+      "relativePath": "DATA\\MAPS\\vegas\\vegasS.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 35,
+        "sourceId": 35,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasS.IDE",
+        "status": "completed",
+        "linesTotal": 424,
+        "modelsImported": 412,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 412,
+        "txdLinked": 412,
+        "colLinked": 0,
+        "durationMs": 40,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
+      "relativePath": "DATA\\MAPS\\vegas\\vegasE.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 36,
+        "sourceId": 36,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
+        "status": "completed",
+        "linesTotal": 816,
+        "modelsImported": 804,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 804,
+        "txdLinked": 804,
+        "colLinked": 0,
+        "durationMs": 58,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasW.IDE",
+      "relativePath": "DATA\\MAPS\\vegas\\vegasW.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 37,
+        "sourceId": 37,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasW.IDE",
+        "status": "completed",
+        "linesTotal": 571,
+        "modelsImported": 559,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 559,
+        "txdLinked": 559,
+        "colLinked": 0,
+        "durationMs": 49,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegaxref.IDE",
+      "relativePath": "DATA\\MAPS\\vegas\\vegaxref.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 38,
+        "sourceId": 38,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegaxref.IDE",
+        "status": "completed",
+        "linesTotal": 137,
+        "modelsImported": 125,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 125,
+        "txdLinked": 125,
+        "colLinked": 0,
+        "durationMs": 35,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryN.IDE",
+      "relativePath": "DATA\\MAPS\\country\\countryN.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 39,
+        "sourceId": 39,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryN.IDE",
+        "status": "completed",
+        "linesTotal": 274,
+        "modelsImported": 262,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 262,
+        "txdLinked": 262,
+        "colLinked": 0,
+        "durationMs": 37,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countN2.IDE",
+      "relativePath": "DATA\\MAPS\\country\\countN2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 40,
+        "sourceId": 40,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countN2.IDE",
+        "status": "completed",
+        "linesTotal": 803,
+        "modelsImported": 791,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 791,
+        "txdLinked": 791,
+        "colLinked": 0,
+        "durationMs": 61,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryS.IDE",
+      "relativePath": "DATA\\MAPS\\country\\countryS.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 41,
+        "sourceId": 41,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryS.IDE",
+        "status": "completed",
+        "linesTotal": 443,
+        "modelsImported": 431,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 431,
+        "txdLinked": 431,
+        "colLinked": 0,
+        "durationMs": 46,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryE.IDE",
+      "relativePath": "DATA\\MAPS\\country\\countryE.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 42,
+        "sourceId": 42,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryE.IDE",
+        "status": "completed",
+        "linesTotal": 776,
+        "modelsImported": 764,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 764,
+        "txdLinked": 764,
+        "colLinked": 0,
+        "durationMs": 56,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryW.IDE",
+      "relativePath": "DATA\\MAPS\\country\\countryW.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 43,
+        "sourceId": 43,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryW.IDE",
+        "status": "completed",
+        "linesTotal": 487,
+        "modelsImported": 475,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 475,
+        "txdLinked": 475,
+        "colLinked": 0,
+        "durationMs": 49,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/counxref.IDE",
+      "relativePath": "DATA\\MAPS\\country\\counxref.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 44,
+        "sourceId": 44,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/counxref.IDE",
+        "status": "completed",
+        "linesTotal": 205,
+        "modelsImported": 193,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 193,
+        "txdLinked": 193,
+        "colLinked": 0,
+        "durationMs": 36,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_LA.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\int_LA.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 45,
+        "sourceId": 45,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_LA.IDE",
+        "status": "completed",
+        "linesTotal": 158,
+        "modelsImported": 146,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 32,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_SF.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\int_SF.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 46,
+        "sourceId": 46,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_SF.IDE",
+        "status": "completed",
+        "linesTotal": 40,
+        "modelsImported": 28,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 33,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_veg.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\int_veg.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 47,
+        "sourceId": 47,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_veg.IDE",
+        "status": "completed",
+        "linesTotal": 101,
+        "modelsImported": 84,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 26,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_cont.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\int_cont.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 48,
+        "sourceId": 48,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_cont.IDE",
+        "status": "completed",
+        "linesTotal": 20,
+        "modelsImported": 8,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 30,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelmap.IDE",
+      "relativePath": "DATA\\MAPS\\leveldes\\levelmap.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 49,
+        "sourceId": 49,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelmap.IDE",
+        "status": "completed",
+        "linesTotal": 96,
+        "modelsImported": 84,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 84,
+        "txdLinked": 84,
+        "colLinked": 0,
+        "durationMs": 32,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelxre.IDE",
+      "relativePath": "DATA\\MAPS\\leveldes\\levelxre.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 50,
+        "sourceId": 50,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelxre.IDE",
+        "status": "completed",
+        "linesTotal": 263,
+        "modelsImported": 251,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 251,
+        "txdLinked": 251,
+        "colLinked": 0,
+        "durationMs": 38,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int1.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_int1.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 51,
+        "sourceId": 51,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int1.IDE",
+        "status": "completed",
+        "linesTotal": 56,
+        "modelsImported": 37,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 24,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int2.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_int2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 52,
+        "sourceId": 52,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int2.IDE",
+        "status": "completed",
+        "linesTotal": 100,
+        "modelsImported": 29,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 31,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_intb.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_intb.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 53,
+        "sourceId": 53,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_intb.IDE",
+        "status": "completed",
+        "linesTotal": 69,
+        "modelsImported": 31,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 28,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int3.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_int3.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 54,
+        "sourceId": 54,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int3.IDE",
+        "status": "completed",
+        "linesTotal": 84,
+        "modelsImported": 72,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 29,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int4.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_int4.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 55,
+        "sourceId": 55,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int4.IDE",
+        "status": "completed",
+        "linesTotal": 71,
+        "modelsImported": 59,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 23,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int5.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\gen_int5.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 56,
+        "sourceId": 56,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int5.IDE",
+        "status": "completed",
+        "linesTotal": 118,
+        "modelsImported": 106,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 29,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/savehous.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\savehous.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 57,
+        "sourceId": 57,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/savehous.IDE",
+        "status": "completed",
+        "linesTotal": 52,
+        "modelsImported": 40,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 22,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/stadint.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\stadint.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 58,
+        "sourceId": 58,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/stadint.IDE",
+        "status": "completed",
+        "linesTotal": 90,
+        "modelsImported": 78,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 24,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/seabed.IDE",
+      "relativePath": "DATA\\MAPS\\leveldes\\seabed.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 59,
+        "sourceId": 59,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/seabed.IDE",
+        "status": "completed",
+        "linesTotal": 314,
+        "modelsImported": 302,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 302,
+        "txdLinked": 302,
+        "colLinked": 0,
+        "durationMs": 34,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\props.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 60,
+        "sourceId": 60,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props.IDE",
+        "status": "completed",
+        "linesTotal": 672,
+        "modelsImported": 660,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 3,
+        "colLinked": 0,
+        "durationMs": 41,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props2.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\props2.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 61,
+        "sourceId": 61,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props2.IDE",
+        "status": "completed",
+        "linesTotal": 535,
+        "modelsImported": 523,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 2,
+        "colLinked": 0,
+        "durationMs": 36,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/propext.IDE",
+      "relativePath": "DATA\\MAPS\\interior\\propext.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 62,
+        "sourceId": 62,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/propext.IDE",
+        "status": "completed",
+        "linesTotal": 67,
+        "modelsImported": 55,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 55,
+        "txdLinked": 55,
+        "colLinked": 0,
+        "durationMs": 34,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/veh_mods/veh_mods.IDE",
+      "relativePath": "DATA\\MAPS\\veh_mods\\veh_mods.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 63,
+        "sourceId": 63,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/veh_mods/veh_mods.IDE",
+        "status": "completed",
+        "linesTotal": 206,
+        "modelsImported": 194,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 194,
+        "txdLinked": 146,
+        "colLinked": 0,
+        "durationMs": 27,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA/TXDCUT.IDE",
+      "relativePath": "DATA\\TXDCUT.IDE",
+      "category": "map",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 64,
+        "sourceId": 64,
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/TXDCUT.IDE",
+        "status": "completed",
+        "linesTotal": 25,
+        "modelsImported": 0,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 24,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\data/default.ide",
+      "relativePath": "data\\default.ide",
+      "category": "core",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 65,
+        "sourceId": 65,
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/default.ide",
+        "status": "completed",
+        "linesTotal": 159,
+        "modelsImported": 86,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 55,
+        "txdLinked": 51,
+        "colLinked": 0,
+        "durationMs": 24,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\data/vehicles.ide",
+      "relativePath": "data\\vehicles.ide",
+      "category": "gameplay",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 66,
+        "sourceId": 66,
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/vehicles.ide",
+        "status": "completed",
+        "linesTotal": 229,
+        "modelsImported": 0,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 0,
+        "txdLinked": 0,
+        "colLinked": 0,
+        "durationMs": 29,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\data/peds.ide",
+      "relativePath": "data\\peds.ide",
+      "category": "gameplay",
+      "exists": true,
+      "skipped": false,
+      "skipReason": null,
+      "result": {
+        "scanId": 67,
+        "sourceId": 67,
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/peds.ide",
+        "status": "completed",
+        "linesTotal": 346,
+        "modelsImported": 276,
+        "invalidLines": 0,
+        "duplicateModelIds": 0,
+        "dffLinked": 265,
+        "txdLinked": 265,
+        "colLinked": 0,
+        "durationMs": 39,
+        "warnings": []
+      },
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\SAMP/SAMP.ide",
+      "relativePath": "SAMP\\SAMP.ide",
+      "category": "samp",
+      "exists": true,
+      "skipped": true,
+      "skipReason": "kategori samp (pakai --include-samp)",
+      "result": null,
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\data\\maps\\leveldes\\leveldes.ide",
+      "relativePath": "data\\maps\\leveldes\\leveldes.ide",
+      "category": "unreferenced",
+      "exists": true,
+      "skipped": true,
+      "skipReason": "kategori unreferenced (pakai --include-unreferenced)",
+      "result": null,
+      "error": null
+    },
+    {
+      "path": "D:\\GTA\\GTA SAMP ORI\\data\\maps\\txd.ide",
+      "relativePath": "data\\maps\\txd.ide",
+      "category": "unreferenced",
+      "exists": true,
+      "skipped": true,
+      "skipReason": "kategori unreferenced (pakai --include-unreferenced)",
+      "result": null,
+      "error": null
+    }
+  ],
+  "importErrorCount": 0,
+  "coverage": {
+    "sources": [
+      {
+        "path": "D:\\\\GTA\\\\GTA SAMP ORI\\\\data\\\\default.ide",
+        "label": "default.ide",
+        "modelRows": 86,
+        "dffResolved": 55,
+        "txdResolved": 51,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-25 12:54:56",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/default.ide",
+        "label": "default.ide",
+        "modelRows": 86,
+        "dffResolved": 55,
+        "txdResolved": 51,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countN2.IDE",
+        "label": "countN2.IDE",
+        "modelRows": 791,
+        "dffResolved": 791,
+        "txdResolved": 791,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryE.IDE",
+        "label": "countryE.IDE",
+        "modelRows": 764,
+        "dffResolved": 764,
+        "txdResolved": 764,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryN.IDE",
+        "label": "countryN.IDE",
+        "modelRows": 262,
+        "dffResolved": 262,
+        "txdResolved": 262,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryS.IDE",
+        "label": "countryS.IDE",
+        "modelRows": 431,
+        "dffResolved": 431,
+        "txdResolved": 431,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryW.IDE",
+        "label": "countryW.IDE",
+        "modelRows": 475,
+        "dffResolved": 475,
+        "txdResolved": 475,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/counxref.IDE",
+        "label": "counxref.IDE",
+        "modelRows": 193,
+        "dffResolved": 193,
+        "txdResolved": 193,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/barriers.IDE",
+        "label": "barriers.IDE",
+        "modelRows": 33,
+        "dffResolved": 33,
+        "txdResolved": 33,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic.IDE",
+        "label": "dynamic.IDE",
+        "modelRows": 119,
+        "dffResolved": 119,
+        "txdResolved": 119,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic2.IDE",
+        "label": "dynamic2.IDE",
+        "modelRows": 246,
+        "dffResolved": 246,
+        "txdResolved": 246,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/multiobj.IDE",
+        "label": "multiobj.IDE",
+        "modelRows": 125,
+        "dffResolved": 125,
+        "txdResolved": 125,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/procobj.IDE",
+        "label": "procobj.IDE",
+        "modelRows": 107,
+        "dffResolved": 107,
+        "txdResolved": 107,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/vegepart.IDE",
+        "label": "vegepart.IDE",
+        "modelRows": 171,
+        "dffResolved": 171,
+        "txdResolved": 171,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int1.IDE",
+        "label": "gen_int1.IDE",
+        "modelRows": 37,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int2.IDE",
+        "label": "gen_int2.IDE",
+        "modelRows": 29,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int3.IDE",
+        "label": "gen_int3.IDE",
+        "modelRows": 72,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int4.IDE",
+        "label": "gen_int4.IDE",
+        "modelRows": 59,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int5.IDE",
+        "label": "gen_int5.IDE",
+        "modelRows": 106,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_intb.IDE",
+        "label": "gen_intb.IDE",
+        "modelRows": 31,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_cont.IDE",
+        "label": "int_cont.IDE",
+        "modelRows": 8,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_LA.IDE",
+        "label": "int_LA.IDE",
+        "modelRows": 146,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_SF.IDE",
+        "label": "int_SF.IDE",
+        "modelRows": 28,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_veg.IDE",
+        "label": "int_veg.IDE",
+        "modelRows": 84,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/propext.IDE",
+        "label": "propext.IDE",
+        "modelRows": 55,
+        "dffResolved": 55,
+        "txdResolved": 55,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props.IDE",
+        "label": "props.IDE",
+        "modelRows": 660,
+        "dffResolved": 0,
+        "txdResolved": 3,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props2.IDE",
+        "label": "props2.IDE",
+        "modelRows": 523,
+        "dffResolved": 0,
+        "txdResolved": 2,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/savehous.IDE",
+        "label": "savehous.IDE",
+        "modelRows": 40,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/stadint.IDE",
+        "label": "stadint.IDE",
+        "modelRows": 78,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe.IDE",
+        "label": "LAe.IDE",
+        "modelRows": 293,
+        "dffResolved": 293,
+        "txdResolved": 293,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe2.IDE",
+        "label": "LAe2.IDE",
+        "modelRows": 477,
+        "dffResolved": 477,
+        "txdResolved": 477,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAhills.IDE",
+        "label": "LAhills.IDE",
+        "modelRows": 219,
+        "dffResolved": 219,
+        "txdResolved": 219,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn.IDE",
+        "label": "LAn.IDE",
+        "modelRows": 265,
+        "dffResolved": 265,
+        "txdResolved": 265,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn2.IDE",
+        "label": "LAn2.IDE",
+        "modelRows": 213,
+        "dffResolved": 213,
+        "txdResolved": 213,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs.IDE",
+        "label": "LAs.IDE",
+        "modelRows": 283,
+        "dffResolved": 283,
+        "txdResolved": 283,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs2.IDE",
+        "label": "LAs2.IDE",
+        "modelRows": 271,
+        "dffResolved": 271,
+        "txdResolved": 271,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw.IDE",
+        "label": "LAw.IDE",
+        "modelRows": 222,
+        "dffResolved": 222,
+        "txdResolved": 222,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw2.IDE",
+        "label": "LAw2.IDE",
+        "modelRows": 245,
+        "dffResolved": 245,
+        "txdResolved": 245,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:53",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAwn.IDE",
+        "label": "LAwn.IDE",
+        "modelRows": 308,
+        "dffResolved": 308,
+        "txdResolved": 308,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAxref.IDE",
+        "label": "LAxref.IDE",
+        "modelRows": 227,
+        "dffResolved": 227,
+        "txdResolved": 227,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelmap.IDE",
+        "label": "levelmap.IDE",
+        "modelRows": 84,
+        "dffResolved": 84,
+        "txdResolved": 84,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelxre.IDE",
+        "label": "levelxre.IDE",
+        "modelRows": 251,
+        "dffResolved": 251,
+        "txdResolved": 251,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/seabed.IDE",
+        "label": "seabed.IDE",
+        "modelRows": 302,
+        "dffResolved": 302,
+        "txdResolved": 302,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFe.IDE",
+        "label": "SFe.IDE",
+        "modelRows": 411,
+        "dffResolved": 411,
+        "txdResolved": 411,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFn.IDE",
+        "label": "SFn.IDE",
+        "modelRows": 273,
+        "dffResolved": 273,
+        "txdResolved": 273,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFs.IDE",
+        "label": "SFs.IDE",
+        "modelRows": 430,
+        "dffResolved": 430,
+        "txdResolved": 430,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFse.IDE",
+        "label": "SFse.IDE",
+        "modelRows": 668,
+        "dffResolved": 668,
+        "txdResolved": 668,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFw.IDE",
+        "label": "SFw.IDE",
+        "modelRows": 418,
+        "dffResolved": 418,
+        "txdResolved": 418,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFxref.IDE",
+        "label": "SFxref.IDE",
+        "modelRows": 101,
+        "dffResolved": 101,
+        "txdResolved": 101,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
+        "label": "vegasE.IDE",
+        "modelRows": 804,
+        "dffResolved": 804,
+        "txdResolved": 804,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasN.IDE",
+        "label": "vegasN.IDE",
+        "modelRows": 530,
+        "dffResolved": 530,
+        "txdResolved": 530,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasS.IDE",
+        "label": "vegasS.IDE",
+        "modelRows": 412,
+        "dffResolved": 412,
+        "txdResolved": 412,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasW.IDE",
+        "label": "vegasW.IDE",
+        "modelRows": 559,
+        "dffResolved": 559,
+        "txdResolved": 559,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegaxref.IDE",
+        "label": "vegaxref.IDE",
+        "modelRows": 125,
+        "dffResolved": 125,
+        "txdResolved": 125,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:54",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/veh_mods/veh_mods.IDE",
+        "label": "veh_mods.IDE",
+        "modelRows": 194,
+        "dffResolved": 194,
+        "txdResolved": 146,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/peds.ide",
+        "label": "peds.ide",
+        "modelRows": 276,
+        "dffResolved": 265,
+        "txdResolved": 265,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\DATA/TXDCUT.IDE",
+        "label": "TXDCUT.IDE",
+        "modelRows": 0,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      },
+      {
+        "path": "D:\\GTA\\GTA SAMP ORI\\data/vehicles.ide",
+        "label": "vehicles.ide",
+        "modelRows": 0,
+        "dffResolved": 0,
+        "txdResolved": 0,
+        "colResolved": 0,
+        "lastScanAt": "2026-12-26 06:44:55",
+        "lastStatus": "completed"
+      }
+    ],
+    "definitions": 14706,
+    "uniqueModelIds": 14620,
+    "idMin": 0,
+    "idMax": 18630,
+    "duplicateRows": 172,
+    "duplicateIdsTotal": 86,
+    "duplicateIds": [
+      {
+        "modelId": 1,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 1,
+            "modelName": "csplay",
+            "txdName": "player"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 1,
+            "modelName": "csplay",
+            "txdName": "player"
+          }
+        ]
+      },
+      {
+        "modelId": 300,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 300,
+            "modelName": "cutobj01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 300,
+            "modelName": "cutobj01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 301,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 301,
+            "modelName": "cutobj02",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 301,
+            "modelName": "cutobj02",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 302,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 302,
+            "modelName": "cutobj03",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 302,
+            "modelName": "cutobj03",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 303,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 303,
+            "modelName": "cutobj04",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 303,
+            "modelName": "cutobj04",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 304,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 304,
+            "modelName": "cutobj05",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 304,
+            "modelName": "cutobj05",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 305,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 305,
+            "modelName": "cutobj06",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 305,
+            "modelName": "cutobj06",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 306,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 306,
+            "modelName": "cutobj07",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 306,
+            "modelName": "cutobj07",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 307,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 307,
+            "modelName": "cutobj08",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 307,
+            "modelName": "cutobj08",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 308,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 308,
+            "modelName": "cutobj09",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 308,
+            "modelName": "cutobj09",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 309,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 309,
+            "modelName": "cutobj10",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 309,
+            "modelName": "cutobj10",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 310,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 310,
+            "modelName": "cutobj11",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 310,
+            "modelName": "cutobj11",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 311,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 311,
+            "modelName": "cutobj12",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 311,
+            "modelName": "cutobj12",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 312,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 312,
+            "modelName": "cutobj13",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 312,
+            "modelName": "cutobj13",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 313,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 313,
+            "modelName": "cutobj14",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 313,
+            "modelName": "cutobj14",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 314,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 314,
+            "modelName": "cutobj15",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 314,
+            "modelName": "cutobj15",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 315,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 315,
+            "modelName": "cutobj16",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 315,
+            "modelName": "cutobj16",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 316,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 316,
+            "modelName": "cutobj17",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 316,
+            "modelName": "cutobj17",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 317,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 317,
+            "modelName": "cutobj18",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 317,
+            "modelName": "cutobj18",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 318,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 318,
+            "modelName": "cutobj19",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 318,
+            "modelName": "cutobj19",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 319,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 319,
+            "modelName": "cutobj20",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 319,
+            "modelName": "cutobj20",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 320,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "objs",
+            "modelId": 320,
+            "modelName": "airtrain_vlo",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "objs",
+            "modelId": 320,
+            "modelName": "airtrain_vlo",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 321,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 321,
+            "modelName": "gun_dildo1",
+            "txdName": "gun_dildo1"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 321,
+            "modelName": "gun_dildo1",
+            "txdName": "gun_dildo1"
+          }
+        ]
+      },
+      {
+        "modelId": 322,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 322,
+            "modelName": "gun_dildo2",
+            "txdName": "gun_dildo2"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 322,
+            "modelName": "gun_dildo2",
+            "txdName": "gun_dildo2"
+          }
+        ]
+      },
+      {
+        "modelId": 323,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 323,
+            "modelName": "gun_vibe1",
+            "txdName": "gun_vibe1"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 323,
+            "modelName": "gun_vibe1",
+            "txdName": "gun_vibe1"
+          }
+        ]
+      },
+      {
+        "modelId": 324,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 324,
+            "modelName": "gun_vibe2",
+            "txdName": "gun_vibe2"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 324,
+            "modelName": "gun_vibe2",
+            "txdName": "gun_vibe2"
+          }
+        ]
+      },
+      {
+        "modelId": 325,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 325,
+            "modelName": "flowera",
+            "txdName": "flowera"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 325,
+            "modelName": "flowera",
+            "txdName": "flowera"
+          }
+        ]
+      },
+      {
+        "modelId": 326,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 326,
+            "modelName": "gun_cane",
+            "txdName": "gun_cane"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 326,
+            "modelName": "gun_cane",
+            "txdName": "gun_cane"
+          }
+        ]
+      },
+      {
+        "modelId": 327,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 327,
+            "modelName": "gun_boxwee",
+            "txdName": "gun_boxwee"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 327,
+            "modelName": "gun_boxwee",
+            "txdName": "gun_boxwee"
+          }
+        ]
+      },
+      {
+        "modelId": 328,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 328,
+            "modelName": "gun_boxbig",
+            "txdName": "gun_boxbig"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 328,
+            "modelName": "gun_boxbig",
+            "txdName": "gun_boxbig"
+          }
+        ]
+      },
+      {
+        "modelId": 330,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 330,
+            "modelName": "cellphone",
+            "txdName": "cellphone"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 330,
+            "modelName": "cellphone",
+            "txdName": "cellphone"
+          }
+        ]
+      },
+      {
+        "modelId": 331,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 331,
+            "modelName": "brassknuckle",
+            "txdName": "brassknuckle"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 331,
+            "modelName": "brassknuckle",
+            "txdName": "brassknuckle"
+          }
+        ]
+      },
+      {
+        "modelId": 333,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 333,
+            "modelName": "golfclub",
+            "txdName": "golfclub"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 333,
+            "modelName": "golfclub",
+            "txdName": "golfclub"
+          }
+        ]
+      },
+      {
+        "modelId": 334,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 334,
+            "modelName": "nitestick",
+            "txdName": "nitestick"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 334,
+            "modelName": "nitestick",
+            "txdName": "nitestick"
+          }
+        ]
+      },
+      {
+        "modelId": 335,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 335,
+            "modelName": "knifecur",
+            "txdName": "knifecur"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 335,
+            "modelName": "knifecur",
+            "txdName": "knifecur"
+          }
+        ]
+      },
+      {
+        "modelId": 336,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 336,
+            "modelName": "bat",
+            "txdName": "bat"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 336,
+            "modelName": "bat",
+            "txdName": "bat"
+          }
+        ]
+      },
+      {
+        "modelId": 337,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 337,
+            "modelName": "shovel",
+            "txdName": "shovel"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 337,
+            "modelName": "shovel",
+            "txdName": "shovel"
+          }
+        ]
+      },
+      {
+        "modelId": 338,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 338,
+            "modelName": "poolcue",
+            "txdName": "poolcue"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 338,
+            "modelName": "poolcue",
+            "txdName": "poolcue"
+          }
+        ]
+      },
+      {
+        "modelId": 339,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 339,
+            "modelName": "katana",
+            "txdName": "katana"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 339,
+            "modelName": "katana",
+            "txdName": "katana"
+          }
+        ]
+      },
+      {
+        "modelId": 341,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 341,
+            "modelName": "chnsaw",
+            "txdName": "chnsaw"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 341,
+            "modelName": "chnsaw",
+            "txdName": "chnsaw"
+          }
+        ]
+      },
+      {
+        "modelId": 342,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 342,
+            "modelName": "grenade",
+            "txdName": "grenade"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 342,
+            "modelName": "grenade",
+            "txdName": "grenade"
+          }
+        ]
+      },
+      {
+        "modelId": 343,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 343,
+            "modelName": "teargas",
+            "txdName": "teargas"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 343,
+            "modelName": "teargas",
+            "txdName": "teargas"
+          }
+        ]
+      },
+      {
+        "modelId": 344,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 344,
+            "modelName": "molotov",
+            "txdName": "molotov"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 344,
+            "modelName": "molotov",
+            "txdName": "molotov"
+          }
+        ]
+      },
+      {
+        "modelId": 345,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 345,
+            "modelName": "missile",
+            "txdName": "missile"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 345,
+            "modelName": "missile",
+            "txdName": "missile"
+          }
+        ]
+      },
+      {
+        "modelId": 346,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 346,
+            "modelName": "colt45",
+            "txdName": "colt45"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 346,
+            "modelName": "colt45",
+            "txdName": "colt45"
+          }
+        ]
+      },
+      {
+        "modelId": 347,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 347,
+            "modelName": "silenced",
+            "txdName": "silenced"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 347,
+            "modelName": "silenced",
+            "txdName": "silenced"
+          }
+        ]
+      },
+      {
+        "modelId": 348,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 348,
+            "modelName": "desert_eagle",
+            "txdName": "desert_eagle"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 348,
+            "modelName": "desert_eagle",
+            "txdName": "desert_eagle"
+          }
+        ]
+      },
+      {
+        "modelId": 349,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 349,
+            "modelName": "chromegun",
+            "txdName": "chromegun"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 349,
+            "modelName": "chromegun",
+            "txdName": "chromegun"
+          }
+        ]
+      },
+      {
+        "modelId": 350,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 350,
+            "modelName": "sawnoff",
+            "txdName": "sawnoff"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 350,
+            "modelName": "sawnoff",
+            "txdName": "sawnoff"
+          }
+        ]
+      },
+      {
+        "modelId": 351,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 351,
+            "modelName": "shotgspa",
+            "txdName": "shotgspa"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 351,
+            "modelName": "shotgspa",
+            "txdName": "shotgspa"
+          }
+        ]
+      },
+      {
+        "modelId": 352,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 352,
+            "modelName": "micro_uzi",
+            "txdName": "micro_uzi"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 352,
+            "modelName": "micro_uzi",
+            "txdName": "micro_uzi"
+          }
+        ]
+      },
+      {
+        "modelId": 353,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 353,
+            "modelName": "mp5lng",
+            "txdName": "mp5lng"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 353,
+            "modelName": "mp5lng",
+            "txdName": "mp5lng"
+          }
+        ]
+      },
+      {
+        "modelId": 354,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 354,
+            "modelName": "flare",
+            "txdName": "flare"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 354,
+            "modelName": "flare",
+            "txdName": "flare"
+          }
+        ]
+      },
+      {
+        "modelId": 355,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 355,
+            "modelName": "ak47",
+            "txdName": "ak47"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 355,
+            "modelName": "ak47",
+            "txdName": "ak47"
+          }
+        ]
+      },
+      {
+        "modelId": 356,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 356,
+            "modelName": "m4",
+            "txdName": "m4"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 356,
+            "modelName": "m4",
+            "txdName": "m4"
+          }
+        ]
+      },
+      {
+        "modelId": 357,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 357,
+            "modelName": "cuntgun",
+            "txdName": "cuntgun"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 357,
+            "modelName": "cuntgun",
+            "txdName": "cuntgun"
+          }
+        ]
+      },
+      {
+        "modelId": 358,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 358,
+            "modelName": "sniper",
+            "txdName": "sniper"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 358,
+            "modelName": "sniper",
+            "txdName": "sniper"
+          }
+        ]
+      },
+      {
+        "modelId": 359,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 359,
+            "modelName": "rocketla",
+            "txdName": "rocketla"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 359,
+            "modelName": "rocketla",
+            "txdName": "rocketla"
+          }
+        ]
+      },
+      {
+        "modelId": 360,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 360,
+            "modelName": "heatseek",
+            "txdName": "heatseek"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 360,
+            "modelName": "heatseek",
+            "txdName": "heatseek"
+          }
+        ]
+      },
+      {
+        "modelId": 361,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 361,
+            "modelName": "flame",
+            "txdName": "flame"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 361,
+            "modelName": "flame",
+            "txdName": "flame"
+          }
+        ]
+      },
+      {
+        "modelId": 362,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 362,
+            "modelName": "minigun",
+            "txdName": "minigun"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 362,
+            "modelName": "minigun",
+            "txdName": "minigun"
+          }
+        ]
+      },
+      {
+        "modelId": 363,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 363,
+            "modelName": "satchel",
+            "txdName": "satchel"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 363,
+            "modelName": "satchel",
+            "txdName": "satchel"
+          }
+        ]
+      },
+      {
+        "modelId": 364,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 364,
+            "modelName": "bomb",
+            "txdName": "bomb"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 364,
+            "modelName": "bomb",
+            "txdName": "bomb"
+          }
+        ]
+      },
+      {
+        "modelId": 365,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 365,
+            "modelName": "spraycan",
+            "txdName": "spraycan"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 365,
+            "modelName": "spraycan",
+            "txdName": "spraycan"
+          }
+        ]
+      },
+      {
+        "modelId": 366,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 366,
+            "modelName": "fire_ex",
+            "txdName": "fire_ex"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 366,
+            "modelName": "fire_ex",
+            "txdName": "fire_ex"
+          }
+        ]
+      },
+      {
+        "modelId": 367,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 367,
+            "modelName": "camera",
+            "txdName": "camera"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 367,
+            "modelName": "camera",
+            "txdName": "camera"
+          }
+        ]
+      },
+      {
+        "modelId": 368,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 368,
+            "modelName": "nvgoggles",
+            "txdName": "nvgoggles"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 368,
+            "modelName": "nvgoggles",
+            "txdName": "nvgoggles"
+          }
+        ]
+      },
+      {
+        "modelId": 369,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 369,
+            "modelName": "irgoggles",
+            "txdName": "irgoggles"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 369,
+            "modelName": "irgoggles",
+            "txdName": "irgoggles"
+          }
+        ]
+      },
+      {
+        "modelId": 370,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 370,
+            "modelName": "jetpack",
+            "txdName": "jetpack"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 370,
+            "modelName": "jetpack",
+            "txdName": "jetpack"
+          }
+        ]
+      },
+      {
+        "modelId": 371,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 371,
+            "modelName": "gun_para",
+            "txdName": "gun_para"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 371,
+            "modelName": "gun_para",
+            "txdName": "gun_para"
+          }
+        ]
+      },
+      {
+        "modelId": 372,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 372,
+            "modelName": "tec9",
+            "txdName": "tec9"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 372,
+            "modelName": "tec9",
+            "txdName": "tec9"
+          }
+        ]
+      },
+      {
+        "modelId": 373,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 373,
+            "modelName": "armour",
+            "txdName": "armour"
+          },
+          {
+            "file": "default.ide",
+            "section": "weap",
+            "modelId": 373,
+            "modelName": "armour",
+            "txdName": "armour"
+          }
+        ]
+      },
+      {
+        "modelId": 384,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 384,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 384,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 385,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 385,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 385,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 386,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 386,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 386,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 387,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 387,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 387,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 388,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 388,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 388,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 389,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 389,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 389,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 390,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 390,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 390,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 391,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 391,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 391,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 392,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 392,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 392,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 393,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 393,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 393,
+            "modelName": "clothes01",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 394,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 394,
+            "modelName": "SHANDL",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 394,
+            "modelName": "SHANDL",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 395,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 395,
+            "modelName": "SHANDR",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 395,
+            "modelName": "SHANDR",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 396,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 396,
+            "modelName": "FHANDL",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 396,
+            "modelName": "FHANDL",
+            "txdName": "generic"
+          }
+        ]
+      },
+      {
+        "modelId": 397,
+        "entries": [
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 397,
+            "modelName": "FHANDR",
+            "txdName": "generic"
+          },
+          {
+            "file": "default.ide",
+            "section": "hier",
+            "modelId": 397,
+            "modelName": "FHANDR",
+            "txdName": "generic"
+          }
+        ]
+      }
+    ],
+    "dffResolved": 12732,
+    "txdResolved": 12681,
+    "colResolved": 0,
+    "missingDffCount": 1974,
+    "missingTxdCount": 2025,
+    "missingColCount": 14706,
+    "missingDffSample": [
+      {
+        "modelId": 0,
+        "modelName": "null",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 290,
+        "modelName": "special01",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 291,
+        "modelName": "special02",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 292,
+        "modelName": "special03",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 293,
+        "modelName": "special04",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 294,
+        "modelName": "special05",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 295,
+        "modelName": "special06",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 296,
+        "modelName": "special07",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 297,
+        "modelName": "special08",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 298,
+        "modelName": "special09",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 299,
+        "modelName": "special10",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 300,
+        "modelName": "cutobj01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 300,
+        "modelName": "cutobj01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 301,
+        "modelName": "cutobj02",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 301,
+        "modelName": "cutobj02",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 302,
+        "modelName": "cutobj03",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 302,
+        "modelName": "cutobj03",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 303,
+        "modelName": "cutobj04",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 303,
+        "modelName": "cutobj04",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 304,
+        "modelName": "cutobj05",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 304,
+        "modelName": "cutobj05",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 305,
+        "modelName": "cutobj06",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 305,
+        "modelName": "cutobj06",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 306,
+        "modelName": "cutobj07",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 306,
+        "modelName": "cutobj07",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 307,
+        "modelName": "cutobj08",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 307,
+        "modelName": "cutobj08",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 308,
+        "modelName": "cutobj09",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 308,
+        "modelName": "cutobj09",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 309,
+        "modelName": "cutobj10",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 309,
+        "modelName": "cutobj10",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 310,
+        "modelName": "cutobj11",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 310,
+        "modelName": "cutobj11",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 311,
+        "modelName": "cutobj12",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 311,
+        "modelName": "cutobj12",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 312,
+        "modelName": "cutobj13",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 312,
+        "modelName": "cutobj13",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 313,
+        "modelName": "cutobj14",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 313,
+        "modelName": "cutobj14",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 314,
+        "modelName": "cutobj15",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 314,
+        "modelName": "cutobj15",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 315,
+        "modelName": "cutobj16",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 315,
+        "modelName": "cutobj16",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 316,
+        "modelName": "cutobj17",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 316,
+        "modelName": "cutobj17",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 317,
+        "modelName": "cutobj18",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 317,
+        "modelName": "cutobj18",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 318,
+        "modelName": "cutobj19",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 318,
+        "modelName": "cutobj19",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 319,
+        "modelName": "cutobj20",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 319,
+        "modelName": "cutobj20",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 320,
+        "modelName": "airtrain_vlo",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "objs"
+      },
+      {
+        "modelId": 320,
+        "modelName": "airtrain_vlo",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "objs"
+      },
+      {
+        "modelId": 384,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 384,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 385,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 385,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 386,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 386,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 387,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 387,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 388,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 388,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 389,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 389,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 390,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 390,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 391,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 391,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 392,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 392,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 393,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 393,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 1700,
+        "modelName": "kb_bed_test1",
+        "txdName": "CJ_BEDS",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1701,
+        "modelName": "kb_bed_test2",
+        "txdName": "CJ_MED_BEDS",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1702,
+        "modelName": "kb_couch06",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1703,
+        "modelName": "kb_couch02",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1704,
+        "modelName": "kb_chair03",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1705,
+        "modelName": "kb_chair04",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1706,
+        "modelName": "kb_couch03",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1707,
+        "modelName": "kb_couch01",
+        "txdName": "kb_carcouch",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1708,
+        "modelName": "kb_chair02",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1709,
+        "modelName": "kb_couch08",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1710,
+        "modelName": "kb_couch07",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1711,
+        "modelName": "kb_chair01",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1712,
+        "modelName": "kb_couch05",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1713,
+        "modelName": "kb_couch04",
+        "txdName": "kbcouch1",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1714,
+        "modelName": "kb_swivelchair1",
+        "txdName": "CJ_OFFICE",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1715,
+        "modelName": "kb_swivelchair2",
+        "txdName": "CJ_OFFICE",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1716,
+        "modelName": "kb_slot_stool",
+        "txdName": "CJ_seating",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1717,
+        "modelName": "telly_low_test",
+        "txdName": "cj_TV",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1718,
+        "modelName": "snesish",
+        "txdName": "cj_electrical",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1719,
+        "modelName": "LOW_CONSOLE",
+        "txdName": "cj_electrical",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1720,
+        "modelName": "rest_chair",
+        "txdName": "CJ_seating",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1721,
+        "modelName": "est_chair1",
+        "txdName": "CJ_OFFICE",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1722,
+        "modelName": "off_chairnu",
+        "txdName": "CJ_OFFICE",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1723,
+        "modelName": "mrk_seating1",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1724,
+        "modelName": "mrk_seating1b",
+        "txdName": "kb_parker",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1725,
+        "modelName": "mrk_bed1",
+        "txdName": "CJ_MED_BEDS",
+        "file": "props.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1726,
+        "modelName": "mrk_seating2",
+        "txdName": "mrk_couches2",
+        "file": "props.IDE",
+        "section": "objs"
+      }
+    ],
+    "missingTxdSample": [
+      {
+        "modelId": 0,
+        "modelName": "null",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 290,
+        "modelName": "special01",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 291,
+        "modelName": "special02",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 292,
+        "modelName": "special03",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 293,
+        "modelName": "special04",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 294,
+        "modelName": "special05",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 295,
+        "modelName": "special06",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 296,
+        "modelName": "special07",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 297,
+        "modelName": "special08",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 298,
+        "modelName": "special09",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 299,
+        "modelName": "special10",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 300,
+        "modelName": "cutobj01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 300,
+        "modelName": "cutobj01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 301,
+        "modelName": "cutobj02",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 301,
+        "modelName": "cutobj02",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 302,
+        "modelName": "cutobj03",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 302,
+        "modelName": "cutobj03",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 303,
+        "modelName": "cutobj04",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 303,
+        "modelName": "cutobj04",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 304,
+        "modelName": "cutobj05",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 304,
+        "modelName": "cutobj05",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 305,
+        "modelName": "cutobj06",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 305,
+        "modelName": "cutobj06",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 306,
+        "modelName": "cutobj07",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 306,
+        "modelName": "cutobj07",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 307,
+        "modelName": "cutobj08",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 307,
+        "modelName": "cutobj08",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 308,
+        "modelName": "cutobj09",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 308,
+        "modelName": "cutobj09",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 309,
+        "modelName": "cutobj10",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 309,
+        "modelName": "cutobj10",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 310,
+        "modelName": "cutobj11",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 310,
+        "modelName": "cutobj11",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 311,
+        "modelName": "cutobj12",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 311,
+        "modelName": "cutobj12",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 312,
+        "modelName": "cutobj13",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 312,
+        "modelName": "cutobj13",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 313,
+        "modelName": "cutobj14",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 313,
+        "modelName": "cutobj14",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 314,
+        "modelName": "cutobj15",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 314,
+        "modelName": "cutobj15",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 315,
+        "modelName": "cutobj16",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 315,
+        "modelName": "cutobj16",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 316,
+        "modelName": "cutobj17",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 316,
+        "modelName": "cutobj17",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 317,
+        "modelName": "cutobj18",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 317,
+        "modelName": "cutobj18",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 318,
+        "modelName": "cutobj19",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 318,
+        "modelName": "cutobj19",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 319,
+        "modelName": "cutobj20",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 319,
+        "modelName": "cutobj20",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 320,
+        "modelName": "airtrain_vlo",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "objs"
+      },
+      {
+        "modelId": 320,
+        "modelName": "airtrain_vlo",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "objs"
+      },
+      {
+        "modelId": 384,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 384,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 385,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 385,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 386,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 386,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 387,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 387,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 388,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 388,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 389,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 389,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 390,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 390,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 391,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 391,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 392,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 392,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 393,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 393,
+        "modelName": "clothes01",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 394,
+        "modelName": "SHANDL",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 394,
+        "modelName": "SHANDL",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 395,
+        "modelName": "SHANDR",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 395,
+        "modelName": "SHANDR",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 396,
+        "modelName": "FHANDL",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 396,
+        "modelName": "FHANDL",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 397,
+        "modelName": "FHANDR",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 397,
+        "modelName": "FHANDR",
+        "txdName": "generic",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 1000,
+        "modelName": "spl_b_mar_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1001,
+        "modelName": "spl_b_bab_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1002,
+        "modelName": "spl_b_bar_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1003,
+        "modelName": "spl_b_mab_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1004,
+        "modelName": "bnt_b_sc_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1005,
+        "modelName": "bnt_b_sc_l",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1006,
+        "modelName": "rf_b_sc_r",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1007,
+        "modelName": "wg_l_b_ssk",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1008,
+        "modelName": "nto_b_l",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1009,
+        "modelName": "nto_b_s",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1010,
+        "modelName": "nto_b_tw",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1011,
+        "modelName": "bnt_b_sc_p_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1012,
+        "modelName": "bnt_b_sc_p_l",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1013,
+        "modelName": "lgt_b_rspt",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1014,
+        "modelName": "spl_b_bar_l",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1015,
+        "modelName": "spl_b_bbr_l",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1016,
+        "modelName": "spl_b_bbr_m",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1017,
+        "modelName": "wg_r_b_ssk",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      },
+      {
+        "modelId": 1018,
+        "modelName": "exh_b_ts",
+        "txdName": "vehicle",
+        "file": "veh_mods.IDE",
+        "section": "objs"
+      }
+    ],
+    "missingColSample": [
+      {
+        "modelId": 0,
+        "modelName": "null",
+        "txdName": "generic",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 1,
+        "modelName": "csplay",
+        "txdName": "player",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 1,
+        "modelName": "csplay",
+        "txdName": "player",
+        "file": "default.ide",
+        "section": "hier"
+      },
+      {
+        "modelId": 7,
+        "modelName": "male01",
+        "txdName": "male01",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 9,
+        "modelName": "BFORI",
+        "txdName": "BFORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 10,
+        "modelName": "BFOST",
+        "txdName": "BFOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 11,
+        "modelName": "VBFYCRP",
+        "txdName": "VBFYCRP",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 12,
+        "modelName": "BFYRI",
+        "txdName": "BFYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 13,
+        "modelName": "BFYST",
+        "txdName": "BFYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 14,
+        "modelName": "BMORI",
+        "txdName": "bmori",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 15,
+        "modelName": "BMOST",
+        "txdName": "bmost",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 16,
+        "modelName": "BMYAP",
+        "txdName": "BMYAP",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 17,
+        "modelName": "BMYBU",
+        "txdName": "BMYBU",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 18,
+        "modelName": "BMYBE",
+        "txdName": "BMYBE",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 19,
+        "modelName": "BMYDJ",
+        "txdName": "BMYDJ",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 20,
+        "modelName": "BMYRI",
+        "txdName": "BMYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 21,
+        "modelName": "BMYCR",
+        "txdName": "BMYCR",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 22,
+        "modelName": "BMYST",
+        "txdName": "BMYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 23,
+        "modelName": "WMYBMX",
+        "txdName": "WMYBMX",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 24,
+        "modelName": "WBDYG1",
+        "txdName": "WBDYG1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 25,
+        "modelName": "WBDYG2",
+        "txdName": "WBDYG2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 26,
+        "modelName": "WMYBP",
+        "txdName": "WMYBP",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 27,
+        "modelName": "WMYCON",
+        "txdName": "WMYCON",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 28,
+        "modelName": "BMYDRUG",
+        "txdName": "BMYdrug",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 29,
+        "modelName": "WMYDRUG",
+        "txdName": "WMYdrug",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 30,
+        "modelName": "HMYDRUG",
+        "txdName": "HMYdrug",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 31,
+        "modelName": "DWFOLC",
+        "txdName": "dwfolc",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 32,
+        "modelName": "DWMOLC1",
+        "txdName": "dwmolc1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 33,
+        "modelName": "DWMOLC2",
+        "txdName": "dwmolc2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 34,
+        "modelName": "DWMYLC1",
+        "txdName": "dwmylc1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 35,
+        "modelName": "HMOGAR",
+        "txdName": "HMOgar",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 36,
+        "modelName": "WMYGOL1",
+        "txdName": "WMYgol1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 37,
+        "modelName": "WMYGOL2",
+        "txdName": "WMYgol2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 38,
+        "modelName": "HFORI",
+        "txdName": "hfori",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 39,
+        "modelName": "HFOST",
+        "txdName": "hfost",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 40,
+        "modelName": "HFYRI",
+        "txdName": "HFYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 41,
+        "modelName": "HFYST",
+        "txdName": "HFYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 43,
+        "modelName": "HMORI",
+        "txdName": "HMORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 44,
+        "modelName": "HMOST",
+        "txdName": "HMOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 45,
+        "modelName": "HMYBE",
+        "txdName": "HMYBE",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 46,
+        "modelName": "HMYRI",
+        "txdName": "HMYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 47,
+        "modelName": "HMYCR",
+        "txdName": "HMYCR",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 48,
+        "modelName": "HMYST",
+        "txdName": "HMYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 49,
+        "modelName": "OMOKUNG",
+        "txdName": "OMOkung",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 50,
+        "modelName": "WMYMECH",
+        "txdName": "WMYMECH",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 51,
+        "modelName": "BMYMOUN",
+        "txdName": "BMYMOUN",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 52,
+        "modelName": "WMYMOUN",
+        "txdName": "WMYMOUN",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 53,
+        "modelName": "OFORI",
+        "txdName": "OFORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 54,
+        "modelName": "OFOST",
+        "txdName": "OFOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 55,
+        "modelName": "OFYRI",
+        "txdName": "OFYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 56,
+        "modelName": "OFYST",
+        "txdName": "OFYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 57,
+        "modelName": "OMORI",
+        "txdName": "OMORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 58,
+        "modelName": "OMOST",
+        "txdName": "OMOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 59,
+        "modelName": "OMYRI",
+        "txdName": "OMYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 60,
+        "modelName": "OMYST",
+        "txdName": "OMYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 61,
+        "modelName": "WMYPLT",
+        "txdName": "WMYPLT",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 62,
+        "modelName": "WMOPJ",
+        "txdName": "WMOpj",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 63,
+        "modelName": "BFYPRO",
+        "txdName": "BFYPRO",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 64,
+        "modelName": "HFYPRO",
+        "txdName": "HFYPRO",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 66,
+        "modelName": "BMYPOL1",
+        "txdName": "BMYpol1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 67,
+        "modelName": "BMYPOL2",
+        "txdName": "BMYpol2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 68,
+        "modelName": "WMOPREA",
+        "txdName": "WMOprea",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 69,
+        "modelName": "SBFYST",
+        "txdName": "sbfyst",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 70,
+        "modelName": "WMOSCI",
+        "txdName": "WMOsci",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 71,
+        "modelName": "WMYSGRD",
+        "txdName": "WMYSGRD",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 72,
+        "modelName": "SWMYHP1",
+        "txdName": "SWMYhp1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 73,
+        "modelName": "SWMYHP2",
+        "txdName": "SWMYhp2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 75,
+        "modelName": "SWFOPRO",
+        "txdName": "sWFOpro",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 76,
+        "modelName": "WFYSTEW",
+        "txdName": "WFYSTEW",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 77,
+        "modelName": "SWMOTR1",
+        "txdName": "sWMOtr1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 78,
+        "modelName": "WMOTR1",
+        "txdName": "WMOTR1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 79,
+        "modelName": "BMOTR1",
+        "txdName": "BMOTR1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 80,
+        "modelName": "VBMYBOX",
+        "txdName": "VBMYbox",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 81,
+        "modelName": "VWMYBOX",
+        "txdName": "VWMYbox",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 82,
+        "modelName": "VHMYELV",
+        "txdName": "VHMYELV",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 83,
+        "modelName": "VBMYELV",
+        "txdName": "VBMYELV",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 84,
+        "modelName": "VIMYELV",
+        "txdName": "VIMYELV",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 85,
+        "modelName": "VWFYPRO",
+        "txdName": "VWFYPRO",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 87,
+        "modelName": "VWFYST1",
+        "txdName": "VWFYST1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 88,
+        "modelName": "WFORI",
+        "txdName": "WFORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 89,
+        "modelName": "WFOST",
+        "txdName": "WFOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 90,
+        "modelName": "WFYJG",
+        "txdName": "WFYJG",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 91,
+        "modelName": "WFYRI",
+        "txdName": "WFYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 92,
+        "modelName": "WFYRO",
+        "txdName": "WFYRO",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 93,
+        "modelName": "WFYST",
+        "txdName": "WFYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 94,
+        "modelName": "WMORI",
+        "txdName": "WMORI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 95,
+        "modelName": "WMOST",
+        "txdName": "WMOST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 96,
+        "modelName": "WMYJG",
+        "txdName": "WMYJG",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 97,
+        "modelName": "WMYLG",
+        "txdName": "WMYlG",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 98,
+        "modelName": "WMYRI",
+        "txdName": "WMYRI",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 99,
+        "modelName": "WMYRO",
+        "txdName": "WMYRO",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 100,
+        "modelName": "WMYCR",
+        "txdName": "WMYCR",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 101,
+        "modelName": "WMYST",
+        "txdName": "WMYST",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 102,
+        "modelName": "BALLAS1",
+        "txdName": "BALLAS1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 103,
+        "modelName": "BALLAS2",
+        "txdName": "BALLAS2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 104,
+        "modelName": "BALLAS3",
+        "txdName": "BALLAS3",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 105,
+        "modelName": "FAM1",
+        "txdName": "FAM1",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 106,
+        "modelName": "FAM2",
+        "txdName": "FAM2",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 107,
+        "modelName": "FAM3",
+        "txdName": "FAM3",
+        "file": "peds.ide",
+        "section": "peds"
+      },
+      {
+        "modelId": 108,
+        "modelName": "LSV1",
+        "txdName": "LSV1",
+        "file": "peds.ide",
+        "section": "peds"
+      }
+    ],
+    "missingBySource": [
+      {
+        "file": "LAe.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 293
+      },
+      {
+        "file": "LAe2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 477
+      },
+      {
+        "file": "LAhills.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 219
+      },
+      {
+        "file": "LAn.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 265
+      },
+      {
+        "file": "LAn2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 213
+      },
+      {
+        "file": "LAs.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 283
+      },
+      {
+        "file": "LAs2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 271
+      },
+      {
+        "file": "LAw.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 222
+      },
+      {
+        "file": "LAw2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 245
+      },
+      {
+        "file": "LAwn.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 308
+      },
+      {
+        "file": "LAxref.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 227
+      },
+      {
+        "file": "SFe.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 411
+      },
+      {
+        "file": "SFn.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 273
+      },
+      {
+        "file": "SFs.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 430
+      },
+      {
+        "file": "SFse.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 668
+      },
+      {
+        "file": "SFw.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 418
+      },
+      {
+        "file": "SFxref.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 101
+      },
+      {
+        "file": "barriers.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 33
+      },
+      {
+        "file": "countN2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 791
+      },
+      {
+        "file": "countryE.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 764
+      },
+      {
+        "file": "countryN.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 262
+      },
+      {
+        "file": "countryS.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 431
+      },
+      {
+        "file": "countryW.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 475
+      },
+      {
+        "file": "counxref.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 193
+      },
+      {
+        "file": "default.ide",
+        "missingDff": 62,
+        "missingTxd": 70,
+        "missingCol": 172
+      },
+      {
+        "file": "dynamic.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 119
+      },
+      {
+        "file": "dynamic2.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 246
+      },
+      {
+        "file": "gen_int1.IDE",
+        "missingDff": 37,
+        "missingTxd": 37,
+        "missingCol": 37
+      },
+      {
+        "file": "gen_int2.IDE",
+        "missingDff": 29,
+        "missingTxd": 29,
+        "missingCol": 29
+      },
+      {
+        "file": "gen_int3.IDE",
+        "missingDff": 72,
+        "missingTxd": 72,
+        "missingCol": 72
+      },
+      {
+        "file": "gen_int4.IDE",
+        "missingDff": 59,
+        "missingTxd": 59,
+        "missingCol": 59
+      },
+      {
+        "file": "gen_int5.IDE",
+        "missingDff": 106,
+        "missingTxd": 106,
+        "missingCol": 106
+      },
+      {
+        "file": "gen_intb.IDE",
+        "missingDff": 31,
+        "missingTxd": 31,
+        "missingCol": 31
+      },
+      {
+        "file": "int_LA.IDE",
+        "missingDff": 146,
+        "missingTxd": 146,
+        "missingCol": 146
+      },
+      {
+        "file": "int_SF.IDE",
+        "missingDff": 28,
+        "missingTxd": 28,
+        "missingCol": 28
+      },
+      {
+        "file": "int_cont.IDE",
+        "missingDff": 8,
+        "missingTxd": 8,
+        "missingCol": 8
+      },
+      {
+        "file": "int_veg.IDE",
+        "missingDff": 84,
+        "missingTxd": 84,
+        "missingCol": 84
+      },
+      {
+        "file": "levelmap.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 84
+      },
+      {
+        "file": "levelxre.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 251
+      },
+      {
+        "file": "multiobj.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 125
+      },
+      {
+        "file": "peds.ide",
+        "missingDff": 11,
+        "missingTxd": 11,
+        "missingCol": 276
+      },
+      {
+        "file": "procobj.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 107
+      },
+      {
+        "file": "propext.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 55
+      },
+      {
+        "file": "props.IDE",
+        "missingDff": 660,
+        "missingTxd": 657,
+        "missingCol": 660
+      },
+      {
+        "file": "props2.IDE",
+        "missingDff": 523,
+        "missingTxd": 521,
+        "missingCol": 523
+      },
+      {
+        "file": "savehous.IDE",
+        "missingDff": 40,
+        "missingTxd": 40,
+        "missingCol": 40
+      },
+      {
+        "file": "seabed.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 302
+      },
+      {
+        "file": "stadint.IDE",
+        "missingDff": 78,
+        "missingTxd": 78,
+        "missingCol": 78
+      },
+      {
+        "file": "vegasE.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 804
+      },
+      {
+        "file": "vegasN.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 530
+      },
+      {
+        "file": "vegasS.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 412
+      },
+      {
+        "file": "vegasW.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 559
+      },
+      {
+        "file": "vegaxref.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 125
+      },
+      {
+        "file": "vegepart.IDE",
+        "missingDff": 0,
+        "missingTxd": 0,
+        "missingCol": 171
+      },
+      {
+        "file": "veh_mods.IDE",
+        "missingDff": 0,
+        "missingTxd": 48,
+        "missingCol": 194
+      }
+    ],
+    "dffTotal": 12964,
+    "dffWithIde": 12677,
+    "unresolvedDffCount": 287,
+    "unresolvedDffSample": [
+      "admiral.dff",
+      "airtrain.dff",
+      "alpha.dff",
+      "ambulan.dff",
+      "andre.dff",
+      "androm.dff",
+      "artict1.dff",
+      "artict2.dff",
+      "artict3.dff",
+      "at400.dff",
+      "bagboxa.dff",
+      "bagboxb.dff",
+      "baggage.dff",
+      "bandito.dff",
+      "banshee.dff",
+      "barracks.dff",
+      "bb.dff",
+      "bbthin.dff",
+      "beagle.dff",
+      "benson.dff",
+      "bf400.dff",
+      "bfinject.dff",
+      "bike.dff",
+      "blade.dff",
+      "blistac.dff",
+      "bloodra.dff",
+      "bloodrb.dff",
+      "bmx.dff",
+      "bobcat.dff",
+      "bones.dff",
+      "boxburg.dff",
+      "boxville.dff",
+      "bravura.dff",
+      "broadway.dff",
+      "buccanee.dff",
+      "buffalo.dff",
+      "bullet.dff",
+      "burrito.dff",
+      "bus.dff",
+      "cabbie.dff",
+      "caddy.dff",
+      "cadrona.dff",
+      "camper.dff",
+      "cargobob.dff",
+      "cat.dff",
+      "cdeput.dff",
+      "cement.dff",
+      "cesar.dff",
+      "cheetah.dff",
+      "claude.dff",
+      "clover.dff",
+      "club.dff",
+      "coach.dff",
+      "coastg.dff",
+      "combine.dff",
+      "comet.dff",
+      "copbike.dff",
+      "copcarla.dff",
+      "copcarru.dff",
+      "copcarsf.dff",
+      "copcarvg.dff",
+      "copgrl1.dff",
+      "copgrl2.dff",
+      "crogrl1.dff",
+      "crogrl2.dff",
+      "cropdust.dff",
+      "dft30.dff",
+      "dinghy.dff",
+      "dodo.dff",
+      "dozer.dff",
+      "dumper.dff",
+      "duneride.dff",
+      "dwayne.dff",
+      "elegant.dff",
+      "elegy.dff",
+      "emmet.dff",
+      "emperor.dff",
+      "enforcer.dff",
+      "esperant.dff",
+      "euros.dff",
+      "faggio.dff",
+      "farmtr1.dff",
+      "fbiranch.dff",
+      "fbitruck.dff",
+      "fcr900.dff",
+      "feltzer.dff",
+      "firela.dff",
+      "firetruk.dff",
+      "flash.dff",
+      "flatbed.dff",
+      "flowerb.dff",
+      "forelli.dff",
+      "forklift.dff",
+      "fortune.dff",
+      "freeway.dff",
+      "freibox.dff",
+      "freiflat.dff",
+      "freight.dff",
+      "gangrl1.dff",
+      "gangrl2.dff"
+    ],
+    "coveragePct": 97.78617710583153
+  }
+}
