@@ -50,6 +50,19 @@ investigasi Windows di awal tiap item.
 
 ## P6-1. Asset discovery multi-IMG
 
+**Status: selesai dan tervalidasi di Windows (27 Des 2026).** Discovery
+menemukan 6 arsip (carrec, script, cutscene, gta3, gta_int, player);
+scan 5 arsip baru + re-impor 57 IDE menurunkan DFF missing 1.974 → 73
+dan TXD missing 2.025 → 129. Hipotesis `gta_int.img` (2.484 entry)
+terbukti sebagai rumah aset interior. Sisa 202 missing tidak ada di
+arsip ter-scan maupun file lepas yang diperiksa, berasal dari
+default.ide (132), veh_mods.IDE (48), peds.ide (22) — dicatat apa
+adanya, tidak difabrikasi. Bentrok nama antar-arsip: 6 (barrier.txd,
+changeme.txd, kbmiscfrn1.txd, lawest1.txd di gta_int vs gta3;
+coach.dff/txd di player vs gta3), dilaporkan saja untuk P6-3.
+Bukti: `IMG_DISCOVERY_REPORT.md` + `validation/img-discovery.json`
+hasil run Bent.
+
 **Tujuan:** membuktikan di mana 1.974 DFF + 2.025 TXD interior berada —
 IMG lain, direktori lain, atau memang tidak ada — tanpa data palsu.
 
