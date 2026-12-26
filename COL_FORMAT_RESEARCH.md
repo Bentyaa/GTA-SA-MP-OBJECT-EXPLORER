@@ -174,7 +174,10 @@ group that cannot be split further).
 ### 4.5 COL3 shadow mesh (flag bit 16, 574 entries)
 
 * `numShadowFaces` is a **u32** at 0x6C (not u16).
-* Shadow vertices: `offsetShadowVertices … offsetShadowFaces`, 6 B each.
+* Shadow vertices: `offsetShadowVertices … offsetShadowFaces`, 6 B each,
+  with the same 2-byte alignment pad as the mesh array when the shadow
+  vertex count is odd (region = `6·N + 2`; 142 corpus models, confirmed by
+  the Phase 5 Windows `validate:col` run 2026-12-26).
 * Shadow faces: `offsetShadowFaces`, `numShadowFaces × 8 B`.
 * Verified: for every shadow entry the shadow face array ends **exactly** at
   the entry end (the shadow mesh is the last section) and all indices are in

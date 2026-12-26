@@ -671,10 +671,13 @@ fn parse_body(entry: &[u8], h: &ParsedHeader, header_end: usize) -> Result<ColBo
             ));
         }
         let sv_bytes = sf_start - sv_start;
-        if sv_bytes == 0 || sv_bytes % VERTEX_BYTES != 0 {
-            return Err(format!("region shadow vertex {sv_bytes} B bukan 6*N"));
+        // Same 2-byte alignment pad as the mesh vertex array: an odd shadow
+        // vertex count makes the region 6*N + 2 (142 corpus models).
+        let sv_pad = sv_bytes % VERTEX_BYTES;
+        if (sv_pad != 0 && sv_pad != 2) || sv_bytes <= sv_pad {
+            return Err(format!("region shadow vertex {sv_bytes} B bukan 6*N (+2 pad)"));
         }
-        let sv_count = sv_bytes / VERTEX_BYTES;
+        let sv_count = (sv_bytes - sv_pad) / VERTEX_BYTES;
         if sv_count > MAX_VERTICES {
             return Err(format!(
                 "jumlah shadow vertex {sv_count} melebihi batas {MAX_VERTICES}"
@@ -971,7 +974,10 @@ mod tests {
         groups.extend(1u32.to_le_bytes());
         s.groups = Some(groups);
         s.shadow_n = 1;
+        // Odd shadow vertex count → same 2-byte alignment pad as the mesh
+        // array (142 real corpus models, e.g. ne_bit_15: region 272 B).
         s.shadow_vertices = mesh_vertices(&[[0, 0, 0], [128, 0, 0], [0, 128, 0]]);
+        s.shadow_vertices.extend([0u8, 0u8]);
         s.shadow_faces = face(0, 1, 2, 0, 0);
         let bytes = build(&s);
         let archive = parse(&bytes).expect("parse");
