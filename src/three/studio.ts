@@ -1173,7 +1173,10 @@ export class Studio3D {
     let drag: { x: number; y: number };
 
     if (axis === "uniform") {
-      press = c;
+      // Press slightly off-centre, still on the centre box: starting exactly
+      // at the centre makes TransformControls' uniform scale explode
+      // (near-zero start distance), as the Windows validation showed.
+      press = { x: c.x + 10, y: c.y - 10 };
       drag = { x: c.x + pixels * 0.7, y: c.y - pixels * 0.7 };
     } else if (mode === "rotate") {
       // Radial direction in the ring plane, chosen for screen visibility.

@@ -16,7 +16,7 @@
 //   translate x -> GTA x increases;  translate y -> GTA z increases;
 //   translate z -> GTA y DECREASES (opposite direction).
 //   rotate x -> rx, rotate y -> rz, rotate z -> ry (dominant component).
-//   scale x -> sx, scale y -> sz, scale z -> sy; uniform -> sx=sy=sz.
+//   scale x -> sx, scale y -> sy, scale z -> sz (local axes); uniform -> sx=sy=sz.
 // Local space: object rz=90, translate local x -> GTA y increases.
 //
 // Cases: translate x/y/z world, rotate x/y/z, scale x/y/z, uniform scale,
@@ -252,8 +252,9 @@ await runMain("validate-gizmo", async () => {
     await runCase(rotateCase("y", "rz"));
     await runCase(rotateCase("z", "ry"));
     await runCase(scaleCase("x", "sx"));
-    await runCase(scaleCase("y", "sz"));
-    await runCase(scaleCase("z", "sy"));
+    # Scale handles are local: probe axis y/z map to item sy/sz (local GTA axes).
+    await runCase(scaleCase("y", "sy"));
+    await runCase(scaleCase("z", "sz"));
     await runCase({
       name: "scale-uniform-world",
       mode: "scale",

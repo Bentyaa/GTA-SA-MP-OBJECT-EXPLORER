@@ -95,8 +95,8 @@ function near(a, b, eps = 1e-4) {
   }
   const uniform = s.gizmoProbe({ mode: "scale", axis: "uniform", pixels: 60 });
   check(
-    "probe uniform press at centre",
-    near(uniform.pressX, uniform.cx, 0.01) && near(uniform.pressY, uniform.cy, 0.01),
+    "probe uniform press near centre (off-centre by design)",
+    near(uniform.pressX, uniform.cx + 10, 0.01) && near(uniform.pressY, uniform.cy - 10, 0.01),
   );
 
   // Local space: GTA rz=90 maps to a Three Y rotation; the local X handle
