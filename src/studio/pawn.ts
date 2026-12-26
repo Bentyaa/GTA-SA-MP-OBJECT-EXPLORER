@@ -1,4 +1,6 @@
-// Pawn exporter for the Mapping Studio.
+// Pawn exporter for the Mapping Studio + the single shared Pawn call
+// generator used by both the Studio exporter and the viewer Inspector
+// (Phase 6 P6-4; see PAWN_COMPATIBILITY_AUDIT.md).
 //
 // Function signatures below are verified against upstream sources:
 //  * open.mp docs / SA-MP Wiki:
@@ -17,6 +19,36 @@
 // SA-MP, open.mp and streamer 2.9.6 have NO scale parameter/native for objects.
 // Scale is a preview-only property: an object with scale != 1 is still written
 // to the code (without scale) and reported in `warnings` + a trailing comment.
+//
+// Material / material-text / collision are NOT exported (P6-4 decision
+// 27 Dec 2026: material is a separate stage awaiting Bent's decision, and
+// no collision toggle is built). The export header states this explicitly;
+// users can add SetObjectMaterial etc. manually after capturing the return
+// value themselves.
+//
+// Validation rules (audit B1-B5, R1-R7; nothing is changed silently):
+//  * Non-finite coordinates/rotation: object skipped with a recorded
+//    reason, never silently exported as 0.
+//  * modelId 0: skipped with a recorded reason (server behaviour for
+//    model 0 is unverified, so it is never exported silently).
+//  * Non-finite global parameters (player/world/interior/area/priority/
+//    distances): export throws a clear error instead of emitting an
+//    invalid literal. Only parameters the chosen target uses are checked.
+//  * Streamer streamdistance < 0 is the documented "static" behaviour
+//    (always visible): exported as-is with a recorded note.
+//  * Draw distance < 0 is unverified: never emitted; the documented
+//    default (omitted for samp/player, 0.0 for streamer) is used and a
+//    warning is recorded.
+//  * Rotation is normalized to [0, 360); a warning records any change.
+//  * samp/player exports above MAX_OBJECTS (1000) carry a footer warning.
+//  * Coordinates beyond the normal map boundary (|x| or |y| > 3000),
+//    interior ids outside the documented 0..255 (-1 = all interiors for
+//    streamer), other negative ids below the documented -1 default,
+//    streamdistance 0 / > 600, precision 0 / clamped precision, and
+//    truncated non-integer parameters are all recorded as warnings.
+//    Ranges the audit could not verify (world/player/area upper bounds,
+//    priority range, modelId upper bound) are deliberately NOT invented;
+//    they are documented as unverified in PAWN_COMPATIBILITY_AUDIT.md.
 
 export type PawnTarget = "samp" | "player" | "streamer" | "streamer-ex";
 
@@ -39,22 +71,34 @@ export interface PawnExportItem {
   entryName?: string;
 }
 
-export interface PawnExportOptions {
+/** Transform + model for a single generated call (viewer + Studio share this). */
+export interface PawnCallInput {
+  modelId: number | null;
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+
+export interface PawnCallOptions {
   target: PawnTarget;
   /** Decimal places, 0..6. */
   precision: number;
-  /** Emit `// <instance name>` comments above each call. */
-  comments: boolean;
-  /** Emit `// Group: <name>` headers when the group changes. */
-  groupComments: boolean;
-  /** Skip objects hidden in the viewport (default true). */
-  skipInvisible?: boolean;
-  sceneName?: string;
-  /** `playerid` for CreatePlayerObject (default 0). */
+  /**
+   * `playerid` for CreatePlayerObject (default 0). The Studio exporter
+   * writes this literal (retained P6-4 behaviour; Bent has not decided
+   * literal vs variable for the Studio). The viewer passes
+   * `playerIdMode: "variable"` so its single call reads `playerid`,
+   * matching an OnPlayerConnect-style paste context. The difference is
+   * an explicit context parameter, not two generators.
+   */
   playerId?: number;
+  playerIdMode?: "literal" | "variable";
   /** DrawDistance for CreateObject/CreatePlayerObject (0 = omit / default). */
   drawDistance?: number;
-  /** Streamer CreateDynamicObject parameters. */
+  /** Streamer CreateDynamicObject parameters (global for the export). */
   worldId?: number;
   interiorId?: number;
   streamerPlayerId?: number;
@@ -62,6 +106,16 @@ export interface PawnExportOptions {
   streamerDrawDistance?: number;
   areaId?: number;
   priority?: number;
+}
+
+export interface PawnExportOptions extends PawnCallOptions {
+  /** Emit `// <instance name>` comments above each call. */
+  comments: boolean;
+  /** Emit `// Group: <name>` headers when the group changes. */
+  groupComments: boolean;
+  /** Skip objects hidden in the viewport (default true). */
+  skipInvisible?: boolean;
+  sceneName?: string;
 }
 
 export interface SkippedObject {
@@ -78,6 +132,13 @@ export interface PawnExportResult {
   warnings: string[];
 }
 
+export interface PawnCallResult {
+  /** The call line, or null when the input was rejected (see skipReason). */
+  call: string | null;
+  skipReason: string | null;
+  warnings: string[];
+}
+
 export const TARGET_LABELS: Record<PawnTarget, string> = {
   samp: "CreateObject (SA-MP / open.mp)",
   player: "CreatePlayerObject",
@@ -85,23 +146,52 @@ export const TARGET_LABELS: Record<PawnTarget, string> = {
   "streamer-ex": "CreateDynamicObjectEx (streamer)",
 };
 
+/** Documented MAX_OBJECTS for CreateObject/CreatePlayerObject (audit §2.1). */
+export const PAWN_MAX_OBJECTS = 1000;
+
 const STREAMER_OBJECT_SD = 300.0;
 const STREAMER_OBJECT_DD = 0.0;
 const SCALE_EPSILON = 1e-3;
+/** Normal map boundary; camera-collision behaviour changes beyond ±3000. */
+const MAP_BOUNDARY = 3000;
+/** Streamer cell distance default; streamdistance above it loses indexing. */
+const STREAMER_CELL_DISTANCE = 600;
+/** Documented interior count (open.mp Limits: Interiors 256). */
+const MAX_INTERIOR_ID = 255;
 
 function clampPrecision(value: number): number {
   if (!Number.isFinite(value)) return 3;
   return Math.max(0, Math.min(6, Math.round(value)));
 }
 
-/** Fixed-precision number without "-0.000". */
+/** Expands exponential notation ("1e+21") into plain digits. */
+function expandExponential(text: string): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (!match) return text;
+  const [, sign, intPart, fracPart = "", expText] = match;
+  const exp = Number(expText);
+  const digits = intPart + fracPart;
+  const point = intPart.length + exp;
+  if (point <= 0) return `${sign}0.${"0".repeat(-point)}${digits}`;
+  if (point >= digits.length) return `${sign}${digits}${"0".repeat(point - digits.length)}`;
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+/**
+ * Fixed-precision number without "-0.000" and without exponential
+ * notation. Throws on non-finite input instead of silently returning 0
+ * (audit B1): callers must validate/skip before formatting.
+ */
 export function formatPawnNumber(value: number, precision: number): string {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`formatPawnNumber: nilai bukan angka finite (${String(value)})`);
+  }
   const p = clampPrecision(precision);
   const factor = 10 ** p;
-  const safeValue = Number.isFinite(value) ? value : 0;
-  const rounded = Math.round((safeValue + Math.sign(safeValue) * Number.EPSILON) * factor) / factor;
+  const rounded = Math.round((value + Math.sign(value) * Number.EPSILON) * factor) / factor;
   const safe = Object.is(rounded, -0) || Math.abs(rounded) < 0.5 / factor ? 0 : rounded;
-  return safe.toFixed(p);
+  const text = expandExponential(safe.toFixed(p));
+  return p > 0 && !text.includes(".") ? `${text}.${"0".repeat(p)}` : text;
 }
 
 function commentText(raw: string, max = 72): string {
@@ -117,57 +207,281 @@ function hasScale(item: PawnExportItem): boolean {
   );
 }
 
+/** Integer literal without exponential notation; input must be finite. */
 function intText(n: number): string {
-  return String(Math.trunc(n));
+  return BigInt(Math.trunc(n)).toString();
 }
 
-function callFor(
-  item: PawnExportItem,
-  modelId: number,
-  options: PawnExportOptions,
-  precision: number,
-): string {
-  const x = formatPawnNumber(item.x, precision);
-  const y = formatPawnNumber(item.y, precision);
-  const z = formatPawnNumber(item.z, precision);
-  const rx = formatPawnNumber(item.rx, precision);
-  const ry = formatPawnNumber(item.ry, precision);
-  const rz = formatPawnNumber(item.rz, precision);
+/** Normalizes an angle to [0, 360). Input must be finite. */
+export function normalizePawnRotation(degrees: number): number {
+  const wrapped = degrees % 360;
+  const normalized = wrapped < 0 ? wrapped + 360 : wrapped;
+  return Object.is(normalized, -0) ? 0 : normalized;
+}
 
-  switch (options.target) {
+/** Rotation literal: normalized, and a rounded-up 360.000 wraps to 0. */
+function rotationText(degrees: number, precision: number): string {
+  const text = formatPawnNumber(normalizePawnRotation(degrees), precision);
+  return Number(text) >= 360 ? formatPawnNumber(0, precision) : text;
+}
+
+interface ResolvedOptions {
+  target: PawnTarget;
+  precision: number;
+  playerId: number;
+  playerIdMode: "literal" | "variable";
+  drawDistance: number;
+  worldId: number;
+  interiorId: number;
+  streamerPlayerId: number;
+  streamDistance: number;
+  streamerDrawDistance: number;
+  areaId: number;
+  priority: number;
+}
+
+function requireFinite(name: string, value: number): number {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(
+      `Parameter ekspor ${name} bukan angka finite — ekspor dibatalkan, perbaiki nilai parameter tersebut`,
+    );
+  }
+  return value;
+}
+
+function resolveIntParam(
+  name: string,
+  value: number | undefined,
+  fallback: number,
+  warnings: string[],
+): number {
+  const raw = requireFinite(name, value ?? fallback);
+  const truncated = Math.trunc(raw);
+  if (truncated !== raw) {
+    warnings.push(`parameter ${name} ${raw} bukan bilangan bulat — dipotong menjadi ${truncated}`);
+  }
+  return truncated;
+}
+
+/**
+ * Validates the global export parameters for the chosen target and
+ * records every adjustment as a warning. Non-finite values throw.
+ */
+function resolveOptions(options: PawnCallOptions): { resolved: ResolvedOptions; warnings: string[] } {
+  const warnings: string[] = [];
+  const target = options.target;
+  const isStreamer = target === "streamer" || target === "streamer-ex";
+
+  let precision: number;
+  if (!Number.isFinite(options.precision)) {
+    precision = 3;
+    warnings.push("presisi bukan angka finite — memakai presisi default 3");
+  } else {
+    precision = clampPrecision(options.precision);
+    if (precision !== options.precision) {
+      warnings.push(`presisi ${options.precision} di luar rentang 0-6 — memakai presisi ${precision}`);
+    }
+  }
+  if (precision === 0) {
+    warnings.push(
+      "presisi 0 membulatkan koordinat/rotasi ke bilangan bulat (geser sampai 0.5 unit)",
+    );
+  }
+
+  const resolved: ResolvedOptions = {
+    target,
+    precision,
+    playerId: 0,
+    playerIdMode: options.playerIdMode ?? "literal",
+    drawDistance: 0,
+    worldId: -1,
+    interiorId: -1,
+    streamerPlayerId: -1,
+    streamDistance: STREAMER_OBJECT_SD,
+    streamerDrawDistance: STREAMER_OBJECT_DD,
+    areaId: -1,
+    priority: 0,
+  };
+
+  if (target === "player" && resolved.playerIdMode === "literal") {
+    resolved.playerId = resolveIntParam("playerId", options.playerId, 0, warnings);
+    if (resolved.playerId < 0) {
+      warnings.push(
+        `playerId ${resolved.playerId} negatif: tidak ada arti khusus terdokumentasi untuk CreatePlayerObject ` +
+          "(0 adalah player pertama); perilaku server belum terverifikasi",
+      );
+    }
+  }
+
+  if (target === "samp" || target === "player") {
+    resolved.drawDistance = requireFinite("drawDistance", options.drawDistance ?? 0);
+    if (resolved.drawDistance < 0) {
+      warnings.push(
+        `drawDistance ${resolved.drawDistance} negatif belum terverifikasi — parameter dihilangkan ` +
+          "(jarak render default dipakai)",
+      );
+      resolved.drawDistance = 0;
+    }
+  }
+
+  if (isStreamer) {
+    resolved.worldId = resolveIntParam("worldId", options.worldId, -1, warnings);
+    resolved.interiorId = resolveIntParam("interiorId", options.interiorId, -1, warnings);
+    resolved.streamerPlayerId = resolveIntParam(
+      "streamerPlayerId",
+      options.streamerPlayerId,
+      -1,
+      warnings,
+    );
+    resolved.areaId = resolveIntParam("areaId", options.areaId, -1, warnings);
+    resolved.priority = resolveIntParam("priority", options.priority, 0, warnings);
+    resolved.streamDistance = requireFinite(
+      "streamDistance",
+      options.streamDistance ?? STREAMER_OBJECT_SD,
+    );
+    resolved.streamerDrawDistance = requireFinite(
+      "streamerDrawDistance",
+      options.streamerDrawDistance ?? STREAMER_OBJECT_DD,
+    );
+
+    if (resolved.worldId < -1) {
+      warnings.push(
+        `worldId ${resolved.worldId} di bawah default -1 (semua virtual world); perilaku nilai ini belum terverifikasi`,
+      );
+    }
+    if (resolved.interiorId < -1 || resolved.interiorId > MAX_INTERIOR_ID) {
+      warnings.push(
+        `interiorId ${resolved.interiorId} di luar 0-${MAX_INTERIOR_ID} ` +
+          "(-1 = semua interior; batas interiors terdokumentasi 256); perilaku server untuk nilai ini belum terverifikasi",
+      );
+    }
+    if (resolved.streamerPlayerId < -1) {
+      warnings.push(
+        `streamerPlayerId ${resolved.streamerPlayerId} di bawah default -1; perilaku nilai ini belum terverifikasi`,
+      );
+    }
+    if (resolved.areaId < -1) {
+      warnings.push(
+        `areaId ${resolved.areaId} di bawah default -1; perilaku nilai ini belum terverifikasi`,
+      );
+    }
+    if (resolved.streamDistance < 0) {
+      warnings.push(
+        `streamDistance ${resolved.streamDistance} negatif: objek menjadi static resmi streamer ` +
+          "(cek jarak diabaikan, selalu visible) — diekspor apa adanya",
+      );
+    } else if (resolved.streamDistance === 0) {
+      warnings.push(
+        "streamDistance 0 belum terverifikasi (default streamer 300.0) — diekspor apa adanya",
+      );
+    } else if (resolved.streamDistance > STREAMER_CELL_DISTANCE) {
+      warnings.push(
+        `streamDistance ${resolved.streamDistance} melewati cell distance bawaan streamer 600.0: ` +
+          "kehilangan manfaat spatial indexing, performa bisa memburuk",
+      );
+    }
+    if (resolved.streamerDrawDistance < 0) {
+      warnings.push(
+        `streamerDrawDistance ${resolved.streamerDrawDistance} negatif belum terverifikasi — ` +
+          "memakai 0.0 (jarak render bawaan game per objek)",
+      );
+      resolved.streamerDrawDistance = 0;
+    }
+  }
+
+  return { resolved, warnings };
+}
+
+/**
+ * Returns a skip reason when the model/transform cannot be exported
+ * honestly, or null when the input is exportable.
+ */
+function inputSkipReason(input: PawnCallInput): string | null {
+  if (input.modelId === null || typeof input.modelId !== "number" || !Number.isInteger(input.modelId)) {
+    return "Model ID tidak diketahui (tidak ada di IDE)";
+  }
+  if (input.modelId === 0) {
+    return "Model ID 0 tidak diekspor (bukan definisi IDE objek; perilaku server untuk model 0 belum terverifikasi)";
+  }
+  if (input.modelId < 0) {
+    return `Model ID ${input.modelId} negatif tidak diekspor`;
+  }
+  const fields: [string, number][] = [
+    ["x", input.x],
+    ["y", input.y],
+    ["z", input.z],
+    ["rx", input.rx],
+    ["ry", input.ry],
+    ["rz", input.rz],
+  ];
+  const bad = fields.filter(([, v]) => !Number.isFinite(v)).map(([name]) => name);
+  if (bad.length > 0) {
+    return `koordinat/rotasi tidak valid (${bad.join(", ")} bukan angka finite) — tidak diekspor sebagai 0`;
+  }
+  return null;
+}
+
+/** Per-object warnings for an exportable input (rotation, far coords). */
+function inputWarnings(input: PawnCallInput, label: string): string[] {
+  const warnings: string[] = [];
+  const rotations: [string, number][] = [
+    ["rx", input.rx],
+    ["ry", input.ry],
+    ["rz", input.rz],
+  ];
+  const changed = rotations.filter(([, v]) => v < 0 || v >= 360);
+  if (changed.length > 0) {
+    const detail = changed
+      .map(([name, v]) => `${name} ${v} -> ${normalizePawnRotation(v)}`)
+      .join(", ");
+    warnings.push(`[${label}] rotasi dinormalisasi ke rentang 0-360 (${detail})`);
+  }
+  if (Math.abs(input.x) > MAP_BOUNDARY || Math.abs(input.y) > MAP_BOUNDARY) {
+    warnings.push(
+      `[${label}] koordinat (${input.x}, ${input.y}) jauh di luar batas map normal ` +
+        `(${MAP_BOUNDARY}): perilaku camera-collision berubah di sana dan objek praktis tidak terjangkau player`,
+    );
+  }
+  return warnings;
+}
+
+/** Builds one call line from a validated input + resolved options. */
+function buildCall(input: PawnCallInput, modelId: number, r: ResolvedOptions): string {
+  const p = r.precision;
+  const x = formatPawnNumber(input.x, p);
+  const y = formatPawnNumber(input.y, p);
+  const z = formatPawnNumber(input.z, p);
+  const rx = rotationText(input.rx, p);
+  const ry = rotationText(input.ry, p);
+  const rz = rotationText(input.rz, p);
+
+  switch (r.target) {
     case "samp": {
-      const dd = options.drawDistance ?? 0;
-      const tail = dd > 0 ? `, ${formatPawnNumber(dd, precision)}` : "";
+      const tail = r.drawDistance > 0 ? `, ${formatPawnNumber(r.drawDistance, p)}` : "";
       return `CreateObject(${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}${tail});`;
     }
     case "player": {
-      const playerId = Math.trunc(options.playerId ?? 0);
-      const dd = options.drawDistance ?? 0;
-      const tail = dd > 0 ? `, ${formatPawnNumber(dd, precision)}` : "";
-      return `CreatePlayerObject(${intText(playerId)}, ${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}${tail});`;
+      const player = r.playerIdMode === "variable" ? "playerid" : intText(r.playerId);
+      const tail = r.drawDistance > 0 ? `, ${formatPawnNumber(r.drawDistance, p)}` : "";
+      return `CreatePlayerObject(${player}, ${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}${tail});`;
     }
     case "streamer": {
-      const worldId = Math.trunc(options.worldId ?? -1);
-      const interiorId = Math.trunc(options.interiorId ?? -1);
-      const playerId = Math.trunc(options.streamerPlayerId ?? -1);
-      const sd = formatPawnNumber(options.streamDistance ?? STREAMER_OBJECT_SD, precision);
-      const dd = formatPawnNumber(options.streamerDrawDistance ?? STREAMER_OBJECT_DD, precision);
-      const areaId = Math.trunc(options.areaId ?? -1);
-      const priority = Math.trunc(options.priority ?? 0);
-      const tail = areaId !== -1 || priority !== 0 ? `, ${intText(areaId)}, ${intText(priority)}` : "";
-      return `CreateDynamicObject(${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}, ${intText(worldId)}, ${intText(interiorId)}, ${intText(playerId)}, ${sd}, ${dd}${tail});`;
+      const sd = formatPawnNumber(r.streamDistance, p);
+      const dd = formatPawnNumber(r.streamerDrawDistance, p);
+      const tail =
+        r.areaId !== -1 || r.priority !== 0 ? `, ${intText(r.areaId)}, ${intText(r.priority)}` : "";
+      return (
+        `CreateDynamicObject(${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}, ` +
+        `${intText(r.worldId)}, ${intText(r.interiorId)}, ${intText(r.streamerPlayerId)}, ${sd}, ${dd}${tail});`
+      );
     }
     case "streamer-ex": {
-      const worldId = Math.trunc(options.worldId ?? -1);
-      const interiorId = Math.trunc(options.interiorId ?? -1);
-      const playerId = Math.trunc(options.streamerPlayerId ?? -1);
-      const areaId = Math.trunc(options.areaId ?? -1);
-      const priority = Math.trunc(options.priority ?? 0);
-      const sd = formatPawnNumber(options.streamDistance ?? STREAMER_OBJECT_SD, precision);
-      const dd = formatPawnNumber(options.streamerDrawDistance ?? STREAMER_OBJECT_DD, precision);
+      const sd = formatPawnNumber(r.streamDistance, p);
+      const dd = formatPawnNumber(r.streamerDrawDistance, p);
       return (
         `CreateDynamicObjectEx(${intText(modelId)}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}, ${sd}, ${dd}, ` +
-        `{${intText(worldId)}}, {${intText(interiorId)}}, {${intText(playerId)}}, {${intText(areaId)}}, ${intText(priority)});`
+        `{${intText(r.worldId)}}, {${intText(r.interiorId)}}, {${intText(r.streamerPlayerId)}}, ` +
+        `{${intText(r.areaId)}}, ${intText(r.priority)});`
       );
     }
     default:
@@ -175,20 +489,35 @@ function callFor(
   }
 }
 
-function isExportableId(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+/**
+ * The one shared Pawn call generator (Studio exporter + viewer).
+ * Pure function — no DOM, no IPC. Throws a clear error when a global
+ * parameter for the chosen target is not a finite number; returns
+ * `call: null` with a recorded reason for an unexportable object.
+ */
+export function generatePawnCall(
+  input: PawnCallInput,
+  options: PawnCallOptions,
+  label = "object",
+): PawnCallResult {
+  const { resolved, warnings } = resolveOptions(options);
+  const skipReason = inputSkipReason(input);
+  if (skipReason !== null) {
+    return { call: null, skipReason, warnings };
+  }
+  warnings.push(...inputWarnings(input, label));
+  return { call: buildCall(input, input.modelId as number, resolved), skipReason: null, warnings };
 }
 
 /** Exports scene items as Pawn source. Pure function — no DOM, no IPC. */
 export function exportPawn(items: PawnExportItem[], options: PawnExportOptions): PawnExportResult {
-  const precision = clampPrecision(options.precision);
+  const { resolved, warnings } = resolveOptions(options);
   const skipInvisible = options.skipInvisible !== false;
   const skipped: SkippedObject[] = [];
-  const warnings: string[] = [];
   const body: string[] = [];
   let exported = 0;
-  let lastGroup = "";
-  let groupHeaderWritten = false;
+  let lastGroup: string | null = null;
+  const seenGroups = new Set<string>();
 
   for (const item of items) {
     const label = commentText(item.instanceName || item.entryName || item.instanceId || "object", 48);
@@ -203,18 +532,26 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
       });
       continue;
     }
-    if (!isExportableId(item.modelId)) {
+    const skipReason = inputSkipReason(item);
+    if (skipReason !== null) {
       skipped.push({
         instanceId: item.instanceId,
         instanceName: item.instanceName,
         entryName: entry,
-        reason: "Model ID tidak diketahui (tidak ada di IDE)",
+        reason: skipReason,
       });
       continue;
     }
 
-    const scalePreviewOnly = hasScale(item);
-    if (scalePreviewOnly) {
+    warnings.push(...inputWarnings(item, label));
+
+    const scaleFinite = [item.sx, item.sy, item.sz].every((s) => Number.isFinite(s));
+    const scalePreviewOnly = !scaleFinite || hasScale(item);
+    if (!scaleFinite) {
+      warnings.push(
+        `[${label}] skala bukan angka finite — diekspor tanpa skala (skala hanya preview)`,
+      );
+    } else if (scalePreviewOnly) {
       const scaleText = [item.sx, item.sy, item.sz].map((s) => formatPawnNumber(s, 3)).join(", ");
       warnings.push(
         `[${label}] skala (${scaleText}) tidak didukung ${TARGET_LABELS[options.target]} — diekspor tanpa skala`,
@@ -223,11 +560,12 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
 
     if (options.groupComments) {
       const group = item.groupName ?? "";
-      if (group !== lastGroup || !groupHeaderWritten) {
+      if (group !== lastGroup) {
         if (body.length > 0) body.push("");
-        body.push(`// Group: ${group ? commentText(group) : "(tanpa grup)"}`);
+        const continued = seenGroups.has(group) ? " (lanjutan)" : "";
+        body.push(`// Group: ${group ? commentText(group) : "(tanpa grup)"}${continued}`);
+        seenGroups.add(group);
         lastGroup = group;
-        groupHeaderWritten = true;
       }
     }
 
@@ -237,21 +575,60 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
       body.push(`// ${label}${modelSuffix}${scaleSuffix}`);
     }
 
-    const call = callFor(item, item.modelId, options, precision);
+    const call = buildCall(item, item.modelId as number, resolved);
     body.push(scalePreviewOnly && !options.comments ? `${call} // scale preview-only` : call);
     exported += 1;
   }
 
+  if ((options.target === "samp" || options.target === "player") && exported > PAWN_MAX_OBJECTS) {
+    warnings.push(
+      `ekspor ${exported} objek melebihi MAX_OBJECTS ${PAWN_MAX_OBJECTS} untuk target ` +
+        `${options.target}: objek di atas batas akan gagal dibuat di server (INVALID_OBJECT_ID); ` +
+        "pertimbangkan target streamer",
+    );
+  }
+
+  const includeName = options.target === "samp" || options.target === "player" ? "a_samp" : "streamer";
   const lines: string[] = [];
   lines.push("// GTA SA-MP Object Explorer — Mapping Studio");
   if (options.sceneName) {
     lines.push(`// Scene: ${commentText(options.sceneName)}`);
   }
   lines.push(`// Target: ${TARGET_LABELS[options.target]} (${options.target})`);
-  lines.push(`// Objects: exported ${exported}, skipped ${skipped.length}, scale warnings ${warnings.length}`);
-  lines.push("// Paste these calls into OnGameModeInit (or another init callback).");
-  const includeName = options.target === "samp" || options.target === "player" ? "a_samp" : "streamer";
+  lines.push(`// Objects: exported ${exported}, skipped ${skipped.length}, warnings ${warnings.length}`);
+  lines.push(
+    "// Material/collision: belum didukung ekspor ini — material, material-text, dan collision toggle " +
+      "tidak diekspor. Tambahkan SetObjectMaterial/SetDynamicObjectMaterial manual bila perlu, " +
+      "setelah menangkap return value panggilan di bawah sendiri.",
+  );
+  if (options.target === "player" && resolved.playerIdMode === "variable") {
+    lines.push(
+      "// Catatan target player: panggilan memakai variabel playerid; tempel di konteks yang " +
+        "memiliki variabel itu (mis. OnPlayerConnect), objek hanya tampil untuk player tersebut.",
+    );
+  } else if (options.target === "player") {
+    lines.push(
+      `// Catatan target player: playerid ditulis sebagai literal ${intText(resolved.playerId)} ` +
+        "(perilaku Studio dipertahankan); objek hanya tampil untuk player itu, jadi pastikan " +
+        "player tersebut terhubung saat panggilan dijalankan — menempel di OnGameModeInit " +
+        `menargetkan player ${intText(resolved.playerId)}.`,
+    );
+  }
+  if (options.target === "streamer" || options.target === "streamer-ex") {
+    lines.push(
+      "// Catatan streamer: world/interior/player/area/priority bersifat global untuk semua objek " +
+        "ekspor ini" +
+        (options.target === "streamer-ex"
+          ? "; array Ex selalu satu elemen (multi-world/interior/player/area belum diekspresikan)."
+          : "."),
+    );
+  }
+  lines.push("// --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---");
   lines.push(`#include <${includeName}>`);
+  lines.push(
+    "// --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit (atau callback init lain), " +
+      "JANGAN tempel #include di atas ke dalam fungsi ---",
+  );
   lines.push("");
 
   if (body.length === 0) {
@@ -265,11 +642,11 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     lines.push(`// --- Catatan export (${skipped.length} dilewati, ${warnings.length} peringatan) ---`);
     for (const s of skipped) {
       lines.push(
-        `// SKIPPED [${commentText(s.instanceName || s.instanceId, 40)}] ${commentText(s.entryName, 40)}: ${commentText(s.reason, 80)}`,
+        `// SKIPPED [${commentText(s.instanceName || s.instanceId, 40)}] ${commentText(s.entryName, 40)}: ${commentText(s.reason, 160)}`,
       );
     }
     for (const w of warnings) {
-      lines.push(`// WARNING ${commentText(w, 140)}`);
+      lines.push(`// WARNING ${commentText(w, 220)}`);
     }
   }
   lines.push("");

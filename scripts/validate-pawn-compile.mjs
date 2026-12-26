@@ -1,12 +1,25 @@
-// Phase 5 — Pawn export compile validation with the real pawncc (Windows).
+// Phase 5 + Phase 6 P6-4 langkah 5 — Pawn export compile validation with
+// the real pawncc compilers (Windows): SA-MP pawncc (proven in Phase 5)
+// AND open.mp qawno pawncc when available.
 //
 // Takes real export code from the studio debug hook (exportPawn) over CDP —
 // 4 targets (samp/player/streamer/streamer-ex), precision samples 0/3/6,
-// comments, group headers, a scale warning and a skipped object — wraps each
-// export in a minimal gamemode (includes + main + OnGameModeInit), compiles
-// every file with pawncc, and records exit code, warnings/errors and .amx
-// size. A negative test (CreateObject with a missing argument) must FAIL to
-// compile.
+// comments, group headers, a scale warning and a skipped object, plus the
+// P6-4 fix cases that produce export lines (streamer streamdistance
+// negative = static, Ex area/priority, samp/player draw distance, rotation
+// normalization from rz=-90, and the new two-section paste header) —
+// assembles each export into a minimal gamemode by following its own
+// header instructions (Bagian 1 include at the top, Bagian 2 calls inside
+// OnGameModeInit), compiles every file with each available compiler, and
+// records exit code, warnings/errors, .amx size and include versions.
+// A negative test (undefined symbol) must FAIL to compile.
+//
+// qawno discovery is limited and documented: --qawno <path> / env QAWNO,
+// then a short candidate list (see QAWNO_CANDIDATES below); the searched
+// paths are recorded in the report. Nothing is downloaded. When qawno is
+// not found the SA-MP results are still recorded, the report marks
+// open.mp as prerequisite-missing, and the exit code is 2 (never a false
+// success) unless --samp-only was passed explicitly.
 //
 // Without CDP there is no real export code: use --structural-only, which
 // generates clearly-labelled fixture code in the export format and only runs
@@ -17,13 +30,18 @@
 //
 // Usage:
 //   node scripts/validate-pawn-compile.mjs [--pawncc <path>] [--include <dir>]
+//                                          [--qawno <path>] [--qawno-include <dir>]
+//                                          [--samp-only]
 //   node scripts/validate-pawn-compile.mjs --structural-only
-// Exit codes: 0 pass · 1 compile/structural failure ·
-//             2 prerequisite missing (pawncc/include absent, or CDP absent
-//               without --structural-only; no success report written).
+// Exit codes: 0 pass (both compilers, or --samp-only / structural-only) ·
+//             1 compile/structural failure ·
+//             2 prerequisite missing (pawncc/include/CDP absent without
+//               --structural-only: no report written; or qawno absent
+//               without --samp-only: SA-MP results recorded, open.mp
+//               marked prerequisite-missing, no success claimed).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   CDP_FLAG_SPEC,
@@ -48,6 +66,18 @@ Flags:
                       (default D:\\Projects\\GM_MAPPING\\pawno\\pawncc.exe, env PAWNCC)
   --include <dir>     Folder include Pawn (a_samp.inc + streamer.inc).
                       Default: <folder pawncc>\\include, lalu ..\\include.
+  --qawno <path>      Path pawncc open.mp (qawno\\pawncc.exe), env QAWNO.
+                      Tanpa flag: pencarian terbatas terdokumentasi
+                      (qawno\\pawncc.exe di cwd, ..\\qawno\\pawncc.exe dari
+                      folder pawncc SA-MP, D:\\open.mp\\qawno\\pawncc.exe,
+                      C:\\open.mp\\qawno\\pawncc.exe). Tidak ada unduhan.
+                      Tidak ketemu -> exit 2 (hasil SA-MP tetap dicatat,
+                      open.mp ditandai prasyarat belum terpenuhi).
+  --qawno-include <dir> Folder include qawno. Default: <folder qawno>\\include,
+                      lalu ..\\include. Folder include SA-MP ikut dipakai
+                      sebagai jalur include kedua (streamer.inc).
+  --samp-only         Lewati kompilasi open.mp secara eksplisit; laporan
+                      menandai open.mp dilewati, bukan lulus.
   --structural-only   TANPA CDP dan TANPA kompilasi: fixture berbentuk ekspor
                       + cek struktural saja. Bukan bukti kompilasi.
   --entry <name>      Entry DFF scene uji CDP (default flowera.dff)
@@ -67,6 +97,9 @@ const flags = parseFlags(
       env: "PAWNCC",
     },
     include: { type: "string", default: "" },
+    qawno: { type: "string", default: "", env: "QAWNO" },
+    "qawno-include": { type: "string", default: "" },
+    "samp-only": { type: "boolean", default: false },
     "structural-only": { type: "boolean", default: false },
     entry: { type: "string", default: "flowera.dff" },
     "model-id": { type: "number", default: 325 },
@@ -88,7 +121,34 @@ const EXPORT_PLAN = [
   { target: "streamer", precision: 6 },
   { target: "samp", precision: 0 },
   { target: "samp", precision: 6 },
+  // P6-4 fix cases that produce export lines and must compile as-is.
+  // (Skip/warning-only cases produce no call lines; they are covered by
+  // scripts/test-pawn.mjs, and their footer comments ride along here.)
+  { target: "streamer", precision: 3, variant: "static", extra: { streamDistance: -1 } },
+  {
+    target: "streamer-ex",
+    precision: 3,
+    variant: "area-priority",
+    extra: { worldId: 5, interiorId: 2, areaId: 3, priority: 9 },
+  },
+  { target: "samp", precision: 3, variant: "draw-distance", extra: { drawDistance: 300 } },
+  {
+    target: "player",
+    precision: 3,
+    variant: "literal-draw-distance",
+    extra: { playerId: 4, drawDistance: 500 },
+  },
 ];
+
+/** Limited, documented qawno candidate search (existence checks only). */
+function qawnoCandidates(pawnccPath) {
+  return [
+    resolve("qawno", "pawncc.exe"),
+    resolve(dirname(pawnccPath), "..", "qawno", "pawncc.exe"),
+    "D:\\open.mp\\qawno\\pawncc.exe",
+    "C:\\open.mp\\qawno\\pawncc.exe",
+  ];
+}
 
 /** Count top-level arguments in a Pawn call line (braces nest). */
 function argCount(callLine) {
@@ -107,7 +167,7 @@ function argCount(callLine) {
   return count;
 }
 
-function structuralChecks(target, precision, code) {
+function structuralChecks(target, precision, code, variant = "") {
   const failures = [];
   const { fn, args } = EXPECTED_CALL[target];
   const callLines = code.split(/\r?\n/).filter((l) => l.startsWith(`${fn}(`));
@@ -129,21 +189,69 @@ function structuralChecks(target, precision, code) {
   if (!/\/\/ Group:/.test(code)) failures.push("komentar grup (// Group:) tidak ada");
   if (!/scale preview-only|WARNING.*skala/.test(code)) failures.push("peringatan skala tidak ada");
   if (!/\/\/ SKIPPED/.test(code)) failures.push("catatan objek dilewati (// SKIPPED) tidak ada");
+  // P6-4 header: include section before the OnGameModeInit section, and
+  // material/collision stated as unsupported.
+  const lines = code.split(/\r?\n/);
+  const idx = (re) => lines.findIndex((l) => re.test(l));
+  if (!(idx(/Bagian 1: include/) > -1 &&
+        idx(/Bagian 1: include/) < idx(/^#include </) &&
+        idx(/^#include </) < idx(/Bagian 2: panggilan objek/) &&
+        idx(/Bagian 2: panggilan objek/) < idx(new RegExp(`^${fn}\\(`)))) {
+    failures.push("header dua bagian (Bagian 1 include / Bagian 2 OnGameModeInit) tidak berurutan");
+  }
+  if (!/Material\/collision: belum didukung/.test(code)) {
+    failures.push("catatan material/collision belum didukung tidak ada di header");
+  }
+  if (/NaN|Infinity|undefined/.test(code)) failures.push("literal tidak valid di output ekspor");
+  // P6-4 variant expectations.
+  if (variant === "static" &&
+      !(callLines.every((l) => l.includes(`, -1.${"0".repeat(precision)},`)) &&
+        /WARNING.*static/.test(code))) {
+    failures.push("varian static: streamdistance -1 / catatan static tidak ditemukan");
+  }
+  if (variant === "area-priority" &&
+      !callLines.every((l) => l.includes("{5}, {2}, {-1}, {3}, 9"))) {
+    failures.push("varian area-priority: argumen {5}, {2}, {-1}, {3}, 9 tidak ditemukan");
+  }
+  if (variant === "draw-distance" &&
+      !callLines.every((l) => argCount(l) === 8 && l.includes(`, 300.${"0".repeat(precision)});`))) {
+    failures.push("varian draw-distance: argumen DrawDistance 300 tidak ditemukan");
+  }
+  if (variant === "literal-draw-distance" &&
+      !callLines.every((l) => l.startsWith("CreatePlayerObject(4,") &&
+        l.includes(`, 500.${"0".repeat(precision)});`))) {
+    failures.push("varian literal-draw-distance: playerid literal 4 / DrawDistance 500 tidak ditemukan");
+  }
   return { callLines: callLines.length, failures };
 }
 
-/** Wrap export code in a minimal compilable gamemode. */
+/**
+ * Assemble a minimal compilable gamemode by following the export's own
+ * header instructions: Bagian 1 (#include lines) goes at the top of the
+ * file, Bagian 2 (calls + comments) inside OnGameModeInit. a_samp is
+ * always included first (streamer.inc expects it), then the export's own
+ * include when different.
+ */
 function wrapGamemode(target, exportCode, provenance) {
-  const body = exportCode
-    .split(/\r?\n/)
-    .filter((l) => !/^\s*#include\s*</.test(l))
-    .join("\n");
+  const exportLines = exportCode.split(/\r?\n/);
+  const includeLines = exportLines.filter((l) => /^\s*#include\s*</.test(l)).map((l) => l.trim());
+  const body = exportLines.filter((l) => !/^\s*#include\s*</.test(l)).join("\n");
+  const includes = ["#include <a_samp>", ...includeLines.filter((l) => l !== "#include <a_samp>")];
   const lines = [
-    `// validate-pawn-compile fixture gamemode — ${provenance}`,
-    "#include <a_samp>",
+    `// validate-pawn-compile gamemode — ${provenance}`,
+    "// Disusun mengikuti instruksi header ekspor: Bagian 1 include di atas,",
+    "// Bagian 2 panggilan di dalam OnGameModeInit.",
+    ...includes,
+    "",
+    "main() {}",
+    "",
+    "public OnGameModeInit()",
+    "{",
+    body,
+    "\treturn 1;",
+    "}",
+    "",
   ];
-  if (target === "streamer" || target === "streamer-ex") lines.push("#include <streamer>");
-  lines.push("", "main() {}", "", "public OnGameModeInit()", "{", body, "\treturn 1;", "}", "");
   return lines.join("\n");
 }
 
@@ -152,14 +260,26 @@ function wrapGamemode(target, exportCode, provenance) {
  * (header, include, group/comment lines, calls, skipped/scale notes).
  * This is hand-written fixture data, NOT output of the app.
  */
-function fixtureExport(target, precision) {
+function fixtureExport(target, precision, variant = "") {
   const f = (v) => v.toFixed(precision);
   const objects = [
-    { name: "fixture flower a", x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: 90 },
-    { name: "fixture flower b (scaled)", x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270 },
+    { name: "fixture flower a", x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: 270 },
+    { name: "fixture flower b (scaled)", x: -100.125, y: 200.5, z: 3.25, rx: 344.5, ry: 10.25, rz: 270 },
   ];
   const call = (o) => {
     const pos = `${f(o.x)}, ${f(o.y)}, ${f(o.z)}, ${f(o.rx)}, ${f(o.ry)}, ${f(o.rz)}`;
+    if (variant === "static") {
+      return `CreateDynamicObject(${flags["model-id"]}, ${pos}, -1, -1, -1, ${f(-1)}, ${f(0)});`;
+    }
+    if (variant === "area-priority") {
+      return `CreateDynamicObjectEx(${flags["model-id"]}, ${pos}, ${f(300)}, ${f(0)}, {5}, {2}, {-1}, {3}, 9);`;
+    }
+    if (variant === "draw-distance") {
+      return `CreateObject(${flags["model-id"]}, ${pos}, ${f(300)});`;
+    }
+    if (variant === "literal-draw-distance") {
+      return `CreatePlayerObject(4, ${flags["model-id"]}, ${pos}, ${f(500)});`;
+    }
     switch (target) {
       case "samp": return `CreateObject(${flags["model-id"]}, ${pos});`;
       case "player": return `CreatePlayerObject(0, ${flags["model-id"]}, ${pos});`;
@@ -174,7 +294,10 @@ function fixtureExport(target, precision) {
   return [
     "// GTA SA-MP Object Explorer — Mapping Studio",
     "// FIXTURE structural-only: bukan output aplikasi, bukan hasil kompilasi.",
+    "// Material/collision: belum didukung ekspor ini (fixture).",
+    "// --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---",
     `#include <${include}>`,
+    "// --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit ---",
     "",
     "// Group: fixture-group",
     `// ${objects[0].name}`,
@@ -182,28 +305,58 @@ function fixtureExport(target, precision) {
     `// ${objects[1].name} [scale preview-only]`,
     call(objects[1]),
     "",
-    "// --- Catatan export (1 dilewati, 1 peringatan) ---",
+    "// --- Catatan export (1 dilewati, 2 peringatan) ---",
     "// SKIPPED [fixture unknown] unknown.dff: Model ID tidak diketahui (tidak ada di IDE)",
     "// WARNING [fixture flower b (scaled)] skala (1.500, 1.000, 1.000) tidak didukung — diekspor tanpa skala",
+    ...(variant === "static"
+      ? ["// WARNING streamDistance -1 negatif: objek menjadi static resmi streamer — diekspor apa adanya"]
+      : []),
     "",
   ].join("\r\n");
 }
 
-function findIncludeDir(pawnccPath) {
-  if (flags.include) return flags.include;
+function findIncludeDir(pawnccPath, explicitDir = "") {
+  if (explicitDir) return explicitDir;
   const dir = dirname(pawnccPath);
   const candidates = [resolve(dir, "include"), resolve(dir, "..", "include")];
   return candidates.find((c) => existsSync(resolve(c, "a_samp.inc"))) ?? candidates[0];
 }
 
-function compile(pawnccPath, includeDir, pwnPath) {
-  const amxPath = pwnPath.replace(/\.pwn$/i, ".amx");
-  const res = spawnSync(pawnccPath, [pwnPath, `-i${includeDir}`, `-o${amxPath}`], {
-    cwd: PAWN_DIR,
-    encoding: "utf8",
-    timeout: 60000,
-    windowsHide: true,
-  });
+/** Records include presence + version defines actually found on disk. */
+function includeInfo(includeDirs) {
+  const info = {};
+  for (const inc of ["a_samp.inc", "streamer.inc"]) {
+    const found = includeDirs.map((d) => resolve(d, inc)).find((p) => existsSync(p)) ?? null;
+    let version = null;
+    if (found) {
+      const text = readFileSync(found, "utf8");
+      const match =
+        /Streamer_IncludeFileVersion\s*=\s*(0x[0-9a-fA-F]+|\d+)/.exec(text) ??
+        /#define\s+\w*VERSION\w*\s+\(?\s*(0x[0-9a-fA-F]+|\d[\d.]*)/i.exec(text);
+      version = match ? match[1] : null;
+    }
+    info[inc] = {
+      path: found,
+      bytes: found ? statSync(found).size : null,
+      versionDefine: version,
+    };
+  }
+  return info;
+}
+
+function compile(pawnccPath, includeDirs, pwnPath, amxSuffix = "") {
+  const dirs = Array.isArray(includeDirs) ? includeDirs : [includeDirs];
+  const amxPath = pwnPath.replace(/\.pwn$/i, `${amxSuffix}.amx`);
+  const res = spawnSync(
+    pawnccPath,
+    [pwnPath, ...dirs.map((d) => `-i${d}`), `-o${amxPath}`],
+    {
+      cwd: PAWN_DIR,
+      encoding: "utf8",
+      timeout: 60000,
+      windowsHide: true,
+    },
+  );
   const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   const errors = output.split(/\r?\n/).filter((l) => /error/i.test(l) && l.trim());
   const warnings = output.split(/\r?\n/).filter((l) => /warning/i.test(l) && l.trim());
@@ -226,6 +379,12 @@ await runMain("validate-pawn-compile", async () => {
   // structural), so a machine without the compiler never mutates the studio
   // scene and never writes a success report.
   let includeDir = null;
+  // open.mp qawno resolution (P6-4 langkah 5). Absence is not fatal to
+  // the SA-MP compile, but it is recorded as a missing prerequisite and
+  // makes the exit code 2 unless --samp-only was explicit.
+  const sampOnly = flags["samp-only"];
+  const prerequisiteMissing = [];
+  let qawno = null;
   if (!structuralOnly) {
     if (!existsSync(flags.pawncc)) {
       throw new PrereqError(
@@ -234,13 +393,51 @@ await runMain("validate-pawn-compile", async () => {
           "Tidak ada laporan yang ditulis.",
       );
     }
-    includeDir = findIncludeDir(flags.pawncc);
+    includeDir = findIncludeDir(flags.pawncc, flags.include);
     for (const inc of ["a_samp.inc", "streamer.inc"]) {
       if (!existsSync(resolve(includeDir, inc))) {
         throw new PrereqError(
           `${inc} tidak ditemukan di folder include ${includeDir}. Pakai --include <dir>. ` +
             "Tidak ada laporan yang ditulis.",
         );
+      }
+    }
+    if (sampOnly) {
+      qawno = { status: "skipped-by-flag", path: null, searchedPaths: [], includeDirs: [] };
+    } else {
+      const searchedPaths = flags.qawno ? [flags.qawno] : qawnoCandidates(flags.pawncc);
+      const found = searchedPaths.find((candidate) => existsSync(candidate)) ?? null;
+      if (!found) {
+        qawno = {
+          status: "prerequisite-missing",
+          path: null,
+          searchedPaths,
+          includeDirs: [],
+          reason:
+            "pawncc open.mp (qawno) tidak ditemukan di path yang diberikan/dicari terbatas; " +
+            "kompilasi open.mp belum terbukti. Beri --qawno <path qawno\\pawncc.exe> bila ada; " +
+            "tidak ada yang diunduh.",
+        };
+        prerequisiteMissing.push(qawno.reason);
+      } else {
+        const qawnoIncludeDir = findIncludeDir(found, flags["qawno-include"]);
+        const includeDirs = [...new Set([qawnoIncludeDir, includeDir])];
+        const info = includeInfo(includeDirs);
+        if (!info["a_samp.inc"].path || !info["streamer.inc"].path) {
+          qawno = {
+            status: "prerequisite-missing",
+            path: found,
+            searchedPaths,
+            includeDirs,
+            includes: info,
+            reason:
+              "include a_samp.inc/streamer.inc tidak ditemukan di folder include qawno maupun SA-MP; " +
+              "kompilasi open.mp belum terbukti. Pakai --qawno-include <dir>.",
+          };
+          prerequisiteMissing.push(qawno.reason);
+        } else {
+          qawno = { status: "available", path: found, searchedPaths, includeDirs, includes: info };
+        }
       }
     }
   }
@@ -250,14 +447,14 @@ await runMain("validate-pawn-compile", async () => {
   let provenance;
   if (structuralOnly) {
     provenance = "fixture structural-only (bukan output aplikasi, TIDAK dikompilasi)";
-    for (const { target, precision } of EXPORT_PLAN) {
-      exportsByKey.set(`${target}-p${precision}`, {
-        target,
-        precision,
-        code: fixtureExport(target, precision),
+    for (const plan of EXPORT_PLAN) {
+      const key = `${plan.target}${plan.variant ? `-${plan.variant}` : ""}-p${plan.precision}`;
+      exportsByKey.set(key, {
+        ...plan,
+        code: fixtureExport(plan.target, plan.precision, plan.variant ?? ""),
         exported: 2,
         skipped: 1,
-        warnings: 1,
+        warnings: plan.variant === "static" ? 2 : 1,
       });
     }
   } else {
@@ -278,7 +475,7 @@ await runMain("validate-pawn-compile", async () => {
         const b = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: ${flags["model-id"]}, at: [-100.125, 200.5, 3.25] });
         const c = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: null, at: [0, 0, 1] });
         await d.loadTemplate(${JSON.stringify(flags.entry)});
-        d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: 90 });
+        d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: -90 });
         d.transform(b, { x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270, sx: 1.5 });
         if (typeof d.groupSelected === "function") {
           d.select([a, b]);
@@ -287,12 +484,16 @@ await runMain("validate-pawn-compile", async () => {
         return { a, b, c, items: d.items() };
       })()`);
       if (setup.items.length !== 3) throw new Error(`setup scene uji gagal: ${JSON.stringify(setup)}`);
-      provenance = "kode ekspor nyata dari debug hook exportPawn lewat CDP";
-      for (const { target, precision } of EXPORT_PLAN) {
+      provenance =
+        "kode ekspor nyata dari debug hook exportPawn lewat CDP " +
+        "(scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati)";
+      for (const plan of EXPORT_PLAN) {
         const result = await cdp.eval(
-          `window.__objectExplorerStudio.exportPawn(${JSON.stringify(target)}, "all", ${precision})`,
+          `window.__objectExplorerStudio.exportPawn(${JSON.stringify(plan.target)}, "all", ` +
+            `${plan.precision}, ${JSON.stringify(plan.extra ?? {})})`,
         );
-        exportsByKey.set(`${target}-p${precision}`, { target, precision, ...result });
+        const key = `${plan.target}${plan.variant ? `-${plan.variant}` : ""}-p${plan.precision}`;
+        exportsByKey.set(key, { ...plan, ...result });
       }
       await sleep(200);
       await cdp.eval(`window.__objectExplorerStudio.clearScene()`);
@@ -305,33 +506,46 @@ await runMain("validate-pawn-compile", async () => {
   const files = [];
   const failures = [];
   for (const exp of exportsByKey.values()) {
-    const name = `export-${exp.target}-p${exp.precision}.pwn`;
+    const name = `export-${exp.target}${exp.variant ? `-${exp.variant}` : ""}-p${exp.precision}.pwn`;
     const pwnPath = resolve(PAWN_DIR, name);
     writeFileSync(pwnPath, wrapGamemode(exp.target, exp.code, provenance));
-    const structural = structuralChecks(exp.target, exp.precision, exp.code);
+    const structural = structuralChecks(exp.target, exp.precision, exp.code, exp.variant ?? "");
     const record = {
       file: `validation/pawn/${name}`,
       target: exp.target,
+      variant: exp.variant ?? null,
       precision: exp.precision,
       exported: exp.exported,
       skipped: exp.skipped,
-      scaleWarnings: exp.warnings,
+      warnings: exp.warnings,
       structural,
       compile: null,
+      compileOpenMp: null,
     };
     for (const f of structural.failures) failures.push(`${name}: ${f}`);
     if (!structuralOnly) {
-      record.compile = compile(flags.pawncc, includeDir, pwnPath);
-      const c = record.compile;
-      if (c.spawnError || c.exitCode !== 0 || c.errors.length > 0 || !c.amxBytes) {
-        failures.push(
-          `${name}: kompilasi gagal (exit=${c.exitCode}, errors=${c.errors.length}, amx=${c.amxBytes})`,
+      const compilers = [
+        ["SA-MP pawncc", flags.pawncc, [includeDir], "", "compile"],
+        ...(qawno.status === "available"
+          ? [["open.mp qawno", qawno.path, qawno.includeDirs, "-openmp", "compileOpenMp"]]
+          : []),
+      ];
+      for (const [label, compilerPath, dirs, suffix, field] of compilers) {
+        record[field] = compile(compilerPath, dirs, pwnPath, suffix);
+        const c = record[field];
+        if (c.spawnError || c.exitCode !== 0 || c.errors.length > 0 || !c.amxBytes) {
+          failures.push(
+            `${name}: kompilasi ${label} gagal (exit=${c.exitCode}, errors=${c.errors.length}, amx=${c.amxBytes})`,
+          );
+        }
+        console.log(
+          `${c.exitCode === 0 && c.errors.length === 0 ? "ok  " : "FAIL"} ${name} [${label}]: ` +
+            `exit=${c.exitCode} warnings=${c.warnings.length} errors=${c.errors.length} amx=${c.amxBytes} bytes`,
         );
       }
-      console.log(
-        `${c.exitCode === 0 && c.errors.length === 0 ? "ok  " : "FAIL"} ${name}: exit=${c.exitCode} ` +
-          `warnings=${c.warnings.length} errors=${c.errors.length} amx=${c.amxBytes} bytes`,
-      );
+      if (qawno.status !== "available") {
+        console.log(`--   ${name} [open.mp qawno]: ${qawno.status} — tidak dikompilasi`);
+      }
     } else {
       console.log(
         `${structural.failures.length === 0 ? "ok  " : "FAIL"} ${name}: struktural saja ` +
@@ -359,25 +573,48 @@ await runMain("validate-pawn-compile", async () => {
   ].join("\n");
   const negativePath = resolve(PAWN_DIR, "negative-missing-arg.pwn");
   writeFileSync(negativePath, negativeCode);
-  const negative = { file: "validation/pawn/negative-missing-arg.pwn", compile: null, structuralArgCount: 7 };
+  const negative = {
+    file: "validation/pawn/negative-missing-arg.pwn",
+    compile: null,
+    compileOpenMp: null,
+    structuralArgCount: 7,
+  };
   if (!structuralOnly) {
-    negative.compile = compile(flags.pawncc, includeDir, negativePath);
-    const failedAsExpected =
-      negative.compile.exitCode !== 0 || negative.compile.errors.length > 0;
-    negative.failedAsExpected = failedAsExpected;
-    if (!failedAsExpected) {
-      failures.push("negative-missing-arg.pwn: kompilasi SEHARUSNYA gagal tapi berhasil");
+    const negativeCompilers = [
+      ["SA-MP pawncc", flags.pawncc, [includeDir], "", "compile"],
+      ...(qawno.status === "available"
+        ? [["open.mp qawno", qawno.path, qawno.includeDirs, "-openmp", "compileOpenMp"]]
+        : []),
+    ];
+    negative.failedAsExpected = true;
+    for (const [label, compilerPath, dirs, suffix, field] of negativeCompilers) {
+      negative[field] = compile(compilerPath, dirs, negativePath, suffix);
+      const failedAsExpected =
+        negative[field].exitCode !== 0 || negative[field].errors.length > 0;
+      negative.failedAsExpected = negative.failedAsExpected && failedAsExpected;
+      if (!failedAsExpected) {
+        failures.push(
+          `negative-missing-arg.pwn: kompilasi ${label} SEHARUSNYA gagal tapi berhasil`,
+        );
+      }
+      console.log(
+        `${failedAsExpected ? "ok  " : "FAIL"} negative-missing-arg.pwn [${label}]: ` +
+          `exit=${negative[field].exitCode} errors=${negative[field].errors.length} (gagal seperti diharapkan)`,
+      );
     }
-    console.log(
-      `${failedAsExpected ? "ok  " : "FAIL"} negative-missing-arg.pwn: exit=${negative.compile.exitCode} ` +
-        `errors=${negative.compile.errors.length} (gagal seperti diharapkan)`,
-    );
   } else {
     negative.failedAsExpected = null;
     negative.note = "structural-only: tidak dikompilasi; simbol tak dikenal hanya terdeteksi saat kompilasi.";
     console.log("ok   negative-missing-arg.pwn: struktural saja — TIDAK dikompilasi");
   }
 
+  const openMpStatus = structuralOnly
+    ? "not-run-structural-only"
+    : qawno.status === "available"
+      ? failures.some((f) => f.includes("open.mp qawno"))
+        ? "compile-failed"
+        : "compiled"
+      : qawno.status;
   const report = {
     generatedAt: new Date().toISOString(),
     mode: structuralOnly ? "structural-only" : "compile",
@@ -385,17 +622,52 @@ await runMain("validate-pawn-compile", async () => {
     provenance,
     disclaimer: structuralOnly
       ? "Mode structural-only: fixture berbentuk ekspor, hanya cek struktural. Ini BUKAN bukti kompilasi pawncc."
-      : "Kode ekspor nyata dikompilasi dengan pawncc lokal; lihat per-file exit/warning/error/.amx.",
+      : "Kode ekspor nyata dikompilasi dengan compiler lokal yang tersedia; lihat per-file " +
+        "exit/warning/error/.amx per compiler. Status open.mp dinyatakan apa adanya di compilers.openMp.",
+    compilers: {
+      samp: structuralOnly
+        ? { status: "not-run-structural-only", path: null, includeDirs: [] }
+        : {
+            status: failures.some((f) => f.includes("SA-MP pawncc")) ? "compile-failed" : "compiled",
+            path: flags.pawncc,
+            includeDirs: [includeDir],
+            includes: includeInfo([includeDir]),
+          },
+      openMp: structuralOnly
+        ? { status: openMpStatus, path: null, searchedPaths: [], includeDirs: [] }
+        : { ...qawno, status: openMpStatus },
+    },
+    // Backwards-compatible fields (Phase 5 report shape).
     pawncc: structuralOnly ? null : flags.pawncc,
     includeDir,
     files,
     negativeTest: negative,
+    prerequisiteMissing,
     failureCount: failures.length,
     failures,
   };
   const jsonPath = writeJson(resolve(VALIDATION_DIR, "pawn-compile.json"), report);
   console.log(
-    JSON.stringify({ mode: report.mode, compiled: report.compiled, files: files.length, failures: failures.length, json: jsonPath }, null, 2),
+    JSON.stringify(
+      {
+        mode: report.mode,
+        compiled: report.compiled,
+        samp: report.compilers.samp.status,
+        openMp: report.compilers.openMp.status,
+        files: files.length,
+        failures: failures.length,
+        prerequisiteMissing: prerequisiteMissing.length,
+        json: jsonPath,
+      },
+      null,
+      2,
+    ),
   );
-  return failures.length > 0 ? 1 : 0;
+  if (prerequisiteMissing.length > 0) {
+    console.error(
+      `PRASYARAT TIDAK TERPENUHI (exit ${failures.length > 0 ? 1 : 2}): ${prerequisiteMissing.join(" ")}`,
+    );
+  }
+  if (failures.length > 0) return 1;
+  return prerequisiteMissing.length > 0 ? 2 : 0;
 });

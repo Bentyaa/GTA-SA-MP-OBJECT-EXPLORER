@@ -351,6 +351,70 @@ yang diubah pada tahap ini. Kompilasi open.mp nyata masih
 prasyarat yang perlu dicek di PC Bent (pawncc qawno belum
 terkonfirmasi ada).
 
+**Keputusan Bent (27 Desember 2026, final):** setuju rekomendasi audit,
+jalankan perbaikan langkah 1–5. Default draw distance streamer
+disamakan ke 0.0. Material **bukan** fitur tahap ini: dinyatakan
+eksplisit belum didukung (peringatan di header ekspor + dialog +
+viewer, alternatif audit §5.3) tanpa model scene baru, sebagai tahap
+terpisah menunggu keputusan Bent. Collision toggle tidak dibuat.
+Target player: Bent belum menjawab literal vs variabel `playerid` —
+perilaku Studio sekarang (literal) dipertahankan dan didokumentasikan
+di header ekspor/dialog, tidak diubah diam-diam; viewer tetap menulis
+variabel `playerid` sebagai konteks tempel eksplisit dari generator
+yang sama.
+
+**Status implementasi perbaikan 1–5 (27 Desember 2026):** selesai di
+workspace Muse (branch `phase6-asset-discovery`), **validasi Windows
+menunggu** — belum terbukti di pawncc/qawno/aset nyata Bent. Yang
+terimplementasikan: (1) validasi rentang exporter — non-finite
+koordinat/rotasi skip + alasan tercatat (bukan diam-diam 0), modelId 0
+skip tercatat, parameter global non-finite error jelas (literal tidak
+valid tidak pernah keluar), streamdistance negatif lolos sebagai
+static resmi streamer + catatan, drawdistance negatif belum
+terverifikasi tidak diemit (default + warning), rotasi ternormalisasi
+0–360 + warning perubahan, peringatan MAX_OBJECTS 1000 target
+samp/player, koordinat luar map/interior di luar 0–255/id di bawah
+-1/stream 0 atau >600/presisi 0 atau ter-clamp/truncation integer
+tercatat sebagai warning, rentang yang belum terverifikasi tidak
+dikarang batasnya; (2) satu generator bersama `generatePawnCall` di
+`src/studio/pawn.ts` dipakai exporter Studio dan viewer (tidak ada
+template call Pawn tersisa di `viewer.ts`), default draw streamer
+0.0 di keduanya; (3) header ekspor memisahkan Bagian 1 `#include`
+(di atas file) vs Bagian 2 panggilan (di dalam `OnGameModeInit`),
+plus catatan material/collision belum didukung, literal player, dan
+parameter global/singleton Ex; grup interleaved ditandai
+`(lanjutan)` tanpa mengubah urutan dokumen; (4) celah test ditutup —
+`test-pawn` 39 → 126 check lulus (Ex area/priority, interleaved,
+modelId 0, non-finite, jarak negatif, `skipInvisible=false`, batas
+1000, header, viewer == Studio, tanpa literal tidak valid);
+(5) `scripts/validate-pawn-compile.mjs` diperluas: kompilasi ekspor
+nyata (termasuk kasus static/area-priority/draw-distance/normalisasi
+rotasi/header baru) dengan pawncc SA-MP Bent dan pawncc open.mp
+(qawno via `--qawno`/env/pencarian kandidat terbatas
+terdokumentasi, tanpa unduhan); qawno tidak ketemu = hasil SA-MP
+tetap dicatat, open.mp ditandai prasyarat belum terpenuhi, exit 2
+(`--samp-only` eksplisit menandai dilewati, bukan lulus); versi
+include dicatat dari file include. Di Linux script hanya teruji
+`--structural-only` (fixture, bukan kompilasi).
+
+**Perubahan perilaku baseline vs akhir (terdokumentasi):** baseline
+viewer menulis streamer `300.0, 300.0` dan angka tanpa desimal tetap,
+modelId 0 diterima, non-finite ditolak pesan; akhir viewer memakai
+generator bersama (streamer `300.000, 0.000`, presisi tetap 3,
+validasi sama dengan Studio, modelId 0/non-finite ditolak dengan
+alasan tercatat, rotasi ternormalisasi + catatan warning di output).
+Baseline Studio mengubah non-finite jadi 0, modelId 0 diekspor,
+parameter integer non-finite menghasilkan literal tidak valid, jarak
+negatif tanpa catatan, rotasi apa adanya, header `#include` menyatu
+dengan instruksi tempel, grup interleaved berheader ulang tanpa
+tanda; akhir semua itu diperbaiki/dicatat seperti di atas. Yang
+sengaja **tidak** berubah: target player Studio tetap literal,
+viewer tetap variabel `playerid`, objek invisible tetap selalu
+dilewati dari UI (`skipInvisible` belum diekspos — keputusan produk
+A4 masih terbuka), return value tetap tidak ditangkap (A5, menunggu
+tahap material), parameter streamer tetap global dan array Ex tetap
+singleton (R7 dinyatakan eksplisit, bukan fitur baru).
+
 ## P6-5. UI performance — hierarchy ribuan objek
 
 **Tujuan:** scene ribuan objek tetap responsif tanpa merusak selection,

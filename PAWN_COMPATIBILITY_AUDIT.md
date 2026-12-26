@@ -11,6 +11,19 @@
 > 0 error, Phase 5); runtime terisolasi membuktikan penerimaan objek
 > target `samp` sisi server. Kompilasi open.mp dan perilaku in-game
 > target lain **belum** terbukti.
+>
+> **Status perbaikan (27 Desember 2026):** Bent menyetujui rekomendasi
+> audit dan perbaikan langkah 1–5 (§6) sudah diimplementasikan di
+> workspace Muse (branch `phase6-asset-discovery`): validasi rentang,
+> satu generator bersama (draw streamer 0.0), header tempel dua
+> bagian, celah test ditutup (`test-pawn` 39 → 126 check), dan script
+> kompilasi dua compiler siap untuk Windows. Material dinyatakan
+> eksplisit belum didukung (§5.3), collision toggle tidak dibuat,
+> target player Studio tetap literal. **Validasi Windows menunggu:**
+> kompilasi pawncc SA-MP + qawno open.mp atas output baru belum
+> dijalankan, jadi belum ada klaim terbukti di Windows/aset nyata.
+> Status per temuan ada di §8; catatan baseline/temuan asli di bawah
+> tidak dihapus atau diubah.
 
 ## Cara membaca dokumen ini
 
@@ -502,3 +515,42 @@ Dokumen/kode proyek: `src/studio/pawn.ts`, `src/views/viewer.ts`,
 `src/views/studio.ts`, `src/studio/model.ts`, `scripts/test-pawn.mjs`
 (39 check lulus saat audit), `PHASE_5_REPORT.md` §6,
 `PHASE_6_GAP_ANALYSIS.md` §4, `PHASE_6_PLAN.md` P6-4.
+
+## 8. Status temuan setelah perbaikan 1–5 (27 Desember 2026)
+
+Ditambahkan setelah implementasi; temuan asli §3–§6 di atas adalah
+baseline dan tidak diubah. "Tertutup" berarti perbaikan + test regresi
+ada di workspace Muse; kompilasi nyata dua compiler di Windows Bent
+masih menunggu (langkah 5 siap dijalankan, belum terbukti).
+
+| Kode | Status | Bukti / catatan |
+| --- | --- | --- |
+| B1 | Tertutup | Non-finite koordinat/rotasi: objek skip + alasan tercatat di footer; `formatPawnNumber` melempar error, tidak lagi diam-diam 0. Test per field x/y/z/rx/ry/rz. |
+| B2 | Tertutup | Parameter global non-finite (integer maupun float) untuk target terkait: error ekspor jelas; literal tidak valid tidak pernah muncul di output (test). Parameter yang tidak dipakai target tidak divalidasi/diemit. |
+| B3 | Tertutup | modelId 0 skip + alasan tercatat di semua target dan generator viewer; perilaku server tetap belum terverifikasi dan tidak diekspor diam-diam. |
+| B4 | Tertutup | Streamdistance negatif lolos sebagai static resmi + catatan tercatat; drawdistance negatif (streamer maupun samp/player) tidak diemit, memakai default terdokumentasi + warning. Stream 0 dan >600 juga diperingatkan. |
+| B5 | Tertutup | Grup interleaved: header kemunculan berikutnya ditandai `(lanjutan)`, urutan dokumen/call tidak diubah. Ada test A-B-A. |
+| R1 | Tertutup | Ekspor samp/player >1000: warning MAX_OBJECTS tercatat di footer + dialog. Tepat 1000 tidak diperingatkan; streamer tidak kena batas ini. |
+| R2 | Tertutup | Header memisahkan Bagian 1 `#include` (atas file) vs Bagian 2 panggilan (`OnGameModeInit`); script kompilasi menyusun gamemode mengikuti instruksi itu. |
+| R3 | Tertutup | Rotasi dinormalisasi ke [0, 360) termasuk hasil bulat 360.000 yang melipat ke 0; perubahan dicatat warning per objek. |
+| R4 | Tertutup | Koordinat \|x\|/\|y\| > 3000: warning tercatat, objek tetap diekspor. |
+| R5 | Tertutup | Presisi 0: warning pembulatan integer; presisi di luar 0–6/non-finite: warning + nilai yang dipakai tercatat. |
+| R6 | Tertutup | Truncation parameter integer non-bulat dicatat warning (nilai asal → hasil potong). |
+| R7 | Dinyatakan eksplisit | Parameter tetap global dan array Ex tetap singleton; header ekspor menyatakannya. Multi-nilai Ex bukan fitur tahap ini. |
+| A1 | Tertutup | Default draw distance streamer disamakan 0.0 (keputusan Bent) di Studio dan viewer. |
+| A2 | Tertutup | Satu generator bersama `generatePawnCall` di `pawn.ts`; tidak ada template call Pawn tersisa di `viewer.ts` (test struktural + output sama untuk input sama). |
+| A3 | Sebagian — keputusan final menunggu Bent | Studio tetap literal (dipertahankan, didokumentasikan di header/dialog), viewer tetap variabel `playerid` sebagai konteks eksplisit generator yang sama. Tidak diubah diam-diam. |
+| A4 | Masih terbuka | `skipInvisible` tetap tidak diekspos di UI (perilaku tidak berubah); API-nya teruji termasuk `skipInvisible=false`. Keputusan produk Bent. |
+| A5 | Sebagian | Return value tetap tidak ditangkap; header/dialog/viewer menyatakan material/collision belum didukung dan user menangkap return sendiri untuk `SetObjectMaterial` manual. Handle capture menunggu tahap material terpisah. |
+| §5 material | Alternatif §5.3 dijalankan | Belum didukung secara eksplisit (header + dialog + viewer), tanpa model scene/migrasi baru; fitur material tahap terpisah menunggu keputusan Bent. |
+| §5 collision | Tidak dibuat | Sesuai keputusan: tidak ada collision toggle. |
+| §6 langkah 5 | Siap, validasi Windows menunggu | Script mengompilasi ekspor nyata termasuk kasus static/area-priority/draw-distance/normalisasi/header baru di pawncc SA-MP + qawno bila ditemukan (`--qawno`/env/kandidat terbatas, tanpa unduhan); qawno absen = prasyarat belum terpenuhi exit 2, bukan sukses. Di Linux hanya `--structural-only` teruji. |
+
+Yang tetap **belum terverifikasi** (tidak dikarang batasnya):
+perilaku server modelId sangat besar/tidak ada di IDE, drawdistance
+negatif (karena itu tidak diemit), streamdistance 0, rentang atas
+world/player/area, rentang priority, playerid tidak terhubung,
+limit runtime open.mp, dan kompilasi include open.mp — semuanya
+menunggu include lokal/uji runtime Bent (P6-6), bukan tebakan.
+Interior di luar 0–255 dan id di bawah default -1 kini diperingatkan
+berdasarkan dasar terdokumentasi audit, tanpa penolakan karangan.

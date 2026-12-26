@@ -1442,7 +1442,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       };
       lastResult = exportPawn(buildExportItems(state.scope), options);
       preview.textContent = lastResult.code;
-      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan skala`;
+      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
       replace(
         warningHost,
         ...lastResult.skipped.map((s) =>
@@ -1561,7 +1561,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         num("World ID", state.worldId, (v) => { state.worldId = v; }, { integer: true }),
         num("Interior ID", state.interiorId, (v) => { state.interiorId = v; }, { integer: true }),
         num("Player ID (streamer)", state.streamerPlayerId, (v) => { state.streamerPlayerId = v; }, { integer: true }),
-        num("Stream distance", state.streamDistance, (v) => { state.streamDistance = v; }, { min: "0", step: "10" }),
+        num(
+          "Stream distance (negatif = static)",
+          state.streamDistance,
+          (v) => { state.streamDistance = v; },
+          { step: "10" },
+        ),
         num(
           "Draw distance (streamer)",
           state.streamerDrawDistance,
@@ -1581,6 +1586,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           state.groupComments = v;
         }),
       ),
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "Material/collision belum didukung ekspor ini (tidak diekspor). " +
+          "Target player menulis playerid literal sesuai field di atas. " +
+          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan OnGameModeInit.",
+      }),
       summary,
       warningHost,
       preview,

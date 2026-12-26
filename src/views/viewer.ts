@@ -22,6 +22,7 @@ import type {
 import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
 import { queueStudioEntry } from "../studio/library";
+import { generatePawnCall, type PawnTarget } from "../studio/pawn";
 import { takeQueuedViewerEntry } from "../lib/pending-viewer";
 import {
   DEFAULT_COLLISION_OPTIONS,
@@ -988,7 +989,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       modelId: el("input", {
         class: "input input--compact",
         type: "number",
-        min: "0",
+        min: "1",
         value: details.modelId !== null ? String(details.modelId) : "",
         placeholder: "Model ID",
       }),
@@ -1010,31 +1011,37 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
 
     const output = el("pre", { class: "pawn-output" });
 
+    // One shared generator with the Studio exporter (src/studio/pawn.ts,
+    // P6-4): same defaults (streamer draw distance 0.0 = game default),
+    // same validation. The only explicit context difference is the
+    // player target: the viewer writes the `playerid` variable (paste
+    // context such as OnPlayerConnect), the Studio writes a literal.
     const generate = (): string => {
-      const id = Number(inputs.modelId.value);
-      const nums = [
-        Number(inputs.x.value),
-        Number(inputs.y.value),
-        Number(inputs.z.value),
-        Number(inputs.rx.value),
-        Number(inputs.ry.value),
-        Number(inputs.rz.value),
-      ];
-      if (!Number.isInteger(id) || id < 0) {
-        return "// Model ID harus bilangan bulat ≥ 0";
+      const rawId = inputs.modelId.value.trim();
+      const num = (input: HTMLInputElement): number =>
+        input.value.trim() === "" ? Number.NaN : Number(input.value);
+      const result = generatePawnCall(
+        {
+          modelId: rawId === "" ? null : Number(rawId),
+          x: num(inputs.x),
+          y: num(inputs.y),
+          z: num(inputs.z),
+          rx: num(inputs.rx),
+          ry: num(inputs.ry),
+          rz: num(inputs.rz),
+        },
+        {
+          target: target.value as PawnTarget,
+          precision: 3,
+          playerIdMode: "variable",
+        },
+        model.entryName,
+      );
+      if (result.call === null) {
+        return `// ${result.skipReason ?? "Input tidak valid"}`;
       }
-      if (nums.some((n) => !Number.isFinite(n))) {
-        return "// Koordinat/rotasi harus angka valid";
-      }
-      const [x, y, z, rx, ry, rz] = nums.map((n) => Number(n.toFixed(3)));
-      switch (target.value) {
-        case "samp":
-          return `CreateObject(${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz});`;
-        case "player":
-          return `CreatePlayerObject(playerid, ${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz});`;
-        default:
-          return `CreateDynamicObject(${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}, -1, -1, -1, 300.0, 300.0);`;
-      }
+      const notes = result.warnings.map((w) => `// WARNING ${w}`);
+      return [result.call, ...notes].join("\n");
     };
 
     const update = (): void => {
@@ -1108,6 +1115,12 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       ),
       output,
       buttons,
+      el("div", {
+        class: "inspector-empty",
+        text:
+          "Material/collision belum didukung generator ini. Target player memakai variabel " +
+          "playerid (konteks tempel seperti OnPlayerConnect); ekspor Studio menulis literal.",
+      }),
       el(
         "div",
         { class: "inspector-empty", text: `${model.entryName}${details.modelId !== null ? ` · model #${details.modelId}` : ""}` },
