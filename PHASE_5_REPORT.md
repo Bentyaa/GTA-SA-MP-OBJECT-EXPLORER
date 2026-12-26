@@ -1,27 +1,31 @@
 # PHASE_5_REPORT.md — Advanced Mapping & Asset Completion
 
-> Status jujur: implementasi Phase 5 **selesai ditulis dan tervalidasi di
-> workspace Linux** (unit test Rust, test headless Three.js, build frontend,
-> build Rust). Phase 5 **belum boleh disebut selesai penuh** sampai validasi
-> Windows di §12 dijalankan terhadap instalasi GTA, WebView2, pawncc, dan
-> server SA-MP terisolasi milik Bent, lalu file hasilnya dikirim balik.
+> Status jujur (diperbarui 26 Desember 2026 malam): implementasi Phase 5
+> selesai ditulis, tervalidasi di workspace Linux, dan **enam validasi
+> Windows sudah dijalankan Bent di PC-nya dan lulus semua** — IDE coverage,
+> korpus COL nyata, gizmo mouse WebView2, benchmark scale, kompilasi pawncc
+> nyata, dan runtime SA-MP terisolasi (fixture: false). Satu bukti yang
+> masih tersisa: screenshot manual collision viewer dengan overlay menyala.
+> Sampai screenshot itu kembali, Phase 5 disebut *hampir selesai*, belum
+> ditutup penuh.
 >
-> Branch lokal: `phase5-completion` (dari `main` = `5eff8b8`). Tidak ada push
-> ke GitHub. Tidak ada file yang dihapus, tidak ada dependensi baru di luar
-> lockfile, tidak ada migrasi DB baru, aset GTA tidak diubah, dan
-> `D:\SERVER_SAMP_CEF` tidak disentuh (script validasi pun menolak path itu).
+> Branch: `phase5-completion` di GitHub Bentyaa/GTA-SA-MP-OBJECT-EXPLORER
+> (dari `main` = `5eff8b8`, `main` tidak diubah). Tidak ada file yang
+> dihapus, tidak ada dependensi baru di luar lockfile, tidak ada migrasi DB
+> baru, aset GTA tidak diubah, dan `D:\SERVER_SAMP_CEF` tidak disentuh
+> (script validasi pun menolak path itu).
 
 ## Ringkasan per prioritas
 
 | Prioritas | Hasil |
 |---|---|
-| 1. IDE database | Sudah ada dari commit awal (`ide_catalog.rs`, view `#/ide`, migrasi `0006`, command `ide_discover`/`ide_latest_discovery`/`ide_coverage`). Phase 5 ini memperbaiki resolusi path discovery + menambah `scripts/ide-coverage-report.mjs` dan `IDE_COVERAGE_REPORT.md` (status: belum dijalankan di Windows). |
+| 1. IDE database | Sudah ada dari commit awal (`ide_catalog.rs`, view `#/ide`, migrasi `0006`, command `ide_discover`/`ide_latest_discovery`/`ide_coverage`). Phase 5 ini memperbaiki resolusi path discovery + menambah `scripts/ide-coverage-report.mjs` dan `IDE_COVERAGE_REPORT.md`. Run Windows 26 Des 2026: 60 file, 57 diimpor, 14.706 definisi, 14.620 Model ID unik, coverage 97,79%. |
 | 2. COL2/COL3 body parser | Sudah ada dari commit awal. Phase 5 ini: `COLL` v1/`COL4` menjadi model *unsupported* eksplisit (tidak lagi menggagalkan seluruh arsip), fixture test face-group diperbaiki ke urutan nyata (records dulu, count terakhir), dokumentasi format dikoreksi. |
 | 3. Collision viewer | Baru: command `collision_payload`, overlay Three.js (solid per-face material, wireframe, shadow, sphere/box, bbox + bounding sphere), panel inspector + toggle di viewer, status unsupported/malformed eksplisit, collision explorer dan decoder view menampilkan statistik/status body nyata. |
-| 4. Transform gizmos | `gizmoProbe` diperluas: translate/rotate/scale X/Y/Z, uniform scale, local/world, multi-selection (bentuk lama tetap kompatibel). Script `validate-gizmo.mjs` (mouse CDP nyata, 12 kasus, undo/redo). |
-| 5. Performa mapping | `InstancedMesh` untuk duplikat model (ambang 64, hysteresis lepas <32, picking `instanceId`, outline/framing dari AABB, dispose aman). Script `validate-scale.mjs` benchmark 500/1000/2000. |
-| 6. Validasi ekspor Pawn | `validate-pawn-compile.mjs`: kompilasi nyata dengan pawncc lokal Bent (4 target, presisi 0/3/6, negative test) + mode `--structural-only` yang jelas-jelas bukan bukti kompilasi. |
-| 7. Runtime SA-MP terisolasi | `validate-runtime.mjs`: salinan server di `%TEMP%`, port uji 7911, `announce 0`, `bind 127.0.0.1`, bandingkan `GetObjectPos`/`GetObjectRot`. Menolak `SERVER_SAMP_CEF`. |
+| 4. Transform gizmos | `gizmoProbe` diperluas: translate/rotate/scale X/Y/Z, uniform scale, local/world, multi-selection (bentuk lama tetap kompatibel). Script `validate-gizmo.mjs` (mouse CDP nyata, 12 kasus, undo/redo) — lulus 12/12 di WebView2 Bent. |
+| 5. Performa mapping | `InstancedMesh` untuk duplikat model (ambang 64, hysteresis lepas <32, picking `instanceId`, outline/framing dari AABB, dispose aman). Script `validate-scale.mjs` benchmark 500/1000/2000 — lulus: draw call tetap 13, 50 FPS di 2.000 objek. |
+| 6. Validasi ekspor Pawn | `validate-pawn-compile.mjs`: kompilasi nyata dengan pawncc lokal Bent (4 target, presisi 0/3/6, negative test) + mode `--structural-only` yang jelas-jelas bukan bukti kompilasi. Kompilasi nyata lulus: 8 file, 0 error. |
+| 7. Runtime SA-MP terisolasi | `validate-runtime.mjs`: salinan server di `%TEMP%`, port uji 7911, `announce 0`, `bind 127.0.0.1`, bandingkan `GetObjectPos`/`GetObjectRot`. Menolak `SERVER_SAMP_CEF`. Run Windows lulus: 7 objek, fixture false, 0 failure. |
 
 Commit lokal (urutan kronologis):
 
@@ -46,14 +50,17 @@ filesystem case-sensitive; sekarang separator dinormalisasi ke `/` dan ada
 fallback jalan komponen case-insensitive. Ini juga membuat discovery lebih
 toleran di Windows bila case path di `gta.dat` tidak sama persis dengan disk.
 
-**Menunggu Windows:** angka coverage nyata. `IDE_COVERAGE_REPORT.md` saat ini
-berstatus *belum dijalankan* dan tidak memuat angka karangan; angka dari
-`PHASE_5_PLAN.md` (54 baris `IDE`, 14.258 definisi, ID 615…18630) dikutip di
-sana sebagai fakta rencana, bukan hasil run. Jalankan
-`npm run report:ide-coverage` (§12) untuk menimpanya dengan data nyata +
-`validation/ide-coverage.json`. Kategori `samp` dan `unreferenced` bersifat
-opt-in (`--include-samp`, `--include-unreferenced`) sesuai rencana; tanpa flag
-itu yang diimpor adalah kategori `map`/`core`/`gameplay` yang ada di disk.
+**Hasil Windows (26 Des 2026, run Bent):** 60 file IDE ditemukan, 60 ada,
+57 diimpor, 3 dilewati, 0 error impor. **14.706 definisi, 14.620 Model ID
+unik, 86 ID duplikat, coverage 97,79%**, 287 DFF belum ter-resolve.
+`IDE_COVERAGE_REPORT.md` di PC Bent sudah tertimpa data nyata ini +
+`validation/ide-coverage.json`. Temuan yang dicatat apa adanya, belum
+dianggap selesai: 1.974 DFF dan 2.025 TXD hilang — polanya file interior
+(`int_*`, `gen_int*`, `props`, `props2`) yang asetnya tidak ada di DB
+`gta3.img` ter-scan — dan link COL 0 untuk semua definisi (collision tetap
+tervalidasi lewat entry `.col` langsung, lihat §3). Kategori `samp` dan
+`unreferenced` bersifat opt-in (`--include-samp`, `--include-unreferenced`);
+run ini tanpa flag itu.
 
 ## 2. Model ID coverage
 
@@ -64,9 +71,9 @@ karena layout header lain belum terverifikasi). Coverage report menghitung
 duplikat dan DFF tanpa IDE sebagai *unresolved*, bukan mengarang ID dari nama
 file.
 
-**Menunggu Windows:** persentase Model ID ter-resolve terhadap DB nyata Bent
-(16.316 entry IMG menurut rencana) hanya bisa keluar dari run
-`ide-coverage-report.mjs` setelah impor IDE selesai.
+**Hasil Windows:** coverage Model ID **97,79%** dari run di §1 (14.620 ID
+unik dari 14.706 definisi, 86 duplikat, 287 DFF unresolved). Tidak ada ID
+yang difabrikasi untuk menutup sisanya.
 
 ## 3. COL2/COL3 parser validation
 
@@ -96,12 +103,15 @@ file.
   tipe di test). Itu bug pre-existing yang diperbaiki di branch ini, bukan
   regresi.
 
-**Menunggu Windows:** validasi korpus nyata — `validate-col.mjs` memanggil
-`collision_payload` untuk semua entry `.col` di DB lewat IPC dan
-membandingkan total dengan `validation/col-research.json` (8.269 model dari
-219 file riset = 216 entry IMG + 3 file legacy `models/coll/*.col`; script
-melaporkan subset IMG dan legacy terpisah, tidak mencampur diam-diam).
-Target rencana: 0 malformed, total face/vertex/group/shadow/sphere/box sama.
+**Hasil Windows (korpus nyata, 26 Des 2026): lulus penuh.** 216 entry
+`.col`, **8.255/8.255 model supported, 0 malformed, 0 unsupported, 0
+payload error**, semua total cocok persis data riset: 734.647 vertex,
+1.058.484 face, 32.046 face group, 156.305 shadow face, 1.912 sphere,
+30.993 box (762 COL2 + 7.493 COL3). Run pertama menemukan bug parser
+sungguhan: 142 model ditolak karena region shadow vertex berukuran
+`6*N+2` — pad 2 byte untuk jumlah vertex ganjil berlaku juga di shadow,
+bukan hanya mesh. Parser diperbaiki, fixture test dan
+`COL_FORMAT_RESEARCH.md` §4.5 dikoreksi, run ulang lulus bersih.
 
 ## 4. Collision Viewer validation
 
@@ -123,9 +133,10 @@ toggle tampil/solid/wireframe/bounds/sembunyikan model/shadow, statistik di
 inspector, dispose geometri/material saat ganti model. Pilihan model:
 cocok nama → model supported pertama → model pertama.
 
-**Menunggu Windows:** screenshot WebView2 + rasa toggle di aplikasi nyata.
-Ambil screenshot viewer dengan collision menyala (mis. model bistro) dan kirim
-balik; belum ada screenshot collision dari run ini.
+**Masih menunggu:** screenshot manual collision viewer dengan overlay
+menyala dari aplikasi Bent. Payload dan geometrinya sudah terbukti lewat
+korpus nyata (§3) dan test headless, tetapi bukti visual overlay di
+WebView2 belum kembali — ini satu-satunya bukti Phase 5 yang tersisa.
 
 ## 5. Transform gizmo validation
 
@@ -139,12 +150,15 @@ space dengan rotasi GTA `rz=90` (handle local X mengikuti sumbu terotasi,
 bukan world X). Pemetaan sumbu: Three X = GTA X, Three Y = GTA Z,
 Three Z = −GTA Y.
 
-**Menunggu Windows:** `validate-gizmo.mjs` menggerakkan mouse CDP nyata di
-`#/studio`: 12 kasus (translate/rotate/scale × X/Y/Z, uniform, local space,
-multi-select 2 objek) dengan asersi semantik per sumbu GTA, undo mengembalikan
-transform persis, redo menerapkan lagi, menulis
-`validation/gizmo-validation.json` + `.png`. Perhatian: script membersihkan
-scene yang sedang terbuka (scene tersimpan tidak dihapus).
+**Hasil Windows (26 Des 2026): lulus 12/12, 0 failure**, mouse CDP nyata
+di WebView2, termasuk undo/redo tiap kasus, local space rz90, dan
+multi-select 2 objek (delta sama persis). Tiga perbaikan dari run awal
+dicatat jujur: asersi script scale Y/Z sempat tertukar (scale itu sumbu
+lokal: probe y→sy, z→sz), probe uniform yang menekan tepat di tengah
+membuat skala meledak lalu menekan +10px kena handle bidang XY — titik
+tekan akhir +3px, delta uniform 15,33 seragam di sx/sy/sz — dan probe
+rotate memilih titik radial yang tangensialnya paling sejajar layar
+(rotate-z sebelumnya hanya bergerak 0,37°).
 
 ## 6. Pawn compiler validation
 
@@ -162,7 +176,13 @@ scene yang sedang terbuka (scene tersimpan tidak dihapus).
 - Tanpa pawncc, script keluar dengan kode 2 dan pesan prasyarat jelas —
   bukan sukses palsu.
 
-**Menunggu Windows:** kompilasi nyata `validate-pawn-compile.mjs` dengan
+**Hasil Windows (26 Des 2026): kompilasi nyata lulus.** 8 file ekspor asli
+aplikasi (samp/player/streamer/streamer-ex, presisi 0/3/6) semua exit 0,
+0 error, .amx terbentuk; flag menempel `-i<dir>`/`-o<file.amx>` terbukti
+diterima pawncc Bent. Negative test awal (argumen terakhir hilang) ternyata
+tetap terkompilasi di Pawn — diganti simbol tak dikenal, yang gagal seperti
+diharapkan (exit 1). Total 0 failure. Rincian rencana semula:
+`validate-pawn-compile.mjs` dengan
 `D:\Projects\GM_MAPPING\pawno\pawncc.exe` + `a_samp.inc`/`streamer.inc`:
 ekspor asli dari aplikasi (4 target presisi 3, streamer/samp juga presisi
 0/6, komentar grup, peringatan skala, objek ter-skip), dibungkus gamemode
@@ -177,7 +197,10 @@ kode 2 ("hanya Windows"), dan `--server-dir 'D:\SERVER_SAMP_CEF\server'`
 ditolak kode 2 sebelum cek platform. Tidak ada server yang dijalankan dari
 sini.
 
-**Menunggu Windows:** `validate-runtime.mjs` menyalin selektif `*.exe`/`*.dll`/
+**Hasil Windows (26 Des 2026 malam): lulus.** Output Bent: 7 objek,
+`"fixture": false` (ekspor asli aplikasi lewat CDP, bukan fixture),
+`"failures": 0`, folder temp dibersihkan. Rencana semula script:
+`validate-runtime.mjs` menyalin selektif `*.exe`/`*.dll`/
 `pawno/` ke `%TEMP%\gtoe-runtime-<pid>`, `server.cfg` port 7911,
 `announce 0`, `query 0`, `maxplayers 1`, `bind 127.0.0.1`, password rcon acak
 lokal; objek dari ekspor `samp` aplikasi bila CDP tersedia (≥6 objek termasuk
@@ -200,38 +223,37 @@ array tetap per-instance (InstancedMesh tidak bisa membawa material
 array/group dengan benar). `InstancedMesh.dispose()` hanya membuang buffer
 instance; geometri/material/tekstur template tetap milik template.
 
-**Menunggu Windows:** angka FPS/draw call/triangle/heap/working set/save-reopen
-500/1000/2000 objek dari `validate-scale.mjs` di GPU Bent
-(`validation/scale-validation.json` + screenshot). Script mengasertakan draw
-call <200 untuk ≥1000 objek duplikat dan selalu melaporkan angka mentah.
-Catatan jujur: script saat ini mencatat `pickingTested: false` (picking
-instanced baru teruji headless, belum lewat mouse CDP), dan rendering DOM
-hierarchy 2000 baris belum dioptimasi — benchmark akan menunjukkan apakah itu
-jadi bottleneck. Belum ada angka benchmark dari run Linux ini; tidak dikarang.
+**Hasil Windows (26 Des 2026): lulus 0 failure.** Draw call **tetap 13**
+di 500/1.000/2.000 objek (InstancedMesh bekerja), FPS 101 / 70 / 50,
+triangle 318.500 / 637.000 / 1.274.000, render ±0,5 ms, save/load di 2.000
+objek 79/79 ms. Catatan jujur yang tetap berlaku: script mencatat
+`pickingTested: false` (picking instanced teruji headless, belum lewat
+mouse CDP di scene besar), dan hierarchy DOM 2.000 baris belum
+divirtualisasi — benchmark ini tidak menunjukkan bottleneck di sana, tapi
+itu bukan bukti untuk scene yang lebih berat.
 
 ## 9. RAM measurements
 
-**Belum terukur.** Tidak ada pengukuran RAM aplikasi dari workspace Linux
-(binary Linux 207 MB debug bukan representasi WebView2 Windows).
-`validate-scale.mjs` mengambil working set proses Windows via PowerShell
-`Get-Process` (default proses `gta-sa-mp-object-explorer`; bila tidak
-ditemukan dicatat `null` + alasan, benchmark tidak digagalkan) dan JS heap
-dari CDP. Angka RAM resmi menunggu run Windows itu.
+**Terukur di Windows (26 Des 2026):** JS heap 15,5 / 24,1 / 16,4 MB di
+500/1.000/2.000 objek; working set terukur 36,5–36,6 MB. Catatan jujur:
+working set itu proses utama aplikasi saja, proses anak WebView2 tidak ikut
+terukur, jadi RAM total aplikasi lebih besar dari angka tersebut.
 
 ## 10. Screenshots
 
-Tidak ada screenshot baru dari run Linux ini (tidak ada WebView2/GPU di sini);
-screenshot lama di `validation/` adalah milik phase sebelumnya dan tidak
-diklaim sebagai bukti Phase 5. Screenshot yang akan dihasilkan script Windows:
-`validation/gizmo-validation.png`, `validation/scale-2000.png` (atau jumlah
-terbesar). Screenshot collision viewer masih manual — ambil dari aplikasi
-dengan overlay collision menyala.
+Screenshot dari run Windows Bent: `validation/gizmo-validation.png` dan
+`validation/scale-2000.png` sudah dihasilkan script di PC Bent.
+Screenshot collision viewer manual dengan overlay menyala **belum** diambil
+— bukti terakhir yang tersisa. Screenshot lama di `validation/` milik phase
+sebelumnya tidak diklaim sebagai bukti Phase 5.
 
 ## 11. Remaining limitations
 
-1. **Semua validasi Windows belum jalan**: korpus IDE/COL nyata, mouse gizmo
-   WebView2, benchmark GPU + RAM, kompilasi pawncc, runtime SA-MP terisolasi,
-   screenshot collision. Phase 5 belum selesai penuh sampai bukti itu kembali.
+1. **Satu bukti tersisa**: screenshot manual collision viewer. Enam
+   validasi Windows lain sudah lulus (26 Des 2026). Temuan terbuka dari run
+   nyata: DFF/TXD interior hilang dari DB ter-scan, link COL 0 di definisi
+   IDE, 86 Model ID duplikat, 287 DFF unresolved — dicatat, tidak ditutupi
+   fabrikasi.
 2. `COLL` v1 dan `COL4`: hanya nama (+ model ID untuk COLL) yang dibaca;
    body dan header geometry tidak didecode karena layout belum terverifikasi
    terhadap korpus. Statusnya eksplisit unsupported, bukan ditebak.
@@ -282,12 +304,12 @@ Tidak ada dependensi baru.
 Peringatan yang masih ada: chunk Vite >500 kB (bukan kegagalan) dan satu
 `unused import: Ordering` di `src/assets/tests_glb.rs` (pre-existing, di test).
 
-## 12. Langkah validasi Windows untuk Bent
+## 12. Validasi Windows — sudah dijalankan (26 Desember 2026)
 
-Urutan aman yang disarankan. Script hanya membaca aset GTA; yang mengubah
-state adalah impor IDE ke DB aplikasi dan scene studio yang sedang terbuka
-(script gizmo/scale membersihkan scene aktif — simpan dulu pekerjaanmu).
-Jangan arahkan script apa pun ke `D:\SERVER_SAMP_CEF`.
+Urutan di bawah ini sudah dijalankan Bent pada 26 Desember 2026 dan
+semuanya lulus (rincian per bagian di §1–§9), kecuali langkah 9 yang masih
+menunggu. Script hanya membaca aset GTA; jangan arahkan script apa pun ke
+`D:\SERVER_SAMP_CEF`.
 
 1. Ambil kode: unzip `GTA-SA-MP-OBJECT-EXPLORER-phase5.zip` ke folder baru
    (atau `git apply` patch-nya di clone-mu, lalu checkout branch hasil apply).
