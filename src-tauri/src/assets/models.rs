@@ -181,8 +181,9 @@ pub struct IdeImportSummary {
     pub dff_linked: i64,
     pub txd_linked: i64,
     pub col_linked: i64,
-    /// COL relations that matched by name and ID to different models (P6-2):
-    /// reported, never silently picked, not counted in `col_linked`.
+    /// COL relations resolved name-first with a recorded header
+    /// discrepancy (P6-3; P6-2 counted these as unresolved conflicts).
+    /// They are counted in `col_linked` when the body is supported.
     pub col_conflicts: i64,
     pub col_unsupported: i64,
     pub col_not_in_index: i64,

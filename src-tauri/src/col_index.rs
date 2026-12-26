@@ -9,21 +9,31 @@
 //! on the relation row itself.
 //!
 //! Resolution rules (explicit, tested, same at IDE import, relink and in
-//! `model_details`):
-//! * name and ID both match the same indexed model → `name+id`, resolved.
-//! * only the name matches → `name`, resolved (header ID may differ; that
-//!   is recorded in provenance, not hidden).
-//! * only the ID matches → `id`, resolved (COL name may differ; recorded).
-//! * name matches one model and ID matches a *different* model →
-//!   `conflict`, **not** resolved and never silently picked; both sides are
-//!   listed in provenance/report for a later precedence decision (P6-3).
-//! * the only matches are COLL/COL4 → `unsupported:name|id|name+id`, not
-//!   counted resolved (the entry exists, the body is not decoded).
+//! `model_details`). P6-3 (Bent's decision): COL is **name-first** —
+//! Windows validation showed header IDs shifted systematically against
+//! IDE Model IDs (1,303 name-vs-ID conflicts) while names matched exactly:
+//! * name matches an indexed model → that model is used (`name`, or
+//!   `name+id` when its header also equals the Model ID), even when the
+//!   header ID differs; the difference is recorded in provenance. When
+//!   the Model ID also points at a *different* COL model, that model is
+//!   named in provenance and deliberately not used.
+//! * name matches several distinct models → the resolver order decides
+//!   (supported body, gta.dat archive discovery order, archive path,
+//!   entry name, offset); every candidate stays named in provenance.
+//! * only the ID matches (name not found) → `id`, resolved (COL name may
+//!   differ; recorded).
+//! * the chosen name/ID match is COLL/COL4 → `unsupported:name|id|name+id`,
+//!   not counted resolved (the entry exists, the body is not decoded).
+//!   An unsupported name match is never bypassed for a supported ID match:
+//!   name-first means the name match is the model.
 //! * no match → `not-in-index`, not resolved.
-//! * several identical matches in different archives: the deterministic
-//!   first (supported body, then archive path, entry name, offset) is
-//!   recorded as chosen and the duplicates are named in provenance —
-//!   precedence between archives is a P6-3 decision, not made here.
+//! * several identical matches in different archives: the P6-3 archive
+//!   precedence (gta.dat discovery order, then stable path/entry/offset)
+//!   picks the recorded winner; duplicates stay named in provenance.
+//!
+//! Baseline (P6-2): name-vs-ID disagreement was `conflict`, unresolved.
+//! Those 1,303 definitions now resolve at the name tier with the header
+//! discrepancy recorded; `conflict` no longer occurs from this rule.
 //!
 //! Nothing here invents Model IDs or assets, deletes duplicates, or touches
 //! GTA files: archives are only read at the offsets the scan recorded.
@@ -33,7 +43,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Instant;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::Serialize;
 
 use crate::assets::col;
@@ -64,6 +74,9 @@ pub struct ColCandidate {
     pub magic: String,
     pub body_status: String,
     pub offset_in_entry: i64,
+    /// gta.dat IMG discovery order of the archive (P6-3 precedence);
+    /// ORDER_UNKNOWN when undeclared/unknown.
+    pub archive_order: i64,
 }
 
 impl ColCandidate {
@@ -88,8 +101,8 @@ impl ColCandidate {
 /// Outcome of resolving one IDE definition against the COL index.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColResolution {
-    /// `name+id` | `name` | `id` | `conflict` | `unsupported:<tier>` |
-    /// `not-in-index`.
+    /// `name+id` | `name` | `id` | `unsupported:<tier>` | `not-in-index`
+    /// (P6-2 `conflict` rows only survive until the next relink/re-import).
     pub status: String,
     pub resolved: bool,
     pub chosen: Option<ColCandidate>,
@@ -102,11 +115,23 @@ pub struct ColResolution {
     pub id_matches: Vec<ColCandidate>,
     /// Human-readable audit trail stored on the relation / shown in UI.
     pub provenance: String,
+    /// Chosen by name but its header ID differs from the IDE Model ID.
+    pub header_mismatch: bool,
+    /// The Model ID also points at a different COL model that name-first
+    /// deliberately did not use.
+    pub id_points_elsewhere: bool,
+    /// The name matched several distinct COL models (different headers).
+    pub name_multiple_distinct: bool,
 }
 
 impl ColResolution {
     pub fn is_conflict(&self) -> bool {
+        // Legacy P6-2 status; the name-first rule never produces it.
         self.status == "conflict"
+    }
+    /// Any recorded name-vs-header discrepancy (former conflict cases).
+    pub fn has_discrepancy(&self) -> bool {
+        self.header_mismatch || self.id_points_elsewhere
     }
     pub fn is_unsupported(&self) -> bool {
         self.status.starts_with("unsupported")
@@ -116,12 +141,13 @@ impl ColResolution {
 // ------------------------------------------------------------- resolution
 
 fn sort_candidates(rows: &mut [ColCandidate]) {
-    // Deterministic choice, recorded as such: supported body first, then
-    // archive path / entry name / offset. This is NOT a precedence decision
-    // between archives (P6-3); duplicates stay named in provenance.
+    // P6-3 precedence, recorded as such: supported body first, then
+    // gta.dat archive discovery order, then the stable tiebreak archive
+    // path / entry name / offset. Duplicates stay named in provenance.
     rows.sort_by(|a, b| {
         a.is_unsupported()
             .cmp(&b.is_unsupported())
+            .then_with(|| a.archive_order.cmp(&b.archive_order))
             .then_with(|| a.archive_path.to_ascii_lowercase().cmp(&b.archive_path.to_ascii_lowercase()))
             .then_with(|| a.col_entry_name_lower().cmp(&b.col_entry_name_lower()))
             .then_with(|| a.offset_in_entry.cmp(&b.offset_in_entry))
@@ -142,8 +168,9 @@ fn describe_list(rows: &[ColCandidate]) -> String {
         .join("; ")
 }
 
-/// Pure resolution rule over candidate sets. `name_matches` / `id_matches`
-/// are the indexed models matching the IDE model name / Model ID.
+/// Pure resolution rule over candidate sets (P6-3 name-first).
+/// `name_matches` / `id_matches` are the indexed models matching the IDE
+/// model name / Model ID.
 pub fn resolve_candidates(
     model_name: &str,
     model_id: i64,
@@ -164,73 +191,87 @@ pub fn resolve_candidates(
             provenance: format!(
                 "tidak ada model COL terindeks bernama '{model_name}' atau ber-header ID {model_id}"
             ),
+            header_mismatch: false,
+            id_points_elsewhere: false,
+            name_multiple_distinct: false,
         };
     }
 
-    // Intersection: same indexed model matched by both name and ID.
-    let id_ids: HashSet<i64> = id_matches.iter().map(|c| c.col_model_id).collect();
-    let both: Vec<ColCandidate> = name_matches
-        .iter()
-        .filter(|c| id_ids.contains(&c.col_model_id))
-        .cloned()
-        .collect();
-
-    if !name_matches.is_empty() && !id_matches.is_empty() && both.is_empty() {
-        let provenance = format!(
-            "KONFLIK nama-vs-ID: nama '{model_name}' cocok {}, tetapi Model ID {model_id} cocok {}; \
-             tidak dipilih diam-diam (keputusan precedence P6-3)",
-            describe_list(&name_matches),
-            describe_list(&id_matches)
-        );
-        return ColResolution {
-            status: "conflict".to_string(),
-            resolved: false,
-            chosen: None,
-            sibling_entry: None,
-            name_matches,
-            id_matches,
-            provenance,
-        };
-    }
-
-    let (tier, pool) = if !both.is_empty() {
-        ("name+id", both)
-    } else if !name_matches.is_empty() {
-        ("name", name_matches.clone())
+    // Name-first (keputusan Bent P6-3): a name match is the model, even
+    // when its header ID differs or the Model ID points elsewhere. The
+    // header ID is only used when the name is not found at all.
+    let by_name = !name_matches.is_empty();
+    let pool: Vec<ColCandidate> = if by_name {
+        name_matches.clone()
     } else {
-        ("id", id_matches.clone())
+        id_matches.clone()
     };
-
     let chosen = pool[0].clone();
-    let duplicates_note = if pool.len() > 1 {
-        format!(
-            "; {} kandidat identik di arsip/entry berbeda ({}), yang dicatat dipilih deterministik \
-             (body didukung, lalu path arsip) — precedence antar-arsip belum diputuskan (P6-3)",
-            pool.len(),
-            describe_list(&pool)
-        )
+    let tier = if by_name {
+        if chosen.header_model_id == model_id && model_id > 0 {
+            "name+id"
+        } else {
+            "name"
+        }
     } else {
-        String::new()
+        "id"
     };
-    let mismatch_note = match tier {
-        "name" if chosen.header_model_id != model_id => format!(
-            "; header ID {} berbeda dari Model ID IDE {model_id}",
+
+    let header_mismatch = by_name && chosen.header_model_id != model_id;
+    let chosen_id = chosen.col_model_id;
+    let elsewhere: Vec<ColCandidate> = if by_name {
+        id_matches
+            .iter()
+            .filter(|c| c.col_model_id != chosen_id)
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let id_points_elsewhere = !elsewhere.is_empty();
+    let distinct_headers: HashSet<i64> =
+        name_matches.iter().map(|c| c.header_model_id).collect();
+    let name_multiple_distinct = by_name && distinct_headers.len() > 1;
+
+    let mut notes = String::new();
+    if pool.len() > 1 {
+        notes.push_str(&format!(
+            "; {} kandidat {} di arsip/entry berbeda ({}), pemenang menurut precedence P6-3              (body didukung, urutan discovery arsip gta.dat, lalu path/entry/offset stabil);              kandidat lain tetap tercatat, tidak dihapus",
+            pool.len(),
+            if by_name { "senama" } else { "ber-header sama" },
+            describe_list(&pool)
+        ));
+    }
+    if name_multiple_distinct {
+        notes.push_str(
+            "; nama cocok ke beberapa model COL berbeda (header ID berbeda-beda),              semuanya tercatat di atas",
+        );
+    }
+    if header_mismatch {
+        notes.push_str(&format!(
+            "; header ID {} berbeda dari Model ID IDE {model_id} — nama dipakai              (nama-dulu, keputusan Bent P6-3), selisih tercatat",
             chosen.header_model_id
-        ),
-        "id" if !chosen.model_name.eq_ignore_ascii_case(model_name) => format!(
-            "; nama COL '{}' berbeda dari nama IDE '{model_name}'",
+        ));
+    }
+    if id_points_elsewhere {
+        notes.push_str(&format!(
+            "; Model ID {model_id} juga menunjuk model COL lain ({}) yang sengaja              tidak dipakai karena nama-dulu",
+            describe_list(&elsewhere)
+        ));
+    }
+    if !by_name && !chosen.model_name.eq_ignore_ascii_case(model_name) {
+        notes.push_str(&format!(
+            "; nama tidak ketemu di indeks, header ID dipakai; nama COL '{}'              berbeda dari nama IDE '{model_name}'",
             chosen.model_name
-        ),
-        _ => String::new(),
-    };
+        ));
+    }
 
     if chosen.is_unsupported() {
         return ColResolution {
             status: format!("unsupported:{tier}"),
             resolved: false,
             provenance: format!(
-                "cocok {tier} ke {} tetapi body {} — entry ada, body tidak ter-decode, \
-                 tidak dihitung resolved{duplicates_note}{mismatch_note}",
+                "cocok {tier} ke {} tetapi body {} — entry ada, body tidak ter-decode,                  tidak dihitung resolved{notes}",
                 chosen.describe(),
                 chosen.body_status
             ),
@@ -238,20 +279,23 @@ pub fn resolve_candidates(
             sibling_entry: None,
             name_matches,
             id_matches,
+            header_mismatch,
+            id_points_elsewhere,
+            name_multiple_distinct,
         };
     }
 
     ColResolution {
         status: tier.to_string(),
         resolved: true,
-        provenance: format!(
-            "cocok {tier} ke {}{duplicates_note}{mismatch_note}",
-            chosen.describe()
-        ),
+        provenance: format!("cocok {tier} ke {}{notes}", chosen.describe()),
         chosen: Some(chosen),
         sibling_entry: None,
         name_matches,
         id_matches,
+        header_mismatch,
+        id_points_elsewhere,
+        name_multiple_distinct,
     }
 }
 
@@ -263,18 +307,26 @@ const LATEST_COMPLETED: &str = "r.kind = 'img' AND r.status = 'completed' \
     AND r.id = (SELECT MAX(r2.id) FROM scan_runs r2 \
                 WHERE r2.source_id = r.source_id AND r2.kind = 'img' AND r2.status = 'completed')";
 
-fn candidate_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ColCandidate> {
+fn candidate_from_row(
+    ctx: &crate::resolver::ResolverContext,
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<ColCandidate> {
+    let archive_path: String = row.get(3)?;
+    let archive_order = ctx
+        .archive_order(&archive_path)
+        .unwrap_or(crate::resolver::ORDER_UNKNOWN);
     Ok(ColCandidate {
         col_model_id: row.get(0)?,
         img_entry_id: row.get(1)?,
         col_entry_name: row.get(2)?,
-        archive_path: row.get(3)?,
+        archive_path,
         archive_label: row.get(4)?,
         model_name: row.get(5)?,
         header_model_id: row.get(6)?,
         magic: row.get(7)?,
         body_status: row.get(8)?,
         offset_in_entry: row.get(9)?,
+        archive_order,
     })
 }
 
@@ -298,9 +350,19 @@ pub fn index_size(conn: &Connection) -> AppResult<i64> {
 }
 
 /// Resolves one model against the persisted index (two indexed lookups, no
-/// archive bytes read).
+/// archive bytes read), name-first with P6-3 archive precedence.
 pub fn resolve_for_model(
     conn: &Connection,
+    model_name: &str,
+    model_id: Option<i64>,
+) -> AppResult<ColResolution> {
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    resolve_for_model_with_context(conn, &ctx, model_name, model_id)
+}
+
+pub fn resolve_for_model_with_context(
+    conn: &Connection,
+    ctx: &crate::resolver::ResolverContext,
     model_name: &str,
     model_id: Option<i64>,
 ) -> AppResult<ColResolution> {
@@ -310,7 +372,7 @@ pub fn resolve_for_model(
     } else {
         let sql = format!("{CANDIDATE_SELECT} WHERE c.model_name_lower = ?1 AND {LATEST_COMPLETED}");
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![name_lower], candidate_from_row)?;
+        let rows = stmt.query_map(params![name_lower], |r| candidate_from_row(ctx, r))?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
     // Header ID 0 means "unknown" in the index; never match on it.
@@ -319,7 +381,7 @@ pub fn resolve_for_model(
             let sql =
                 format!("{CANDIDATE_SELECT} WHERE c.header_model_id = ?1 AND {LATEST_COMPLETED}");
             let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![id], candidate_from_row)?;
+            let rows = stmt.query_map(params![id], |r| candidate_from_row(ctx, r))?;
             rows.collect::<Result<Vec<_>, _>>()?
         }
         _ => Vec::new(),
@@ -344,9 +406,17 @@ pub struct ColIndexLookup {
 
 impl ColIndexLookup {
     pub fn load(conn: &Connection) -> AppResult<Self> {
+        let ctx = crate::resolver::ResolverContext::load(conn)?;
+        Self::load_with_context(conn, &ctx)
+    }
+
+    pub fn load_with_context(
+        conn: &Connection,
+        ctx: &crate::resolver::ResolverContext,
+    ) -> AppResult<Self> {
         let sql = format!("{CANDIDATE_SELECT} WHERE {LATEST_COMPLETED}");
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map([], candidate_from_row)?;
+        let rows = stmt.query_map([], |r| candidate_from_row(ctx, r))?;
         let mut by_name: HashMap<String, Vec<ColCandidate>> = HashMap::new();
         let mut by_id: HashMap<i64, Vec<ColCandidate>> = HashMap::new();
         let mut total = 0i64;
@@ -364,13 +434,12 @@ impl ColIndexLookup {
         let mut unindexed_entries: HashMap<String, (i64, String, String)> = HashMap::new();
         {
             let sql = format!(
-                "SELECT e.name_lower, e.id, e.name, s.label
+                "SELECT e.name_lower, e.id, e.name, s.label, s.path, e.index_no
                  FROM img_entries e
                  JOIN scan_runs r ON r.id = e.scan_id
                  JOIN asset_sources s ON s.id = e.source_id
                  WHERE e.extension = 'col' AND e.bounds_ok = 1 AND {LATEST_COMPLETED}
-                   AND NOT EXISTS (SELECT 1 FROM col_models c WHERE c.img_entry_id = e.id)
-                 ORDER BY e.id DESC"
+                   AND NOT EXISTS (SELECT 1 FROM col_models c WHERE c.img_entry_id = e.id)"
             );
             let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map([], |r| {
@@ -379,10 +448,28 @@ impl ColIndexLookup {
                     r.get::<_, i64>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
                 ))
             })?;
+            // P6-3 entry precedence (discovery order, then stable
+            // path/index), not "newest scan wins".
+            let mut pending: Vec<(String, i64, String, String, String, i64)> = Vec::new();
             for row in rows {
-                let (lower, id, name, label) = row?;
+                pending.push(row?);
+            }
+            pending.sort_by(|a, b| {
+                ctx.archive_order(&a.4)
+                    .unwrap_or(crate::resolver::ORDER_UNKNOWN)
+                    .cmp(
+                        &ctx.archive_order(&b.4)
+                            .unwrap_or(crate::resolver::ORDER_UNKNOWN),
+                    )
+                    .then_with(|| a.4.to_ascii_lowercase().cmp(&b.4.to_ascii_lowercase()))
+                    .then_with(|| a.5.cmp(&b.5))
+                    .then_with(|| a.1.cmp(&b.1))
+            });
+            for (lower, id, name, label, _path, _index) in pending {
                 unindexed_entries.entry(lower).or_insert((id, name, label));
             }
         }
@@ -635,7 +722,14 @@ pub struct ColRelinkSummary {
     pub col_resolved_before: i64,
     pub col_resolved_after: i64,
     pub by_resolution: BTreeMap<String, i64>,
+    /// Stored `conflict` rows after relink; name-first (P6-3) makes this
+    /// 0 unless a legacy row somehow survives.
     pub conflicts: i64,
+    /// Resolved by name with a differing header ID (former conflicts).
+    pub header_mismatch: i64,
+    /// Model ID also pointed at a different COL model, not used.
+    pub id_points_elsewhere: i64,
+    pub name_multiple_distinct: i64,
     pub unsupported: i64,
     pub not_in_index: i64,
     pub index_models: i64,
@@ -664,6 +758,9 @@ pub fn relink(conn: &mut Connection) -> AppResult<ColRelinkSummary> {
     )?;
 
     let mut by_resolution: BTreeMap<String, i64> = BTreeMap::new();
+    let mut header_mismatch = 0i64;
+    let mut id_points_elsewhere = 0i64;
+    let mut name_multiple_distinct = 0i64;
     let tx = conn.transaction()?;
     {
         let mut update_col = tx.prepare(
@@ -682,6 +779,9 @@ pub fn relink(conn: &mut Connection) -> AppResult<ColRelinkSummary> {
         for (ide_row_id, model_id, model_name) in &definitions {
             let res = lookup.resolve(model_name, *model_id);
             *by_resolution.entry(res.status.clone()).or_insert(0) += 1;
+            header_mismatch += res.header_mismatch as i64;
+            id_points_elsewhere += res.id_points_elsewhere as i64;
+            name_multiple_distinct += res.name_multiple_distinct as i64;
             let (entry_id, entry_name, col_model_id) = match (&res.chosen, &res.sibling_entry) {
                 (Some(c), _) => (
                     Some(c.img_entry_id),
@@ -746,6 +846,9 @@ pub fn relink(conn: &mut Connection) -> AppResult<ColRelinkSummary> {
         col_resolved_before,
         col_resolved_after,
         conflicts: count_status(&|k| k == "conflict"),
+        header_mismatch,
+        id_points_elsewhere,
+        name_multiple_distinct,
         unsupported: count_status(&|k| k.starts_with("unsupported")),
         not_in_index: count_status(&|k| k == "not-in-index"),
         by_resolution,
@@ -825,6 +928,12 @@ pub struct ColLinkReport {
     pub txd_by_resolution: BTreeMap<String, i64>,
     pub conflict_total: i64,
     pub conflict_sample: Vec<ColRelationSample>,
+    /// Live name-first discrepancy counts (re-resolved from the index,
+    /// independent of stored relation text): header differs, ID points
+    /// at another model, name matches several distinct models.
+    pub header_mismatch_total: i64,
+    pub id_points_elsewhere_total: i64,
+    pub name_multiple_distinct_total: i64,
     pub unsupported_sample: Vec<ColRelationSample>,
     pub not_in_index_sample: Vec<ColRelationSample>,
     pub unresolved_dff: UnresolvedDffClassification,
@@ -988,6 +1097,22 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
         unresolved_by_reason.insert("no-relation-row".to_string(), definitions - col_rows);
     }
 
+    let (header_mismatch_total, id_points_elsewhere_total, name_multiple_distinct_total) = {
+        let lookup = ColIndexLookup::load(conn)?;
+        let mut stmt =
+            conn.prepare("SELECT model_id, model_name FROM ide_models ORDER BY id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let (mut hm, mut ipe, mut nmd) = (0i64, 0i64, 0i64);
+        for row in rows {
+            let (model_id, model_name) = row?;
+            let res = lookup.resolve(&model_name, model_id);
+            hm += res.header_mismatch as i64;
+            ipe += res.id_points_elsewhere as i64;
+            nmd += res.name_multiple_distinct as i64;
+        }
+        (hm, ipe, nmd)
+    };
+
     Ok(ColLinkReport {
         index_empty: index_models == 0,
         index_models,
@@ -1001,6 +1126,9 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
         col_unresolved: definitions - col_resolved,
         conflict_total: by_resolution.get("conflict").copied().unwrap_or(0),
         conflict_sample: relation_sample(conn, "conflict")?,
+        header_mismatch_total,
+        id_points_elsewhere_total,
+        name_multiple_distinct_total,
         unsupported_sample: relation_sample(conn, "unsupported%")?,
         not_in_index_sample: relation_sample(conn, "not-in-index")?,
         by_resolution,
@@ -1259,17 +1387,44 @@ pub fn classify_unresolved_dff(conn: &Connection) -> AppResult<UnresolvedDffClas
 /// (unreadable/unindexed payload) — the one case where the legacy sibling
 /// claim is kept while the index is otherwise populated.
 pub fn unindexed_sibling_col(conn: &Connection, base: &str) -> AppResult<Option<String>> {
-    let name: Option<String> = conn
-        .query_row(
-            "SELECT e.name FROM img_entries e
-             WHERE e.extension = 'col' AND e.bounds_ok = 1 AND e.name_lower = ?1
-               AND NOT EXISTS (SELECT 1 FROM col_models c WHERE c.img_entry_id = e.id)
-             ORDER BY e.id DESC LIMIT 1",
-            params![format!("{}.col", base.to_ascii_lowercase())],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(name)
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let name_lower = format!("{}.col", base.to_ascii_lowercase());
+    let decision = crate::resolver::resolve_entry(conn, &ctx, &name_lower)?;
+    match decision {
+        Some(decision) => {
+            let indexed: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM col_models WHERE img_entry_id = ?1",
+                params![decision.chosen.entry_id],
+                |r| r.get(0),
+            )?;
+            if indexed == 0 {
+                return Ok(Some(decision.chosen.entry_name));
+            }
+            // Winner is indexed; a losing unindexed sibling must not pose
+            // as the legacy link. Check losers in resolver order only when
+            // no candidate is indexed at all.
+            let mut any_indexed = indexed > 0;
+            let mut first_unindexed: Option<String> = None;
+            for loser in &decision.losers {
+                let n: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM col_models WHERE img_entry_id = ?1",
+                    params![loser.entry_id],
+                    |r| r.get(0),
+                )?;
+                if n > 0 {
+                    any_indexed = true;
+                } else if first_unindexed.is_none() {
+                    first_unindexed = Some(loser.entry_name.clone());
+                }
+            }
+            if any_indexed {
+                Ok(None)
+            } else {
+                Ok(first_unindexed)
+            }
+        }
+        None => Ok(None),
+    }
 }
 
 // ------------------------------------------------------------------ tests
@@ -1441,7 +1596,7 @@ mod tests {
         .unwrap();
 
         let version = crate::db::migrations::apply(&mut conn).expect("upgrade");
-        assert_eq!(version, 8);
+        assert_eq!(version, 9);
         assert_eq!(version, crate::db::migrations::LATEST_VERSION);
         // Old rows intact, new columns default empty, index starts empty
         // (backfill is explicit, never a silent migration side effect).
@@ -1560,10 +1715,14 @@ mod tests {
                 .unwrap();
             mapped.collect::<Result<Vec<_>, _>>().unwrap()
         };
-        // model_id 100 'tree': name -> tree(101), id -> house(100): conflict.
-        assert_eq!(rows[0].0, 0);
-        assert_eq!(rows[0].1, "conflict");
-        assert!(rows[0].2.contains("KONFLIK"), "{}", rows[0].2);
+        // model_id 100 'tree': name -> tree(101), id -> house(100).
+        // P6-3 name-first: resolved by name, discrepancy recorded, the
+        // ID-pointed model named and deliberately not used.
+        assert_eq!(rows[0].0, 1);
+        assert_eq!(rows[0].1, "name");
+        assert!(rows[0].2.contains("nama-dulu"), "{}", rows[0].2);
+        assert!(rows[0].2.contains("menunjuk model COL lain"), "{}", rows[0].2);
+        assert!(rows[0].2.contains("house"), "{}", rows[0].2);
         // model_id 555 'tree': name only.
         assert_eq!(rows[1].0, 1);
         assert_eq!(rows[1].1, "name");
@@ -1595,9 +1754,11 @@ mod tests {
         // Report aggregates the same story.
         let rep = report(&conn).expect("report");
         assert_eq!(rep.definitions, 6);
-        assert_eq!(rep.col_resolved, 3);
-        assert_eq!(rep.conflict_total, 1);
-        assert_eq!(rep.unresolved_by_reason.get("conflict"), Some(&1));
+        assert_eq!(rep.col_resolved, 4, "former conflict now resolves by name");
+        assert_eq!(rep.conflict_total, 0);
+        assert_eq!(rep.header_mismatch_total, 2);
+        assert_eq!(rep.id_points_elsewhere_total, 1);
+        assert_eq!(rep.unresolved_by_reason.get("conflict"), None);
         assert_eq!(rep.unresolved_by_reason.get("unsupported"), Some(&1));
         assert_eq!(rep.unresolved_by_reason.get("not-in-index"), Some(&1));
         assert_eq!(rep.index_models, 3);
@@ -1664,10 +1825,13 @@ mod tests {
         assert_eq!(details.ide_definitions, 1);
 
         // tree with Model ID 100: name -> tree(101), id -> house(100).
+        // P6-3 name-first: COL available by name; discrepancy surfaced.
         let conflict = explorer::model_details(&conn, "tree.dff").expect("conflict details");
-        assert!(!conflict.col_available, "conflict must not pick a COL");
-        assert_eq!(conflict.col_resolution.as_deref(), Some("conflict"));
-        assert!(conflict.col_conflict.is_some());
+        assert!(conflict.col_available, "name-first picks the name match");
+        assert_eq!(conflict.col_resolution.as_deref(), Some("name"));
+        assert_eq!(conflict.col_model_name.as_deref(), Some("tree"));
+        assert_eq!(conflict.col_header_model_id, Some(101));
+        assert!(conflict.col_conflict.is_some(), "discrepancy note kept");
         // TXD: IDE names missing_txd (absent), no basename tree.txd, DFF
         // payload is not a real DFF so content tier finds nothing.
         assert_eq!(conflict.txd_resolution.as_deref(), Some("ide-unresolved"));
@@ -1768,8 +1932,9 @@ mod tests {
 
     #[test]
     fn duplicate_index_matches_are_recorded_not_hidden() {
-        // Same name+id in two archives: resolved deterministically, both
-        // archives named in provenance (precedence itself is P6-3).
+        // Same name+id in two archives: P6-3 precedence picks the winner
+        // (no gta.dat evidence here, so stable archive path: a.img), both
+        // archives named in provenance.
         let dir = temp_dir("dup");
         let mut conn = crate::db::open_in_memory().expect("db");
         for archive in ["a.img", "b.img"] {
@@ -1785,6 +1950,103 @@ mod tests {
         assert_eq!((resolved, status.as_str()), (1, "name+id"));
         assert!(provenance.contains("a.img"), "{provenance}");
         assert!(provenance.contains("b.img"), "{provenance}");
-        assert!(provenance.contains("P6-3"), "{provenance}");
+        assert!(provenance.contains("precedence P6-3"), "{provenance}");
+    }
+}
+
+#[cfg(test)]
+mod p63_name_first_tests {
+    use super::*;
+
+    fn cand(
+        id: i64,
+        name: &str,
+        header: i64,
+        archive: &str,
+        order: i64,
+        status: &str,
+    ) -> ColCandidate {
+        ColCandidate {
+            col_model_id: id,
+            img_entry_id: id,
+            col_entry_name: "objs.col".to_string(),
+            archive_path: archive.to_string(),
+            archive_label: archive.rsplit('/').next().unwrap_or(archive).to_string(),
+            model_name: name.to_string(),
+            header_model_id: header,
+            magic: if status.starts_with("unsupported") { "COLL" } else { "COL3" }.to_string(),
+            body_status: status.to_string(),
+            offset_in_entry: 0,
+            archive_order: order,
+        }
+    }
+
+    #[test]
+    fn name_first_header_shifted_and_id_elsewhere() {
+        // The P6-2 Windows pattern: name exact, header shifted by -40,
+        // Model ID points at another model. Resolved by name.
+        let name = vec![cand(1, "las_house", 960, "models/gta3.img", 1, "header-indexed")];
+        let id = vec![cand(2, "other", 1000, "models/gta3.img", 1, "header-indexed")];
+        let res = resolve_candidates("las_house", 1000, name, id);
+        assert!(res.resolved);
+        assert_eq!(res.status, "name");
+        assert_eq!(res.chosen.unwrap().model_name, "las_house");
+        assert!(res.header_mismatch);
+        assert!(res.id_points_elsewhere);
+        assert!(res.provenance.contains("nama-dulu"), "{}", res.provenance);
+        assert!(res.provenance.contains("other"), "{}", res.provenance);
+    }
+
+    #[test]
+    fn header_id_only_when_name_not_found() {
+        let id = vec![cand(1, "tree", 101, "models/gta3.img", 1, "header-indexed")];
+        let res = resolve_candidates("renamed_tree", 101, vec![], id);
+        assert!(res.resolved);
+        assert_eq!(res.status, "id");
+        assert!(!res.header_mismatch);
+        assert!(res.provenance.contains("nama tidak ketemu"), "{}", res.provenance);
+        // Neither: not-in-index, nothing invented.
+        let res = resolve_candidates("ghost", 999, vec![], vec![]);
+        assert_eq!(res.status, "not-in-index");
+        assert!(!res.resolved);
+    }
+
+    #[test]
+    fn name_matching_several_distinct_models_uses_archive_precedence() {
+        // Same name, different headers, different archives: gta.dat
+        // discovery order decides; all candidates recorded.
+        let name = vec![
+            cand(1, "house", 100, "models/gta3.img", 1, "header-indexed"),
+            cand(2, "house", 555, "models/gta_int.img", 0, "header-indexed"),
+        ];
+        let res = resolve_candidates("house", 100, name, vec![]);
+        assert!(res.resolved);
+        assert_eq!(res.chosen.as_ref().unwrap().archive_label, "gta_int.img");
+        assert!(res.name_multiple_distinct);
+        assert!(res.header_mismatch, "chosen header 555 != IDE 100");
+        assert!(res.provenance.contains("gta3.img"), "{}", res.provenance);
+        assert!(res.provenance.contains("precedence P6-3"), "{}", res.provenance);
+    }
+
+    #[test]
+    fn unsupported_name_match_is_not_bypassed_for_supported_id() {
+        let name = vec![cand(1, "oldped", 7, "models/gta3.img", 1, "unsupported: COLL v1")];
+        let id = vec![cand(2, "other", 100, "models/gta3.img", 1, "header-indexed")];
+        let res = resolve_candidates("oldped", 100, name, id);
+        assert!(!res.resolved);
+        assert_eq!(res.status, "unsupported:name");
+        assert!(res.id_points_elsewhere);
+    }
+
+    #[test]
+    fn supported_name_match_beats_unsupported_same_name() {
+        let name = vec![
+            cand(1, "house", 100, "models/gta_int.img", 0, "unsupported: COLL v1"),
+            cand(2, "house", 100, "models/gta3.img", 1, "header-indexed"),
+        ];
+        let res = resolve_candidates("house", 100, name, vec![]);
+        assert!(res.resolved);
+        assert_eq!(res.status, "name+id");
+        assert_eq!(res.chosen.unwrap().archive_label, "gta3.img");
     }
 }

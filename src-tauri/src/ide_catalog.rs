@@ -492,6 +492,11 @@ pub struct DuplicateModelEntry {
     pub model_id: i64,
     pub model_name: String,
     pub txd_name: String,
+    // P6-3 resolver audit fields (additive).
+    pub line_no: i64,
+    pub category: String,
+    pub completeness: i64,
+    pub chosen: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -499,6 +504,9 @@ pub struct DuplicateModelEntry {
 pub struct DuplicateModelId {
     pub model_id: i64,
     pub entries: Vec<DuplicateModelEntry>,
+    /// P6-3 deciding factor + recorded reason (winner first in entries).
+    pub deciding_factor: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -596,32 +604,43 @@ pub fn coverage(conn: &Connection) -> AppResult<IdeCoverage> {
          GROUP BY model_id HAVING COUNT(*) > 1)",
     )?;
 
-    let dup_ids: Vec<i64> = {
-        let mut s = conn.prepare(
-            "SELECT model_id FROM ide_models GROUP BY model_id HAVING COUNT(*) > 1
-             ORDER BY model_id LIMIT ?1",
-        )?;
-        let rows = s.query_map(params![DUP_LIMIT], |r| r.get(0))?;
-        rows.collect::<Result<Vec<_>, _>>()?
-    };
+    // P6-3: duplicate decisions from the one resolver (winner first,
+    // losers kept). Coverage sample stays capped; the IDE view paginates
+    // the full set via resolver_decisions and export writes it all.
+    let resolver_ctx = crate::resolver::ResolverContext::load(conn)?;
+    let decisions = crate::resolver::duplicate_decisions(conn, &resolver_ctx)?;
     let mut duplicate_ids = Vec::new();
-    for id in dup_ids {
-        let mut s = conn.prepare(
-            "SELECT file_name, section, model_id, model_name, txd_name FROM ide_models
-             WHERE model_id = ?1 ORDER BY lower(file_name), line_no",
-        )?;
-        let entries = s
-            .query_map(params![id], |r| {
-                Ok(DuplicateModelEntry {
-                    file: r.get(0)?,
-                    section: r.get(1)?,
-                    model_id: r.get(2)?,
-                    model_name: r.get(3)?,
-                    txd_name: r.get(4)?,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        duplicate_ids.push(DuplicateModelId { model_id: id, entries });
+    for decision in decisions.into_iter().take(DUP_LIMIT as usize) {
+        let mut entries = vec![DuplicateModelEntry {
+            file: decision.chosen.file_name.clone(),
+            section: decision.chosen.section.clone(),
+            model_id: decision.chosen.model_id,
+            model_name: decision.chosen.model_name.clone(),
+            txd_name: decision.chosen.txd_name.clone(),
+            line_no: decision.chosen.line_no,
+            category: decision.chosen.category.clone(),
+            completeness: decision.chosen.completeness,
+            chosen: true,
+        }];
+        for loser in &decision.losers {
+            entries.push(DuplicateModelEntry {
+                file: loser.file_name.clone(),
+                section: loser.section.clone(),
+                model_id: loser.model_id,
+                model_name: loser.model_name.clone(),
+                txd_name: loser.txd_name.clone(),
+                line_no: loser.line_no,
+                category: loser.category.clone(),
+                completeness: loser.completeness,
+                chosen: false,
+            });
+        }
+        duplicate_ids.push(DuplicateModelId {
+            model_id: decision.model_id,
+            entries,
+            deciding_factor: decision.deciding_factor.clone(),
+            reason: decision.reason.clone(),
+        });
     }
 
     let missing_expr = |kind: &str| -> String {

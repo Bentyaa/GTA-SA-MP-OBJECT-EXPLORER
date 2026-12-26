@@ -588,7 +588,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       rows.push(
         el("div", {
           class: "collision-status collision-status--error",
-          text: `Konflik COL nama-vs-Model ID — tidak dipilih diam-diam: ${details.colConflict}`,
+          text: `Selisih header COL tercatat — nama dipakai (nama-dulu P6-3): ${details.colConflict}`,
         }),
       );
     } else if (details.colProvenance) {
@@ -772,16 +772,20 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
           "IDE",
           details.ideFile
             ? `${details.ideFile} · section ${unknown(details.section)} · baris ${details.ideLineNo ?? "?"}` +
-                `${details.ideDefinitions > 1 ? ` · ${details.ideDefinitions} definisi senama (terbaru ditampilkan)` : ""}`
+                `${details.ideCategory ? ` · kategori ${details.ideCategory}` : ""}` +
+                `${details.ideDefinitions > 1 ? ` · ${details.ideDefinitions} definisi senama (pemenang resolver P6-3 ditampilkan)` : ""}`
             : "tidak ada definisi IDE",
         ),
+        details.ideResolutionReason
+          ? kv("Keputusan resolver", details.ideResolutionReason)
+          : null,
         kv(
           "Arsip COL",
           details.colEntry
             ? `${details.colEntry} di ${details.colArchiveLabel ?? "Unknown"}` +
                 `${details.colResolution ? ` · ${details.colResolution}` : ""}`
             : details.colConflict
-              ? "konflik nama-vs-ID (lihat Collision)"
+              ? "selisih header tercatat (lihat Collision)"
               : "tidak ada",
         ),
       ),

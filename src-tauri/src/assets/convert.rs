@@ -72,47 +72,41 @@ impl ConvertResult {
 }
 
 
-/// Returns the newest completed IMG scan that contains `entry_name`.
+/// Returns the P6-3 resolver-winning entry for `entry_name`
+/// (baseline: newest scan row won, which could differ from import).
 fn find_entry(
     conn: &Connection,
     entry_name: &str,
 ) -> AppResult<Option<(i64, String, u64, u64, String)>> {
-    let mut stmt = conn.prepare(
-        "SELECT e.source_id, s.path, e.offset_bytes, e.size_bytes, e.name
-         FROM img_entries e
-         JOIN asset_sources s ON s.id = e.source_id
-         JOIN scan_runs r ON r.id = e.scan_id
-         WHERE e.name_lower = ?1 COLLATE NOCASE AND e.bounds_ok = 1
-           AND r.status = 'completed'
-         ORDER BY e.id DESC LIMIT 1",
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let Some(decision) = crate::resolver::resolve_entry(conn, &ctx, entry_name)? else {
+        return Ok(None);
+    };
+    let chosen = decision.chosen;
+    let source_id: i64 = conn.query_row(
+        "SELECT source_id FROM img_entries WHERE id = ?1",
+        params![chosen.entry_id],
+        |r| r.get(0),
     )?;
-    let mut rows = stmt.query([entry_name.to_ascii_lowercase()])?;
-    match rows.next()? {
-        Some(row) => Ok(Some((
-            row.get(0)?,
-            row.get(1)?,
-            row.get(2)?,
-            row.get(3)?,
-            row.get(4)?,
-        ))),
-        None => Ok(None),
-    }
+    Ok(Some((
+        source_id,
+        chosen.archive_path,
+        chosen.offset_bytes as u64,
+        chosen.size_bytes as u64,
+        chosen.entry_name,
+    )))
 }
 
-/// Finds a TXD entry by name (e.g. `mytxd.txd`).
+/// Finds the resolver-winning TXD entry by name (e.g. `mytxd.txd`).
 fn find_txd(conn: &Connection, name_lower: &str) -> AppResult<Option<(String, u64, u64)>> {
-    let mut stmt = conn.prepare(
-        "SELECT s.path, e.offset_bytes, e.size_bytes
-         FROM img_entries e
-         JOIN asset_sources s ON s.id = e.source_id
-         WHERE e.name_lower = ?1 AND e.bounds_ok = 1
-         ORDER BY e.id DESC LIMIT 1",
-    )?;
-    let mut rows = stmt.query([name_lower])?;
-    match rows.next()? {
-        Some(row) => Ok(Some((row.get(0)?, row.get(1)?, row.get(2)?))),
-        None => Ok(None),
-    }
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    Ok(crate::resolver::resolve_entry(conn, &ctx, name_lower)?.map(|d| {
+        (
+            d.chosen.archive_path,
+            d.chosen.offset_bytes as u64,
+            d.chosen.size_bytes as u64,
+        )
+    }))
 }
 
 fn cache_key(archive: &str, entry: &str, size: u64) -> String {
@@ -141,7 +135,7 @@ fn find_txd_by_content(
          FROM img_entries e
          JOIN asset_sources s ON s.id = e.source_id
          WHERE e.extension = 'txd' AND e.bounds_ok = 1 AND e.size_bytes <= 8000000
-         ORDER BY e.size_bytes ASC",
+         ORDER BY e.size_bytes ASC, e.name_lower ASC, e.id ASC",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok((
@@ -206,7 +200,10 @@ pub fn convert_entry(
         // passed the same archive; otherwise require an explicit match.
     }
 
-    let key = cache_key(&canonical, &stored_name, size);
+    // P6-3: cache key follows the resolver-winning archive actually
+    // read, so a precedence change cannot reuse a stale GLB silently.
+    let _ = &canonical;
+    let key = cache_key(&source_path, &stored_name, size);
     let file_name = format!("{}.glb", stored_name.replace('/', "_"));
     let out_path = out_dir.join(&file_name);
 
@@ -322,15 +319,18 @@ pub fn convert_entry(
 
     let mut texd_archive: Option<(String, u64, u64)> = None;
     // 1) IDE-declared TXD name for this model.
-    let ide_txd: Option<String> = conn
-        .query_row(
-            "SELECT m.txd_name FROM model_assets a
-             JOIN ide_models m ON m.id = a.ide_model_id
-             WHERE a.asset_kind = 'dff' AND a.img_entry_name = ?1 LIMIT 1",
-            [format!("{}.dff", stored_name.trim_end_matches(".dff"))],
-            |r| r.get::<_, String>(0),
-        )
-        .ok();
+    // P6-3: TXD declared by the resolver-winning definition for this
+    // model name (baseline: arbitrary duplicate relation row).
+    let ide_txd: Option<String> = {
+        let base = stored_name
+            .trim_end_matches(".dff")
+            .trim_end_matches(".DFF");
+        crate::resolver::ResolverContext::load(conn)
+            .ok()
+            .and_then(|ctx| crate::resolver::resolve_model_name(conn, &ctx, base).ok())
+            .flatten()
+            .map(|d| d.chosen.txd_name)
+    };
     if let Some(txd_base) = ide_txd {
         let file = format!("{}.txd", txd_base.to_ascii_lowercase());
         if let Some(found) = find_txd(conn, &file)? {
@@ -641,26 +641,19 @@ pub fn default_output_dir() -> PathBuf {
     base.join("com.databyte.gtasamp.objectexplorer").join("glb_cache")
 }
 
-/// Reads the payload bytes of an IMG entry by name (newest completed scan).
+/// Reads the payload bytes of the P6-3 resolver-winning IMG entry.
 pub fn read_at_entry(conn: &Connection, entry_name: &str) -> AppResult<Vec<u8>> {
-    use rusqlite::OptionalExtension;
-    let row: Option<(String, i64, i64)> = conn
-        .query_row(
-            "SELECT s.path, e.offset_bytes, e.size_bytes
-             FROM img_entries e
-             JOIN asset_sources s ON s.id = e.source_id
-             WHERE e.name_lower = ?1 AND e.bounds_ok = 1
-             ORDER BY e.id DESC LIMIT 1",
-            params![entry_name.to_ascii_lowercase()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .optional()?;
-    let Some((path, offset, size)) = row else {
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let Some(decision) = crate::resolver::resolve_entry(conn, &ctx, entry_name)? else {
         return Err(AppError::InvalidInput(format!(
             "IMG entry '{entry_name}' not found in scanned archives"
         )));
     };
-    read_at(Path::new(&path), offset as u64, size as u64)
+    read_at(
+        Path::new(&decision.chosen.archive_path),
+        decision.chosen.offset_bytes as u64,
+        decision.chosen.size_bytes as u64,
+    )
 }
 
 /// Reads a payload from an archive. Exposed for the IPC layer.

@@ -448,7 +448,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
             (report.nameConflicts.length > 0
               ? ` (${report.nameConflicts
                   .slice(0, 20)
-                  .map((c) => `${c.name} di ${c.archives.join("/")}`)
+                  .map((c) => `${c.name} → pemenang ${c.winnerArchive} (${c.decidingFactor}), kandidat ${c.archives.join("/")}`)
                   .join(", ")}${report.nameConflicts.length > 20 ? ", …" : ""})`
               : ""),
         }),
@@ -637,7 +637,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
           text:
             `DFF tanpa IDE: ${formatNumber(r.unresolvedDff.total)}` +
             `${classes ? ` (${classes})` : ""} · pemeriksaan opt-in: ${r.unresolvedDff.optInCheck}` +
-            ` · konflik nama-vs-ID: ${formatNumber(r.conflictTotal)} (dilaporkan, tidak dipilih diam-diam)`,
+            ` · konflik tersisa: ${formatNumber(r.conflictTotal)} · selisih header nama-dulu: ${formatNumber(r.headerMismatchTotal)}` +
+            ` (ID menunjuk model lain: ${formatNumber(r.idPointsElsewhereTotal)}, nama multi-model: ${formatNumber(r.nameMultipleDistinctTotal)})`,
         }),
       );
       if (r.conflictSample.length > 0) {
@@ -645,7 +646,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
           el("div", {
             class: "notice-text",
             text:
-              "Contoh konflik: " +
+              "Contoh konflik lama belum ter-relink: " +
               r.conflictSample
                 .slice(0, 5)
                 .map((c) => `#${c.modelId} ${c.modelName} (${c.ideFile}:${c.lineNo})`)
@@ -688,7 +689,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
           "ok",
           "Relink COL selesai",
           `Link COL resolved ${formatNumber(s.colResolvedBefore)} → ${formatNumber(s.colResolvedAfter)} ` +
-            `dari ${formatNumber(s.definitions)} definisi · konflik ${formatNumber(s.conflicts)} · ` +
+            `dari ${formatNumber(s.definitions)} definisi · konflik tersisa ${formatNumber(s.conflicts)} · ` +
+            `selisih header ${formatNumber(s.headerMismatch)} · ` +
             `unsupported ${formatNumber(s.unsupported)} · tidak di indeks ${formatNumber(s.notInIndex)}.`,
         );
       }
@@ -720,8 +722,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         class: "notice-text",
         text:
           "Collision GTA tergrup di arsip seperti objs.col, jadi link COL dihitung dari indeks " +
-          "isi COL (nama model dan/atau Model ID header), bukan tebakan nama file. Konflik " +
-          "nama-vs-ID dilaporkan dan tidak dipilih diam-diam.",
+          "isi COL, bukan tebakan nama file. P6-3 nama-dulu: nama model yang cocok persis dipakai " +
+          "walau header ID berbeda (selisih tercatat); header ID hanya bila nama tidak ketemu.",
       }),
       el(
         "div",

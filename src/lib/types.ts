@@ -419,6 +419,9 @@ export interface ExplorerModel {
   sizeBytes: number;
   glbCached: boolean;
   dblResolved: boolean;
+  /** P6-3: definitions sharing this name; displayed one is resolver winner. */
+  ideDefinitions: number;
+  ideCategory: string | null;
 }
 
 export interface ExplorerPage {
@@ -456,6 +459,8 @@ export interface ModelDetails {
   ideFile: string | null;
   ideLineNo: number | null;
   ideDefinitions: number;
+  ideCategory: string | null;
+  ideResolutionReason: string | null;
   colArchive: string | null;
   colArchiveLabel: string | null;
   colModelName: string | null;
@@ -640,11 +645,17 @@ export interface DuplicateModelEntry {
   modelId: number;
   modelName: string;
   txdName: string;
+  lineNo: number;
+  category: string;
+  completeness: number;
+  chosen: boolean;
 }
 
 export interface DuplicateModelId {
   modelId: number;
   entries: DuplicateModelEntry[];
+  decidingFactor: string;
+  reason: string;
 }
 
 export interface MissingReference {
@@ -752,6 +763,9 @@ export interface MissingAssetRef {
 export interface NameConflict {
   name: string;
   archives: string[];
+  winnerArchive: string;
+  decidingFactor: string;
+  reason: string;
 }
 
 export interface ImgDiscoveryReport {
@@ -801,6 +815,9 @@ export interface ColRelinkSummary {
   colResolvedAfter: number;
   byResolution: Record<string, number>;
   conflicts: number;
+  headerMismatch: number;
+  idPointsElsewhere: number;
+  nameMultipleDistinct: number;
   unsupported: number;
   notInIndex: number;
   indexModels: number;
@@ -860,7 +877,110 @@ export interface ColLinkReport {
   txdByResolution: Record<string, number>;
   conflictTotal: number;
   conflictSample: ColRelationSample[];
+  headerMismatchTotal: number;
+  idPointsElsewhereTotal: number;
+  nameMultipleDistinctTotal: number;
   unsupportedSample: ColRelationSample[];
   notInIndexSample: ColRelationSample[];
   unresolvedDff: UnresolvedDffClassification;
+}
+
+// ------------------------------------------- Phase 6: resolver (P6-3)
+
+export interface IdeDefinition {
+  ideModelId: number;
+  modelId: number;
+  modelName: string;
+  txdName: string;
+  section: string;
+  fileName: string;
+  sourcePath: string;
+  lineNo: number;
+  category: string;
+  categorySource: string;
+  discoveryOrder: number | null;
+  dffResolved: boolean;
+  txdResolved: boolean;
+  colResolved: boolean;
+  completeness: number;
+}
+
+export interface DefinitionDecision {
+  modelId: number;
+  modelName: string;
+  chosen: IdeDefinition;
+  losers: IdeDefinition[];
+  decidingFactor: string;
+  reason: string;
+}
+
+export interface EntryCandidate {
+  entryId: number;
+  entryName: string;
+  archivePath: string;
+  archiveLabel: string;
+  indexNo: number;
+  sizeBytes: number;
+  offsetBytes: number;
+  discoveryOrder: number | null;
+  isDuplicate: boolean;
+}
+
+export interface EntryDecision {
+  name: string;
+  chosen: EntryCandidate;
+  losers: EntryCandidate[];
+  decidingFactor: string;
+  reason: string;
+}
+
+export interface ResolverEvidence {
+  snapshotId: number | null;
+  gtaDat: string | null;
+  gtaDatReadable: boolean;
+  declaredImgArchives: string[];
+  definitionsByCategory: Record<string, number>;
+  categorySources: Record<string, number>;
+  note: string;
+}
+
+export interface ResolverPage {
+  total: number;
+  limit: number;
+  offset: number;
+  items: DefinitionDecision[];
+  entryConflictTotal: number;
+  entryConflicts: EntryDecision[];
+  evidence: ResolverEvidence;
+}
+
+export interface ColLiveSummary {
+  definitions: number;
+  resolved: number;
+  byStatus: Record<string, number>;
+  headerMismatch: number;
+  idPointsElsewhere: number;
+  nameMultipleDistinct: number;
+  unsupported: number;
+  notInIndex: number;
+  indexModels: number;
+}
+
+export interface ResolverReport {
+  evidence: ResolverEvidence;
+  coverage: {
+    definitions: number;
+    uniqueModelIds: number;
+    dffResolved: number;
+    txdResolved: number;
+    colResolved: number;
+  };
+  duplicateIdsTotal: number;
+  duplicateDecisions: DefinitionDecision[];
+  duplicateDecisionsTruncated: boolean;
+  decidingFactors: Record<string, number>;
+  entryConflictTotal: number;
+  entryConflicts: EntryDecision[];
+  entryConflictsTruncated: boolean;
+  colLive: ColLiveSummary;
 }

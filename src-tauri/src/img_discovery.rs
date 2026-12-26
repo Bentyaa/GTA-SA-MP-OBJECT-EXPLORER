@@ -8,9 +8,9 @@
 //! then IDE (re-)import. Any IMG scan outside that order marks coverage as
 //! stale (migration 0007) instead of letting old numbers pose as current.
 //!
-//! Name conflicts between archives are reported, never resolved here:
-//! precedence is a P6-3 decision that belongs to Bent, so existing lookup
-//! behaviour is preserved and conflicts are only listed.
+//! Name conflicts between archives are reported with the P6-3 resolver
+//! winner and reason (gta.dat archive discovery order, then stable
+//! path/index); losing entries stay stored and listed.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -84,6 +84,10 @@ pub struct MissingAsset {
 pub struct NameConflict {
     pub name: String,
     pub archives: Vec<String>,
+    /// P6-3 resolver winner archive + recorded reason.
+    pub winner_archive: String,
+    pub deciding_factor: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -525,42 +529,29 @@ pub fn report(
         }
     }
 
-    // Cross-archive name conflicts: reported only, precedence untouched.
-    let mut conflicts: Vec<NameConflict> = Vec::new();
-    let mut conflict_total = 0i64;
-    {
-        let mut stmt = conn.prepare(
-            "SELECT e.name_lower, s.path
-             FROM img_entries e JOIN asset_sources s ON s.id = e.source_id
-             WHERE s.kind = 'img'
-             ORDER BY e.name_lower, lower(s.path)",
-        )?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-        let mut current: Option<(String, Vec<String>)> = None;
-        let flush = |current: &mut Option<(String, Vec<String>)>, conflicts: &mut Vec<NameConflict>, total: &mut i64| {
-            if let Some((name, mut archives)) = current.take() {
-                archives.sort();
-                archives.dedup();
-                if archives.len() > 1 {
-                    *total += 1;
-                    if conflicts.len() < LIST_CAP {
-                        conflicts.push(NameConflict { name, archives });
-                    }
+    // Cross-archive name conflicts with P6-3 resolver decisions.
+    let resolver_ctx = crate::resolver::ResolverContext::load(conn)?;
+    let decisions = crate::resolver::entry_conflicts(conn, &resolver_ctx)?;
+    let conflict_total = decisions.len() as i64;
+    let conflicts: Vec<NameConflict> = decisions
+        .into_iter()
+        .take(LIST_CAP)
+        .map(|d| {
+            let mut archives: Vec<String> = vec![d.chosen.archive_path.clone()];
+            for loser in &d.losers {
+                if !archives.contains(&loser.archive_path) {
+                    archives.push(loser.archive_path.clone());
                 }
             }
-        };
-        for row in rows {
-            let (name, path) = row?;
-            match &mut current {
-                Some((current_name, archives)) if *current_name == name => archives.push(path),
-                _ => {
-                    flush(&mut current, &mut conflicts, &mut conflict_total);
-                    current = Some((name, vec![path]));
-                }
+            NameConflict {
+                name: d.name.clone(),
+                archives,
+                winner_archive: d.chosen.archive_path.clone(),
+                deciding_factor: d.deciding_factor.clone(),
+                reason: d.reason.clone(),
             }
-        }
-        flush(&mut current, &mut conflicts, &mut conflict_total);
-    }
+        })
+        .collect();
 
     let mut categories = vec!["map".to_string(), "core".to_string(), "gameplay".to_string()];
     if include_samp {

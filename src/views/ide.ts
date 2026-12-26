@@ -4,10 +4,12 @@
 import {
   assetOverview,
   cancelImport,
+  exportResolverReport,
   ideCoverage,
   ideDiscover,
   ideLatestDiscovery,
   importIdeFile,
+  resolverDecisions,
 } from "../lib/api";
 import type { ViewContext } from "../lib/context";
 import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
@@ -16,6 +18,7 @@ import type {
   IdeCoverage,
   IdeDiscovery,
   IdeImportSummary,
+  ResolverPage,
 } from "../lib/types";
 import { el, icon, replace } from "../ui/dom";
 import { queueViewerEntry } from "../lib/pending-viewer";
@@ -49,6 +52,9 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
   const state: {
     discovery: IdeDiscovery | null;
     coverage: IdeCoverage | null;
+    resolver: ResolverPage | null;
+    resolverOffset: number;
+    resolverNote: string;
     selected: Set<string>;
     importing: boolean;
     cancelRequested: boolean;
@@ -57,6 +63,9 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
   } = {
     discovery: null,
     coverage: null,
+    resolver: null,
+    resolverOffset: 0,
+    resolverNote: "",
     selected: new Set(),
     importing: false,
     cancelRequested: false,
@@ -324,6 +333,178 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
     );
   }
 
+  const RESOLVER_PAGE_SIZE = 10;
+
+  async function loadResolverPage(offset: number): Promise<void> {
+    try {
+      state.resolver = await resolverDecisions(RESOLVER_PAGE_SIZE, offset);
+      state.resolverOffset = state.resolver.offset;
+    } catch {
+      state.resolver = null;
+    }
+    renderCoverage();
+  }
+
+  function renderResolverBlock(duplicateTotal: number): HTMLElement | null {
+    const page = state.resolver;
+    if (duplicateTotal === 0 && (!page || page.entryConflictTotal === 0)) return null;
+    const children: (HTMLElement | null)[] = [
+      el("div", {
+        class: "form-label",
+        text: `Resolver P6-3 — duplikat Model ID (${formatNumber(duplicateTotal)}), definisi kalah tetap tersimpan`,
+      }),
+    ];
+    if (!page) {
+      children.push(
+        el("div", { class: "notice notice--info", text: "Keputusan resolver belum dimuat." }),
+      );
+      return el("div", {}, ...children.filter(Boolean));
+    }
+    children.push(el("div", { class: "notice-text", text: page.evidence.note }));
+    const rows = page.items.flatMap((decision) => {
+      const all = [
+        { def: decision.chosen, chosen: true },
+        ...decision.losers.map((def) => ({ def, chosen: false })),
+      ];
+      return all.map(({ def, chosen }, idx) =>
+        el(
+          "tr",
+          {},
+          el("td", { class: "mono", text: idx === 0 ? `#${decision.modelId}` : "" }),
+          el("td", {}, el("span", {
+            class: chosen ? "cat-chip" : "cat-chip cat-chip--warn",
+            text: chosen ? "terpilih" : "kalah (tetap ada)",
+          })),
+          el("td", { class: "cell-name", text: `${def.fileName}:${def.lineNo}` }),
+          el("td", { class: "mono", text: def.section }),
+          el("td", { text: def.modelName }),
+          el("td", { text: def.txdName }),
+          el("td", { class: "mono", text: def.category }),
+          el("td", { class: "mono", text: `${def.completeness}/3` }),
+          el("td", { text: idx === 0 ? `${decision.decidingFactor} — ${decision.reason}` : "" }),
+        ),
+      );
+    });
+    children.push(
+      el(
+        "div",
+        { class: "table-wrap table-wrap--short" },
+        el(
+          "table",
+          { class: "data-table" },
+          el(
+            "thead",
+            {},
+            el(
+              "tr",
+              {},
+              el("th", { text: "Model ID" }),
+              el("th", { text: "Keputusan" }),
+              el("th", { text: "File:baris" }),
+              el("th", { text: "Section" }),
+              el("th", { text: "Nama" }),
+              el("th", { text: "TXD" }),
+              el("th", { text: "Kategori" }),
+              el("th", { text: "Relasi" }),
+              el("th", { text: "Alasan (faktor penentu)" }),
+            ),
+          ),
+          el("tbody", {}, ...rows),
+        ),
+      ),
+    );
+    const from = page.total === 0 ? 0 : page.offset + 1;
+    const to = Math.min(page.offset + page.items.length, page.total);
+    children.push(
+      el(
+        "div",
+        { class: "form-actions" },
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          disabled: page.offset === 0,
+          text: "← Sebelumnya",
+          onclick: () => void loadResolverPage(Math.max(0, page.offset - RESOLVER_PAGE_SIZE)),
+        }),
+        el("span", {
+          class: "panel-hint",
+          text: `${formatNumber(from)}–${formatNumber(to)} dari ${formatNumber(page.total)} Model ID duplikat`,
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          disabled: to >= page.total,
+          text: "Berikutnya →",
+          onclick: () => void loadResolverPage(page.offset + RESOLVER_PAGE_SIZE),
+        }),
+        el("button", {
+          class: "btn btn--compact",
+          type: "button",
+          text: "Ekspor semua keputusan (JSON)",
+          onclick: () => {
+            void (async () => {
+              try {
+                const path = await exportResolverReport();
+                state.resolverNote = `Laporan resolver lengkap ditulis ke ${path}`;
+              } catch (error) {
+                state.resolverNote = `Ekspor gagal: ${error instanceof Error ? error.message : String(error)}`;
+              }
+              renderCoverage();
+            })();
+          },
+        }),
+      ),
+    );
+    if (state.resolverNote) {
+      children.push(el("div", { class: "notice-text", text: state.resolverNote }));
+    }
+    if (page.entryConflictTotal > 0) {
+      children.push(
+        el("div", {
+          class: "form-label",
+          text: `Bentrok nama entry antar-arsip (${formatNumber(page.entryConflictTotal)})`,
+        }),
+        el(
+          "div",
+          { class: "table-wrap table-wrap--short" },
+          el(
+            "table",
+            { class: "data-table" },
+            el(
+              "thead",
+              {},
+              el(
+                "tr",
+                {},
+                el("th", { text: "Entry" }),
+                el("th", { text: "Pemenang" }),
+                el("th", { text: "Kandidat lain" }),
+                el("th", { text: "Alasan" }),
+              ),
+            ),
+            el(
+              "tbody",
+              {},
+              ...page.entryConflicts.map((conflict) =>
+                el(
+                  "tr",
+                  {},
+                  el("td", { class: "mono", text: conflict.name }),
+                  el("td", { text: conflict.chosen.archiveLabel }),
+                  el("td", {
+                    text: conflict.losers.map((l) => l.archiveLabel).join(", ") || "—",
+                  }),
+                  el("td", { text: `${conflict.decidingFactor} — ${conflict.reason}` }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return el("div", {}, ...children.filter(Boolean));
+  }
+
   function renderCoverage(): void {
     const c = state.coverage;
     if (!c) {
@@ -376,52 +557,7 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
       statCard("DFF tanpa IDE", formatNumber(c.unresolvedDffCount), "tidak diberi Model ID"),
     );
 
-    const dupBlock =
-      c.duplicateIds.length > 0
-        ? el(
-            "div",
-            {},
-            el("div", { class: "form-label", text: `Duplikat Model ID (${formatNumber(c.duplicateIdsTotal)})` }),
-            el(
-              "div",
-              { class: "table-wrap table-wrap--short" },
-              el(
-                "table",
-                { class: "data-table" },
-                el(
-                  "thead",
-                  {},
-                  el(
-                    "tr",
-                    {},
-                    el("th", { text: "Model ID" }),
-                    el("th", { text: "File" }),
-                    el("th", { text: "Section" }),
-                    el("th", { text: "Nama" }),
-                    el("th", { text: "TXD" }),
-                  ),
-                ),
-                el(
-                  "tbody",
-                  {},
-                  ...c.duplicateIds.slice(0, 60).flatMap((dup) =>
-                    dup.entries.map((entry) =>
-                      el(
-                        "tr",
-                        {},
-                        el("td", { class: "mono", text: `#${entry.modelId}` }),
-                        el("td", { class: "cell-name", text: entry.file }),
-                        el("td", { class: "mono", text: entry.section }),
-                        el("td", { text: entry.modelName }),
-                        el("td", { text: entry.txdName }),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null;
+    const dupBlock = renderResolverBlock(c.duplicateIdsTotal);
 
     const missingBlock =
       c.missingDffSample.length > 0
@@ -562,6 +698,11 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
       state.coverage = await ideCoverage();
     } catch {
       // coverage stays at the previous value
+    }
+    try {
+      state.resolver = await resolverDecisions(RESOLVER_PAGE_SIZE, state.resolverOffset);
+    } catch {
+      // resolver block stays at the previous value
     }
     if (discoverAgain && pathInput.value.trim()) {
       try {

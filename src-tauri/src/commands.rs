@@ -140,27 +140,8 @@ pub fn list_ide_models(state: DbState<'_>, query: IdeModelQuery) -> AppResult<Id
 // ------------------------------------------------- Phase 2 advanced IPC
 
 fn read_entry_bytes(conn: &rusqlite::Connection, entry_name: &str) -> AppResult<Vec<u8>> {
-    let row: Option<(String, i64, i64)> = conn
-        .query_row(
-            "SELECT s.path, e.offset_bytes, e.size_bytes
-             FROM img_entries e
-             JOIN asset_sources s ON s.id = e.source_id
-             WHERE e.name_lower = ?1 AND e.bounds_ok = 1
-             ORDER BY e.id DESC LIMIT 1",
-            [entry_name.to_ascii_lowercase()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .ok();
-    let Some((path, offset, size)) = row else {
-        return Err(AppError::InvalidInput(format!(
-            "IMG entry '{entry_name}' not found in scanned archives"
-        )));
-    };
-    crate::assets::convert::read_at(
-        std::path::Path::new(&path),
-        offset as u64,
-        size as u64,
-    )
+    // P6-3 resolver winner (baseline: newest scan row won).
+    crate::assets::convert::read_at_entry(conn, entry_name)
 }
 
 #[tauri::command]
@@ -525,18 +506,10 @@ pub fn convert_entry_to_glb(
     let db = database(&state)?;
     let conn = db.lock()?;
 
-    let row: Option<(String, i64, i64)> = conn
-        .query_row(
-            "SELECT s.path, e.offset_bytes, e.size_bytes
-             FROM img_entries e
-             JOIN asset_sources s ON s.id = e.source_id
-             WHERE e.name_lower = ?1 AND e.bounds_ok = 1
-             ORDER BY e.id DESC LIMIT 1",
-            [entry_name.to_ascii_lowercase()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .ok();
-    let Some((path, _offset, _size)) = row else {
+    let ctx = crate::resolver::ResolverContext::load(&conn)?;
+    let row = crate::resolver::resolve_entry(&conn, &ctx, &entry_name)?
+        .map(|d| d.chosen.archive_path);
+    let Some(path) = row else {
         return Err(AppError::InvalidInput(format!(
             "IMG entry '{entry_name}' not found in scanned archives"
         )));
@@ -735,16 +708,10 @@ fn archive_for_entry(
     conn: &rusqlite::Connection,
     entry_name: &str,
 ) -> AppResult<std::path::PathBuf> {
-    let path: Option<String> = conn
-        .query_row(
-            "SELECT s.path FROM img_entries e
-             JOIN asset_sources s ON s.id = e.source_id
-             WHERE e.name_lower = ?1 AND e.bounds_ok = 1
-             ORDER BY e.id DESC LIMIT 1",
-            rusqlite::params![entry_name.to_ascii_lowercase()],
-            |r| r.get(0),
-        )
-        .ok();
+    // P6-3 resolver winner (baseline: newest scan row won).
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let path = crate::resolver::resolve_entry(conn, &ctx, entry_name)?
+        .map(|d| d.chosen.archive_path);
     match path {
         Some(p) => Ok(PathBuf::from(p)),
         None => Err(AppError::InvalidInput(format!(
@@ -998,6 +965,59 @@ pub fn col_link_report(state: DbState<'_>) -> AppResult<crate::col_index::ColLin
     crate::col_index::report(&conn)
 }
 
+
+// -------------------------------------- Phase 6 IPC (resolver, P6-3)
+
+/// Paginated duplicate Model ID decisions (winner + losers + reason)
+/// plus cross-archive entry conflicts. Read-only; losers stay stored.
+#[tauri::command]
+pub fn resolver_decisions(
+    state: DbState<'_>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<crate::resolver::ResolverPage> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::resolver::decisions_page(&conn, limit, offset)
+}
+
+/// Full resolver report (all duplicate decisions, entry conflicts, live
+/// COL name-first summary, coverage numbers). Read-only.
+#[tauri::command]
+pub fn resolver_report(state: DbState<'_>) -> AppResult<crate::resolver::ResolverReport> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::resolver::report(&conn)
+}
+
+/// Writes the full resolver report as JSON into
+/// `Documents/GTA SA-MP Object Explorer/exports/resolver-report.json`
+/// (same safe location as Pawn exports) and returns the path, so all
+/// duplicate decisions can be audited outside the paginated UI.
+#[tauri::command]
+pub fn export_resolver_report(
+    app: tauri::AppHandle,
+    state: DbState<'_>,
+) -> AppResult<String> {
+    use tauri::Manager;
+    let report = {
+        let db = database(&state)?;
+        let conn = db.lock()?;
+        crate::resolver::report(&conn)?
+    };
+    let json = serde_json::to_string_pretty(&report)
+        .map_err(|err| AppError::State(format!("resolver report json: {err}")))?;
+    let base = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|err| AppError::AppData(err.to_string()))?;
+    let dir = base.join("GTA SA-MP Object Explorer").join("exports");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("resolver-report.json");
+    std::fs::write(&path, json.as_bytes())?;
+    Ok(path.to_string_lossy().to_string())
+}
 
 #[cfg(test)]
 mod collision_payload_tests {

@@ -293,54 +293,57 @@ pub fn import_img(
     })
 }
 
-/// One lookup hit: entry id plus the archive it came from (provenance).
+/// One lookup hit: the P6-3 resolver-winning entry plus its recorded
+/// decision (losers named in provenance, never hidden).
 struct LookupHit {
     entry_id: i64,
     entry_name: String,
     archive_path: String,
     archive_label: String,
+    decision_reason: Option<String>,
 }
 
 impl LookupHit {
     fn provenance(&self) -> String {
-        format!(
-            "{} di {} ({})",
-            self.entry_name, self.archive_label, self.archive_path
-        )
+        match &self.decision_reason {
+            Some(reason) => format!(
+                "{} di {} ({}); bentrok nama antar-arsip diputuskan resolver P6-3: {}",
+                self.entry_name, self.archive_label, self.archive_path, reason
+            ),
+            None => format!(
+                "{} di {} ({})",
+                self.entry_name, self.archive_label, self.archive_path
+            ),
+        }
     }
 }
 
-/// Builds a name_lower -> entry lookup from the newest completed IMG scan
-/// of every archive. First hit wins, exactly as before P6-2: precedence
-/// between archives with the same entry name is a P6-3 decision and is not
-/// changed here, only recorded.
-fn img_name_lookup(conn: &Connection) -> AppResult<HashMap<String, LookupHit>> {
-    let mut stmt = conn.prepare(
-        "SELECT e.name_lower, e.id, e.name, s.path, s.label
-         FROM img_entries e
-         JOIN scan_runs r ON r.id = e.scan_id
-         JOIN asset_sources s ON s.id = e.source_id
-         WHERE r.kind = 'img' AND r.status = 'completed'
-           AND r.id = (
-               SELECT MAX(r2.id) FROM scan_runs r2
-               WHERE r2.source_id = r.source_id AND r2.kind = 'img' AND r2.status = 'completed'
-           )",
-    )?;
-    let rows = stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            LookupHit {
-                entry_id: row.get(1)?,
-                entry_name: row.get(2)?,
-                archive_path: row.get(3)?,
-                archive_label: row.get(4)?,
-            },
-        ))
-    })?;
+/// Builds a name_lower -> winning entry lookup with the one P6-3
+/// resolver precedence (gta.dat archive discovery order, then stable
+/// archive path + entry index). Baseline: first row returned won
+/// (`or_insert` without ORDER BY), so the winner was non-deterministic
+/// and could differ from the runtime read path.
+fn img_name_lookup(
+    conn: &Connection,
+    ctx: &crate::resolver::ResolverContext,
+) -> AppResult<HashMap<String, LookupHit>> {
+    let decisions = crate::resolver::entry_decisions_by_name(conn, ctx)?;
     let mut map = HashMap::new();
-    for row in rows {
-        let (name, hit) = row?;
-        map.entry(name).or_insert(hit);
+    for (name, decision) in decisions {
+        map.insert(
+            name,
+            LookupHit {
+                entry_id: decision.chosen.entry_id,
+                entry_name: decision.chosen.entry_name.clone(),
+                archive_path: decision.chosen.archive_path.clone(),
+                archive_label: decision.chosen.archive_label.clone(),
+                decision_reason: if decision.losers.is_empty() {
+                    None
+                } else {
+                    Some(decision.reason.clone())
+                },
+            },
+        );
     }
     Ok(map)
 }
@@ -402,10 +405,20 @@ pub fn import_ide(
     // Replace semantics; model_assets rows cascade with ide_models.
     tx.execute("DELETE FROM ide_models WHERE source_id = ?1", params![source_id])?;
 
-    let lookup = img_name_lookup(&tx)?;
+    // P6-3: one resolver context for entry precedence, COL archive
+    // precedence and the category/discovery evidence recorded per row.
+    let resolver_ctx = crate::resolver::ResolverContext::load(&tx)?;
+    let lookup = img_name_lookup(&tx, &resolver_ctx)?;
     // Phase 6 P6-2: COL relations resolve from the persisted header index
-    // (name and/or Model ID), not from a `<model>.col` entry-name guess.
-    let col_lookup = crate::col_index::ColIndexLookup::load(&tx)?;
+    // name-first (P6-3), not from a `<model>.col` entry-name guess.
+    let col_lookup = crate::col_index::ColIndexLookup::load_with_context(&tx, &resolver_ctx)?;
+    let (import_category, _category_source, import_order) =
+        resolver_ctx.ide_evidence(&path_text, "", None);
+    let import_category = if import_category == crate::resolver::CATEGORY_UNKNOWN {
+        String::new()
+    } else {
+        import_category
+    };
     let mut models_imported: i64 = 0;
     let mut dff_linked: i64 = 0;
     let mut txd_linked: i64 = 0;
@@ -419,8 +432,8 @@ pub fn import_ide(
         let mut insert_model = tx.prepare(
             "INSERT INTO ide_models
              (scan_id, source_id, file_name, section, line_no, model_id, model_name,
-              txd_name, draw_distance, flags, extra, is_duplicate)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+              txd_name, draw_distance, flags, extra, is_duplicate, category, discovery_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         )?;
         let mut insert_asset = tx.prepare(
             "INSERT INTO model_assets
@@ -447,6 +460,8 @@ pub fn import_ide(
                 model.flags,
                 model.extra,
                 model.is_duplicate as i64,
+                import_category,
+                import_order,
             ])?;
             let row_id = tx.last_insert_rowid();
             models_imported += 1;
@@ -507,11 +522,13 @@ pub fn import_ide(
                 Option::<i64>::None,
             ])?;
 
-            // COL: from the header index by name and/or Model ID (P6-2).
-            // Conflicts and unsupported bodies are recorded, not resolved.
+            // COL: from the header index, name-first (P6-3). Header
+            // discrepancies are counted and recorded, not unresolved.
             let col_res = col_lookup.resolve(&model.model_name, model.model_id);
+            if col_res.has_discrepancy() {
+                col_conflicts += 1;
+            }
             match col_res.status.as_str() {
-                "conflict" => col_conflicts += 1,
                 "not-in-index" => col_not_in_index += 1,
                 s if s.starts_with("unsupported") => col_unsupported += 1,
                 _ => {}

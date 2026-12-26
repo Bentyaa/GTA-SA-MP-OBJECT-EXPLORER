@@ -230,6 +230,59 @@ mengubah Model ID, menebak definisi "yang benar" tanpa aturan.
 
 **Estimasi:** 3–5 hari setelah aturan precedence disetujui Bent.
 
+**Keputusan Bent (27 Desember 2026, final):** (1) COL nama-dulu — nama
+model cocok persis di indeks `col_models` dipakai walau header ID
+berbeda (selisih tercatat di provenance); header ID hanya bila nama
+tidak ketemu. Ini menyelesaikan 1.303 konflik nama-vs-ID P6-2 menjadi
+resolved tingkat nama dengan catatan selisih; nama cocok ke beberapa
+model berbeda / ID menunjuk model lain tetap tercatat jujur.
+(2) Precedence duplikat Model ID IDE dan bentrok nama entry
+antar-arsip, urutan penentu: (a) kategori IDE map/core/gameplay di
+atas samp/unreferenced; (b) kelengkapan relasi DFF/TXD/COL
+ter-resolve; (c) urutan discovery `gta.dat`; (d) penentu terakhir
+stabil file + baris (entry: path arsip + index). Definisi/entry kalah
+tetap tersimpan dan terlihat, tidak dihapus/digabung.
+
+**Status implementasi (27 Desember 2026):** selesai di workspace Muse
+(branch `phase6-asset-discovery`), **belum terbukti di aset nyata** —
+validasi Windows Bent masih menunggu. Yang terimplementasikan: modul
+`resolver` sebagai satu aturan untuk impor, coverage, explorer,
+viewer, studio (lewat explorer), exporter (Model ID dari definisi
+pemenang saat objek ditambahkan), konversi GLB, collision, dan relink;
+COL nama-dulu di `col_index` (status `conflict` tidak lagi dihasilkan;
+selisih header / ID menunjuk model lain / nama multi-model dihitung
+dan tercatat); migrasi aditif **`0009`** (kategori + urutan discovery
+tercatat saat impor IDE, data lama utuh, baris lama unknown); keputusan
+resolusi diturunkan deterministik dari keadaan DB (pemenang + alasan +
+faktor penentu + yang kalah) dan tampil di UI IDE per Model ID konflik
+dengan pagination penuh + ekspor JSON semua keputusan, plus bentrok
+nama antar-arsip dengan pemenang; overlap SAMP-vs-map sebagai kasus uji
+eksplisit; script `scripts/resolver-report.mjs` (baseline vs sesudah,
+konflik COL tersisa, 86 duplikat, 6 bentrok nama dikenal, determinisme,
+JSON + Markdown, exit 2 bila prasyarat tak terpenuhi). Bukti
+kategori/discovery: snapshot discovery IDE terakhir (urutan file =
+urutan `gta.dat` untuk map), lalu catatan impor 0009, lalu heuristik
+path well-known (SAMP/default/txdcut/vehicles/peds), selain itu
+unknown (setara samp/unreferenced, discovery tidak diketahui urut
+terakhir) — sumber bukti tercatat per definisi. Urutan arsip dari
+baris `IMG` gta.dat snapshot; arsip tak terdeklarasi urut sesudahnya
+dengan penentu stabil.
+
+**Perubahan perilaku baseline vs akhir (terdokumentasi):** baseline
+tiga precedence berbeda — impor `or_insert` tanpa ORDER BY
+(non-deterministik), runtime `ORDER BY e.id DESC` (arsip terakhir
+di-scan menang), explorer `GROUP BY` arbitrer + viewer definisi
+terbaru diimpor — diganti satu aturan resolver di atas. COL baseline
+konflik nama-vs-ID tidak resolved; akhir resolved nama-dulu dengan
+catatan selisih, jadi link COL naik dan angka coverage berubah hanya
+lewat relink/re-impor eksplisit. Entry dari arsip yang scan-nya belum
+pernah completed tetap terlihat (seperti runtime lama; impor lama
+mengabaikannya). Cache GLB kini berkunci arsip pemenang yang benar-benar
+dibaca. Tes fixture sintetis menutup tiap faktor urutan, SAMP-vs-map,
+bentrok antar-arsip, definisi kalah tetap ada, jalur-jalur memakai
+pemenang sama, migrasi 0008→0009, dan COL nama-dulu (header bergeser,
+nama tak ketemu jatuh ke ID, multi-model, unsupported tidak dilewati).
+
 ## P6-4. Audit mapping compatibility (ekspor Pawn)
 
 **Tujuan:** ekspor Pawn yang akurat terhadap batasan API SA-MP/open.mp
