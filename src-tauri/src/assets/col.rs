@@ -337,6 +337,11 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
     while offset + 8 <= buf.len() {
         let entry_magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
         if !is_known_magic(&entry_magic) {
+            // IMG sector padding after the last entry is all zeros; that is
+            // expected layout, not a format problem worth warning about.
+            if buf[offset..].iter().all(|b| *b == 0) {
+                break;
+            }
             warnings.push(format!(
                 "trailing bytes at {offset} start with unknown magic '{entry_magic}' (expected COLL/COL2/COL3/COL4); stopped"
             ));

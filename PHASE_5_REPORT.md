@@ -5,9 +5,10 @@
 > Windows sudah dijalankan Bent di PC-nya dan lulus semua** — IDE coverage,
 > korpus COL nyata, gizmo mouse WebView2, benchmark scale, kompilasi pawncc
 > nyata, dan runtime SA-MP terisolasi (fixture: false). Satu bukti yang
-> masih tersisa: screenshot manual collision viewer dengan overlay menyala.
-> Sampai screenshot itu kembali, Phase 5 disebut *hampir selesai*, belum
-> ditutup penuh.
+> masih tersisa saat itu: screenshot manual collision viewer. Screenshot
+> itu kembali malam yang sama (bar_gatebar01, arsip barriers.col, overlay
+> box collision tampil, statistik Inspector cocok), jadi **Phase 5 ditutup
+> penuh**. Keputusan merge branch ke `main` ada di tangan Bent.
 >
 > Branch: `phase5-completion` di GitHub Bentyaa/GTA-SA-MP-OBJECT-EXPLORER
 > (dari `main` = `5eff8b8`, `main` tidak diubah). Tidak ada file yang
@@ -133,10 +134,17 @@ toggle tampil/solid/wireframe/bounds/sembunyikan model/shadow, statistik di
 inspector, dispose geometri/material saat ganti model. Pilihan model:
 cocok nama → model supported pertama → model pertama.
 
-**Masih menunggu:** screenshot manual collision viewer dengan overlay
-menyala dari aplikasi Bent. Payload dan geometrinya sudah terbukti lewat
-korpus nyata (§3) dan test headless, tetapi bukti visual overlay di
-WebView2 belum kembali — ini satu-satunya bukti Phase 5 yang tersisa.
+**Hasil Windows (26 Des 2026 malam): screenshot diterima.** bar_gatebar01
+(#966) menampilkan overlay collision dari arsip `barriers.col`: status
+"ok — body COL ter-decode dari file", model cocok nama, 2 box collision
+tergambar sebagai wireframe mengelilingi kedua tiang model, statistik
+Inspector lengkap. Screenshot ini juga menemukan bug resolusi sungguhan:
+aplikasi semula hanya mencari file COL senama model, padahal arsip GTA
+mengelompokkan model per file — dua model pertama melaporkan tidak ada
+COL. Diperbaiki dengan pemindaian header arsip berdasarkan nama/Model ID
+(+ test regresi layout arsip berkelompok), setelah itu overlay tampil.
+Peringatan "trailing bytes" dari padding sektor IMG yang serba nol juga
+diredam karena itu layout normal, bukan kerusakan format.
 
 ## 5. Transform gizmo validation
 
@@ -243,14 +251,15 @@ terukur, jadi RAM total aplikasi lebih besar dari angka tersebut.
 
 Screenshot dari run Windows Bent: `validation/gizmo-validation.png` dan
 `validation/scale-2000.png` sudah dihasilkan script di PC Bent.
-Screenshot collision viewer manual dengan overlay menyala **belum** diambil
-— bukti terakhir yang tersisa. Screenshot lama di `validation/` milik phase
+Screenshot collision viewer manual sudah diterima 26 Des 2026 malam
+(bar_gatebar01, overlay dari barriers.col) — bukti terakhir Phase 5. Screenshot lama di `validation/` milik phase
 sebelumnya tidak diklaim sebagai bukti Phase 5.
 
 ## 11. Remaining limitations
 
-1. **Satu bukti tersisa**: screenshot manual collision viewer. Enam
-   validasi Windows lain sudah lulus (26 Des 2026). Temuan terbuka dari run
+1. **Semua bukti Phase 5 kembali** (26 Des 2026): enam script validasi
+   Windows lulus + screenshot collision manual. Yang belum diputuskan
+   hanya merge `phase5-completion` ke `main`. Temuan terbuka dari run
    nyata: DFF/TXD interior hilang dari DB ter-scan, link COL 0 di definisi
    IDE, 86 Model ID duplikat, 287 DFF unresolved — dicatat, tidak ditutupi
    fabrikasi.
@@ -307,8 +316,7 @@ Peringatan yang masih ada: chunk Vite >500 kB (bukan kegagalan) dan satu
 ## 12. Validasi Windows — sudah dijalankan (26 Desember 2026)
 
 Urutan di bawah ini sudah dijalankan Bent pada 26 Desember 2026 dan
-semuanya lulus (rincian per bagian di §1–§9), kecuali langkah 9 yang masih
-menunggu. Script hanya membaca aset GTA; jangan arahkan script apa pun ke
+semuanya lulus (rincian per bagian di §1–§9), termasuk langkah 9. Script hanya membaca aset GTA; jangan arahkan script apa pun ke
 `D:\SERVER_SAMP_CEF`.
 
 1. Ambil kode: unzip `GTA-SA-MP-OBJECT-EXPLORER-phase5.zip` ke folder baru
