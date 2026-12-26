@@ -129,6 +129,36 @@ fn model_details_finds_col_sibling() {
 }
 
 #[test]
+fn model_details_finds_col_inside_grouped_archive() {
+    // Real GTA layout: models live inside grouped archives (objs.col), not
+    // in same-named sibling files. beta_model has no beta_model.col, but
+    // objs.col contains a COL3 header named beta_model.
+    let dir = temp_dir("grouped-col");
+    let img_path = dir.join("gta3.img");
+    let mut buf = vec![0u8; 2048 * 8];
+    buf[0..4].copy_from_slice(b"VER2");
+    buf[4..8].copy_from_slice(&2u32.to_le_bytes());
+    for (i, (off, name)) in [(1u32, "beta_model.dff"), (2, "objs.col")].iter().enumerate() {
+        let base = 8 + i * 32;
+        buf[base..base + 4].copy_from_slice(&off.to_le_bytes());
+        buf[base + 4..base + 8].copy_from_slice(&1u32.to_le_bytes());
+        buf[base + 8..base + 8 + name.len()].copy_from_slice(name.as_bytes());
+    }
+    // COL3 entry at sector 2: magic, size, name at +8, model id at +0x1E.
+    let col_at = 2048 * 2;
+    buf[col_at..col_at + 4].copy_from_slice(b"COL3");
+    buf[col_at + 4..col_at + 8].copy_from_slice(&0x78u32.to_le_bytes());
+    buf[col_at + 8..col_at + 8 + 10].copy_from_slice(b"beta_model");
+    buf[col_at + 0x1e..col_at + 0x20].copy_from_slice(&966u16.to_le_bytes());
+    std::fs::write(&img_path, buf).expect("write img");
+    let mut conn = open_in_memory().expect("db");
+    store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("import img");
+    let details = explorer::model_details(&conn, "beta_model.dff").expect("details");
+    assert!(details.col_available, "grouped archive must resolve");
+    assert_eq!(details.col_entry.as_deref(), Some("objs.col"));
+}
+
+#[test]
 fn glb_cache_info_and_clear_are_consistent() {
     let conn = prepare_db();
     let info = explorer::glb_cache_info(&conn).expect("info");

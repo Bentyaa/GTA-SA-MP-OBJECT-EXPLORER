@@ -130,7 +130,10 @@ each section's position. Record sizes:
 * Vertices are **not** counted in the header. The array is found by arithmetic:
   `vertexRegion = offsetFaces − offsetVertices`.
 * When the mesh has face groups, the group block sits directly **before** the
-  face array: `[groupCount u32][groupCount × 28 B]`, only when flag bit 8 is set.
+  face array: `[groupCount × 28 B][groupCount u32]` (records first, count
+  last, immediately before the faces), only when flag bit 8 is set.
+  *(Wording corrected in Phase 5: the count is read at `faceStart − 4`,
+  as `scripts/col-research.mjs` already did.)*
 * `payload = vertexRegion − (groupCount ? 4 + 28·groupCount : 0)`.
 * `payload` is `6·V` or `6·V + 2`. The 2-byte pad occurs when the vertex count
   is odd (keeps the face array 4-byte aligned). Both cases occur in the data
@@ -171,7 +174,10 @@ group that cannot be split further).
 ### 4.5 COL3 shadow mesh (flag bit 16, 574 entries)
 
 * `numShadowFaces` is a **u32** at 0x6C (not u16).
-* Shadow vertices: `offsetShadowVertices … offsetShadowFaces`, 6 B each.
+* Shadow vertices: `offsetShadowVertices … offsetShadowFaces`, 6 B each,
+  with the same 2-byte alignment pad as the mesh array when the shadow
+  vertex count is odd (region = `6·N + 2`; 142 corpus models, confirmed by
+  the Phase 5 Windows `validate:col` run 2026-12-26).
 * Shadow faces: `offsetShadowFaces`, `numShadowFaces × 8 B`.
 * Verified: for every shadow entry the shadow face array ends **exactly** at
   the entry end (the shadow mesh is the last section) and all indices are in

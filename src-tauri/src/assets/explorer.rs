@@ -10,7 +10,7 @@ use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::convert::default_output_dir;
-use crate::assets::{glb, txd};
+use crate::assets::{col, glb, txd};
 use crate::error::AppResult;
 
 const DEFAULT_LIMIT: i64 = 50;
@@ -261,6 +261,43 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
 
 /// Full metadata for one DFF entry: IDE model identity, TXD name, COL presence,
 /// cached conversion facts, and dimensions when a conversion has been run.
+/// Finds the COL archive containing `base` (by model name, else Model ID)
+/// by scanning archive headers only. Returns None when no archive matches;
+/// unreadable archives are skipped, never fabricated.
+fn find_col_archive(conn: &Connection, base: &str, model_id: Option<i64>) -> Option<String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT e.name, s.path, e.offset_bytes, e.size_bytes
+             FROM img_entries e
+             JOIN asset_sources s ON s.id = e.source_id
+             WHERE e.extension = 'col' AND e.bounds_ok = 1
+             ORDER BY e.id DESC",
+        )
+        .ok()?;
+    let rows: Vec<(String, String, i64, i64)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .ok()?
+        .filter_map(|r| r.ok())
+        .collect();
+    for (name, path, offset, size) in rows {
+        let Ok(bytes) = crate::assets::convert::read_at(
+            std::path::Path::new(&path),
+            offset as u64,
+            size as u64,
+        ) else {
+            continue;
+        };
+        for (model_name, id) in col::model_index(&bytes) {
+            if model_name.eq_ignore_ascii_case(base)
+                || (model_id.is_some() && id as i64 == model_id.unwrap() && id != 0)
+            {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
 pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDetails> {
     let base = entry_name
         .trim_end_matches(".dff")
@@ -331,6 +368,14 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
             |r| r.get(0),
         )
         .optional()?;
+
+    // Real GTA COL archives group many models per file (objs.col, int_la.col,
+    // ...), so a same-named sibling usually does not exist. Fall back to
+    // scanning archive headers for this model name / Model ID.
+    let col_entry: Option<String> = match col_entry {
+        Some(entry) => Some(entry),
+        None => find_col_archive(conn, &base, ide.as_ref().map(|i| i.0)),
+    };
 
     // TXD: IDE name when usable, otherwise resolve from the dictionary content
     // (map models do not declare their TXD in the IDE).

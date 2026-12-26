@@ -5,7 +5,7 @@ import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
 
 export function renderCollision(container: HTMLElement, ctx: ViewContext): void {
-  ctx.setSubtitle("Inspeksi header COL2/COL3 (body mesh belum didukung)");
+  ctx.setSubtitle("Inspeksi COL — header + body COL2/COL3 (sphere/box/mesh/shadow)");
 
   const input = el("input", {
     class: "input mono",
@@ -28,7 +28,7 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
         { class: "panel-head" },
         icon("tag", 15),
         el("h2", { class: "panel-title", text: "Collision Explorer" }),
-        el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "HEADER ONLY"),
+        el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "COL2/COL3 BODY"),
       ),
       el(
         "div",
@@ -51,17 +51,18 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
         ),
         el(
           "div",
-          { class: "notice notice--warning" },
-          icon("alert", 16),
+          { class: "notice notice--info" },
+          icon("info", 16),
           el(
             "div",
             {},
-            el("div", { class: "notice-title", text: "Batasan Phase 2 advanced" }),
+            el("div", { class: "notice-title", text: "Body COL2/COL3 ter-decode" }),
             el("div", {
               class: "notice-text",
               text:
-                "Header COL2/COL3 (nama, ukuran, bbox, sphere) terbaca. Body collision mesh " +
-                "(vertex/triangle) belum didukung karena layout compound-nya belum terverifikasi dari data.",
+                "Sphere, box, mesh (vertex/face/face group) dan shadow mesh COL3 dibaca dari file. " +
+                "Entry COLL v1/COL4 berstatus unsupported secara eksplisit, dan body yang rusak " +
+                "berstatus malformed dengan alasannya — keduanya tanpa geometri karangan.",
             }),
           ),
         ),
@@ -110,17 +111,40 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
     }
     try {
       const summary: ColSummary = await decodeColEntry(name);
-      const rows = summary.entries.slice(0, 60).map((m) =>
+      const shown = summary.entries.slice(0, 60);
+      const okCount = summary.entries.filter((m) => m.bodyStatus === "ok").length;
+      const unsupportedCount = summary.entries.filter((m) =>
+        m.bodyStatus.startsWith("unsupported"),
+      ).length;
+      const malformedCount = summary.entries.filter((m) =>
+        m.bodyStatus.startsWith("malformed"),
+      ).length;
+      const statusChip = (status: string): HTMLElement =>
+        el("span", {
+          class:
+            status === "ok"
+              ? "cat-chip"
+              : status.startsWith("malformed")
+                ? "cat-chip cat-chip--warn"
+                : "cat-chip cat-chip--empty",
+          text: status,
+          title: status,
+        });
+      const rows = shown.map((m) =>
         el(
           "tr",
           {},
           el("td", {}, el("span", { class: "cat-chip", text: m.magic })),
-          el("td", { class: "cell-name", text: m.name }),
-          el("td", { class: "mono", text: m.bboxMin.map((v) => v.toFixed(2)).join(", ") }),
-          el("td", { class: "mono", text: m.bboxMax.map((v) => v.toFixed(2)).join(", ") }),
-          el("td", { class: "mono", text: `r=${m.boundingSphere[3].toFixed(3)}` }),
+          el("td", { class: "cell-name", text: m.name || "(tanpa nama)" }),
+          el("td", { class: "mono", text: `#${m.modelId}` }),
+          el("td", {}, statusChip(m.bodyStatus)),
+          el("td", { class: "mono", text: formatNumber(m.vertexCount) }),
+          el("td", { class: "mono", text: formatNumber(m.faceCount) }),
+          el("td", { class: "mono", text: formatNumber(m.faceGroupCount) }),
+          el("td", { class: "mono", text: formatNumber(m.shadowFaceCount) }),
+          el("td", { class: "mono", text: formatNumber(m.collisionSpheres) }),
+          el("td", { class: "mono", text: formatNumber(m.collisionBoxes) }),
           el("td", { class: "mono", text: formatBytes(m.bodyBytes) }),
-          el("td", {}, el("span", { class: m.bodySupported ? "cat-chip" : "cat-chip cat-chip--warn", text: m.bodySupported ? "ok" : "body belum didukung" })),
         ),
       );
       replace(
@@ -133,15 +157,56 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
             { class: "panel-head" },
             icon("tag", 15),
             el("h2", { class: "panel-title", text: `COL ${summary.entryName}` }),
-            el("span", { class: "panel-hint", text: `${summary.magic} · ${formatNumber(summary.models)} model` }),
+            el("span", {
+              class: "panel-hint",
+              text:
+                `${summary.magic} · ${formatNumber(summary.models)} model · ` +
+                `${formatNumber(okCount)} ok · ${formatNumber(unsupportedCount)} unsupported · ` +
+                `${formatNumber(malformedCount)} malformed` +
+                (summary.entries.length > shown.length
+                  ? ` · menampilkan ${formatNumber(shown.length)} pertama`
+                  : ""),
+            }),
           ),
+          summary.warnings.length > 0
+            ? el(
+                "div",
+                { class: "notice notice--warning" },
+                icon("alert", 16),
+                el(
+                  "div",
+                  {},
+                  ...summary.warnings
+                    .slice(0, 4)
+                    .map((w) => el("div", { class: "notice-text", text: w })),
+                ),
+              )
+            : null,
           el(
             "div",
             { class: "table-wrap table-wrap--short" },
             el(
               "table",
               { class: "data-table" },
-              el("thead", {}, el("tr", {}, el("th", { text: "Format" }), el("th", { text: "Nama" }), el("th", { text: "BBox min" }), el("th", { text: "BBox max" }), el("th", { text: "Sphere" }), el("th", { text: "Body" }), el("th", { text: "Status" }))),
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  el("th", { text: "Format" }),
+                  el("th", { text: "Nama" }),
+                  el("th", { text: "Model ID" }),
+                  el("th", { text: "Status body" }),
+                  el("th", { text: "Vertex" }),
+                  el("th", { text: "Face" }),
+                  el("th", { text: "Group" }),
+                  el("th", { text: "Shadow" }),
+                  el("th", { text: "Sphere" }),
+                  el("th", { text: "Box" }),
+                  el("th", { text: "Body" }),
+                ),
+              ),
               el("tbody", {}, ...rows),
             ),
           ),

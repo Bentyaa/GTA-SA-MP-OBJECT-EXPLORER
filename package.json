@@ -12,7 +12,14 @@
     "icons": "node scripts/generate-icons.mjs",
     "test:coords": "node scripts/test-coords.mjs",
     "test:pawn": "node scripts/test-pawn.mjs",
-    "research:col": "node scripts/col-research.mjs"
+    "research:col": "node scripts/col-research.mjs",
+    "validate:col": "node scripts/validate-col.mjs",
+    "validate:gizmo": "node scripts/validate-gizmo.mjs",
+    "validate:scale": "node scripts/validate-scale.mjs",
+    "validate:pawn-compile": "node scripts/validate-pawn-compile.mjs",
+    "validate:runtime": "node scripts/validate-runtime.mjs",
+    "report:ide-coverage": "node scripts/ide-coverage-report.mjs",
+    "test:phase5": "node scripts/test-phase5.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

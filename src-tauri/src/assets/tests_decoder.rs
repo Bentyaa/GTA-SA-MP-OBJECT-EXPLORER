@@ -333,8 +333,11 @@ fn build_col_entry(magic: &[u8; 4], name: &str, size: usize) -> Vec<u8> {
 
 #[test]
 fn col_parses_col2_and_col3_headers() {
-    for magic in [b"COL2", b"COL3"] {
-        let bytes = build_col_entry(magic, "entry_a", 0x60);
+    // Phase 5: the body parser is real, so an entry must at least cover the
+    // full header (COL2 ends 0x6C, COL3 0x78). With all counts zero the
+    // empty body decodes as "ok" instead of the old header-only claim.
+    for (magic, header_end) in [(b"COL2", 0x6cusize), (b"COL3", 0x78usize)] {
+        let bytes = build_col_entry(magic, "entry_a", header_end - 8);
         let archive = col::parse(&bytes).expect("header parse");
         assert_eq!(&archive.magic, &String::from_utf8_lossy(magic));
         assert_eq!(archive.models.len(), 1);
@@ -343,9 +346,9 @@ fn col_parses_col2_and_col3_headers() {
         assert_eq!(m.bbox_min, [-1.0, -2.0, -3.0]);
         assert_eq!(m.bbox_max, [1.0, 2.0, 3.0]);
         assert_eq!(m.bounding_sphere, [0.0, 0.0, 0.0, 1.5]);
-        // stride = 8 + size(0x60) = 0x68; body = stride - 0x48 = 32
-        assert_eq!(m.body_bytes, 0x68 - 0x48);
-        assert!(!m.body_supported, "mesh body is not claimed as decoded");
+        assert_eq!(m.body_bytes, 0);
+        assert!(m.body_supported, "empty body decodes: {}", m.body_status);
+        assert_eq!(m.body_status, "ok");
     }
 }
 

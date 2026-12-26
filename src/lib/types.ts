@@ -265,11 +265,103 @@ export interface TxdSummary {
 export interface ColEntrySummary {
   magic: string;
   name: string;
+  modelId: number;
+  flags: number;
   bboxMin: [number, number, number];
   bboxMax: [number, number, number];
   boundingSphere: [number, number, number, number];
   bodyBytes: number;
   bodySupported: boolean;
+  /** "ok" | "unsupported: …" | "malformed: …" — as decoded by the backend. */
+  bodyStatus: string;
+  vertexCount: number;
+  faceCount: number;
+  faceGroupCount: number;
+  shadowFaceCount: number;
+  collisionSpheres: number;
+  collisionBoxes: number;
+  paddingBytes: number;
+  trailingBytes: number;
+}
+
+// ------------------------------------------- Phase 5: collision payload
+// Mirror of the Collision* structs in src-tauri/src/assets/summary.rs.
+// All coordinates are GTA Z-up; the viewer converts (x, y, z) -> (x, z, -y).
+
+export interface CollisionSphereOut {
+  center: [number, number, number];
+  radius: number;
+  /** 4 raw TSurface bytes (material, flag, brightness, light). */
+  surface: [number, number, number, number];
+}
+
+export interface CollisionBoxOut {
+  min: [number, number, number];
+  max: [number, number, number];
+  surface: [number, number, number, number];
+}
+
+export interface CollisionFaceGroupOut {
+  min: [number, number, number];
+  max: [number, number, number];
+  startFace: number;
+  endFace: number;
+}
+
+export interface CollisionMeshOut {
+  /** Flat xyz triplets (GTA Z-up). */
+  positions: number[];
+  /** Triangle indices (3 per face) into the vertex list. */
+  indices: number[];
+  faceMaterials: number[];
+  faceLights: number[];
+  vertexCount: number;
+  faceCount: number;
+}
+
+export interface CollisionShadowOut {
+  positions: number[];
+  indices: number[];
+  faceMaterials: number[];
+}
+
+export interface CollisionModelOut {
+  magic: string;
+  name: string;
+  modelId: number;
+  flags: number;
+  bboxMin: [number, number, number];
+  bboxMax: [number, number, number];
+  boundingSphere: [number, number, number, number];
+  bodySupported: boolean;
+  /** "ok" | "unsupported: …" | "malformed: …". Geometry is empty unless ok. */
+  bodyStatus: string;
+  bodyBytes: number;
+  spheres: CollisionSphereOut[];
+  boxes: CollisionBoxOut[];
+  mesh: CollisionMeshOut | null;
+  faceGroups: CollisionFaceGroupOut[];
+  shadow: CollisionShadowOut | null;
+  materialMin: number | null;
+  materialMax: number | null;
+  paddingBytes: number;
+  trailingBytes: number;
+  warnings: string[];
+}
+
+export interface CollisionPayload {
+  entryName: string;
+  magic: string;
+  models: CollisionModelOut[];
+  warnings: string[];
+  /** Mesh vertices/faces only (shadow excluded). */
+  totalVertices: number;
+  totalFaces: number;
+  totalSpheres: number;
+  totalBoxes: number;
+  supportedModels: number;
+  /** Models whose body was not decoded (unsupported + malformed). */
+  unsupportedModels: number;
 }
 
 export interface ColSummary {

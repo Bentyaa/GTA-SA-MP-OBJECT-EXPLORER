@@ -18,6 +18,38 @@ import type { SceneItem, TransformValues } from "../studio/model";
 
 export type GizmoMode = "translate" | "rotate" | "scale";
 export type TransformSpaceMode = "world" | "local";
+export type GizmoAxis = "x" | "y" | "z" | "uniform";
+
+export interface GizmoProbeSpec {
+  mode: GizmoMode;
+  axis: GizmoAxis;
+  /** Drag length in screen pixels (translate/scale/uniform). */
+  pixels?: number;
+  /** Drag angle in degrees (rotate). */
+  angleDeg?: number;
+}
+
+export interface GizmoProbeResult {
+  cx: number;
+  cy: number;
+  pressX: number;
+  pressY: number;
+  dragX: number;
+  dragY: number;
+  /** Back-compat aliases for the drag target. */
+  tx: number;
+  ty: number;
+  mode: GizmoMode;
+  axis: GizmoAxis;
+  space: TransformSpaceMode;
+}
+
+export interface InstancedInfo {
+  activeEntries: number;
+  instancedItems: number;
+  instancedMeshes: number;
+  threshold: number;
+}
 export type StudioCameraPreset = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
 export interface TemplateStats {
@@ -45,11 +77,28 @@ export interface StudioEvents {
   onError(message: string): void;
 }
 
+interface TemplatePrimitive {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  localMatrix: THREE.Matrix4;
+}
+
 interface Template {
   root: THREE.Group;
   stats: TemplateStats;
   refs: number;
   disposed: boolean;
+  primitives: TemplatePrimitive[];
+  /** Template-space AABB (union of primitive geometry boxes). */
+  localBox: THREE.Box3;
+  /** InstancedMesh cannot carry material arrays/groups; such templates stay per-instance. */
+  hasMaterialArray: boolean;
+}
+
+interface InstancedEntryState {
+  meshes: THREE.InstancedMesh[];
+  capacity: number;
+  slotToId: string[];
 }
 
 interface DragStart {
@@ -62,6 +111,10 @@ const SELECT_COLOR = 0x35e0d6;
 const TEMPLATE_LIMIT = 32;
 const MAX_SELECTION_HELPERS = 100;
 const MIN_SCALE = 0.01;
+/** Duplicates of one entry at/above this count render via InstancedMesh. */
+const INSTANCED_THRESHOLD = 64;
+/** Hysteresis: an instanced entry falls back below half the threshold. */
+const INSTANCED_RELEASE = INSTANCED_THRESHOLD / 2;
 
 function round6(value: number): number {
   const out = Math.round(value * 1e6) / 1e6;
@@ -107,6 +160,34 @@ function templateStatsOf(root: THREE.Object3D): TemplateStats {
   };
 }
 
+function templatePrimitivesOf(root: THREE.Group): {
+  primitives: TemplatePrimitive[];
+  localBox: THREE.Box3;
+  hasMaterialArray: boolean;
+} {
+  root.updateMatrixWorld(true);
+  const rootInverse = root.matrixWorld.clone().invert();
+  const primitives: TemplatePrimitive[] = [];
+  const localBox = new THREE.Box3();
+  let hasMaterialArray = false;
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const geometry = obj.geometry as THREE.BufferGeometry;
+    if (!geometry.getAttribute("position")) return;
+    if (Array.isArray(obj.material)) {
+      hasMaterialArray = true;
+      return;
+    }
+    const localMatrix = rootInverse.clone().multiply(obj.matrixWorld);
+    primitives.push({ geometry, material: obj.material, localMatrix });
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox) {
+      localBox.union(geometry.boundingBox.clone().applyMatrix4(localMatrix));
+    }
+  });
+  return { primitives, localBox, hasMaterialArray };
+}
+
 export class Studio3D {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -123,6 +204,10 @@ export class Studio3D {
   private templates = new Map<string, Template>();
   private templatePromises = new Map<string, Promise<Template | null>>();
   private items = new Map<string, THREE.Group>();
+  private instanced = new Map<string, InstancedEntryState>();
+  private entryCounts = new Map<string, number>();
+  private dirtyInstanced = new Set<string>();
+  private instancedFlushQueued = false;
   private helpers: THREE.BoxHelper[] = [];
   private selection: string[] = [];
 
@@ -249,6 +334,7 @@ export class Studio3D {
     this.r3fIdle = false;
     this.rafHandle = requestAnimationFrame(() => {
       this.r3fIdle = true;
+      this.flushInstanced();
       this.orbit.update();
       this.renderer.render(this.scene, this.camera);
     });
@@ -265,6 +351,7 @@ export class Studio3D {
 
   /** Forces one synchronous render (used by validation scripts). */
   renderNow(): void {
+    this.flushInstanced();
     this.orbit.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -393,8 +480,7 @@ export class Studio3D {
       for (const id of this.selection) {
         const group = this.items.get(id);
         if (!group || !group.visible) continue;
-        group.updateMatrixWorld(true);
-        box.expandByObject(group);
+        box.union(this.itemBox(group));
       }
       if (!box.isEmpty()) {
         const helper = new THREE.Box3Helper(box, new THREE.Color(SELECT_COLOR));
@@ -405,9 +491,16 @@ export class Studio3D {
       for (const id of this.selection) {
         const group = this.items.get(id);
         if (!group || !group.visible) continue;
-        group.updateMatrixWorld(true);
-        const helper = new THREE.BoxHelper(group, SELECT_COLOR);
-        helper.update();
+        const entry = group.userData.entryName as string;
+        let helper: THREE.BoxHelper;
+        if (this.instanced.has(entry)) {
+          // Clone children are hidden/removed; outline from template AABB.
+          helper = new THREE.Box3Helper(this.itemBox(group), new THREE.Color(SELECT_COLOR)) as unknown as THREE.BoxHelper;
+        } else {
+          group.updateMatrixWorld(true);
+          helper = new THREE.BoxHelper(group, SELECT_COLOR);
+          helper.update();
+        }
         this.helpers.push(helper);
         this.scene.add(helper);
       }
@@ -436,39 +529,7 @@ export class Studio3D {
     if (moved > 4 || this.gizmoEngaged || this.transformDragging) {
       return;
     }
-
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const ndc = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.camera);
-
-    const targets: THREE.Object3D[] = [];
-    for (const group of this.items.values()) {
-      if (group.visible) targets.push(group);
-    }
-    const hits = targets.length > 0 ? this.raycaster.intersectObjects(targets, true) : [];
-
-    let hitId: string | null = null;
-    for (const hit of hits) {
-      let node: THREE.Object3D | null = hit.object;
-      let candidate: string | null = null;
-      while (node) {
-        const id = node.userData?.instanceId;
-        if (typeof id === "string") {
-          candidate = id;
-          break;
-        }
-        node = node.parent;
-      }
-      if (candidate && this.items.get(candidate)?.visible) {
-        hitId = candidate;
-        break;
-      }
-    }
-
+    const hitId = this.pickAt(event.clientX, event.clientY);
     const additive = event.shiftKey || event.ctrlKey || event.metaKey;
     if (hitId === null) {
       if (!additive) this.events.onSelectionChange([]);
@@ -484,6 +545,49 @@ export class Studio3D {
     }
     this.events.onSelectionChange(next);
   };
+
+  /** Raycast pick at client coordinates; resolves InstancedMesh slots to item ids. */
+  pickAt(clientX: number, clientY: number): string | null {
+    this.flushInstanced();
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+
+    const targets: THREE.Object3D[] = [];
+    for (const group of this.items.values()) {
+      const entry = group.userData.entryName as string;
+      if (group.visible && !this.instanced.has(entry)) targets.push(group);
+    }
+    for (const state of this.instanced.values()) {
+      targets.push(...state.meshes);
+    }
+    const hits = targets.length > 0 ? this.raycaster.intersectObjects(targets, true) : [];
+
+    for (const hit of hits) {
+      const entry = hit.object.userData?.instancedEntry as string | undefined;
+      if (entry && typeof hit.instanceId === "number") {
+        const id = this.instanced.get(entry)?.slotToId[hit.instanceId];
+        if (id && this.items.get(id)?.visible) return id;
+        continue;
+      }
+      let node: THREE.Object3D | null = hit.object;
+      let candidate: string | null = null;
+      while (node) {
+        const id = node.userData?.instanceId;
+        if (typeof id === "string") {
+          candidate = id;
+          break;
+        }
+        node = node.parent;
+      }
+      if (candidate && this.items.get(candidate)?.visible) return candidate;
+    }
+    return null;
+  }
 
   // ------------------------------------------------------- templates / items
 
@@ -518,7 +622,16 @@ export class Studio3D {
             obj.receiveShadow = false;
           }
         });
-        const tpl: Template = { root, stats: templateStatsOf(root), refs: 0, disposed: false };
+        const { primitives, localBox, hasMaterialArray } = templatePrimitivesOf(root);
+        const tpl: Template = {
+          root,
+          stats: templateStatsOf(root),
+          refs: 0,
+          disposed: false,
+          primitives,
+          localBox,
+          hasMaterialArray,
+        };
         this.templates.set(entryName, tpl);
         this.evictTemplates();
         return tpl;
@@ -560,6 +673,170 @@ export class Studio3D {
         m.dispose();
       }
     });
+  }
+
+  /** World AABB of an item from its template box (works when instanced). */
+  private itemBox(group: THREE.Group): THREE.Box3 {
+    group.updateMatrixWorld(true);
+    const tpl = group.userData.template as Template | null;
+    if (tpl && !tpl.localBox.isEmpty()) {
+      return tpl.localBox.clone().applyMatrix4(group.matrixWorld);
+    }
+    return new THREE.Box3().setFromObject(group);
+  }
+
+  // ------------------------------------------------------------ instancing
+
+  private markInstancedDirty(entryName: string): void {
+    this.dirtyInstanced.add(entryName);
+    if (!this.instancedFlushQueued) {
+      this.instancedFlushQueued = true;
+      queueMicrotask(() => {
+        this.instancedFlushQueued = false;
+        this.flushInstanced();
+      });
+    }
+  }
+
+  /** Applies pending instancing rebuilds (batched; safe to call any time). */
+  flushInstanced(): void {
+    if (this.dirtyInstanced.size === 0) return;
+    const entries = Array.from(this.dirtyInstanced);
+    this.dirtyInstanced.clear();
+    for (const entry of entries) this.rebuildInstanced(entry);
+  }
+
+  instancedInfo(): InstancedInfo {
+    let items = 0;
+    let meshes = 0;
+    for (const state of this.instanced.values()) {
+      items += state.slotToId.length;
+      meshes += state.meshes.length;
+    }
+    return {
+      activeEntries: this.instanced.size,
+      instancedItems: items,
+      instancedMeshes: meshes,
+      threshold: INSTANCED_THRESHOLD,
+    };
+  }
+
+  private disposeInstancedMeshes(state: InstancedEntryState): void {
+    for (const mesh of state.meshes) {
+      this.scene.remove(mesh);
+      // Disposes only the instance buffers; geometry/material belong to the template.
+      mesh.dispose();
+    }
+    state.meshes = [];
+  }
+
+  private rebuildInstanced(entryName: string): void {
+    const ids: string[] = [];
+    for (const [id, group] of this.items) {
+      if (group.userData.entryName === entryName) ids.push(id);
+    }
+    const tpl = this.templates.get(entryName);
+    const existing = this.instanced.get(entryName);
+    const shouldInstance = Boolean(
+      tpl &&
+        !tpl.disposed &&
+        !tpl.hasMaterialArray &&
+        tpl.primitives.length > 0 &&
+        (existing ? ids.length >= INSTANCED_RELEASE : ids.length >= INSTANCED_THRESHOLD),
+    );
+
+    if (!shouldInstance) {
+      if (existing) {
+        this.disposeInstancedMeshes(existing);
+        this.instanced.delete(entryName);
+        // Restore per-instance clones (shared geometry/materials, no re-parse).
+        if (tpl && !tpl.disposed) {
+          for (const id of ids) {
+            const group = this.items.get(id);
+            if (group && group.children.length === 0) group.add(tpl.root.clone(true));
+          }
+        }
+        this.requestRender();
+      }
+      return;
+    }
+    if (!tpl) return;
+
+    let state = existing;
+    if (!state || state.capacity < ids.length) {
+      let capacity = Math.max(INSTANCED_THRESHOLD, state?.capacity ?? 0);
+      while (capacity < ids.length) capacity *= 2;
+      if (state) this.disposeInstancedMeshes(state);
+      const meshes = tpl.primitives.map((prim) => {
+        const mesh = new THREE.InstancedMesh(prim.geometry, prim.material, capacity);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        // Instances span the scene; per-mesh frustum culling would need a
+        // scene-wide bound and saves one draw call at best.
+        mesh.frustumCulled = false;
+        mesh.userData.instancedEntry = entryName;
+        this.scene.add(mesh);
+        return mesh;
+      });
+      state = { meshes, capacity, slotToId: [] };
+      this.instanced.set(entryName, state);
+    }
+
+    state.slotToId = ids;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const tmp = new THREE.Matrix4();
+    for (const [primIndex, prim] of tpl.primitives.entries()) {
+      const mesh = state.meshes[primIndex];
+      mesh.count = ids.length;
+      for (let slot = 0; slot < ids.length; slot += 1) {
+        const group = this.items.get(ids[slot]);
+        if (!group || !group.visible) {
+          mesh.setMatrixAt(slot, zero);
+          continue;
+        }
+        group.updateMatrixWorld(true);
+        tmp.multiplyMatrices(group.matrixWorld, prim.localMatrix);
+        mesh.setMatrixAt(slot, tmp);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+    // Instanced items carry no clone children.
+    for (const id of ids) {
+      const group = this.items.get(id);
+      if (group && group.children.length > 0) group.clear();
+    }
+    this.requestRender();
+  }
+
+  /** Updates one instanced item's matrices in place (gizmo drag live path). */
+  private updateInstancedItem(id: string): void {
+    const group = this.items.get(id);
+    if (!group) return;
+    const entry = group.userData.entryName as string;
+    const state = this.instanced.get(entry);
+    const tpl = this.templates.get(entry);
+    if (!state || !tpl) return;
+    const slot = state.slotToId.indexOf(id);
+    if (slot < 0) {
+      this.markInstancedDirty(entry);
+      return;
+    }
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const tmp = new THREE.Matrix4();
+    group.updateMatrixWorld(true);
+    for (const [primIndex, prim] of tpl.primitives.entries()) {
+      const mesh = state.meshes[primIndex];
+      if (!mesh) continue;
+      if (group.visible) {
+        tmp.multiplyMatrices(group.matrixWorld, prim.localMatrix);
+        mesh.setMatrixAt(slot, tmp);
+      } else {
+        mesh.setMatrixAt(slot, zero);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private applyItemTransform(group: THREE.Group, item: SceneItem): void {
@@ -608,9 +885,11 @@ export class Studio3D {
     group.userData.template = null;
     this.scene.add(group);
     this.items.set(item.instanceId, group);
+    this.entryCounts.set(item.entryName, (this.entryCounts.get(item.entryName) ?? 0) + 1);
     this.applyItemTransform(group, item);
     group.visible = item.visible;
     this.attachTemplate(group, item);
+    this.markInstancedDirty(item.entryName);
     this.requestRender();
   }
 
@@ -618,18 +897,26 @@ export class Studio3D {
   private attachTemplate(group: THREE.Group, item: SceneItem): void {
     const cached = this.templates.get(item.entryName);
     if (cached && !cached.disposed) {
-      group.add(cached.root.clone(true));
+      const willInstance =
+        this.instanced.has(item.entryName) ||
+        (this.entryCounts.get(item.entryName) ?? 0) >= INSTANCED_THRESHOLD;
+      if (!willInstance) group.add(cached.root.clone(true));
       group.userData.template = cached;
       cached.refs += 1;
+      if (willInstance) this.markInstancedDirty(item.entryName);
       return;
     }
     void this.ensureTemplate(item.entryName).then((loaded) => {
       if (!loaded || loaded.disposed) return;
       const current = this.items.get(item.instanceId);
       if (current !== group || group.userData.template) return;
-      group.add(loaded.root.clone(true));
+      const willInstance =
+        this.instanced.has(item.entryName) ||
+        (this.entryCounts.get(item.entryName) ?? 0) >= INSTANCED_THRESHOLD;
+      if (!willInstance) group.add(loaded.root.clone(true));
       group.userData.template = loaded;
       loaded.refs += 1;
+      this.markInstancedDirty(item.entryName);
       this.requestRender();
     });
   }
@@ -641,8 +928,11 @@ export class Studio3D {
     if (tpl) {
       tpl.refs = Math.max(0, tpl.refs - 1);
     }
+    const entry = group.userData.entryName as string;
     this.scene.remove(group);
     this.items.delete(id);
+    this.entryCounts.set(entry, Math.max(0, (this.entryCounts.get(entry) ?? 1) - 1));
+    this.markInstancedDirty(entry);
     if (this.selection.includes(id)) {
       this.selection = this.selection.filter((s) => s !== id);
     }
@@ -655,9 +945,15 @@ export class Studio3D {
       this.addItem(item);
       return;
     }
+    if (group.userData.entryName !== item.entryName) {
+      this.removeItem(item.instanceId);
+      this.addItem(item);
+      return;
+    }
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.markInstancedDirty(item.entryName);
     this.requestRender();
   }
 
@@ -735,6 +1031,7 @@ export class Studio3D {
       group.quaternion.copy(this.tmpQuat);
       group.scale.copy(this.tmpScale);
       group.updateMatrixWorld(true);
+      this.updateInstancedItem(entry.id);
     }
     this.events.onTransformLive(this.dragIds);
     this.requestRender();
@@ -762,8 +1059,7 @@ export class Studio3D {
     for (const id of ids) {
       const group = this.items.get(id);
       if (!group || !group.visible) continue;
-      group.updateMatrixWorld(true);
-      box.expandByObject(group);
+      box.union(this.itemBox(group));
     }
     return box;
   }
@@ -810,28 +1106,122 @@ export class Studio3D {
   }
 
   /**
-   * Screen-space probe for automated checks: returns the gizmo centre and a
-   * point `pixels` px along a world axis (Three.js X/Y/Z) — press there to grab
-   * that axis handle of TransformControls.
+   * Screen-space probe for automated checks.
+   *
+   * Legacy form `gizmoProbe("x", 45)` returns the gizmo centre and a point
+   * 45 px along the world axis (press there to grab the translate handle).
+   * Spec form covers translate/rotate/scale X/Y/Z plus uniform scale in the
+   * active space (scale is always local in TransformControls): pressX/pressY
+   * sits on the real handle (axis arrow/box at 0.5 gizmo units, rotate ring
+   * radius 0.5, uniform centre box), dragX/dragY is the mouse target that
+   * moves/rotates/scales along that axis. Axes are Three.js axes; mapping to
+   * GTA: Three X = GTA X, Three Y = GTA Z, Three Z = -GTA Y.
    */
-  gizmoProbe(axis: "x" | "y" | "z", pixels = 45): { cx: number; cy: number; tx: number; ty: number } | null {
+  gizmoProbe(axis: "x" | "y" | "z", pixels?: number): GizmoProbeResult | null;
+  gizmoProbe(spec: GizmoProbeSpec): GizmoProbeResult | null;
+  gizmoProbe(
+    axisOrSpec: "x" | "y" | "z" | GizmoProbeSpec,
+    legacyPixels = 45,
+  ): GizmoProbeResult | null {
     if (this.selection.length === 0) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
+
+    const legacy = typeof axisOrSpec === "string";
+    const spec: GizmoProbeSpec = legacy
+      ? { mode: "translate", axis: axisOrSpec, pixels: legacyPixels }
+      : axisOrSpec;
+    const mode = spec.mode;
+    const axis = spec.axis;
+    const pixels = spec.pixels ?? (mode === "translate" ? 56 : 60);
+    const angleDeg = spec.angleDeg ?? 35;
+    // TransformControls orients scale handles to local rotation always.
+    const space: TransformSpaceMode = legacy
+      ? "world"
+      : mode === "scale"
+        ? "local"
+        : this.getSpace();
+
     this.camera.updateMatrixWorld(true);
+    this.anchor.updateMatrixWorld(true);
     const center = this.anchor.position.clone();
-    const axisVec = new THREE.Vector3(axis === "x" ? 1 : 0, axis === "y" ? 1 : 0, axis === "z" ? 1 : 0);
-    const tip = center.clone().addScaledVector(axisVec, 1);
-    const c = center.clone().project(this.camera);
-    const t = tip.project(this.camera);
-    const cx = rect.left + (c.x * 0.5 + 0.5) * rect.width;
-    const cy = rect.top + (-c.y * 0.5 + 0.5) * rect.height;
-    const tx0 = rect.left + (t.x * 0.5 + 0.5) * rect.width;
-    const ty0 = rect.top + (-t.y * 0.5 + 0.5) * rect.height;
-    const dx = tx0 - cx;
-    const dy = ty0 - cy;
-    const len = Math.hypot(dx, dy) || 1;
-    return { cx, cy, tx: cx + (dx / len) * pixels, ty: cy + (dy / len) * pixels };
+    const project = (world: THREE.Vector3): { x: number; y: number } => {
+      const ndc = world.clone().project(this.camera);
+      return {
+        x: rect.left + (ndc.x * 0.5 + 0.5) * rect.width,
+        y: rect.top + (-ndc.y * 0.5 + 0.5) * rect.height,
+      };
+    };
+    const c = project(center);
+
+    // World length of the 0.5-unit handle offset, mirroring TransformControls:
+    // handle scale = distance * min(1.9*tan(fov/2), 7) * size / 4.
+    const distance = center.distanceTo(this.camera.position);
+    const factor = distance * Math.min(1.9 * Math.tan((Math.PI * this.camera.fov) / 360), 7);
+    const handleRadius = 0.5 * ((factor * this.transform.size) / 4);
+
+    const axisVec = new THREE.Vector3(
+      axis === "x" ? 1 : 0,
+      axis === "y" ? 1 : 0,
+      axis === "z" ? 1 : 0,
+    );
+    if (space === "local" && axis !== "uniform") {
+      axisVec.applyQuaternion(this.anchor.quaternion).normalize();
+    }
+
+    let press: { x: number; y: number };
+    let drag: { x: number; y: number };
+
+    if (axis === "uniform") {
+      // Press slightly off-centre, still on the centre box: starting exactly
+      // at the centre makes TransformControls' uniform scale explode
+      // (near-zero start distance), as the Windows validation showed.
+      press = { x: c.x + 3, y: c.y - 3 };
+      drag = { x: c.x + pixels * 0.7, y: c.y - pixels * 0.7 };
+    } else if (mode === "rotate") {
+      // Radial direction in the ring plane, chosen for screen visibility.
+      const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+      const candidates = [camRight, camUp].map((v) =>
+        v.addScaledVector(axisVec, -v.dot(axisVec)),
+      );
+      // Smaller projected radial = tangent more parallel to the screen,
+      // so the tangential drag actually rotates (rotate-z validation).
+      candidates.sort((a, b) => a.lengthSq() - b.lengthSq());
+      const radial = candidates[0].normalize();
+      press = project(center.clone().addScaledVector(radial, handleRadius));
+      const rotated = radial
+        .clone()
+        .applyAxisAngle(axisVec, (angleDeg * Math.PI) / 180);
+      drag = project(center.clone().addScaledVector(rotated, handleRadius));
+    } else {
+      // Press on the picker shaft (spans 0..0.6 gizmo units), drag along the
+      // axis' screen direction.
+      press = project(center.clone().addScaledVector(axisVec, handleRadius * 0.84));
+      const tip = project(center.clone().add(axisVec));
+      const dx = tip.x - c.x;
+      const dy = tip.y - c.y;
+      const len = Math.hypot(dx, dy) || 1;
+      drag = { x: press.x + (dx / len) * pixels, y: press.y + (dy / len) * pixels };
+      if (legacy) {
+        // Legacy contract: press point itself was the returned target.
+        press = drag;
+      }
+    }
+
+    return {
+      cx: c.x,
+      cy: c.y,
+      pressX: press.x,
+      pressY: press.y,
+      dragX: drag.x,
+      dragY: drag.y,
+      tx: drag.x,
+      ty: drag.y,
+      mode,
+      axis,
+      space,
+    };
   }
 
   setCameraPreset(preset: StudioCameraPreset): void {
@@ -858,6 +1248,7 @@ export class Studio3D {
     triangles: number;
     lines: number;
   } {
+    this.flushInstanced();
     const info = this.renderer.info;
     return {
       geometries: info.memory.geometries,
@@ -873,6 +1264,7 @@ export class Studio3D {
    * interval (vsync-bound), the worst interval and the pure render CPU cost.
    */
   measureFps(frames = 60): Promise<{ fps: number; frameMs: number; worstMs: number; renderMs: number }> {
+    this.flushInstanced();
     return new Promise((resolve) => {
       const intervals: number[] = [];
       let renderTotal = 0;
@@ -924,11 +1316,17 @@ export class Studio3D {
     this.transform.detach();
     this.scene.remove(this.transform.getHelper());
     this.transform.dispose();
+    for (const state of this.instanced.values()) {
+      this.disposeInstancedMeshes(state);
+    }
+    this.instanced.clear();
+    this.dirtyInstanced.clear();
     for (const tpl of this.templates.values()) {
       this.disposeTemplate(tpl);
     }
     this.templates.clear();
     this.items.clear();
+    this.entryCounts.clear();
     this.grid.geometry.dispose();
     (this.grid.material as THREE.Material).dispose();
     this.axes.geometry.dispose();

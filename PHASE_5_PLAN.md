@@ -114,7 +114,7 @@ duplikat + sample missing/unresolved.
   entry terpotong, magic asing.
 * Command `collision_payload(entry_name)` → payload JSON untuk viewer:
   per model: header, `bodyStatus`, `spheres`, `boxes`, `mesh {positions f32,
-  indices u32, faceMaterials, faceLights, padding, groupCount, groups [min,max,
+  indices u32, faceMaterials, faceLights, padding, groups [min,max,
   start,end]}`, `shadow {positions, indices}`, stats. Batas payload
   (`MAX_PAYLOAD_FACES = 120_000` per entry) → error jelas bila terlalu besar.
 * `decode_col_entry` (header summary) ikut mengisi field baru; body_supported

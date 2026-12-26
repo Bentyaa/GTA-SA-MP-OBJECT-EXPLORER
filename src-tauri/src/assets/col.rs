@@ -5,11 +5,18 @@
 //! memory-limit checks:
 //!   header COL2 ends 0x6C, COL3 0x78; offsets relative to `entry start + 4`;
 //!   sphere 20 B, box 28 B, vertex 6 B (`i16 / 128`), face 8 B
-//!   (`u16 a,b,c`, material u8, light u8), face group 28 B behind a `u32`
-//!   count placed right before the face array, 2-byte vertex padding for odd
+//!   (`u16 a,b,c`, material u8, light u8), face groups 28 B each followed by a `u32`
+//!   count immediately before the face array (records first, count last —
+//!   the layout the Phase 4 corpus script verified), 2-byte vertex padding for odd
 //!   counts, COL3 shadow mesh = u32 count + separate vertex/face arrays.
 //! A malformed body never aborts the archive: the model carries
 //! `body_status = "malformed: …"` and `body_supported = false`.
+//! `COLL` (v1) and `COL4` entries are likewise explicit, not fatal: when the
+//! size field lets us skip them safely they become models with
+//! `body_status = "unsupported: …"`, `body = None` and no decoded header
+//! geometry (bbox/sphere stay zero — callers must not draw them). A truly
+//! unknown magic is still a format error at the start of the file and a
+//! warning (stop) after at least one known entry.
 
 use crate::error::{AppError, AppResult};
 
@@ -107,9 +114,11 @@ pub struct ColModel {
     pub num_faces: u16,
     /// True when the collision body was decoded (COL2/COL3 with valid layout).
     pub body_supported: bool,
-    /// `"ok"` or `"malformed: <reason>"`.
+    /// `"ok"`, `"malformed: <reason>"` or `"unsupported: <reason>"`.
     pub body_status: String,
-    /// Raw body length declared by the entry.
+    /// Body length after the known header (COL2/COL3). For unsupported
+    /// COLL/COL4 entries there is no verified header end, so this is the
+    /// declared payload size after the 8-byte FourCC+size prefix.
     pub body_bytes: usize,
     pub body: Option<ColBody>,
 }
@@ -212,15 +221,112 @@ struct ParsedHeader {
     off_shadow_faces: u32,
 }
 
-/// Parses a COL archive (COL2/COL3 entries; mixed versions allowed per file).
+/// Magics whose body layout is not decoded (Phase 5 plan §2): the entry is
+/// skipped via its size field and reported as an explicit unsupported model
+/// instead of aborting the whole archive.
+fn unsupported_reason(magic: &str) -> Option<&'static str> {
+    match magic {
+        "COLL" => Some("unsupported: COLL v1"),
+        "COL4" => Some("unsupported: COL4"),
+        _ => None,
+    }
+}
+
+fn is_known_magic(magic: &str) -> bool {
+    magic == "COL2" || magic == "COL3" || unsupported_reason(magic).is_some()
+}
+
+/// Builds the placeholder model for a COLL/COL4 entry. Only the name (and,
+/// for COLL v1, the model id at the same 0x1E offset as COL2/COL3) is read;
+/// bbox/bounding sphere/flags/counts are left zero because those header
+/// layouts are not verified here — inventing geometry would be worse than
+/// reporting none. `body_bytes` is the declared payload size.
+fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> ColModel {
+    let name = if entry.len() >= 30 {
+        let raw = &entry[8..30];
+        let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        if raw[..nul].iter().all(|b| (0x20..0x7f).contains(b)) {
+            raw[..nul].iter().map(|b| *b as char).collect()
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+    let model_id = if magic == "COLL" && entry.len() >= 0x20 {
+        u16::from_le_bytes([entry[0x1e], entry[0x1f]])
+    } else {
+        0
+    };
+    ColModel {
+        magic: magic.to_string(),
+        name,
+        model_id,
+        flags: 0,
+        bbox_min: [0.0; 3],
+        bbox_max: [0.0; 3],
+        bounding_sphere: [0.0; 4],
+        num_spheres: 0,
+        num_boxes: 0,
+        num_faces: 0,
+        body_supported: false,
+        body_status: reason.to_string(),
+        body_bytes: size,
+        body: None,
+    }
+}
+
+/// Header-only index of a COL archive: (model name, model id) per entry,
+/// walking declared sizes without decoding bodies. Used to resolve which
+/// archive contains a model (real GTA archives group many models per file,
+/// e.g. objs.col, so a same-named sibling file rarely exists).
+pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+    while offset + 8 <= buf.len() {
+        let magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
+        if !is_known_magic(&magic) {
+            break;
+        }
+        let size = u32::from_le_bytes([
+            buf[offset + 4],
+            buf[offset + 5],
+            buf[offset + 6],
+            buf[offset + 7],
+        ]) as usize;
+        let total = 8usize.saturating_add(size);
+        if total < 8 || offset + total > buf.len() {
+            break;
+        }
+        let entry = &buf[offset..offset + total];
+        let name = if entry.len() >= 30 {
+            let raw = &entry[8..30];
+            let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+            String::from_utf8_lossy(&raw[..nul]).trim().to_string()
+        } else {
+            String::new()
+        };
+        let model_id = if entry.len() >= 0x20 {
+            u16::from_le_bytes([entry[0x1e], entry[0x1f]])
+        } else {
+            0
+        };
+        out.push((name, model_id));
+        offset += total;
+    }
+    out
+}
+
+/// Parses a COL archive (COL2/COL3 bodies decoded; COLL/COL4 entries are
+/// explicit unsupported models; mixed versions allowed per file).
 pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
     if buf.len() < 8 {
         return Err(AppError::Format("COL payload too small".to_string()));
     }
     let first_magic = String::from_utf8_lossy(&buf[..4]).to_string();
-    if first_magic != "COL2" && first_magic != "COL3" {
+    if !is_known_magic(&first_magic) {
         return Err(AppError::Format(format!(
-            "unsupported COL magic '{first_magic}' (expected COL2 or COL3)"
+            "unsupported COL magic '{first_magic}' (expected COLL, COL2, COL3 or COL4)"
         )));
     }
 
@@ -230,9 +336,14 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
 
     while offset + 8 <= buf.len() {
         let entry_magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
-        if entry_magic != "COL2" && entry_magic != "COL3" {
+        if !is_known_magic(&entry_magic) {
+            // IMG sector padding after the last entry is all zeros; that is
+            // expected layout, not a format problem worth warning about.
+            if buf[offset..].iter().all(|b| *b == 0) {
+                break;
+            }
             warnings.push(format!(
-                "trailing bytes at {offset} do not start with COL2/COL3; stopped"
+                "trailing bytes at {offset} start with unknown magic '{entry_magic}' (expected COLL/COL2/COL3/COL4); stopped"
             ));
             break;
         }
@@ -249,10 +360,16 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
             .checked_add(stride)
             .ok_or_else(|| AppError::Format("COL entry end overflows".to_string()))?;
         if end > buf.len() {
+            // Cannot skip this entry safely, unsupported or not.
             return Err(AppError::Format(format!(
                 "COL entry at {offset} declares stride {stride} which exceeds payload of {} bytes",
                 buf.len()
             )));
+        }
+        if let Some(reason) = unsupported_reason(&entry_magic) {
+            models.push(unsupported_model(&buf[offset..end], &entry_magic, reason, size));
+            offset = end;
+            continue;
         }
         let header_end = if entry_magic == "COL3" {
             HEADER_COL3_END
@@ -600,10 +717,13 @@ fn parse_body(entry: &[u8], h: &ParsedHeader, header_end: usize) -> Result<ColBo
             ));
         }
         let sv_bytes = sf_start - sv_start;
-        if sv_bytes == 0 || sv_bytes % VERTEX_BYTES != 0 {
-            return Err(format!("region shadow vertex {sv_bytes} B bukan 6*N"));
+        // Same 2-byte alignment pad as the mesh vertex array: an odd shadow
+        // vertex count makes the region 6*N + 2 (142 corpus models).
+        let sv_pad = sv_bytes % VERTEX_BYTES;
+        if (sv_pad != 0 && sv_pad != 2) || sv_bytes <= sv_pad {
+            return Err(format!("region shadow vertex {sv_bytes} B bukan 6*N (+2 pad)"));
         }
-        let sv_count = sv_bytes / VERTEX_BYTES;
+        let sv_count = (sv_bytes - sv_pad) / VERTEX_BYTES;
         if sv_count > MAX_VERTICES {
             return Err(format!(
                 "jumlah shadow vertex {sv_count} melebihi batas {MAX_VERTICES}"
@@ -795,7 +915,7 @@ mod tests {
         } else {
             HEADER_COL2_END
         };
-        let mut body = Vec::new();
+        let mut body: Vec<u8> = Vec::new();
         let rel = |abs_pos: usize| -> u32 { (abs_pos - 4) as u32 };
         let (mut off_spheres, mut off_boxes, mut off_vertices, mut off_faces, mut off_sv, mut off_sf) =
             (0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
@@ -896,11 +1016,14 @@ mod tests {
         // Odd vertex count → 2 padding bytes between vertices and the groups.
         s.vertices.extend([0u8, 0u8]);
         let mut groups = Vec::new();
-        groups.extend(1u32.to_le_bytes());
         groups.extend(group_block([-2.0, -2.0, -2.0], [2.0, 2.0, 2.0], 0, 0));
+        groups.extend(1u32.to_le_bytes());
         s.groups = Some(groups);
         s.shadow_n = 1;
+        // Odd shadow vertex count → same 2-byte alignment pad as the mesh
+        // array (142 real corpus models, e.g. ne_bit_15: region 272 B).
         s.shadow_vertices = mesh_vertices(&[[0, 0, 0], [128, 0, 0], [0, 128, 0]]);
+        s.shadow_vertices.extend([0u8, 0u8]);
         s.shadow_faces = face(0, 1, 2, 0, 0);
         let bytes = build(&s);
         let archive = parse(&bytes).expect("parse");
@@ -974,8 +1097,8 @@ mod tests {
         let mut s = mesh3_spec("COL3");
         s.flags = FLAG_NOT_EMPTY | FLAG_FACE_GROUPS;
         let mut groups = Vec::new();
-        groups.extend(0x7FFF_FFFFu32.to_le_bytes());
         groups.extend(group_block([-1.0, -1.0, -1.0], [1.0, 1.0, 1.0], 0, 0));
+        groups.extend(0x7FFF_FFFFu32.to_le_bytes());
         s.groups = Some(groups);
         expect_malformed(&build(&s), "face group");
 
@@ -983,8 +1106,8 @@ mod tests {
         let mut s = mesh3_spec("COL3");
         s.flags = FLAG_NOT_EMPTY | FLAG_FACE_GROUPS;
         let mut groups = Vec::new();
-        groups.extend(1u32.to_le_bytes());
         groups.extend(group_block([-1.0, -1.0, -1.0], [1.0, 1.0, 1.0], 0, 5));
+        groups.extend(1u32.to_le_bytes());
         s.groups = Some(groups);
         expect_malformed(&build(&s), "rentang");
 
@@ -1045,6 +1168,66 @@ mod tests {
         assert_eq!(body.trailing_bytes, 4);
         assert!(body.warnings.iter().any(|w| w.contains("tidak dikenal")));
         assert!(body.warnings.iter().any(|w| w.contains("setelah section")));
+    }
+
+    /// Minimal COLL/COL4 entry: FourCC + size + name/model-id bytes only.
+    fn unsupported_entry(magic: &str, name: &str, model_id: u16, payload: usize) -> Vec<u8> {
+        let mut out = vec![0u8; 8 + payload];
+        out[0..4].copy_from_slice(magic.as_bytes());
+        put_u32(&mut out, 4, payload as u32);
+        let nb = name.as_bytes();
+        out[8..8 + nb.len()].copy_from_slice(nb);
+        if payload >= 0x18 {
+            put_u16(&mut out, 0x1e, model_id);
+        }
+        out
+    }
+
+    #[test]
+    fn coll_v1_and_col4_are_explicit_unsupported_models() {
+        let archive = parse(&unsupported_entry("COLL", "legacy_ped", 7, 0x40)).expect("parse COLL");
+        assert_eq!(archive.magic, "COLL");
+        let m = &archive.models[0];
+        assert_eq!(m.name, "legacy_ped");
+        assert_eq!(m.model_id, 7);
+        assert!(!m.body_supported);
+        assert_eq!(m.body_status, "unsupported: COLL v1");
+        assert!(m.body.is_none());
+        assert_eq!(m.body_bytes, 0x40);
+        // No fabricated header geometry.
+        assert_eq!(m.bbox_min, [0.0; 3]);
+        assert_eq!(m.bounding_sphere, [0.0; 4]);
+
+        let archive = parse(&unsupported_entry("COL4", "future", 9, 0x40)).expect("parse COL4");
+        let m = &archive.models[0];
+        assert_eq!(m.body_status, "unsupported: COL4");
+        assert!(!m.body_supported && m.body.is_none());
+    }
+
+    #[test]
+    fn unsupported_entry_mid_archive_does_not_abort_neighbours() {
+        let mut bytes = build(&mesh3_spec("COL3"));
+        bytes.extend(unsupported_entry("COLL", "legacy", 3, 0x30));
+        bytes.extend(build(&base("COL2")));
+        bytes.extend(unsupported_entry("COL4", "future", 0, 0x20));
+        let archive = parse(&bytes).expect("mixed parse");
+        assert_eq!(archive.models.len(), 4);
+        assert!(archive.models[0].body_supported);
+        assert_eq!(archive.models[1].body_status, "unsupported: COLL v1");
+        assert!(archive.models[2].body_supported);
+        assert_eq!(archive.models[3].body_status, "unsupported: COL4");
+    }
+
+    #[test]
+    fn unsupported_entry_with_unskippable_size_is_an_error() {
+        // Declared size runs past the buffer: cannot skip safely.
+        let mut bytes = unsupported_entry("COLL", "legacy", 1, 0x40);
+        put_u32(&mut bytes, 4, 0xFFFF);
+        assert!(parse(&bytes).is_err());
+        // Declared size over the memory limit.
+        let mut bytes = unsupported_entry("COL4", "future", 1, 0x40);
+        put_u32(&mut bytes, 4, (MAX_ENTRY_BYTES + 1) as u32);
+        assert!(parse(&bytes).is_err());
     }
 
     #[test]
