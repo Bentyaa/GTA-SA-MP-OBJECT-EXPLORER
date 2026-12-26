@@ -179,6 +179,24 @@ backfill idempoten, konflik, fallback, provenance, klasifikasi);
 di `/tmp` (tanpa stub, link gagal karena library sistem Tauri tidak
 ada), jadi bukti korpus nyata tetap menunggu run Windows Bent.
 
+**Status validasi Windows (27 Desember 2026):** terbukti di aset nyata
+Bent (`COL_INDEX_REPORT.md` + `validation/col-index.json`, commit
+bukti `ff63d38`). Backfill mengindeks **10.155 model** dari 251/251
+entry `.col` (gta3.img 8.255 + gta_int.img 1.900; COL3 9.270, COL2
+885, unsupported 0, gagal 0). Link COL naik **0 → 9.359/14.706**
+(name+id 5.890, name 2.962, id 507); unresolved 5.347 =
+not-in-index 4.044 + konflik nama-vs-ID 1.303. Contoh konflik
+menunjukkan header ID COL bergeser sistematis dari Model ID IDE
+(sample 100 pertama: selisih −40 pada 78 kasus LAs.IDE, +2 pada 18
+kasus LAn2.IDE, sisanya header 0), sedangkan nama model cocok persis —
+bukti bahwa nama adalah kunci otoritatif COL dan header ID tidak bisa
+dipercaya sendirian; keputusan precedence final tetap P6-3. Sample
+not-in-index didominasi peds (98/100) yang memang tidak punya COL.
+DFF tanpa IDE kini 755 (naik dari 287 karena gta_int/cutscene/player
+ikut ter-scan; 317 cutscene, 286 gta3, 151 player), terklasifikasi
+no-ide 624 dan similar-name 131, opt-in 0. `model_details`
+bar_gatebar01: legacy-scan 43 ms → jalur indeks name+id 24 ms.
+
 ## P6-3. Model ID resolver dan precedence nama
 
 **Tujuan:** konflik 86 Model ID duplikat dan bentrok nama antar-arsip
