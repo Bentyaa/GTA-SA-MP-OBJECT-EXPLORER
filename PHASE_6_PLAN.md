@@ -610,6 +610,85 @@ mengubah konfigurasi Windows/client Bent di luar salinan uji.
 **Estimasi:** otomasi server-side 2–4 hari; protokol visual 0,5 hari +
 waktu Bent menjalankan.
 
+**Status implementasi (27 Desember 2026):** selesai di workspace Muse
+(branch `phase6-asset-discovery`), **belum terbukti in-game** —
+validasi Windows + visual Bent menunggu. Persetujuan Bent 27 Des 2026:
+lanjut P6-6. Yang terimplementasikan: logika murni
+`scripts/lib-runtime.mjs` + orkestrasi `scripts/validate-runtime.mjs`
+diperluas dari target `samp` Phase 5 ke empat target dengan label
+bukti terpisah — ekspor nyata per target via CDP (fixture berlabel
+bila CDP absen, peringatan scene Studio dibersihkan), panggilan ekspor
+verbatim di gamemode salinan `%TEMP%` (pagar Phase 5 utuh: bind
+127.0.0.1, `announce 0`, port uji, penolakan `SERVER_SAMP_CEF` untuk
+semua flag path termasuk `--streamer-plugin`/`--streamer-include`/
+`--omp-dir`, hanya `plugins/streamer.dll` disalin dari folder plugins,
+cleanup sendiri), baca-balik posisi/rotasi per target
+(`GetObjectPos/Rot`, `GetPlayerObjectPos/Rot`,
+`GetDynamicObjectPos/Rot` + `IsValid*`, toleransi 1e-3, rotasi modulo
+360), dan protokol visual manual `IN_GAME_VALIDATION_PROTOCOL.md`
+(scene baku 8 objek per lane samp/streamer/player, viewpoint
+`/v1`–`/v5`/`/far`/`/near`/`/pos`, checklist tampil/orientasi/
+tekstur/collision/streaming/stabilitas, format screenshot + catatan).
+Mode `--prepare-visual` menyiapkan scene + server salinan untuk Bent
+connect lokal dan berhenti dengan Enter/Ctrl+C; bukti visual tetap
+screenshot + catatan Bent, tidak diklaim otomasi, tidak ada automasi
+client GTA. Backend Rust dan perilaku exporter tidak disentuh.
+
+**Batas bukti per target (jujur, sesuai audit):** `samp`/`streamer`/
+`streamer-ex` diasersikan server-side (objek diterima + baca-balik
+cocok) **bila** prasyaratnya ada — streamer/Ex butuh plugin
+`streamer.dll` + `streamer.inc` di folder server Bent; bila tidak ada,
+keduanya `prerequisite-missing` berlabel dan exit 2 (bukan gagal
+palsu, bukan lulus palsu), `--samp-only` mereproduksi lingkup Phase 5
+sebagai `skipped-by-flag`. `player` tanpa client terhubung hanya
+**observasi**: `CreatePlayerObject` untuk playerid 0 +
+`IsPlayerConnected(0)` dicatat apa adanya, tidak dihitung lulus/gagal;
+bukti tampil untuk player terhubung hanya dari protokol visual (objek
+dibuat di `OnPlayerConnect`). Probe model invalid (0/-1/999999 per
+target, di server salinan sesudah penanda DONE) adalah observasi
+perilaku server yang belum terverifikasi di audit, bukan asersi
+perilaku resmi; exporter tetap menolak modelId 0. Server open.mp
+opsional lewat `--omp-dir` hanya bila binary ada di PC Bent (qawno
+terbukti tidak ada di lokasi umum pada P6-4; tidak diasumsikan, tidak
+diunduh): salinan temp terpisah, `config.json` asal dioverride nilai
+pagar (announce false, bind 127.0.0.1, port uji, max_players 1) dan
+tidak difabrikasi dari nol — tanpa binary/config statusnya
+`prerequisite-missing`/`not-requested`. Exit code jujur 0/1/2:
+failure mengalahkan prasyarat hilang mengalahkan lulus.
+
+**Tes Linux (27 Desember 2026):** `test:runtime` baru 91/91 (penolakan
+path produksi semua flag, penyusunan gamemode per target + urutan
+probe, parsing log, label fixture/prerequisite-missing/observed,
+config fence, gamemode visual), build + test-coords/pawn/phase5/
+hierarchy tetap lulus (angka persis di laporan implementasi), jalur
+gagal-aman script teruji di Linux (semua flag path produksi ditolak
+exit 2 sebelum cek platform). Tidak ada server yang dijalankan dari
+Linux.
+
+**Validasi Windows untuk Bent (belum dijalankan):** prasyarat aplikasi
+Tauri branch ini berjalan dengan
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`
+dan entry `flowera.dff` tersedia. PERINGATAN: scene Studio yang
+terbuka dibersihkan script (tidak disimpan); pakai scene sekali pakai.
+
+```
+npm run validate:runtime
+npm run validate:runtime -- --prepare-visual
+```
+
+Run pertama: otomasi server-side 4 target (exit 2 bila plugin streamer
+tidak ada di `D:\Projects\GM_MAPPING\plugins\streamer.dll` — hasil
+samp/player tetap tercatat; beri `--streamer-plugin`/`--streamer-include`
+bila lokasinya lain, atau `--samp-only` untuk lingkup Phase 5;
+`--omp-dir <path>` hanya bila server open.mp memang ada). Bukti yang
+dikirim balik: `validation/runtime-validation.json`. Run kedua:
+protokol visual manual `IN_GAME_VALIDATION_PROTOCOL.md` — connect
+`127.0.0.1:7911`, checklist per lane, screenshot
+`validation/in-game/<tanggal>-<lane>-<cek>.png` + catatan + manifest
+`validation/in-game-visual-scene.json`. Sampai bukti itu ada, P6-6
+berstatus terimplementasi + teruji headless, **bukan** terbukti
+in-game.
+
 ## P6-7. COLL/COL4 research
 
 **Tujuan:** menentukan apakah COLL v1 dan COL4 bisa didukung dengan
