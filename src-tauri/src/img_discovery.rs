@@ -277,6 +277,10 @@ pub fn mark_coverage_stale(conn: &Connection, reason: &str) {
     set_stale(conn, true, reason);
 }
 
+/// Scan status for one candidate. Exact normalized-path match first; a
+/// basename fallback covers sources recorded under a different install
+/// path spelling (observed on Windows: gta3.img scanned but reported
+/// unscanned). Exact match always wins when both exist.
 fn scan_state(conn: &Connection, normalized: &str) -> AppResult<(bool, Option<String>, Option<String>, i64)> {
     let row: Option<(Option<String>, Option<String>, i64)> = conn
         .query_row(
@@ -284,9 +288,15 @@ fn scan_state(conn: &Connection, normalized: &str) -> AppResult<(bool, Option<St
                     (SELECT r.status FROM scan_runs r WHERE r.source_id = s.id AND r.kind = 'img' ORDER BY r.id DESC LIMIT 1),
                     (SELECT COUNT(*) FROM img_entries e WHERE e.source_id = s.id)
              FROM asset_sources s
-             WHERE s.kind = 'img' AND lower(replace(s.path, '\\', '/')) = ?1
-             ORDER BY s.id DESC LIMIT 1",
-            params![normalized],
+             WHERE s.kind = 'img' AND (
+                 lower(replace(s.path, '\\', '/')) = ?1
+                 OR lower(replace(s.path, '\\', '/')) LIKE '%/' || ?2
+             )
+             ORDER BY (lower(replace(s.path, '\\', '/')) = ?1) DESC, s.id DESC LIMIT 1",
+            params![
+                normalized,
+                normalized.rsplit('/').next().unwrap_or(normalized)
+            ],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
