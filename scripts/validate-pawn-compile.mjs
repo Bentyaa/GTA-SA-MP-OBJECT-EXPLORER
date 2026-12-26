@@ -341,7 +341,9 @@ await runMain("validate-pawn-compile", async () => {
     files.push(record);
   }
 
-  // Negative test: a missing argument must fail compilation. In structural
+  // Negative test: an undefined symbol must fail compilation. (A merely
+  // missing trailing argument compiles fine in Pawn, as Windows validation
+  // showed, so it cannot serve as the negative case.) In structural
   // mode it is only checked structurally (arg count wrong), labelled as such.
   const negativeCode = [
     "#include <a_samp>",
@@ -350,14 +352,14 @@ await runMain("validate-pawn-compile", async () => {
     "",
     "public OnGameModeInit()",
     "{",
-    `\tCreateObject(${flags["model-id"]}, 0.0, 0.0, 1.0, 0.0, 0.0); // rz hilang — harus gagal`,
+    `\tCreateObject(${flags["model-id"]}, 0.0, 0.0, 1.0, 0.0, 0.0, undefined_symbol_xyz); // simbol tak dikenal — harus gagal`,
     "\treturn 1;",
     "}",
     "",
   ].join("\n");
   const negativePath = resolve(PAWN_DIR, "negative-missing-arg.pwn");
   writeFileSync(negativePath, negativeCode);
-  const negative = { file: "validation/pawn/negative-missing-arg.pwn", compile: null, structuralArgCount: 6 };
+  const negative = { file: "validation/pawn/negative-missing-arg.pwn", compile: null, structuralArgCount: 7 };
   if (!structuralOnly) {
     negative.compile = compile(flags.pawncc, includeDir, negativePath);
     const failedAsExpected =
@@ -372,7 +374,7 @@ await runMain("validate-pawn-compile", async () => {
     );
   } else {
     negative.failedAsExpected = null;
-    negative.note = "structural-only: tidak dikompilasi; arg count 6 != 7 terdeteksi struktural.";
+    negative.note = "structural-only: tidak dikompilasi; simbol tak dikenal hanya terdeteksi saat kompilasi.";
     console.log("ok   negative-missing-arg.pwn: struktural saja — TIDAK dikompilasi");
   }
 
