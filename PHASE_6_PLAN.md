@@ -570,6 +570,15 @@ tanpa laporan. Bukti yang dikirim balik:
 berstatus terimplementasi + teruji headless, **bukan** terbukti
 cepat di WebView2.
 
+**Status validasi Windows (27 Desember 2026):** terbukti di WebView2
+Bent (`validation/hierarchy-validation.json`, commit bukti
+`c23ff2f`), failures 0 di semua ukuran. Di 5.000 objek: render
+hierarchy **248,8 → 1,0 ms**, elemen DOM 40.001 → 154 (19 baris
+ter-render), seleksi 229,8 → 2,5 ms, undo 235,6 → 3,1 ms, scroll
+1,3 ms. Di 2.000: render 90,8 → 2,2 ms, seleksi 89,8 → 3,2 ms,
+undo 111,8 → 3,7 ms. Scale benchmark tetap sehat (draw call 13,
+FPS 101/71/51 di 500/1.000/2.000).
+
 ## P6-6. In-game validation terisolasi
 
 **Tujuan:** membuktikan objek hasil ekspor benar-benar tampil dan
