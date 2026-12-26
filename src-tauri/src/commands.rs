@@ -964,6 +964,40 @@ pub fn ide_coverage(state: DbState<'_>) -> AppResult<crate::ide_catalog::IdeCove
     crate::ide_catalog::coverage(&conn)
 }
 
+// -------------------------------------- Phase 6 IPC (COL index, P6-2)
+
+/// Fills the COL header index for archives scanned before P6-2, reading
+/// each `.col` entry at its recorded offset/size. Idempotent; no IMG
+/// rescan and no IDE re-import.
+#[tauri::command]
+pub fn backfill_col_index(
+    state: DbState<'_>,
+) -> AppResult<crate::col_index::ColBackfillSummary> {
+    let db = database(&state)?;
+    let mut conn = db.lock()?;
+    crate::col_index::backfill(&mut conn)
+}
+
+/// Recomputes COL relations from the current index without re-importing
+/// IDE files. Conflicts/unsupported are recorded, never silently resolved.
+#[tauri::command]
+pub fn relink_col_relations(
+    state: DbState<'_>,
+) -> AppResult<crate::col_index::ColRelinkSummary> {
+    let db = database(&state)?;
+    let mut conn = db.lock()?;
+    crate::col_index::relink(&mut conn)
+}
+
+/// COL index population, link counts with unresolved reasons, and the
+/// unresolved-DFF classification. Read-only.
+#[tauri::command]
+pub fn col_link_report(state: DbState<'_>) -> AppResult<crate::col_index::ColLinkReport> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::col_index::report(&conn)
+}
+
 
 #[cfg(test)]
 mod collision_payload_tests {

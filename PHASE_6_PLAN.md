@@ -151,6 +151,34 @@ terbukti kurang).
 
 **Estimasi:** 4–7 hari (migrasi + indeks + relasi + UI provenance + tes).
 
+**Status implementasi (27 Desember 2026):** selesai di workspace Muse
+(branch `phase6-asset-discovery`), **belum terbukti di aset nyata** —
+validasi Windows Bent masih menunggu. Catatan nomor migrasi: rencana
+menyebut `0007`, tetapi `0007` sudah dipakai P6-1 (`coverage_state`),
+jadi indeks COL memakai migrasi aditif **`0008`** (`col_models` +
+kolom `resolution`/`provenance`/`col_model_id` di `model_assets`,
+`LATEST_VERSION=8`, data lama utuh). Yang terimplementasikan: header
+index COL (`col::header_index`, COLL/COL4 unsupported jujur, COL2/COL3
+`header-indexed` tanpa klaim body valid) terisi saat scan IMG dan lewat
+backfill eksplisit idempoten untuk DB lama; relasi COL dari indeks
+dengan aturan tertulis (nama+ID / nama / ID resolved, nama-vs-ID
+**konflik** tidak dipilih diam-diam, unsupported dan not-in-index
+tercatat per alasan, sibling persis belum-terindeks dipertahankan
+berlabel `sibling-entry`); relink tanpa re-impor IDE; `model_details`
+jalur indeks dulu dengan fallback scan lama hanya bila indeks kosong;
+provenance DFF/TXD/IDE/COL + tingkat TXD (ide/basename/content) sampai
+viewer; panel Indeks COL di Asset Importer; navigasi silang COL
+entry → viewer dan DFF tanpa IDE → viewer; klasifikasi DFF unresolved
+dari data DB saat run (opt-in belum diimpor / nama mirip / tanpa IDE,
+tanpa pemberian Model ID); script `scripts/col-index-report.mjs`
+(laporan sebelum/sesudah + backfill + relink). Precedence bentrok nama
+antar-arsip tetap tidak diputuskan (P6-3) — duplikat identik dicatat di
+provenance. Tes fixture sintetis ditambahkan (migrasi 0007→0008,
+backfill idempoten, konflik, fallback, provenance, klasifikasi);
+`cargo test` di Linux lulus 100/0/26 ignored dengan stub library Tauri
+di `/tmp` (tanpa stub, link gagal karena library sistem Tauri tidak
+ada), jadi bukti korpus nyata tetap menunggu run Windows Bent.
+
 ## P6-3. Model ID resolver dan precedence nama
 
 **Tujuan:** konflik 86 Model ID duplikat dan bentrok nama antar-arsip

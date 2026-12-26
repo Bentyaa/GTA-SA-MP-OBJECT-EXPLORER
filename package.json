@@ -20,7 +20,8 @@
     "validate:runtime": "node scripts/validate-runtime.mjs",
     "report:ide-coverage": "node scripts/ide-coverage-report.mjs",
     "report:img-discovery": "node scripts/img-discovery-report.mjs",
-    "test:phase5": "node scripts/test-phase5.mjs"
+    "test:phase5": "node scripts/test-phase5.mjs",
+    "report:col-index": "node scripts/col-index-report.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

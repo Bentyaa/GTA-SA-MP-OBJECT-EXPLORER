@@ -276,11 +276,37 @@ fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> Co
     }
 }
 
-/// Header-only index of a COL archive: (model name, model id) per entry,
-/// walking declared sizes without decoding bodies. Used to resolve which
-/// archive contains a model (real GTA archives group many models per file,
-/// e.g. objs.col, so a same-named sibling file rarely exists).
-pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
+/// One header row of a COL archive walk (Phase 6 P6-2 index).
+///
+/// `body_status` is honest about what was checked: `"header-indexed"` for
+/// COL2/COL3 means only the header was walked — the body was **not** decoded
+/// and must not be claimed valid from this row alone. COLL/COL4 rows carry
+/// the same `"unsupported: …"` status the full parser reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColHeaderIndex {
+    pub magic: String,
+    pub name: String,
+    /// Header Model ID at 0x1E. For COL4 that offset is unverified, so the
+    /// id is reported as 0 (unknown) instead of trusting the bytes.
+    pub model_id: u16,
+    /// Byte offset of this model inside the COL entry payload.
+    pub offset_bytes: usize,
+    /// Total entry size (8-byte FourCC+size prefix + declared payload).
+    pub size_bytes: usize,
+    pub body_status: String,
+}
+
+impl ColHeaderIndex {
+    pub fn is_unsupported(&self) -> bool {
+        self.body_status.starts_with("unsupported")
+    }
+}
+
+/// Header-only index of a COL archive: one row per model, walking declared
+/// sizes without decoding bodies. The walk stops at zero padding, an unknown
+/// magic, or a declared size that runs past the buffer — models before that
+/// point are still returned, nothing past it is invented.
+pub fn header_index(buf: &[u8]) -> Vec<ColHeaderIndex> {
     let mut out = Vec::new();
     let mut offset = 0usize;
     while offset + 8 <= buf.len() {
@@ -306,15 +332,36 @@ pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
         } else {
             String::new()
         };
-        let model_id = if entry.len() >= 0x20 {
+        let model_id = if magic != "COL4" && entry.len() >= 0x20 {
             u16::from_le_bytes([entry[0x1e], entry[0x1f]])
         } else {
             0
         };
-        out.push((name, model_id));
+        let body_status = match unsupported_reason(&magic) {
+            Some(reason) => reason.to_string(),
+            None => "header-indexed".to_string(),
+        };
+        out.push(ColHeaderIndex {
+            magic,
+            name,
+            model_id,
+            offset_bytes: offset,
+            size_bytes: total,
+            body_status,
+        });
         offset += total;
     }
     out
+}
+
+/// Header-only index of a COL archive: (model name, model id) per entry.
+/// Kept for the legacy archive scan fallback; new code uses
+/// [`header_index`], which also carries magic/offset/body_status.
+pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
+    header_index(buf)
+        .into_iter()
+        .map(|row| (row.name, row.model_id))
+        .collect()
 }
 
 /// Parses a COL archive (COL2/COL3 bodies decoded; COLL/COL4 entries are

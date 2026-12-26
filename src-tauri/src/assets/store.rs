@@ -196,6 +196,30 @@ pub fn import_img(
         "completed"
     };
 
+    // Phase 6 P6-2: header-index the COL entries of this scan inside the
+    // same transaction, so the index can never point at entries that were
+    // rolled back. Cancelled/failed scans are not indexed (their entries
+    // are partial); backfill covers archives scanned before P6-2.
+    let mut warnings = summary.warnings.clone();
+    let mut col_models_indexed: i64 = 0;
+    if status == "completed" {
+        let (indexed, index_warnings) =
+            crate::col_index::index_scan_col_entries(&tx, path, source_id, scan_id)?;
+        col_models_indexed = indexed;
+        for warning in &index_warnings {
+            write_log(&tx, Some(scan_id), "warn", warning)?;
+        }
+        warnings.extend(index_warnings);
+        if col_models_indexed > 0 {
+            write_log(
+                &tx,
+                Some(scan_id),
+                "info",
+                &format!("indeks COL: {col_models_indexed} model terindeks dari entry .col arsip ini"),
+            )?;
+        }
+    }
+
     for warning in &summary.warnings {
         write_log(&tx, Some(scan_id), "warn", warning)?;
     }
@@ -262,30 +286,61 @@ pub fn import_img(
         entries_skipped: summary.entries_skipped as i64,
         duplicates: summary.duplicates as i64,
         out_of_bounds: summary.out_of_bounds as i64,
+        col_models_indexed,
         bytes_total: summary.file_bytes as i64,
         duration_ms: duration,
-        warnings: summary.warnings,
+        warnings,
     })
 }
 
-/// Builds a name_lower -> img_entries.id lookup from the newest completed
-/// IMG scan of every archive.
-fn img_name_lookup(conn: &Connection) -> AppResult<HashMap<String, i64>> {
+/// One lookup hit: entry id plus the archive it came from (provenance).
+struct LookupHit {
+    entry_id: i64,
+    entry_name: String,
+    archive_path: String,
+    archive_label: String,
+}
+
+impl LookupHit {
+    fn provenance(&self) -> String {
+        format!(
+            "{} di {} ({})",
+            self.entry_name, self.archive_label, self.archive_path
+        )
+    }
+}
+
+/// Builds a name_lower -> entry lookup from the newest completed IMG scan
+/// of every archive. First hit wins, exactly as before P6-2: precedence
+/// between archives with the same entry name is a P6-3 decision and is not
+/// changed here, only recorded.
+fn img_name_lookup(conn: &Connection) -> AppResult<HashMap<String, LookupHit>> {
     let mut stmt = conn.prepare(
-        "SELECT e.name_lower, e.id
+        "SELECT e.name_lower, e.id, e.name, s.path, s.label
          FROM img_entries e
          JOIN scan_runs r ON r.id = e.scan_id
+         JOIN asset_sources s ON s.id = e.source_id
          WHERE r.kind = 'img' AND r.status = 'completed'
            AND r.id = (
                SELECT MAX(r2.id) FROM scan_runs r2
                WHERE r2.source_id = r.source_id AND r2.kind = 'img' AND r2.status = 'completed'
            )",
     )?;
-    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            LookupHit {
+                entry_id: row.get(1)?,
+                entry_name: row.get(2)?,
+                archive_path: row.get(3)?,
+                archive_label: row.get(4)?,
+            },
+        ))
+    })?;
     let mut map = HashMap::new();
     for row in rows {
-        let (name, id) = row?;
-        map.entry(name).or_insert(id);
+        let (name, hit) = row?;
+        map.entry(name).or_insert(hit);
     }
     Ok(map)
 }
@@ -332,6 +387,9 @@ pub fn import_ide(
             dff_linked: 0,
             txd_linked: 0,
             col_linked: 0,
+            col_conflicts: 0,
+            col_unsupported: 0,
+            col_not_in_index: 0,
             duration_ms: duration,
             warnings: vec![],
         });
@@ -345,10 +403,16 @@ pub fn import_ide(
     tx.execute("DELETE FROM ide_models WHERE source_id = ?1", params![source_id])?;
 
     let lookup = img_name_lookup(&tx)?;
+    // Phase 6 P6-2: COL relations resolve from the persisted header index
+    // (name and/or Model ID), not from a `<model>.col` entry-name guess.
+    let col_lookup = crate::col_index::ColIndexLookup::load(&tx)?;
     let mut models_imported: i64 = 0;
     let mut dff_linked: i64 = 0;
     let mut txd_linked: i64 = 0;
     let mut col_linked: i64 = 0;
+    let mut col_conflicts: i64 = 0;
+    let mut col_unsupported: i64 = 0;
+    let mut col_not_in_index: i64 = 0;
     let mut cancelled = false;
 
     {
@@ -359,8 +423,10 @@ pub fn import_ide(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         )?;
         let mut insert_asset = tx.prepare(
-            "INSERT INTO model_assets (ide_model_id, asset_kind, img_entry_id, img_entry_name, resolved)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO model_assets
+                 (ide_model_id, asset_kind, img_entry_id, img_entry_name, resolved,
+                  resolution, provenance, col_model_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )?;
 
         for model in &parsed.models {
@@ -389,29 +455,92 @@ pub fn import_ide(
             let txd_key = format!("{}.txd", model.txd_name.to_ascii_lowercase());
             let col_key = format!("{}.col", model.model_name.to_ascii_lowercase());
 
-            let dff = lookup.get(&dff_key).copied();
-            let txd = lookup.get(&txd_key).copied();
-            let col = lookup.get(&col_key).copied();
-
-            for (kind, key, found) in [
-                ("dff", dff_key, dff),
-                ("txd", txd_key, txd),
-                ("col", col_key, col),
-            ] {
-                insert_asset.execute(params![
-                    row_id,
-                    kind,
-                    found,
-                    key,
-                    found.is_some() as i64
-                ])?;
-                match (kind, found.is_some()) {
-                    ("dff", true) => dff_linked += 1,
-                    ("txd", true) => txd_linked += 1,
-                    ("col", true) => col_linked += 1,
-                    _ => {}
-                }
+            // DFF: by entry name, as before; provenance now recorded.
+            let dff = lookup.get(&dff_key);
+            if dff.is_some() {
+                dff_linked += 1;
             }
+            insert_asset.execute(params![
+                row_id,
+                "dff",
+                dff.map(|h| h.entry_id),
+                dff_key,
+                dff.is_some() as i64,
+                if dff.is_some() { "name" } else { "name-unresolved" },
+                match dff {
+                    Some(hit) => hit.provenance(),
+                    None => "tidak ada entry DFF senama model di arsip ter-scan".to_string(),
+                },
+                Option::<i64>::None,
+            ])?;
+
+            // TXD: frozen relation keeps the Phase 5 IDE-name tier only, so
+            // txd_linked does not change silently. The basename/content
+            // tiers are resolved and recorded at runtime in ModelDetails;
+            // when a same-basename TXD exists it is noted here for audit.
+            let txd = lookup.get(&txd_key);
+            if txd.is_some() {
+                txd_linked += 1;
+            }
+            let basename_key = format!("{}.txd", model.model_name.to_ascii_lowercase());
+            let txd_provenance = match txd {
+                Some(hit) => format!("tingkat ide: {}", hit.provenance()),
+                None => match lookup.get(&basename_key) {
+                    Some(hit) if basename_key != txd_key => format!(
+                        "tingkat ide tidak ketemu ({}); entry basename {} ada di {} \
+                         (tingkat basename hanya dicatat, tidak dihitung resolved di relasi)",
+                        txd_key, hit.entry_name, hit.archive_label
+                    ),
+                    _ => format!(
+                        "tingkat ide tidak ketemu ({txd_key}) di arsip ter-scan"
+                    ),
+                },
+            };
+            insert_asset.execute(params![
+                row_id,
+                "txd",
+                txd.map(|h| h.entry_id),
+                txd_key,
+                txd.is_some() as i64,
+                if txd.is_some() { "ide" } else { "ide-unresolved" },
+                txd_provenance,
+                Option::<i64>::None,
+            ])?;
+
+            // COL: from the header index by name and/or Model ID (P6-2).
+            // Conflicts and unsupported bodies are recorded, not resolved.
+            let col_res = col_lookup.resolve(&model.model_name, model.model_id);
+            match col_res.status.as_str() {
+                "conflict" => col_conflicts += 1,
+                "not-in-index" => col_not_in_index += 1,
+                s if s.starts_with("unsupported") => col_unsupported += 1,
+                _ => {}
+            }
+            if col_res.resolved {
+                col_linked += 1;
+            }
+            let (col_entry_id, col_entry_name, col_model_id) =
+                match (&col_res.chosen, &col_res.sibling_entry) {
+                    (Some(c), _) => (
+                        Some(c.img_entry_id),
+                        c.col_entry_name.clone(),
+                        Some(c.col_model_id),
+                    ),
+                    (None, Some((entry_id, entry_name, _label))) => {
+                        (Some(*entry_id), entry_name.clone(), None)
+                    }
+                    (None, None) => (None, col_key, None),
+                };
+            insert_asset.execute(params![
+                row_id,
+                "col",
+                col_entry_id,
+                col_entry_name,
+                col_res.resolved as i64,
+                col_res.status,
+                col_res.provenance,
+                col_model_id,
+            ])?;
         }
     }
 
@@ -461,7 +590,7 @@ pub fn import_ide(
         Some(scan_id),
         "info",
         &format!(
-            "import {status}: {models_imported} models, {} invalid lines, dff={dff_linked} txd={txd_linked} col={col_linked}",
+            "import {status}: {models_imported} models, {} invalid lines, dff={dff_linked} txd={txd_linked} col={col_linked} col_conflict={col_conflicts} col_unsupported={col_unsupported} col_not_in_index={col_not_in_index}",
             parsed.errors.len()
         ),
     )?;
@@ -479,6 +608,9 @@ pub fn import_ide(
         dff_linked,
         txd_linked,
         col_linked,
+        col_conflicts,
+        col_unsupported,
+        col_not_in_index,
         duration_ms: duration,
         warnings: parsed
             .warnings

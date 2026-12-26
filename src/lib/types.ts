@@ -169,6 +169,8 @@ export interface ImgImportSummary {
   entriesSkipped: number;
   duplicates: number;
   outOfBounds: number;
+  /** COL models header-indexed during this scan (P6-2). */
+  colModelsIndexed: number;
   bytesTotal: number;
   durationMs: number;
   warnings: string[];
@@ -186,6 +188,9 @@ export interface IdeImportSummary {
   dffLinked: number;
   txdLinked: number;
   colLinked: number;
+  colConflicts: number;
+  colUnsupported: number;
+  colNotInIndex: number;
   durationMs: number;
   warnings: string[];
 }
@@ -439,6 +444,27 @@ export interface ModelDetails {
   txdName: string | null;
   colAvailable: boolean;
   colEntry: string | null;
+  // Phase 6 P6-2 provenance (additive).
+  dffArchive: string | null;
+  dffArchiveLabel: string | null;
+  dffArchives: string[];
+  txdArchive: string | null;
+  txdArchiveLabel: string | null;
+  txdArchives: string[];
+  /** ide | basename | content | ide-unresolved | null */
+  txdResolution: string | null;
+  ideFile: string | null;
+  ideLineNo: number | null;
+  ideDefinitions: number;
+  colArchive: string | null;
+  colArchiveLabel: string | null;
+  colModelName: string | null;
+  colHeaderModelId: number | null;
+  colMagic: string | null;
+  colBodyStatus: string | null;
+  colResolution: string | null;
+  colProvenance: string | null;
+  colConflict: string | null;
   glbStatus: string;
   glbPath: string;
   glbBytes: number;
@@ -754,4 +780,87 @@ export interface ImgScanBatchResult {
   stoppedBeforeIde: boolean;
   coverageStale: boolean;
   report: ImgDiscoveryReport;
+}
+
+// ------------------------------------------- Phase 6: COL index (P6-2)
+
+export interface ColBackfillSummary {
+  colEntriesChecked: number;
+  colEntriesIndexed: number;
+  colEntriesFailed: number;
+  modelsIndexed: number;
+  unsupportedModels: number;
+  byMagic: Record<string, number>;
+  errors: string[];
+  durationMs: number;
+}
+
+export interface ColRelinkSummary {
+  definitions: number;
+  colResolvedBefore: number;
+  colResolvedAfter: number;
+  byResolution: Record<string, number>;
+  conflicts: number;
+  unsupported: number;
+  notInIndex: number;
+  indexModels: number;
+  durationMs: number;
+}
+
+export interface ColArchiveIndexReport {
+  archivePath: string;
+  archiveLabel: string;
+  colEntries: number;
+  colEntriesIndexed: number;
+  modelsIndexed: number;
+  unsupportedModels: number;
+}
+
+export interface ColRelationSample {
+  modelId: number;
+  modelName: string;
+  ideFile: string;
+  section: string;
+  lineNo: number;
+  resolution: string;
+  provenance: string;
+}
+
+export interface UnresolvedDffItem {
+  entryName: string;
+  archives: string[];
+  classification: "opt-in-not-imported" | "similar-name" | "no-ide" | string;
+  detail: string;
+  similarTo: string | null;
+}
+
+export interface UnresolvedDffClassification {
+  total: number;
+  byClass: Record<string, number>;
+  optInCheck: string;
+  optInFilesChecked: number;
+  optInFilesUnreadable: number;
+  items: UnresolvedDffItem[];
+  itemsTruncated: boolean;
+}
+
+export interface ColLinkReport {
+  indexModels: number;
+  indexEmpty: boolean;
+  colEntriesTotal: number;
+  colEntriesIndexed: number;
+  byMagic: Record<string, number>;
+  unsupportedIndexedModels: number;
+  archives: ColArchiveIndexReport[];
+  definitions: number;
+  colResolved: number;
+  colUnresolved: number;
+  byResolution: Record<string, number>;
+  unresolvedByReason: Record<string, number>;
+  txdByResolution: Record<string, number>;
+  conflictTotal: number;
+  conflictSample: ColRelationSample[];
+  unsupportedSample: ColRelationSample[];
+  notInIndexSample: ColRelationSample[];
+  unresolvedDff: UnresolvedDffClassification;
 }

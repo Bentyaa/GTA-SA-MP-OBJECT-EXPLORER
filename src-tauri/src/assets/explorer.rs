@@ -84,6 +84,41 @@ pub struct ModelDetails {
     pub txd_name: Option<String>,
     pub col_available: bool,
     pub col_entry: Option<String>,
+    // ---- Phase 6 P6-2 provenance (all additive; None = not in DB) ----
+    /// IMG archive path holding the DFF entry the runtime would read
+    /// (newest entry row, as before); `dff_archives` lists every archive
+    /// holding that entry name so cross-archive duplicates stay visible
+    /// until precedence is decided in P6-3.
+    pub dff_archive: Option<String>,
+    pub dff_archive_label: Option<String>,
+    pub dff_archives: Vec<String>,
+    pub txd_archive: Option<String>,
+    pub txd_archive_label: Option<String>,
+    pub txd_archives: Vec<String>,
+    /// TXD resolution tier: `ide` | `basename` | `content` |
+    /// `ide-unresolved` (IDE names a TXD that is not in any scanned
+    /// archive) | None (no TXD known at all).
+    pub txd_resolution: Option<String>,
+    pub ide_file: Option<String>,
+    pub ide_line_no: Option<i64>,
+    /// How many IDE definitions share this model name (duplicates are
+    /// shown, not merged; the displayed row is the newest, as before).
+    pub ide_definitions: i64,
+    pub col_archive: Option<String>,
+    pub col_archive_label: Option<String>,
+    pub col_model_name: Option<String>,
+    pub col_header_model_id: Option<i64>,
+    pub col_magic: Option<String>,
+    pub col_body_status: Option<String>,
+    /// COL resolution: `name+id` | `name` | `id` | `conflict` |
+    /// `unsupported:<tier>` | `not-in-index` | `legacy-sibling` |
+    /// `legacy-scan` | `sibling-entry` (exact sibling entry exists but is
+    /// not indexed) | None.
+    pub col_resolution: Option<String>,
+    pub col_provenance: Option<String>,
+    /// Set when name and Model ID point at different COL models; the COL
+    /// is then deliberately not chosen.
+    pub col_conflict: Option<String>,
     pub glb_status: String,
     pub glb_path: String,
     pub glb_bytes: i64,
@@ -298,22 +333,64 @@ fn find_col_archive(conn: &Connection, base: &str, model_id: Option<i64>) -> Opt
     None
 }
 
+/// Archives holding an entry name, newest entry row first (the order the
+/// runtime read path uses). Returns (label, path) pairs, deduplicated.
+fn archives_for_entry(conn: &Connection, entry_name: &str) -> Vec<(String, String)> {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT s.label, s.path FROM img_entries e
+         JOIN asset_sources s ON s.id = e.source_id
+         WHERE e.name_lower = ?1 AND e.bounds_ok = 1
+         ORDER BY e.id DESC",
+    ) else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map(params![entry_name.to_ascii_lowercase()], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    });
+    let mut out: Vec<(String, String)> = Vec::new();
+    if let Ok(rows) = rows {
+        for row in rows.flatten() {
+            if !out.contains(&row) {
+                out.push(row);
+            }
+        }
+    }
+    out
+}
+
 pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDetails> {
     let base = entry_name
         .trim_end_matches(".dff")
         .trim_end_matches(".DFF")
         .to_string();
 
-    let ide: Option<(i64, String, String, String)> = conn
+    // Newest IDE definition for this name, as before P6-2 (precedence
+    // between duplicate definitions is a P6-3 decision); file/line and the
+    // duplicate count now travel with it as provenance.
+    let ide: Option<(i64, String, String, String, String, i64)> = conn
         .query_row(
-            "SELECT m.model_id, m.model_name, m.section, m.txd_name
+            "SELECT m.model_id, m.model_name, m.section, m.txd_name, m.file_name, m.line_no
              FROM ide_models m
              WHERE m.model_name COLLATE NOCASE = ?1
              ORDER BY m.id DESC LIMIT 1",
             params![base],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
         )
         .optional()?;
+    let ide_definitions: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM ide_models WHERE model_name COLLATE NOCASE = ?1",
+        params![base],
+        |r| r.get(0),
+    )?;
 
     let cache: Option<(
         String,
@@ -359,40 +436,144 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
         )
         .optional()?;
 
-    let col_entry: Option<String> = conn
-        .query_row(
-            "SELECT name FROM img_entries
-             WHERE extension = 'col' AND name_lower LIKE ?1 ESCAPE '\\'
-             ORDER BY id DESC LIMIT 1",
-            params![format!("{}%", escape_like(&base.to_ascii_lowercase()))],
-            |r| r.get(0),
-        )
-        .optional()?;
+    // ---- COL (P6-2): persisted header index first. The legacy sibling +
+    // archive-header scan only runs when the index is empty (DB scanned
+    // before P6-2 and not backfilled yet), so Phase 5 behaviour survives
+    // until the index is filled. A name-vs-ID conflict is surfaced and the
+    // COL is deliberately not chosen.
+    let model_id = ide.as_ref().map(|i| i.0);
+    let index_models = crate::col_index::index_size(conn).unwrap_or(0);
+    let mut col_entry: Option<String> = None;
+    let mut col_archive: Option<String> = None;
+    let mut col_archive_label: Option<String> = None;
+    let mut col_model_name: Option<String> = None;
+    let mut col_header_model_id: Option<i64> = None;
+    let mut col_magic: Option<String> = None;
+    let mut col_body_status: Option<String> = None;
+    let mut col_resolution: Option<String>;
+    let mut col_provenance: Option<String>;
+    let mut col_conflict: Option<String> = None;
 
-    // Real GTA COL archives group many models per file (objs.col, int_la.col,
-    // ...), so a same-named sibling usually does not exist. Fall back to
-    // scanning archive headers for this model name / Model ID.
-    let col_entry: Option<String> = match col_entry {
-        Some(entry) => Some(entry),
-        None => find_col_archive(conn, &base, ide.as_ref().map(|i| i.0)),
-    };
-
-    // TXD: IDE name when usable, otherwise resolve from the dictionary content
-    // (map models do not declare their TXD in the IDE).
-    let txd_entry: Option<String> = match ide.as_ref().map(|i| i.3.clone()) {
-        Some(name) if !name.trim().is_empty() => {
-            let file = format!("{}.txd", name.to_ascii_lowercase());
-            let exists: Option<String> = conn
-                .query_row(
-                    "SELECT name FROM img_entries WHERE name_lower = ?1 LIMIT 1",
-                    params![file],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            exists.or_else(|| resolve_txd_entry_name(conn, entry_name).ok().flatten())
+    if index_models > 0 {
+        let res = crate::col_index::resolve_for_model(conn, &base, model_id)?;
+        col_resolution = Some(res.status.clone());
+        col_provenance = Some(res.provenance.clone());
+        if res.is_conflict() {
+            col_conflict = Some(res.provenance.clone());
         }
-        _ => resolve_txd_entry_name(conn, entry_name).ok().flatten(),
-    };
+        match &res.chosen {
+            Some(c) => {
+                col_entry = Some(c.col_entry_name.clone());
+                col_archive = Some(c.archive_path.clone());
+                col_archive_label = Some(c.archive_label.clone());
+                col_model_name = Some(c.model_name.clone());
+                col_header_model_id = Some(c.header_model_id);
+                col_magic = Some(c.magic.clone());
+                col_body_status = Some(c.body_status.clone());
+            }
+            None if !res.is_conflict() => {
+                // Exact sibling entry that exists but was never indexed
+                // (unreadable payload): keep the Phase 5 claim, labelled.
+                if let Ok(Some(sibling)) = crate::col_index::unindexed_sibling_col(conn, &base) {
+                    let archives = archives_for_entry(conn, &sibling);
+                    col_archive_label = archives.first().map(|a| a.0.clone());
+                    col_archive = archives.first().map(|a| a.1.clone());
+                    col_entry = Some(sibling);
+                    col_resolution = Some("sibling-entry".to_string());
+                    col_provenance = Some(format!(
+                        "model tidak ada di indeks COL, tetapi entry sibling persis ada dan belum terindeks; {}",
+                        res.provenance
+                    ));
+                }
+            }
+            None => {}
+        }
+    } else {
+        // Legacy path (index empty): sibling prefix first, then scanning
+        // archive headers — exactly the Phase 5 behaviour.
+        let sibling: Option<String> = conn
+            .query_row(
+                "SELECT name FROM img_entries
+                 WHERE extension = 'col' AND name_lower LIKE ?1 ESCAPE '\\'
+                 ORDER BY id DESC LIMIT 1",
+                params![format!("{}%", escape_like(&base.to_ascii_lowercase()))],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match sibling {
+            Some(entry) => {
+                let archives = archives_for_entry(conn, &entry);
+                col_archive_label = archives.first().map(|a| a.0.clone());
+                col_archive = archives.first().map(|a| a.1.clone());
+                col_entry = Some(entry);
+                col_resolution = Some("legacy-sibling".to_string());
+                col_provenance = Some(
+                    "indeks COL kosong (DB lama); entry sibling ditemukan jalur lama Phase 5 —                      jalankan backfill indeks COL"
+                        .to_string(),
+                );
+            }
+            None => {
+                if let Some(entry) = find_col_archive(conn, &base, model_id) {
+                    let archives = archives_for_entry(conn, &entry);
+                    col_archive_label = archives.first().map(|a| a.0.clone());
+                    col_archive = archives.first().map(|a| a.1.clone());
+                    col_entry = Some(entry);
+                    col_resolution = Some("legacy-scan".to_string());
+                    col_provenance = Some(
+                        "indeks COL kosong (DB lama); arsip COL ditemukan memindai header                          semua arsip jalur lama Phase 5 — jalankan backfill indeks COL"
+                            .to_string(),
+                    );
+                } else {
+                    col_resolution = Some("not-in-index".to_string());
+                    col_provenance = Some(
+                        "indeks COL kosong dan jalur lama tidak menemukan COL untuk model ini"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // ---- TXD with recorded tier: IDE name when usable, otherwise basename,
+    // otherwise dictionary content (map models do not declare their TXD in
+    // the IDE). Same result as Phase 5, now auditable.
+    let ide_txd = ide.as_ref().map(|i| i.3.clone());
+    let (txd_entry, txd_resolution): (Option<String>, Option<String>) =
+        match ide_txd.as_deref() {
+            Some(name) if !name.trim().is_empty() => {
+                let file = format!("{}.txd", name.trim().to_ascii_lowercase());
+                let exists: Option<String> = conn
+                    .query_row(
+                        "SELECT name FROM img_entries WHERE name_lower = ?1 LIMIT 1",
+                        params![file],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                match exists {
+                    Some(entry) => (Some(entry), Some("ide".to_string())),
+                    None => match resolve_txd_inner(conn, entry_name, Some(name))
+                        .ok()
+                        .flatten()
+                    {
+                        Some((entry, tier)) => (Some(entry), Some(tier)),
+                        None => (None, Some("ide-unresolved".to_string())),
+                    },
+                }
+            }
+            _ => match resolve_txd_inner(conn, entry_name, ide_txd.as_deref())
+                .ok()
+                .flatten()
+            {
+                Some((entry, tier)) => (Some(entry), Some(tier)),
+                None => (None, None),
+            },
+        };
+
+    let dff_archives_pairs = archives_for_entry(conn, entry_name);
+    let txd_archives_pairs = txd_entry
+        .as_deref()
+        .map(|name| archives_for_entry(conn, name))
+        .unwrap_or_default();
 
     let glb_cached = cache
         .as_ref()
@@ -432,6 +613,25 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
         txd_name: txd_entry.or_else(|| ide.as_ref().map(|i| i.3.clone())),
         col_available: col_entry.is_some(),
         col_entry,
+        dff_archive: dff_archives_pairs.first().map(|a| a.1.clone()),
+        dff_archive_label: dff_archives_pairs.first().map(|a| a.0.clone()),
+        dff_archives: dff_archives_pairs.iter().map(|a| a.1.clone()).collect(),
+        txd_archive: txd_archives_pairs.first().map(|a| a.1.clone()),
+        txd_archive_label: txd_archives_pairs.first().map(|a| a.0.clone()),
+        txd_archives: txd_archives_pairs.iter().map(|a| a.1.clone()).collect(),
+        txd_resolution,
+        ide_file: ide.as_ref().map(|i| i.4.clone()),
+        ide_line_no: ide.as_ref().map(|i| i.5),
+        ide_definitions,
+        col_archive,
+        col_archive_label,
+        col_model_name,
+        col_header_model_id,
+        col_magic,
+        col_body_status,
+        col_resolution,
+        col_provenance,
+        col_conflict,
         glb_status: status,
         glb_path: path,
         glb_bytes: bytes,
@@ -521,35 +721,53 @@ pub fn glb_texture_info(
 /// Finds the TXD entry name that would be used for a DFF entry: IDE relation,
 /// same basename, then content search.
 pub fn resolve_txd_entry_name(conn: &Connection, entry_name: &str) -> AppResult<Option<String>> {
+    Ok(resolve_txd_inner(conn, entry_name, None)?.map(|(name, _tier)| name))
+}
+
+/// Same resolution as [`resolve_txd_entry_name`], also returning the tier
+/// that produced the hit (`ide` | `basename` | `content`) so ModelDetails
+/// can record it for audit (P6-2). `preferred_ide_txd` lets model_details
+/// pass the TXD name of the exact IDE row it displays instead of re-querying
+/// an arbitrary duplicate definition.
+fn resolve_txd_inner(
+    conn: &Connection,
+    entry_name: &str,
+    preferred_ide_txd: Option<&str>,
+) -> AppResult<Option<(String, String)>> {
     let base = entry_name
         .trim_end_matches(".dff")
         .trim_end_matches(".DFF")
         .to_string();
 
-    let ide_txd: Option<String> = conn
-        .query_row(
-            "SELECT m.txd_name FROM ide_models m
-             WHERE m.model_name COLLATE NOCASE = ?1 LIMIT 1",
-            params![base],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if let Some(t) = ide_txd {
-        let lower = t.to_ascii_lowercase();
-        let file = if lower.ends_with(".txd") {
-            lower
-        } else {
-            format!("{lower}.txd")
-        };
-        let exists: Option<String> = conn
+    let ide_txd: Option<String> = match preferred_ide_txd {
+        Some(name) => Some(name.to_string()),
+        None => conn
             .query_row(
-                "SELECT name FROM img_entries WHERE name_lower = ?1 LIMIT 1",
-                params![file],
+                "SELECT m.txd_name FROM ide_models m
+                 WHERE m.model_name COLLATE NOCASE = ?1 LIMIT 1",
+                params![base],
                 |r| r.get(0),
             )
-            .optional()?;
-        if exists.is_some() {
-            return Ok(exists);
+            .optional()?,
+    };
+    if let Some(t) = ide_txd {
+        let lower = t.trim().to_ascii_lowercase();
+        if !lower.is_empty() {
+            let file = if lower.ends_with(".txd") {
+                lower
+            } else {
+                format!("{lower}.txd")
+            };
+            let exists: Option<String> = conn
+                .query_row(
+                    "SELECT name FROM img_entries WHERE name_lower = ?1 LIMIT 1",
+                    params![file],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(entry) = exists {
+                return Ok(Some((entry, "ide".to_string())));
+            }
         }
     }
 
@@ -560,8 +778,8 @@ pub fn resolve_txd_entry_name(conn: &Connection, entry_name: &str) -> AppResult<
             |r| r.get(0),
         )
         .optional()?;
-    if same.is_some() {
-        return Ok(same);
+    if let Some(entry) = same {
+        return Ok(Some((entry, "basename".to_string())));
     }
 
     // Content-based: parse the DFF to get texture names and look for a TXD that
@@ -614,7 +832,7 @@ pub fn resolve_txd_entry_name(conn: &Connection, entry_name: &str) -> AppResult<
             }
         }
     }
-    Ok(best.map(|b| b.1))
+    Ok(best.map(|b| (b.1, "content".to_string())))
 }
 
 fn source_path_for_entry(conn: &Connection, entry_name: &str) -> AppResult<Option<String>> {

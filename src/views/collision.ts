@@ -3,6 +3,7 @@ import type { ViewContext } from "../lib/context";
 import type { ColSummary } from "../lib/types";
 import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
+import { queueViewerEntry } from "../lib/pending-viewer";
 
 export function renderCollision(container: HTMLElement, ctx: ViewContext): void {
   ctx.setSubtitle("Inspeksi COL — header + body COL2/COL3 (sphere/box/mesh/shadow)");
@@ -145,6 +146,25 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
           el("td", { class: "mono", text: formatNumber(m.collisionSpheres) }),
           el("td", { class: "mono", text: formatNumber(m.collisionBoxes) }),
           el("td", { class: "mono", text: formatBytes(m.bodyBytes) }),
+          el(
+            "td",
+            {},
+            m.name
+              ? el(
+                  "button",
+                  {
+                    class: "btn btn--compact",
+                    type: "button",
+                    title: `Buka ${m.name}.dff di 3D Viewer (bila DFF ada di arsip)`,
+                    onclick: () => {
+                      queueViewerEntry(`${m.name}.dff`);
+                      ctx.navigate("viewer");
+                    },
+                  },
+                  el("span", { text: "Viewer" }),
+                )
+              : null,
+          ),
         ),
       );
       replace(
@@ -205,6 +225,7 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
                   el("th", { text: "Sphere" }),
                   el("th", { text: "Box" }),
                   el("th", { text: "Body" }),
+                  el("th", { text: "" }),
                 ),
               ),
               el("tbody", {}, ...rows),

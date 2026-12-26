@@ -159,6 +159,8 @@ pub struct ImgImportSummary {
     pub entries_skipped: i64,
     pub duplicates: i64,
     pub out_of_bounds: i64,
+    /// COL models header-indexed into `col_models` during this scan (P6-2).
+    pub col_models_indexed: i64,
     pub bytes_total: i64,
     pub duration_ms: i64,
     pub warnings: Vec<String>,
@@ -179,6 +181,11 @@ pub struct IdeImportSummary {
     pub dff_linked: i64,
     pub txd_linked: i64,
     pub col_linked: i64,
+    /// COL relations that matched by name and ID to different models (P6-2):
+    /// reported, never silently picked, not counted in `col_linked`.
+    pub col_conflicts: i64,
+    pub col_unsupported: i64,
+    pub col_not_in_index: i64,
     pub duration_ms: i64,
     pub warnings: Vec<String>,
 }

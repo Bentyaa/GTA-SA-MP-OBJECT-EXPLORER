@@ -18,6 +18,7 @@ import type {
   IdeImportSummary,
 } from "../lib/types";
 import { el, icon, replace } from "../ui/dom";
+import { queueViewerEntry } from "../lib/pending-viewer";
 
 interface ProgressRow {
   name: string;
@@ -480,7 +481,18 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
             el(
               "div",
               { class: "ide-chip-list" },
-              ...c.unresolvedDffSample.slice(0, 60).map((name) => el("span", { class: "cat-chip", text: name })),
+              ...c.unresolvedDffSample.slice(0, 60).map((name) =>
+                el("button", {
+                  class: "cat-chip",
+                  type: "button",
+                  title: `Buka ${name} di 3D Viewer (DFF ada, definisi IDE tidak ada)`,
+                  text: name,
+                  onclick: () => {
+                    queueViewerEntry(name);
+                    ctx.navigate("viewer");
+                  },
+                }),
+              ),
             ),
           )
         : null;

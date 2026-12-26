@@ -1,5 +1,8 @@
 import type {
   AssetListQuery,
+  ColBackfillSummary,
+  ColLinkReport,
+  ColRelinkSummary,
   AssetOverview,
   CategoryCount,
   CollisionPayload,
@@ -291,4 +294,21 @@ export function imgDiscoveryReport(
     includeSamp,
     includeUnreferenced,
   });
+}
+
+// ------------------------------------------- Phase 6: COL index (P6-2)
+
+/** Fill the COL header index for already-scanned archives. Idempotent. */
+export function backfillColIndex(): Promise<ColBackfillSummary> {
+  return call<ColBackfillSummary>("backfill_col_index");
+}
+
+/** Recompute COL relations from the index without re-importing IDE. */
+export function relinkColRelations(): Promise<ColRelinkSummary> {
+  return call<ColRelinkSummary>("relink_col_relations");
+}
+
+/** COL index + link report with unresolved reasons and DFF classification. */
+export function colLinkReport(): Promise<ColLinkReport> {
+  return call<ColLinkReport>("col_link_report");
 }

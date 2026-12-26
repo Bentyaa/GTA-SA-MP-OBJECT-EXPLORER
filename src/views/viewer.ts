@@ -22,6 +22,7 @@ import type {
 import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
 import { queueStudioEntry } from "../studio/library";
+import { takeQueuedViewerEntry } from "../lib/pending-viewer";
 import {
   DEFAULT_COLLISION_OPTIONS,
   Viewer3D,
@@ -573,7 +574,26 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     const rows: HTMLElement[] = [
       kv("COL tersedia", details.colAvailable ? "ya" : "tidak"),
       kv("COL entry", details.colEntry ?? "—"),
+      kv("Arsip COL", details.colArchiveLabel ?? "—"),
+      kv(
+        "Resolusi COL",
+        details.colResolution
+          ? `${details.colResolution}${details.colModelName ? ` · model ${details.colModelName}` : ""}` +
+              `${details.colHeaderModelId !== null ? ` · header #${details.colHeaderModelId}` : ""}` +
+              `${details.colMagic ? ` · ${details.colMagic}` : ""}`
+          : "—",
+      ),
     ];
+    if (details.colConflict) {
+      rows.push(
+        el("div", {
+          class: "collision-status collision-status--error",
+          text: `Konflik COL nama-vs-Model ID — tidak dipilih diam-diam: ${details.colConflict}`,
+        }),
+      );
+    } else if (details.colProvenance) {
+      rows.push(el("div", { class: "collision-note", text: details.colProvenance }));
+    }
 
     if (!details.colAvailable || !details.colEntry) {
       rows.push(
@@ -722,6 +742,47 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
         kv(
           "Conversion",
           details.glbStatus === "ok" ? (details.cached ? "cached" : "ok") : details.glbStatus,
+        ),
+      ),
+    );
+
+    // --- Provenance (Phase 6 P6-2): where every asset came from.
+    const archiveText = (label: string | null, all: string[]): string =>
+      label
+        ? all.length > 1
+          ? `${label} (+${all.length - 1} arsip lain: ${all.join(", ")})`
+          : label
+        : "Unknown";
+    sections.push(
+      el(
+        "section",
+        { class: "inspector-block" },
+        el("h3", { class: "inspector-title", text: "Provenance" }),
+        kv("Arsip DFF", archiveText(details.dffArchiveLabel, details.dffArchives)),
+        kv(
+          "Arsip TXD",
+          details.txdArchiveLabel
+            ? `${archiveText(details.txdArchiveLabel, details.txdArchives)}` +
+                `${details.txdResolution ? ` · tingkat ${details.txdResolution}` : ""}`
+            : details.txdResolution
+              ? `tidak ter-resolve · tingkat ${details.txdResolution}`
+              : "Unknown",
+        ),
+        kv(
+          "IDE",
+          details.ideFile
+            ? `${details.ideFile} · section ${unknown(details.section)} · baris ${details.ideLineNo ?? "?"}` +
+                `${details.ideDefinitions > 1 ? ` · ${details.ideDefinitions} definisi senama (terbaru ditampilkan)` : ""}`
+            : "tidak ada definisi IDE",
+        ),
+        kv(
+          "Arsip COL",
+          details.colEntry
+            ? `${details.colEntry} di ${details.colArchiveLabel ?? "Unknown"}` +
+                `${details.colResolution ? ` · ${details.colResolution}` : ""}`
+            : details.colConflict
+              ? "konflik nama-vs-ID (lihat Collision)"
+              : "tidak ada",
         ),
       ),
     );
@@ -1083,7 +1144,28 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
   renderControls();
   void refreshFavorites();
   void refreshCacheInfo();
-  void loadModels();
+  void loadModels().then(async () => {
+    // Cross-view hand-off (P6-2): COL entry / IDE missing -> viewer.
+    const pending = takeQueuedViewerEntry();
+    if (!pending || disposed) return;
+    try {
+      const page = await explorerModels({
+        query: pending.replace(/\.dff$/i, ""),
+        limit: PAGE_SIZE,
+        offset: 0,
+      });
+      const match = page.items.find(
+        (m) => m.entryName.toLowerCase() === pending.toLowerCase(),
+      );
+      if (match) {
+        await selectModel(match);
+      } else {
+        showError(`Model ${pending} tidak ditemukan di arsip ter-scan; tidak ada yang dipilih.`);
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  });
 
   async function refreshFavorites(): Promise<void> {
     try {
