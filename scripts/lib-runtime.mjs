@@ -103,24 +103,67 @@ export function fixtureObjects(modelId) {
 }
 
 /**
+ * Visual scene base: Los Santos International Airport apron, flat paved
+ * ground. Anchor: documented LS Airport spawn example
+ * AddPlayerClass(265, 1630.6813, -2259.4365, 13.4938, ...) at
+ * "Los Santos Airport" (SA-MP forum archive, accessed 27 Dec 2026:
+ * https://sampforum.blast.hk/showthread.php?tid=112462&pid=481117);
+ * airport centre X 1486 Y -2274 per https://gtatoday.com/maps/gta-san-andreas/los-santos-international-airport
+ * Base is rounded to (1600, -2300) on the apron south-west of that
+ * anchor with groundZ 13.5 from the anchor z; exact ground height at
+ * every offset is NOT claimed — spawn/viewpoints sit 1.5 above it and
+ * objects 0.5 above it so small ground variation cannot bury them or
+ * drop the player through the map. The first visual run (27 Dec 2026)
+ * placed the scene at the origin (farm area, ground well above z=1):
+ * the player fell through the map and the checklist could not run.
+ *
+ * Teleports use explicit SetPlayerPos with that ground z + margin, not
+ * SetPlayerPosFindZ: the native exists (open.mp docs
+ * https://open.mp/docs/scripting/callbacks/OnPlayerClickMap and SA-MP
+ * wiki mirror https://sa-mp.plus/docs/home/wiki/SetPlayerPosFindZ.html)
+ * but both document that it fails (z becomes 0, underground) when the
+ * destination is far from the player — exactly the /far case here.
+ */
+export const VISUAL_BASE = {
+  name: "apron Los Santos International Airport",
+  x: 1600,
+  y: -2300,
+  groundZ: 13.5,
+  source:
+    "anchor spawn bandara LS terdokumentasi (1630.6813, -2259.4365, 13.4938) " +
+    "https://sampforum.blast.hk/showthread.php?tid=112462&pid=481117; " +
+    "pusat bandara X 1486 Y -2274 https://gtatoday.com/maps/gta-san-andreas/los-santos-international-airport; " +
+    "base dibulatkan ke apron (1600, -2300), groundZ 13.5 dari z anchor; " +
+    "tinggi tanah persis tiap offset tidak diklaim, margin +0.5 objek / +1.5 pemain",
+};
+
+/** Default visual model: proven in Bent's DB (Phase 5 screenshot, COL
+ * decoded from barriers.col), larger and asymmetric vs flowera. */
+export const VISUAL_DEFAULT_ENTRY = "bar_gatebar01.dff";
+export const VISUAL_DEFAULT_MODEL_ID = 966;
+
+/**
  * Standard visual scene for IN_GAME_VALIDATION_PROTOCOL.md (manual proof).
  * One lane per target (y offset) so samp/streamer/player copies never
- * overlap: samp y+0, streamer/streamer-ex y+20, player y+40. The far
- * object (x=450) sits beyond the streamer default stream distance
- * (300.0) from the spawn viewpoint for the streaming checklist.
+ * overlap: samp y+0, streamer/streamer-ex y+20, player y+40, all
+ * relative to VISUAL_BASE. The far object (base x+450) sits beyond the
+ * streamer default stream distance (300.0) from the spawn viewpoint
+ * for the streaming checklist, still east along the airport apron.
  */
 export const VISUAL_LANES = { samp: 0, streamer: 20, "streamer-ex": 20, player: 40 };
 
 export function visualSceneObjects(modelId) {
+  const { x: bx, y: by, groundZ } = VISUAL_BASE;
+  const gz = groundZ + 0.5;
   return [
-    { modelId, x: 0, y: 0, z: 1, rx: 0, ry: 0, rz: 0, note: "acuan tegak rz=0, uji collision jalan menabrak" },
-    { modelId, x: 6, y: 0, z: 1, rx: 0, ry: 0, rz: 90, note: "orientasi rz=90" },
-    { modelId, x: 12, y: 0, z: 1, rx: 0, ry: 0, rz: 270, note: "orientasi rz=270 (ekspor menormalisasi -90 -> 270)" },
-    { modelId, x: 18, y: 0, z: 1, rx: 30, ry: 0, rz: 0, note: "miring rx=30" },
-    { modelId, x: 24, y: 0, z: 5, rx: 0, ry: 0, rz: 45, note: "melayang z=5, rz=45" },
-    { modelId, x: -6, y: 0, z: 1, rx: 0, ry: 0, rz: 180, note: "orientasi rz=180" },
-    { modelId, x: 450, y: 0, z: 1, rx: 0, ry: 0, rz: 0, note: "jauh x=450: uji streaming menjauh/mendekat" },
-    { modelId, x: 3, y: 8, z: 1, rx: 0, ry: 0, rz: 0, note: "di belakang barisan, cek tekstur jarak dekat" },
+    { modelId, x: bx, y: by, z: gz, rx: 0, ry: 0, rz: 0, note: "acuan tegak rz=0, uji collision jalan menabrak palang" },
+    { modelId, x: bx + 6, y: by, z: gz, rx: 0, ry: 0, rz: 90, note: "orientasi rz=90" },
+    { modelId, x: bx + 12, y: by, z: gz, rx: 0, ry: 0, rz: 270, note: "orientasi rz=270 (ekspor menormalisasi -90 -> 270)" },
+    { modelId, x: bx + 18, y: by, z: gz, rx: 30, ry: 0, rz: 0, note: "miring rx=30" },
+    { modelId, x: bx + 24, y: by, z: groundZ + 5, rx: 0, ry: 0, rz: 45, note: "melayang ground+5, rz=45" },
+    { modelId, x: bx - 6, y: by, z: gz, rx: 0, ry: 0, rz: 180, note: "orientasi rz=180" },
+    { modelId, x: bx + 450, y: by, z: gz, rx: 0, ry: 0, rz: 0, note: "jauh base x+450 di apron timur: uji streaming menjauh/mendekat" },
+    { modelId, x: bx + 3, y: by + 8, z: gz, rx: 0, ry: 0, rz: 0, note: "di belakang barisan, cek tekstur jarak dekat" },
   ];
 }
 
@@ -586,6 +629,8 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints })
     "",
     "stock Teleport(playerid, Float:x, Float:y, Float:z, Float:angle)",
     "{",
+    "\t// SetPlayerPos eksplisit (z ground apron + margin), bukan SetPlayerPosFindZ:",
+    "\t// native itu gagal (z=0, bawah tanah) untuk teleport jauh seperti /far.",
     "\tSetPlayerPos(playerid, x, y, z);",
     "\tSetPlayerFacingAngle(playerid, angle);",
     "\treturn 1;",
@@ -625,16 +670,19 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints })
  * the convention is recorded, not claimed as proven.
  */
 export function visualViewpoints() {
-  const spawn = { x: 9, y: -12, z: 1.5, angle: 0 };
+  const { x: bx, y: by, groundZ } = VISUAL_BASE;
+  const pz = groundZ + 1.5;
+  const spawn = { x: bx + 9, y: by - 12, z: pz, angle: 0 };
   return {
+    base: VISUAL_BASE,
     spawn,
     viewpoints: [
-      { name: "v1", ...spawn, note: "pandangan awal lane samp (y=0) dari selatan" },
-      { name: "v2", x: 6, y: -4, z: 1.5, angle: 0, note: "dekat objek rz=90 lane samp, cek orientasi + tekstur" },
-      { name: "v3", x: 24, y: -8, z: 6, angle: 0, note: "objek melayang z=5 rz=45 lane samp" },
-      { name: "v4", x: 9, y: 8, z: 1.5, angle: 0, note: "pandangan lane streamer (y=20) dari selatan" },
-      { name: "v5", x: 9, y: 28, z: 1.5, angle: 0, note: "pandangan lane player (y=40) dari selatan" },
-      { name: "far", x: 442, y: 20, z: 1.5, angle: 90, note: "dekat objek jauh lane streamer x=450 (stream-in)" },
+      { name: "v1", ...spawn, note: "pandangan awal lane samp (base y+0) dari selatan" },
+      { name: "v2", x: bx + 6, y: by - 4, z: pz, angle: 0, note: "dekat objek rz=90 lane samp, cek orientasi + tekstur" },
+      { name: "v3", x: bx + 24, y: by - 8, z: groundZ + 6, angle: 0, note: "objek melayang ground+5 rz=45 lane samp (jatuh pendek ke apron)" },
+      { name: "v4", x: bx + 9, y: by + 8, z: pz, angle: 0, note: "pandangan lane streamer (base y+20) dari selatan" },
+      { name: "v5", x: bx + 9, y: by + 28, z: pz, angle: 0, note: "pandangan lane player (base y+40) dari selatan" },
+      { name: "far", x: bx + 442, y: by + 20, z: pz, angle: 90, note: "dekat objek jauh lane streamer base x+450 (stream-in)" },
       { name: "near", ...spawn, note: "kembali ke spawn (objek jauh harus stream-out)" },
     ],
     facingAngleConvention:

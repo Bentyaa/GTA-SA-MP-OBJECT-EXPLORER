@@ -80,6 +80,9 @@ import {
 import {
   RUNTIME_TARGETS,
   STREAMER_TARGETS,
+  VISUAL_BASE,
+  VISUAL_DEFAULT_ENTRY,
+  VISUAL_DEFAULT_MODEL_ID,
   buildRuntimeGamemode,
   buildServerCfg,
   buildVisualGamemode,
@@ -127,8 +130,10 @@ Flags:
   --port <n>           Port server uji (default 7911)
   --timeout-ms <n>     Batas tunggu log server (default 60000)
   --keep-temp          Jangan hapus folder temp setelah selesai
-  --entry <name>       Entry DFF scene uji CDP (default flowera.dff)
-  --model-id <n>       Model ID scene uji CDP/fixture (default 325)
+  --entry <name>       Entry DFF scene uji CDP (default flowera.dff;
+                       mode visual default bar_gatebar01.dff)
+  --model-id <n>       Model ID scene uji CDP/fixture (default 325;
+                       mode visual default 966)
 ${CDP_USAGE}
 
 PERINGATAN (mode CDP): scene Studio yang terbuka DIBERSIHKAN script
@@ -190,7 +195,7 @@ function detectStreamer() {
  * { byTarget: Map<target, {callLines, parsed, exportCheck}>, fixture,
  *   provenance, studioSceneCleared }.
  */
-async function obtainExports(jobs) {
+async function obtainExports(jobs, entry = flags.entry) {
   const byTarget = new Map();
   const cdp = await tryConnectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   if (!cdp) {
@@ -220,14 +225,14 @@ async function obtainExports(jobs) {
         d.clearScene();
         const transforms = ${JSON.stringify(job.objects)};
         for (const t of transforms) {
-          const id = await d.addObject(${JSON.stringify(flags.entry)}, {
+          const id = await d.addObject(${JSON.stringify(entry)}, {
             modelId: t.modelId,
             at: [t.x, t.y, t.z],
           });
           const { modelId: _modelId, note: _note, ...patch } = t;
           d.transform(id, patch);
         }
-        await d.loadTemplate(${JSON.stringify(flags.entry)});
+        await d.loadTemplate(${JSON.stringify(entry)});
         const result = d.exportPawn(${JSON.stringify(job.target)}, "all", 3);
         d.clearScene();
         return result;
@@ -431,12 +436,22 @@ await runMain("validate-runtime", async () => {
           "kekurangan ini tercatat di manifest, bukan dianggap lulus.",
       );
     }
-    const scene = visualSceneObjects(flags["model-id"]);
+    // Visual defaults: larger proven model (bar_gatebar01 #966) unless
+    // Bent explicitly overrides --entry/--model-id. Automation defaults
+    // (flowera/325) are unchanged outside visual mode.
+    const argv = process.argv.slice(2);
+    const visualEntry = argv.some((a) => a === "--entry" || a.startsWith("--entry="))
+      ? flags.entry
+      : VISUAL_DEFAULT_ENTRY;
+    const visualModelId = argv.some((a) => a === "--model-id" || a.startsWith("--model-id="))
+      ? flags["model-id"]
+      : VISUAL_DEFAULT_MODEL_ID;
+    const scene = visualSceneObjects(visualModelId);
     const jobs = runnableTargets.map((target) => ({
       target,
       objects: laneObjects(scene, target),
     }));
-    const exportsResult = await obtainExports(jobs);
+    const exportsResult = await obtainExports(jobs, visualEntry);
     const { spawn: spawnPoint, viewpoints, facingAngleConvention } = visualViewpoints();
     const sections = runnableTargets.map((target) => ({
       target,
@@ -457,8 +472,9 @@ await runMain("validate-runtime", async () => {
       provenance: exportsResult.provenance,
       fixture: exportsResult.fixture,
       studioSceneCleared: exportsResult.studioSceneCleared,
-      entry: flags.entry,
-      modelId: flags["model-id"],
+      entry: visualEntry,
+      modelId: visualModelId,
+      base: VISUAL_BASE,
       serverDir: flags["server-dir"],
       tempDir,
       connect: `127.0.0.1:${flags.port}`,

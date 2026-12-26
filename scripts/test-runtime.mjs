@@ -16,6 +16,9 @@
 import {
   INVALID_MODEL_PROBES,
   RUNTIME_TARGETS,
+  VISUAL_BASE,
+  VISUAL_DEFAULT_ENTRY,
+  VISUAL_DEFAULT_MODEL_ID,
   angleDiff,
   buildRuntimeGamemode,
   buildServerCfg,
@@ -255,13 +258,26 @@ function check(name, condition, detail = "") {
 
 // ---------------------------------------------------- visual gamemode
 {
-  const scene = visualSceneObjects(325);
-  check("scene visual 8 objek termasuk far x=450", scene.length === 8 && scene.some((o) => o.x === 450));
+  const scene = visualSceneObjects(VISUAL_DEFAULT_MODEL_ID);
+  check("scene visual 8 objek termasuk far base x+450",
+    scene.length === 8 && scene.some((o) => o.x === VISUAL_BASE.x + 450));
+  check("scene visual di base apron, bukan origin",
+    scene.every((o) => o.x >= VISUAL_BASE.x - 6 && o.y >= VISUAL_BASE.y && o.y <= VISUAL_BASE.y + 8));
+  check("objek visual z relatif ground apron (bukan z=1 absolut)",
+    scene.filter((o) => o.z !== VISUAL_BASE.groundZ + 5)
+      .every((o) => o.z === VISUAL_BASE.groundZ + 0.5));
+  check("default visual bar_gatebar01 #966 terbukti",
+    VISUAL_DEFAULT_ENTRY === "bar_gatebar01.dff" && VISUAL_DEFAULT_MODEL_ID === 966);
+  check("base visual bersumber anchor terdokumentasi",
+    /1630\.6813/.test(VISUAL_BASE.source) && /sampforum/.test(VISUAL_BASE.source));
   const streamerLane = laneObjects(scene, "streamer");
   check("lane streamer y+20", streamerLane.every((o, i) => o.y === scene[i].y + 20));
   const playerLane = laneObjects(scene, "player");
   check("lane player y+40", playerLane.every((o, i) => o.y === scene[i].y + 40));
   const { spawn, viewpoints, facingAngleConvention } = visualViewpoints();
+  check("spawn/viewpoint di atas ground apron dengan margin",
+    spawn.z === VISUAL_BASE.groundZ + 1.5 &&
+      viewpoints.every((v) => v.z >= VISUAL_BASE.groundZ + 1.5 && v.x >= VISUAL_BASE.x - 6));
   check("viewpoint baku v1..v5/far/near",
     JSON.stringify(viewpoints.map((v) => v.name)) === JSON.stringify(["v1", "v2", "v3", "v4", "v5", "far", "near"]));
   check("konvensi sudut hadap dinyatakan sebagai asumsi", /diasumsikan/.test(facingAngleConvention));
@@ -277,7 +293,7 @@ function check(name, condition, detail = "") {
   });
   check("visual: player dibuat di OnPlayerConnect dengan variabel playerid",
     code.includes("public OnPlayerConnect(playerid)") &&
-      code.includes("CreatePlayerObject(playerid, 325,") &&
+      code.includes("CreatePlayerObject(playerid, 966,") &&
       !code.includes("CreatePlayerObject(0,"));
   check("visual: adaptasi literal playerid terhitung", playerAdaptations === 8);
   check("visual: perintah viewpoint + /pos ada",
@@ -285,6 +301,8 @@ function check(name, condition, detail = "") {
   check("visual: spawn + interior/world 0",
     code.includes("AddPlayerClass(0,") && code.includes("SetPlayerInterior(playerid, 0)"));
   check("visual: provenance fixture tertulis", code.includes("FIXTURE uji"));
+  check("visual: teleport eksplisit, bukan SetPlayerPosFindZ (gagal untuk /far)",
+    code.includes("SetPlayerPos(playerid, x, y, z);") && !code.includes("SetPlayerPosFindZ(playerid"));
 }
 
 // ---------------------------------------------------- exit code + evidence labels

@@ -689,6 +689,21 @@ protokol visual manual `IN_GAME_VALIDATION_PROTOCOL.md` — connect
 berstatus terimplementasi + teruji headless, **bukan** terbukti
 in-game.
 
+**Status validasi Windows (27 Desember 2026):** otomasi server-side
+**passed** di PC Bent — samp/streamer/streamer-ex passed, player
+observed tanpa client, fixture false, 12 probe model invalid selesai,
+failures 0. Run visual pertama **gagal** (video Bent): scene di
+sekitar origin (x 0..24, lane y 0/20/40, z=1, spawn 9,-12,1.5) berada
+di bawah permukaan tanah daerah farm, karakter jatuh menembus map,
+objek flowera kecil terlihat melayang, checklist visual tidak bisa
+dijalankan. Perbaikan: scene dipindah ke apron Los Santos
+International Airport (base 1600,-2300, groundZ 13.5 dari anchor
+spawn bandara terdokumentasi, margin objek +0.5/pemain +1.5, teleport
+eksplisit bukan SetPlayerPosFindZ yang terdokumentasi gagal untuk
+tujuan jauh), model visual default diganti bar_gatebar01 #966 yang
+terbukti ada. Run ulang protokol visual menunggu; P6-6 belum terbukti
+visual sampai screenshot + catatan Bent ada.
+
 ## P6-7. COLL/COL4 research
 
 **Tujuan:** menentukan apakah COLL v1 dan COL4 bisa didukung dengan
