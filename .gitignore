@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+
+# Rust build output
+src-tauri/target/
+src-tauri/gen/
+
+# SQLite databases / local runtime data
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+.vscode/
+.idea/

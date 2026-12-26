@@ -1,0 +1,345 @@
+{
+  "startedAt": "2026-12-25T14:34:57.537Z",
+  "checks": [
+    {
+      "step": "place",
+      "objectCount": 2,
+      "templates": 2
+    },
+    {
+      "step": "coord-roundtrip",
+      "readBack": {
+        "x": 1234.5,
+        "y": -678.25,
+        "z": 12.75,
+        "rx": 10,
+        "ry": 20,
+        "rz": 30,
+        "sx": 1,
+        "sy": 1,
+        "sz": 1
+      }
+    },
+    {
+      "step": "edit-undo-redo",
+      "undoLabel": "Debug transform",
+      "redoLabel": "Debug transform"
+    },
+    {
+      "step": "group-rename-hide-delete",
+      "multi": 2,
+      "afterDup": 4,
+      "cloneSel": 2,
+      "grouped": 2,
+      "ungrouped": 0,
+      "renamed": "Renamed Object",
+      "hidden": false,
+      "afterDelete": 2,
+      "undoLabel": "Hapus 2 objek",
+      "afterUndoDelete": 4
+    },
+    {
+      "step": "dom",
+      "rows": 4,
+      "status": "4 objek · 1 dipilih · undo: Sembunyikan Renamed ObjectUntitled Scene · belum disimpan · 7 draw · 644 tri · RAM 12.6 MBExport: —"
+    },
+    {
+      "step": "save-reload",
+      "scene": {
+        "id": 37,
+        "name": "Phase4 Validation",
+        "description": "",
+        "objectCount": 4,
+        "createdAt": "2026-12-25 14:34:59",
+        "updatedAt": "2026-12-25 14:34:59.281"
+      }
+    },
+    {
+      "step": "pawn-export",
+      "exported": 2,
+      "skipped": 2,
+      "warnings": 2
+    },
+    {
+      "step": "picking",
+      "picked": [
+        "obj-7f10aba7-5"
+      ]
+    },
+    {
+      "step": "gizmo-drag",
+      "before": 0,
+      "after": 0.142342,
+      "undoLabel": "Move 1 objek"
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "studio-01-empty.png",
+      "bytes": 248267
+    },
+    {
+      "file": "studio-02-two-objects.png",
+      "bytes": 331928
+    },
+    {
+      "file": "studio-03-selected-gizmo.png",
+      "bytes": 259815
+    },
+    {
+      "file": "studio-04-export-dialog.png",
+      "bytes": 152835
+    },
+    {
+      "file": "studio-05-scene-manager.png",
+      "bytes": 205570
+    },
+    {
+      "file": "studio-06-scale-10.png",
+      "bytes": 334196
+    },
+    {
+      "file": "studio-06-scale-50.png",
+      "bytes": 303802
+    },
+    {
+      "file": "studio-06-scale-100.png",
+      "bytes": 277164
+    },
+    {
+      "file": "studio-06-scale-250.png",
+      "bytes": 263808
+    },
+    {
+      "file": "studio-06-scale-500.png",
+      "bytes": 263450
+    }
+  ],
+  "perf": [
+    {
+      "n": 10,
+      "addMs": 1.800000000745058,
+      "stats": {
+        "objects": 10,
+        "visuals": 10,
+        "templates": 2,
+        "renderer": {
+          "geometries": 33,
+          "textures": 13,
+          "calls": 112,
+          "triangles": 6370,
+          "lines": 205
+        },
+        "memory": {
+          "usedJSHeapSize": 10540732,
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "fps": {
+        "fps": 146.8189233278956,
+        "frameMs": 6.811111111111111,
+        "worstMs": 8.100000001490116,
+        "renderMs": 0.4888888891372416
+      },
+      "saveMs": 11.600000001490116,
+      "savedId": 38,
+      "reload": {
+        "loadMs": 6.699999999254942,
+        "count": 10,
+        "visuals": 10
+      }
+    },
+    {
+      "n": 50,
+      "addMs": 6.5,
+      "stats": {
+        "objects": 50,
+        "visuals": 50,
+        "templates": 2,
+        "renderer": {
+          "geometries": 33,
+          "textures": 13,
+          "calls": 552,
+          "triangles": 31850,
+          "lines": 205
+        },
+        "memory": {
+          "usedJSHeapSize": 11268491,
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "fps": {
+        "fps": 148.5148514851485,
+        "frameMs": 6.733333333333333,
+        "worstMs": 7.5,
+        "renderMs": 1.2755555556880103
+      },
+      "saveMs": 18.100000001490116,
+      "savedId": 39,
+      "reload": {
+        "loadMs": 8.600000001490116,
+        "count": 50,
+        "visuals": 50
+      }
+    },
+    {
+      "n": 100,
+      "addMs": 11.100000001490116,
+      "stats": {
+        "objects": 100,
+        "visuals": 100,
+        "templates": 2,
+        "renderer": {
+          "geometries": 33,
+          "textures": 13,
+          "calls": 1102,
+          "triangles": 63700,
+          "lines": 205
+        },
+        "memory": {
+          "usedJSHeapSize": 16805105,
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "fps": {
+        "fps": 132.93943870014772,
+        "frameMs": 7.522222222222222,
+        "worstMs": 13.800000000745058,
+        "renderMs": 1.9466666667825645
+      },
+      "saveMs": 13.800000000745058,
+      "savedId": 40,
+      "reload": {
+        "loadMs": 10.699999999254942,
+        "count": 100,
+        "visuals": 100
+      }
+    },
+    {
+      "n": 250,
+      "addMs": 21.700000002980232,
+      "stats": {
+        "objects": 250,
+        "visuals": 250,
+        "templates": 2,
+        "renderer": {
+          "geometries": 33,
+          "textures": 13,
+          "calls": 2752,
+          "triangles": 159250,
+          "lines": 205
+        },
+        "memory": {
+          "usedJSHeapSize": 15397662,
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "fps": {
+        "fps": 121.91817935592661,
+        "frameMs": 8.202222222172551,
+        "worstMs": 10.299999997019768,
+        "renderMs": 5.193333333151208
+      },
+      "saveMs": 23,
+      "savedId": 41,
+      "reload": {
+        "loadMs": 26.5,
+        "count": 250,
+        "visuals": 250
+      }
+    },
+    {
+      "n": 500,
+      "addMs": 35.900000002235174,
+      "stats": {
+        "objects": 500,
+        "visuals": 500,
+        "templates": 2,
+        "renderer": {
+          "geometries": 33,
+          "textures": 13,
+          "calls": 5502,
+          "triangles": 318500,
+          "lines": 205
+        },
+        "memory": {
+          "usedJSHeapSize": 40278636,
+          "jsHeapSizeLimit": 4395630592
+        }
+      },
+      "fps": {
+        "fps": 81.9672131147541,
+        "frameMs": 12.2,
+        "worstMs": 14.5,
+        "renderMs": 12.262222221990426
+      },
+      "saveMs": 31.900000002235174,
+      "savedId": 42,
+      "reload": {
+        "loadMs": 43.099999997764826,
+        "count": 500,
+        "visuals": 500
+      }
+    }
+  ],
+  "export": {
+    "streamer": {
+      "exported": 2,
+      "skipped": 2,
+      "warnings": 2
+    },
+    "samp": {
+      "exported": 2
+    },
+    "player": {
+      "exported": 2
+    },
+    "ex": {
+      "exported": 2
+    },
+    "streamerCode": "// GTA SA-MP Object Explorer — Mapping Studio\r\n// Scene: Phase4 Validation\r\n// Target: CreateDynamicObject (streamer) (streamer)\r\n// Objects: exported 2, skipped 2, scale warnings 2\r\n// Paste these calls into OnGameModeInit (or another init callback).\r\n#include <streamer>\r\n\r\n// Group: (tanpa grup)\r\n// flowera — flowera [scale preview-only]\r\nCreateDynamicObject(325, 5.000, 6.000, 1.500, 0.000, 0.000, 45.000, -1, -1, -1, 300.000, 0.000);\r\n// flowera 2 — flowera [scale preview-only]\r\nCreateDynamicObject(325, 7.000, 8.000, 1.500, 0.000, 0.000, 45.000, -1, -1, -1, 300.000, 0.000);\r\n\r\n// --- Catatan export (2 dilewati, 2 peringatan) ---\r\n// SKIPPED [Renamed Object] bistrobar.dff: disembunyikan di viewport\r\n// SKIPPED [bistrobar 2] bistrobar.dff: Model ID tidak diketahui (tidak ada di IDE)\r\n// WARNING [flowera] skala (1.000, 2.000, 1.000) tidak didukung CreateDynamicObject (streamer) — diekspor tanpa skala\r\n// WARNING [flowera 2] skala (1.500, 2.000, 1.000) tidak didukung CreateDynamicObject (streamer) — diekspor tanpa skala\r\n"
+  },
+  "scene": {
+    "saved": {
+      "id": 37,
+      "name": "Phase4 Validation",
+      "description": "",
+      "objectCount": 4,
+      "createdAt": "2026-12-25 14:34:59",
+      "updatedAt": "2026-12-25 14:34:59.281"
+    },
+    "afterReload": {
+      "sceneId": 37,
+      "sceneName": "Phase4 Validation",
+      "dirty": false,
+      "objectCount": 4,
+      "selected": [],
+      "canUndo": false,
+      "canRedo": false,
+      "templates": 2,
+      "mode": "translate",
+      "space": "world",
+      "snap": false,
+      "grid": {
+        "visible": true,
+        "size": 100,
+        "step": 1
+      }
+    }
+  },
+  "cleanup": {
+    "deleted": [
+      "Phase4 Scale 500",
+      "Phase4 Scale 250",
+      "Phase4 Scale 100",
+      "Phase4 Scale 50",
+      "Phase4 Scale 10",
+      "Phase4 Validation"
+    ],
+    "totalScenes": 6,
+    "remaining": 0
+  },
+  "finishedAt": "2026-12-25T14:35:10.120Z",
+  "failureCount": 0,
+  "failures": []
+}

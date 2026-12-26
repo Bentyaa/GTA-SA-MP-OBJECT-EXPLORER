@@ -1,0 +1,72 @@
+pub mod assets;
+pub mod commands;
+pub mod db;
+pub mod error;
+pub mod ide_catalog;
+pub mod models;
+pub mod scenes;
+
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let database = db::init(app.handle())?;
+            // Any run left in `running` state from a previous session is marked
+            // failed so the UI never shows a stuck import.
+            if let Ok(conn) = database.lock() {
+                let _ = crate::assets::store::fail_stale_runs(&conn);
+            }
+            app.manage(Mutex::new(database));
+            app.manage(AtomicBool::new(false));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::db_status,
+            commands::search_objects,
+            commands::get_object,
+            commands::list_categories,
+            commands::scan_img_archive,
+            commands::import_ide_file,
+            commands::cancel_import,
+            commands::asset_overview,
+            commands::list_img_entries,
+            commands::list_ide_models,
+            commands::probe_img_entry,
+            commands::decode_dff_entry,
+            commands::decode_txd_entry,
+            commands::decode_col_entry,
+            commands::convert_entry_to_glb,
+            commands::list_conversions,
+            commands::explorer_models,
+            commands::model_details,
+            commands::ensure_glb,
+            commands::read_glb_bytes,
+            commands::glb_texture_info,
+            commands::texture_thumbnail,
+            commands::texture_browser,
+            commands::glb_cache_info,
+            commands::clear_glb_cache,
+            commands::favorites_list,
+            commands::favorites_toggle,
+            commands::pawn_preset_save,
+            commands::pawn_preset_list,
+            commands::pawn_preset_delete,
+            commands::scene_list,
+            commands::scene_create,
+            commands::scene_load,
+            commands::scene_save,
+            commands::scene_rename,
+            commands::scene_duplicate,
+            commands::scene_delete,
+            commands::export_pawn_file,
+            commands::ide_discover,
+            commands::ide_latest_discovery,
+            commands::ide_coverage,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to run GTA SA-MP Object Explorer");
+}

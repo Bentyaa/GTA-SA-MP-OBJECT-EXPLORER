@@ -1,0 +1,573 @@
+// Shared IPC payload types. Field names mirror the Rust structs in
+// src-tauri/src/models.rs (serialized as camelCase).
+
+export interface ObjectRecord {
+  modelId: number;
+  name: string;
+  category: string;
+  definition: string;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DbStatus {
+  path: string;
+  exists: boolean;
+  schemaVersion: number;
+  objectCount: number;
+  categoryCount: number;
+  databaseBytes: number;
+  sqliteVersion: string;
+}
+
+export interface CategoryCount {
+  name: string;
+  count: number;
+}
+
+export type SortKey =
+  | "relevance"
+  | "model_id_asc"
+  | "model_id_desc"
+  | "name_asc"
+  | "name_desc";
+
+export interface SearchRequest {
+  query: string;
+  category?: string;
+  sort?: SortKey;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SearchResult {
+  total: number;
+  limit: number;
+  offset: number;
+  query: string;
+  sort: SortKey;
+  category: string | null;
+  items: ObjectRecord[];
+}
+
+export const DEFAULT_PAGE_SIZE = 50;
+
+// ------------------------------------------------------------- Asset Engine
+
+export interface AssetSource {
+  id: number;
+  path: string;
+  kind: string;
+  label: string;
+  firstSeenAt: string;
+  lastScanAt: string | null;
+}
+
+export interface ScanRun {
+  id: number;
+  sourceId: number;
+  sourcePath: string;
+  kind: string;
+  status: string;
+  startedAt: string;
+  finishedAt: string | null;
+  progress: number;
+  entriesSeen: number;
+  entriesAccepted: number;
+  entriesInvalid: number;
+  entriesSkipped: number;
+  bytesTotal: number;
+  durationMs: number;
+  error: string;
+}
+
+export interface ImportLogRow {
+  id: number;
+  scanId: number | null;
+  level: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface ImgEntryRow {
+  id: number;
+  scanId: number;
+  sourceId: number;
+  indexNo: number;
+  name: string;
+  extension: string;
+  offsetSector: number;
+  sizeSector: number;
+  offsetBytes: number;
+  sizeBytes: number;
+  boundsOk: boolean;
+  isDuplicate: boolean;
+}
+
+export interface IdeModelRow {
+  id: number;
+  scanId: number;
+  sourceId: number;
+  fileName: string;
+  section: string;
+  lineNo: number;
+  modelId: number;
+  modelName: string;
+  txdName: string;
+  drawDistance: number | null;
+  flags: number | null;
+  extra: string;
+  isDuplicate: boolean;
+  dffResolved: boolean;
+  txdResolved: boolean;
+  colResolved: boolean;
+}
+
+export interface AssetOverview {
+  imgSources: number;
+  ideSources: number;
+  imgEntries: number;
+  imgEntriesOutOfBounds: number;
+  imgDuplicates: number;
+  ideModels: number;
+  ideDuplicates: number;
+  dffTotal: number;
+  dffResolved: number;
+  txdTotal: number;
+  txdResolved: number;
+  colTotal: number;
+  colResolved: number;
+  sources: AssetSource[];
+  scans: ScanRun[];
+  logs: ImportLogRow[];
+}
+
+export interface ImgEntryPage {
+  total: number;
+  limit: number;
+  offset: number;
+  query: string;
+  items: ImgEntryRow[];
+}
+
+export interface IdeModelPage {
+  total: number;
+  limit: number;
+  offset: number;
+  query: string;
+  items: IdeModelRow[];
+}
+
+export interface ImgImportSummary {
+  scanId: number;
+  sourceId: number;
+  path: string;
+  status: string;
+  entriesSeen: number;
+  entriesAccepted: number;
+  entriesSkipped: number;
+  duplicates: number;
+  outOfBounds: number;
+  bytesTotal: number;
+  durationMs: number;
+  warnings: string[];
+}
+
+export interface IdeImportSummary {
+  scanId: number;
+  sourceId: number;
+  path: string;
+  status: string;
+  linesTotal: number;
+  modelsImported: number;
+  invalidLines: number;
+  duplicateModelIds: number;
+  dffLinked: number;
+  txdLinked: number;
+  colLinked: number;
+  durationMs: number;
+  warnings: string[];
+}
+
+export interface RwProbe {
+  kind: string;
+  chunkType: number | null;
+  chunkSize: number | null;
+  chunkVersion: number | null;
+  colVersion: string | null;
+}
+
+export interface AssetListQuery {
+  sourceId?: number;
+  query?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// ------------------------------------------------------ Phase 2 advanced
+
+export interface GeometrySummary {
+  flags: number;
+  numTextures: number;
+  vertices: number;
+  triangles: number;
+  normals: number;
+  hasNormals: boolean;
+  prelit: number;
+  materials: number;
+  uvSets: number;
+  boundingSphere: [number, number, number, number];
+  bboxMin: [number, number, number];
+  bboxMax: [number, number, number];
+  textureNames: string[];
+}
+
+export interface DffSummary {
+  entryName: string;
+  version: number;
+  frames: number;
+  frameNames: string[];
+  geometries: number;
+  atomics: number;
+  vertices: number;
+  triangles: number;
+  materials: number;
+  geometry: GeometrySummary[];
+  warnings: string[];
+}
+
+export interface RasterSummary {
+  name: string;
+  maskName: string;
+  width: number;
+  height: number;
+  depth: number;
+  levels: number;
+  d3dFormat: string;
+  rasterFormat: string;
+  compression: number;
+  dataSize: number;
+  status: string;
+}
+
+export interface TxdSummary {
+  entryName: string;
+  version: number;
+  textures: number;
+  rasters: number;
+  decodedRasters: number;
+  unsupportedRasters: number;
+  items: RasterSummary[];
+  warnings: string[];
+}
+
+export interface ColEntrySummary {
+  magic: string;
+  name: string;
+  bboxMin: [number, number, number];
+  bboxMax: [number, number, number];
+  boundingSphere: [number, number, number, number];
+  bodyBytes: number;
+  bodySupported: boolean;
+}
+
+export interface ColSummary {
+  entryName: string;
+  magic: string;
+  models: number;
+  entries: ColEntrySummary[];
+  warnings: string[];
+}
+
+export interface ConvertResult {
+  entryName: string;
+  status: string;
+  glbPath: string;
+  glbBytes: number;
+  vertexCount: number;
+  triangleCount: number;
+  materialCount: number;
+  textureCount: number;
+  geometryCount: number;
+  frameCount: number;
+  textureStatus: string;
+  durationMs: number;
+  cached: boolean;
+  warnings: string[];
+}
+
+export interface ConversionRow {
+  id: number;
+  entryName: string;
+  outputPath: string;
+  outputBytes: number;
+  vertexCount: number;
+  triangleCount: number;
+  materialCount: number;
+  textureCount: number;
+  status: string;
+  note: string;
+  createdAt: string;
+}
+
+// -------------------------------------------------------- Phase 3 (viewer)
+
+export interface ExplorerModel {
+  entryName: string;
+  modelId: number | null;
+  modelName: string | null;
+  section: string | null;
+  txdName: string | null;
+  sizeBytes: number;
+  glbCached: boolean;
+  dblResolved: boolean;
+}
+
+export interface ExplorerPage {
+  total: number;
+  limit: number;
+  offset: number;
+  query: string;
+  items: ExplorerModel[];
+}
+
+export interface ExplorerQuery {
+  query?: string;
+  limit?: number;
+  offset?: number;
+  withModelId?: boolean;
+}
+
+export interface ModelDetails {
+  entryName: string;
+  modelId: number | null;
+  modelName: string | null;
+  section: string | null;
+  txdName: string | null;
+  colAvailable: boolean;
+  colEntry: string | null;
+  glbStatus: string;
+  glbPath: string;
+  glbBytes: number;
+  vertexCount: number | null;
+  triangleCount: number | null;
+  geometryCount: number | null;
+  frameCount: number | null;
+  materialCount: number | null;
+  textureCount: number | null;
+  hasAlpha: boolean;
+  bboxMin: [number, number, number] | null;
+  bboxMax: [number, number, number] | null;
+  dimensions: [number, number, number] | null;
+  textureNames: string[];
+  cached: boolean;
+}
+
+export interface TextureEntry {
+  name: string;
+  width: number;
+  height: number;
+  depth: number;
+  levels: number;
+  d3dFormat: string;
+  rasterFormat: string;
+  compression: number;
+  hasAlphaHint: boolean;
+  status: string;
+  material: string;
+}
+
+export interface TexturePage {
+  total: number;
+  limit: number;
+  offset: number;
+  query: string;
+  items: TextureEntry[];
+}
+
+export interface GlbCacheInfo {
+  dir: string;
+  entries: number;
+  bytes: number;
+}
+
+export interface FavoriteRow {
+  id: number;
+  modelId: number | null;
+  entryName: string;
+  label: string;
+  createdAt: string;
+}
+
+export interface PawnPresetRow {
+  id: number;
+  name: string;
+  modelId: number;
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  target: string;
+  createdAt: string;
+}
+
+export interface PawnPresetInput {
+  name: string;
+  modelId: number;
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  target: string;
+}
+
+// --------------------------------------------------------- Phase 4 (studio)
+
+/** Row from the `scenes` table with live object count. */
+export interface SceneSummary {
+  id: number;
+  name: string;
+  description: string;
+  objectCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * One placed object in a saved scene. Transform is stored in GTA/SA-MP space:
+ * position X/Y/Z + rotation rx/ry/rz in degrees (intrinsic ZXY) + preview scale.
+ */
+export interface SceneObjectRow {
+  instanceId: string;
+  instanceName: string;
+  entryName: string;
+  modelId: number | null;
+  modelName: string;
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  visible: boolean;
+  groupName: string;
+}
+
+export interface SceneDetail extends SceneSummary {
+  objects: SceneObjectRow[];
+}
+
+// -------------------------------------------------- Phase 5 (IDE catalogue)
+
+export interface IdeCandidateFile {
+  path: string;
+  relativePath: string;
+  category: "map" | "core" | "gameplay" | "samp" | "unreferenced" | string;
+  declaredBy: string;
+  exists: boolean;
+  sizeBytes: number;
+  modelDefs: number;
+  lineErrors: number;
+  duplicateRows: number;
+  sections: string[];
+  imported: boolean;
+  importedRows: number;
+  lastImportedAt: string | null;
+  lastScanStatus: string | null;
+  parseError: string;
+}
+
+export interface IdeDiscoverySummary {
+  declaredMissing: string[];
+  filesTotal: number;
+  filesExisting: number;
+  defsByCategory: Record<string, number>;
+  filesByCategory: Record<string, number>;
+}
+
+export interface IdeDiscovery {
+  id: number;
+  createdAt: string;
+  installRoot: string;
+  gtaDat: string;
+  totalRefs: number;
+  foundRefs: number;
+  missingRefs: number;
+  summary: IdeDiscoverySummary;
+  files: IdeCandidateFile[];
+}
+
+export interface IdeSourceCoverage {
+  path: string;
+  label: string;
+  modelRows: number;
+  dffResolved: number;
+  txdResolved: number;
+  colResolved: number;
+  lastScanAt: string | null;
+  lastStatus: string | null;
+}
+
+export interface DuplicateModelEntry {
+  file: string;
+  section: string;
+  modelId: number;
+  modelName: string;
+  txdName: string;
+}
+
+export interface DuplicateModelId {
+  modelId: number;
+  entries: DuplicateModelEntry[];
+}
+
+export interface MissingReference {
+  modelId: number;
+  modelName: string;
+  txdName: string;
+  file: string;
+  section: string;
+}
+
+export interface MissingBySource {
+  file: string;
+  missingDff: number;
+  missingTxd: number;
+  missingCol: number;
+}
+
+export interface IdeCoverage {
+  sources: IdeSourceCoverage[];
+  definitions: number;
+  uniqueModelIds: number;
+  idMin: number | null;
+  idMax: number | null;
+  duplicateRows: number;
+  duplicateIdsTotal: number;
+  duplicateIds: DuplicateModelId[];
+  dffResolved: number;
+  txdResolved: number;
+  colResolved: number;
+  missingDffCount: number;
+  missingTxdCount: number;
+  missingColCount: number;
+  missingDffSample: MissingReference[];
+  missingTxdSample: MissingReference[];
+  missingColSample: MissingReference[];
+  missingBySource: MissingBySource[];
+  dffTotal: number;
+  dffWithIde: number;
+  unresolvedDffCount: number;
+  unresolvedDffSample: string[];
+  coveragePct: number;
+}
+
+

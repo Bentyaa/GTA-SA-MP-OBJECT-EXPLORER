@@ -1,0 +1,1082 @@
+//! GTA San Andreas COL parser — header **and** COL2/COL3 body.
+//!
+//! Layout verified in Phase 4 over 8,255 real COL2/COL3 entries (see
+//! `COL_FORMAT_RESEARCH.md`), implemented with strict bounds, count and
+//! memory-limit checks:
+//!   header COL2 ends 0x6C, COL3 0x78; offsets relative to `entry start + 4`;
+//!   sphere 20 B, box 28 B, vertex 6 B (`i16 / 128`), face 8 B
+//!   (`u16 a,b,c`, material u8, light u8), face group 28 B behind a `u32`
+//!   count placed right before the face array, 2-byte vertex padding for odd
+//!   counts, COL3 shadow mesh = u32 count + separate vertex/face arrays.
+//! A malformed body never aborts the archive: the model carries
+//! `body_status = "malformed: …"` and `body_supported = false`.
+
+use crate::error::{AppError, AppResult};
+
+pub const HEADER_COL2_END: usize = 0x6c;
+pub const HEADER_COL3_END: usize = 0x78;
+pub const SPHERE_BYTES: usize = 20;
+pub const BOX_BYTES: usize = 28;
+pub const VERTEX_BYTES: usize = 6;
+pub const FACE_BYTES: usize = 8;
+pub const FACE_GROUP_BYTES: usize = 28;
+
+pub const MAX_ENTRY_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_VERTICES: usize = 200_000;
+pub const MAX_FACES: usize = 400_000;
+pub const MAX_FACE_GROUPS: usize = 10_000;
+pub const MAX_SPHERES: usize = 50_000;
+pub const MAX_BOXES: usize = 50_000;
+pub const MAX_SHADOW_FACES: usize = 200_000;
+
+pub const FLAG_CONES: u32 = 1;
+pub const FLAG_NOT_EMPTY: u32 = 2;
+pub const FLAG_FACE_GROUPS: u32 = 8;
+pub const FLAG_SHADOW_MESH: u32 = 16;
+const KNOWN_FLAGS: u32 = FLAG_CONES | FLAG_NOT_EMPTY | FLAG_FACE_GROUPS | FLAG_SHADOW_MESH;
+
+/// Tolerated difference between decoded vertices and the header bounding box
+/// (Phase 4 corpus check: 0 samples outside with 0.05 slack).
+const BBOX_SLACK: f32 = 0.05;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColSphere {
+    pub center: [f32; 3],
+    pub radius: f32,
+    /// 4 raw TSurface bytes: material, flag, brightness, light.
+    pub surface: [u8; 4],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColBox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub surface: [u8; 4],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColFace {
+    pub indices: [u16; 3],
+    pub material: u8,
+    pub light: u8,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColFaceGroup {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub start_face: u16,
+    pub end_face: u16,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColShadowMesh {
+    pub vertices: Vec<[f32; 3]>,
+    pub faces: Vec<ColFace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ColBody {
+    pub flags: u32,
+    pub spheres: Vec<ColSphere>,
+    pub boxes: Vec<ColBox>,
+    pub vertices: Vec<[f32; 3]>,
+    pub faces: Vec<ColFace>,
+    pub face_groups: Vec<ColFaceGroup>,
+    pub shadow: Option<ColShadowMesh>,
+    /// 2-byte alignment padding after an odd vertex count (0 or 2).
+    pub padding_bytes: usize,
+    /// Bytes left after the last section (0 for every real corpus entry).
+    pub trailing_bytes: usize,
+    /// Axis samples outside the header bounding box (+0.05 slack).
+    pub vertices_outside_bbox: usize,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColModel {
+    pub magic: String,
+    pub name: String,
+    pub model_id: u16,
+    pub flags: u32,
+    pub bbox_min: [f32; 3],
+    pub bbox_max: [f32; 3],
+    pub bounding_sphere: [f32; 4],
+    pub num_spheres: u16,
+    pub num_boxes: u16,
+    pub num_faces: u16,
+    /// True when the collision body was decoded (COL2/COL3 with valid layout).
+    pub body_supported: bool,
+    /// `"ok"` or `"malformed: <reason>"`.
+    pub body_status: String,
+    /// Raw body length declared by the entry.
+    pub body_bytes: usize,
+    pub body: Option<ColBody>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColArchive {
+    pub magic: String,
+    pub models: Vec<ColModel>,
+    pub warnings: Vec<String>,
+}
+
+impl ColModel {
+    pub fn vertex_count(&self) -> usize {
+        self.body.as_ref().map(|b| b.vertices.len()).unwrap_or(0)
+    }
+    pub fn face_count(&self) -> usize {
+        self.body.as_ref().map(|b| b.faces.len()).unwrap_or(0)
+    }
+    pub fn face_group_count(&self) -> usize {
+        self.body.as_ref().map(|b| b.face_groups.len()).unwrap_or(0)
+    }
+    pub fn shadow_face_count(&self) -> usize {
+        self.body
+            .as_ref()
+            .and_then(|b| b.shadow.as_ref())
+            .map(|s| s.faces.len())
+            .unwrap_or(0)
+    }
+}
+
+fn u16_at(d: &[u8], off: usize) -> Result<u16, String> {
+    if off + 2 > d.len() {
+        return Err(format!("u16 di 0x{off:X} di luar entry ({} byte)", d.len()));
+    }
+    Ok(u16::from_le_bytes([d[off], d[off + 1]]))
+}
+
+fn u32_at(d: &[u8], off: usize) -> Result<u32, String> {
+    if off + 4 > d.len() {
+        return Err(format!("u32 di 0x{off:X} di luar entry ({} byte)", d.len()));
+    }
+    Ok(u32::from_le_bytes([d[off], d[off + 1], d[off + 2], d[off + 3]]))
+}
+
+fn f32_at(d: &[u8], off: usize) -> Result<f32, String> {
+    Ok(f32::from_bits(u32_at(d, off)?))
+}
+
+fn i16_at(d: &[u8], off: usize) -> Result<i16, String> {
+    if off + 2 > d.len() {
+        return Err(format!("i16 di 0x{off:X} di luar entry"));
+    }
+    Ok(i16::from_le_bytes([d[off], d[off + 1]]))
+}
+
+fn vec3_at(d: &[u8], off: usize) -> Result<[f32; 3], String> {
+    Ok([f32_at(d, off)?, f32_at(d, off + 4)?, f32_at(d, off + 8)?])
+}
+
+fn u32_hard(d: &[u8], off: usize, what: &str) -> AppResult<u32> {
+    if off + 4 > d.len() {
+        return Err(AppError::Format(format!(
+            "COL {what} at 0x{off:X} exceeds payload of {} bytes",
+            d.len()
+        )));
+    }
+    Ok(u32::from_le_bytes([d[off], d[off + 1], d[off + 2], d[off + 3]]))
+}
+
+fn f32_hard(d: &[u8], off: usize, what: &str) -> AppResult<f32> {
+    Ok(f32::from_bits(u32_hard(d, off, what)?))
+}
+
+fn vec3_hard(d: &[u8], off: usize, what: &str) -> AppResult<[f32; 3]> {
+    Ok([
+        f32_hard(d, off, what)?,
+        f32_hard(d, off + 4, what)?,
+        f32_hard(d, off + 8, what)?,
+    ])
+}
+
+struct ParsedHeader {
+    magic: String,
+    name: String,
+    model_id: u16,
+    bbox_min: [f32; 3],
+    bbox_max: [f32; 3],
+    sphere_center: [f32; 3],
+    sphere_radius: f32,
+    num_spheres: u16,
+    num_boxes: u16,
+    num_faces: u16,
+    flags: u32,
+    off_spheres: u32,
+    off_boxes: u32,
+    off_vertices: u32,
+    off_faces: u32,
+    num_shadow_faces: u32,
+    off_shadow_vertices: u32,
+    off_shadow_faces: u32,
+}
+
+/// Parses a COL archive (COL2/COL3 entries; mixed versions allowed per file).
+pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
+    if buf.len() < 8 {
+        return Err(AppError::Format("COL payload too small".to_string()));
+    }
+    let first_magic = String::from_utf8_lossy(&buf[..4]).to_string();
+    if first_magic != "COL2" && first_magic != "COL3" {
+        return Err(AppError::Format(format!(
+            "unsupported COL magic '{first_magic}' (expected COL2 or COL3)"
+        )));
+    }
+
+    let mut models = Vec::new();
+    let mut warnings = Vec::new();
+    let mut offset = 0usize;
+
+    while offset + 8 <= buf.len() {
+        let entry_magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
+        if entry_magic != "COL2" && entry_magic != "COL3" {
+            warnings.push(format!(
+                "trailing bytes at {offset} do not start with COL2/COL3; stopped"
+            ));
+            break;
+        }
+        let size = u32_hard(buf, offset + 4, "entry size")? as usize;
+        if size > MAX_ENTRY_BYTES {
+            return Err(AppError::Format(format!(
+                "COL entry at {offset} declares {size} bytes (limit {MAX_ENTRY_BYTES})"
+            )));
+        }
+        let stride = 8usize
+            .checked_add(size)
+            .ok_or_else(|| AppError::Format("COL entry stride overflows".to_string()))?;
+        let end = offset
+            .checked_add(stride)
+            .ok_or_else(|| AppError::Format("COL entry end overflows".to_string()))?;
+        if end > buf.len() {
+            return Err(AppError::Format(format!(
+                "COL entry at {offset} declares stride {stride} which exceeds payload of {} bytes",
+                buf.len()
+            )));
+        }
+        let header_end = if entry_magic == "COL3" {
+            HEADER_COL3_END
+        } else {
+            HEADER_COL2_END
+        };
+        if stride < header_end {
+            return Err(AppError::Format(format!(
+                "COL entry at {offset} is {stride} bytes, below the {header_end} byte {entry_magic} header"
+            )));
+        }
+        let entry = &buf[offset..end];
+        let header = parse_header(entry, &entry_magic, header_end)?;
+
+        let (body, body_status) = match parse_body(entry, &header, header_end) {
+            Ok(body) => (Some(body), "ok".to_string()),
+            Err(reason) => (None, format!("malformed: {reason}")),
+        };
+        let body_bytes = stride.saturating_sub(header_end);
+        models.push(ColModel {
+            magic: header.magic,
+            name: header.name,
+            model_id: header.model_id,
+            flags: header.flags,
+            bbox_min: header.bbox_min,
+            bbox_max: header.bbox_max,
+            bounding_sphere: [
+                header.sphere_center[0],
+                header.sphere_center[1],
+                header.sphere_center[2],
+                header.sphere_radius,
+            ],
+            num_spheres: header.num_spheres,
+            num_boxes: header.num_boxes,
+            num_faces: header.num_faces,
+            body_supported: body.is_some(),
+            body_status,
+            body_bytes,
+            body,
+        });
+        offset = end;
+    }
+
+    if models.is_empty() {
+        return Err(AppError::Format("COL file contains no models".to_string()));
+    }
+
+    Ok(ColArchive {
+        magic: first_magic,
+        models,
+        warnings,
+    })
+}
+
+fn parse_header(entry: &[u8], magic: &str, _header_end: usize) -> AppResult<ParsedHeader> {
+    let name_raw = &entry[8..30];
+    let nul = name_raw.iter().position(|b| *b == 0).unwrap_or(name_raw.len());
+    let name: String = name_raw[..nul].iter().map(|b| *b as char).collect();
+    let bbox_min = vec3_hard(entry, 0x20, "bbox min")?;
+    let bbox_max = vec3_hard(entry, 0x2c, "bbox max")?;
+    let sphere_center = vec3_hard(entry, 0x38, "sphere center")?;
+    let sphere_radius = f32_hard(entry, 0x44, "sphere radius")?;
+    for v in bbox_min
+        .iter()
+        .chain(bbox_max.iter())
+        .chain(sphere_center.iter())
+    {
+        if !v.is_finite() {
+            return Err(AppError::Format(format!(
+                "COL entry '{name}' has a non-finite bounding value"
+            )));
+        }
+    }
+    if !sphere_radius.is_finite() || sphere_radius < 0.0 {
+        return Err(AppError::Format(format!(
+            "COL entry '{name}' has an invalid sphere radius {sphere_radius}"
+        )));
+    }
+    let is_col3 = magic == "COL3";
+    Ok(ParsedHeader {
+        magic: magic.to_string(),
+        name,
+        model_id: u16::from_le_bytes([entry[0x1e], entry[0x1f]]),
+        bbox_min,
+        bbox_max,
+        sphere_center,
+        sphere_radius,
+        num_spheres: u16::from_le_bytes([entry[0x48], entry[0x49]]),
+        num_boxes: u16::from_le_bytes([entry[0x4a], entry[0x4b]]),
+        num_faces: u16::from_le_bytes([entry[0x4c], entry[0x4d]]),
+        flags: u32_hard(entry, 0x50, "flags")?,
+        off_spheres: u32_hard(entry, 0x54, "offset spheres")?,
+        off_boxes: u32_hard(entry, 0x58, "offset boxes")?,
+        off_vertices: u32_hard(entry, 0x60, "offset vertices")?,
+        off_faces: u32_hard(entry, 0x64, "offset faces")?,
+        num_shadow_faces: if is_col3 {
+            u32_hard(entry, 0x6c, "shadow face count")?
+        } else {
+            0
+        },
+        off_shadow_vertices: if is_col3 {
+            u32_hard(entry, 0x70, "offset shadow vertices")?
+        } else {
+            0
+        },
+        off_shadow_faces: if is_col3 {
+            u32_hard(entry, 0x74, "offset shadow faces")?
+        } else {
+            0
+        },
+    })
+}
+
+/// Decodes the collision body. Every failure is a descriptive string; the
+/// caller records it in `body_status` and leaves `body = None`.
+fn parse_body(entry: &[u8], h: &ParsedHeader, header_end: usize) -> Result<ColBody, String> {
+    let end = entry.len();
+    let abs = |rel: u32| -> Result<usize, String> {
+        (rel as usize)
+            .checked_add(4)
+            .ok_or_else(|| "offset overflow".to_string())
+    };
+    let mut warnings: Vec<String> = Vec::new();
+    if h.flags & !KNOWN_FLAGS != 0 {
+        warnings.push(format!("flag bits 0x{:X} tidak dikenal", h.flags & !KNOWN_FLAGS));
+    }
+    if h.flags & FLAG_CONES != 0 {
+        warnings.push("flag cones (bit 1) diset; data line/cone tidak didukung".to_string());
+    }
+
+    // --- spheres -------------------------------------------------------------
+    let ns = h.num_spheres as usize;
+    if ns > MAX_SPHERES {
+        return Err(format!("jumlah sphere {ns} melebihi batas {MAX_SPHERES}"));
+    }
+    let mut spheres = Vec::with_capacity(ns);
+    if ns > 0 {
+        let start = abs(h.off_spheres)?;
+        let bytes = ns * SPHERE_BYTES;
+        let stop = start
+            .checked_add(bytes)
+            .ok_or_else(|| "array sphere overflow".to_string())?;
+        if start < header_end || stop > end {
+            return Err(format!(
+                "array sphere [{start}..{stop}) di luar entry (header {header_end}, entry {end})"
+            ));
+        }
+        for i in 0..ns {
+            let p = start + i * SPHERE_BYTES;
+            let center = vec3_at(entry, p)?;
+            let radius = f32_at(entry, p + 12)?;
+            if !center.iter().all(|v| v.is_finite()) || !radius.is_finite() || radius < 0.0 {
+                return Err(format!("sphere #{i} non-finite atau radius negatif"));
+            }
+            let surface = [entry[p + 16], entry[p + 17], entry[p + 18], entry[p + 19]];
+            if surface[1] > 1 {
+                return Err(format!("sphere #{i} flag surface {} (harus 0/1)", surface[1]));
+            }
+            spheres.push(ColSphere { center, radius, surface });
+        }
+    }
+
+    // --- boxes ---------------------------------------------------------------
+    let nb = h.num_boxes as usize;
+    if nb > MAX_BOXES {
+        return Err(format!("jumlah box {nb} melebihi batas {MAX_BOXES}"));
+    }
+    let mut boxes = Vec::with_capacity(nb);
+    if nb > 0 {
+        let start = abs(h.off_boxes)?;
+        let bytes = nb * BOX_BYTES;
+        let stop = start
+            .checked_add(bytes)
+            .ok_or_else(|| "array box overflow".to_string())?;
+        if start < header_end || stop > end {
+            return Err(format!(
+                "array box [{start}..{stop}) di luar entry (header {header_end}, entry {end})"
+            ));
+        }
+        for i in 0..nb {
+            let p = start + i * BOX_BYTES;
+            let min = vec3_at(entry, p)?;
+            let max = vec3_at(entry, p + 12)?;
+            if !min.iter().chain(max.iter()).all(|v| v.is_finite()) {
+                return Err(format!("box #{i} non-finite"));
+            }
+            for k in 0..3 {
+                if min[k] > max[k] + 1e-4 {
+                    return Err(format!("box #{i} min > max pada sumbu {k}"));
+                }
+            }
+            let surface = [entry[p + 24], entry[p + 25], entry[p + 26], entry[p + 27]];
+            boxes.push(ColBox { min, max, surface });
+        }
+    }
+
+    // --- mesh ----------------------------------------------------------------
+    let faces_n = h.num_faces as usize;
+    if faces_n > MAX_FACES {
+        return Err(format!("jumlah face {faces_n} melebihi batas {MAX_FACES}"));
+    }
+    let mut vertices: Vec<[f32; 3]> = Vec::new();
+    let mut faces: Vec<ColFace> = Vec::new();
+    let mut face_groups: Vec<ColFaceGroup> = Vec::new();
+    let mut padding_bytes = 0usize;
+    let mut vertices_outside_bbox = 0usize;
+    let mut faces_end = header_end;
+
+    if faces_n > 0 {
+        let vert_start = abs(h.off_vertices)?;
+        let face_start = abs(h.off_faces)?;
+        let face_stop = face_start
+            .checked_add(faces_n * FACE_BYTES)
+            .ok_or_else(|| "array face overflow".to_string())?;
+        if vert_start < header_end || face_start < vert_start || face_stop > end {
+            return Err(format!(
+                "array mesh tidak valid (vertex {vert_start}, face {face_start}..{face_stop}, entry {end})"
+            ));
+        }
+        let mut group_count = 0usize;
+        let mut group_bytes = 0usize;
+        if h.flags & FLAG_FACE_GROUPS != 0 {
+            if face_start < 4 {
+                return Err("jumlah face group di luar entry".to_string());
+            }
+            let count = u32_at(entry, face_start - 4)? as usize;
+            if count > MAX_FACE_GROUPS {
+                return Err(format!(
+                    "jumlah face group {count} melebihi batas {MAX_FACE_GROUPS}"
+                ));
+            }
+            group_count = count;
+            group_bytes = 4 + count * FACE_GROUP_BYTES;
+            if face_start < group_bytes || face_start - group_bytes < vert_start {
+                return Err("blok face group tidak valid / menimpa vertex".to_string());
+            }
+        }
+        let payload = face_start - vert_start - group_bytes;
+        let pad = payload % VERTEX_BYTES;
+        if (pad != 0 && pad != 2) || payload <= pad {
+            return Err(format!("region vertex {payload} B bukan 6*N (+2 pad)"));
+        }
+        padding_bytes = pad;
+        let vertex_count = (payload - pad) / VERTEX_BYTES;
+        if vertex_count == 0 {
+            return Err("vertex count 0 padahal ada face".to_string());
+        }
+        if vertex_count > MAX_VERTICES {
+            return Err(format!(
+                "jumlah vertex {vertex_count} melebihi batas {MAX_VERTICES}"
+            ));
+        }
+        vertices = Vec::with_capacity(vertex_count);
+        for i in 0..vertex_count {
+            let p = vert_start + i * VERTEX_BYTES;
+            let v = [
+                i16_at(entry, p)? as f32 / 128.0,
+                i16_at(entry, p + 2)? as f32 / 128.0,
+                i16_at(entry, p + 4)? as f32 / 128.0,
+            ];
+            for k in 0..3 {
+                if v[k] < h.bbox_min[k] - BBOX_SLACK || v[k] > h.bbox_max[k] + BBOX_SLACK {
+                    vertices_outside_bbox += 1;
+                }
+            }
+            vertices.push(v);
+        }
+
+        if group_count > 0 {
+            let gbase = face_start - group_bytes;
+            face_groups.reserve(group_count);
+            for g in 0..group_count {
+                let p = gbase + g * FACE_GROUP_BYTES;
+                let min = vec3_at(entry, p)?;
+                let max = vec3_at(entry, p + 12)?;
+                if !min.iter().chain(max.iter()).all(|v| v.is_finite()) {
+                    return Err(format!("face group #{g} non-finite"));
+                }
+                for k in 0..3 {
+                    if min[k] > max[k] + 1e-4 {
+                        return Err(format!("face group #{g} min > max pada sumbu {k}"));
+                    }
+                }
+                let start_face = u16_at(entry, p + 24)?;
+                let end_face = u16_at(entry, p + 26)?;
+                if end_face < start_face
+                    || (end_face as usize) >= faces_n
+                    || (start_face as usize) >= faces_n
+                {
+                    return Err(format!(
+                        "face group #{g} rentang {start_face}..{end_face} di luar {faces_n} face"
+                    ));
+                }
+                face_groups.push(ColFaceGroup {
+                    min,
+                    max,
+                    start_face,
+                    end_face,
+                });
+            }
+        }
+
+        faces.reserve(faces_n);
+        for f in 0..faces_n {
+            let p = face_start + f * FACE_BYTES;
+            let a = u16_at(entry, p)?;
+            let b = u16_at(entry, p + 2)?;
+            let c = u16_at(entry, p + 4)?;
+            if a as usize >= vertex_count || b as usize >= vertex_count || c as usize >= vertex_count
+            {
+                return Err(format!(
+                    "face #{f} mereferensikan vertex di luar {vertex_count}"
+                ));
+            }
+            faces.push(ColFace {
+                indices: [a, b, c],
+                material: entry[p + 6],
+                light: entry[p + 7],
+            });
+        }
+        faces_end = face_stop;
+    }
+
+    // --- COL3 shadow mesh ----------------------------------------------------
+    let shadow_n = h.num_shadow_faces as usize;
+    if shadow_n > MAX_SHADOW_FACES {
+        return Err(format!(
+            "jumlah shadow face {shadow_n} melebihi batas {MAX_SHADOW_FACES}"
+        ));
+    }
+    let mut shadow: Option<ColShadowMesh> = None;
+    let mut shadow_end = header_end;
+    if shadow_n > 0 {
+        if h.magic != "COL3" {
+            return Err("shadow mesh hanya ada di COL3".to_string());
+        }
+        let sv_start = abs(h.off_shadow_vertices)?;
+        let sf_start = abs(h.off_shadow_faces)?;
+        let sf_stop = sf_start
+            .checked_add(shadow_n * FACE_BYTES)
+            .ok_or_else(|| "array shadow face overflow".to_string())?;
+        if sv_start < header_end || sf_start < sv_start || sf_stop > end {
+            return Err(format!(
+                "array shadow tidak valid (vertex {sv_start}, face {sf_start}..{sf_stop}, entry {end})"
+            ));
+        }
+        let sv_bytes = sf_start - sv_start;
+        if sv_bytes == 0 || sv_bytes % VERTEX_BYTES != 0 {
+            return Err(format!("region shadow vertex {sv_bytes} B bukan 6*N"));
+        }
+        let sv_count = sv_bytes / VERTEX_BYTES;
+        if sv_count > MAX_VERTICES {
+            return Err(format!(
+                "jumlah shadow vertex {sv_count} melebihi batas {MAX_VERTICES}"
+            ));
+        }
+        let mut sverts = Vec::with_capacity(sv_count);
+        for i in 0..sv_count {
+            let p = sv_start + i * VERTEX_BYTES;
+            sverts.push([
+                i16_at(entry, p)? as f32 / 128.0,
+                i16_at(entry, p + 2)? as f32 / 128.0,
+                i16_at(entry, p + 4)? as f32 / 128.0,
+            ]);
+        }
+        let mut sfaces = Vec::with_capacity(shadow_n);
+        for f in 0..shadow_n {
+            let p = sf_start + f * FACE_BYTES;
+            let a = u16_at(entry, p)?;
+            let b = u16_at(entry, p + 2)?;
+            let c = u16_at(entry, p + 4)?;
+            if a as usize >= sv_count || b as usize >= sv_count || c as usize >= sv_count {
+                return Err(format!(
+                    "shadow face #{f} mereferensikan vertex di luar {sv_count}"
+                ));
+            }
+            sfaces.push(ColFace {
+                indices: [a, b, c],
+                material: entry[p + 6],
+                light: entry[p + 7],
+            });
+        }
+        shadow_end = sf_stop;
+        shadow = Some(ColShadowMesh {
+            vertices: sverts,
+            faces: sfaces,
+        });
+    } else if h.flags & FLAG_SHADOW_MESH != 0 {
+        warnings.push("flag shadow mesh diset tapi jumlah shadow face 0".to_string());
+    }
+
+    // Sections must not leave gaps inside the entry; trailing bytes are legal
+    // but reported (0 for every real corpus entry).
+    let spheres_end = if ns > 0 {
+        abs(h.off_spheres)? + ns * SPHERE_BYTES
+    } else {
+        header_end
+    };
+    let boxes_end = if nb > 0 {
+        abs(h.off_boxes)? + nb * BOX_BYTES
+    } else {
+        header_end
+    };
+    let last_end = header_end.max(spheres_end).max(boxes_end).max(faces_end).max(shadow_end);
+    let trailing_bytes = end.saturating_sub(last_end);
+    if trailing_bytes > 0 {
+        warnings.push(format!("{trailing_bytes} byte setelah section terakhir"));
+    }
+    if vertices_outside_bbox > 0 {
+        warnings.push(format!(
+            "{vertices_outside_bbox} sampel sumbu vertex di luar bounding box header"
+        ));
+    }
+
+    Ok(ColBody {
+        flags: h.flags,
+        spheres,
+        boxes,
+        vertices,
+        faces,
+        face_groups,
+        shadow,
+        padding_bytes,
+        trailing_bytes,
+        vertices_outside_bbox,
+        warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_u16(buf: &mut [u8], off: usize, v: u16) {
+        buf[off..off + 2].copy_from_slice(&v.to_le_bytes());
+    }
+    fn put_u32(buf: &mut [u8], off: usize, v: u32) {
+        buf[off..off + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    fn put_f32(buf: &mut [u8], off: usize, v: f32) {
+        put_u32(buf, off, v.to_bits());
+    }
+    fn pf(out: &mut Vec<u8>, v: f32) {
+        out.extend(v.to_le_bytes());
+    }
+    fn p3(out: &mut Vec<u8>, v: [f32; 3]) {
+        for c in v {
+            pf(out, c);
+        }
+    }
+    fn sphere_bytes(center: [f32; 3], radius: f32, surface: [u8; 4]) -> Vec<u8> {
+        let mut out = Vec::new();
+        p3(&mut out, center);
+        pf(&mut out, radius);
+        out.extend(surface);
+        out
+    }
+    fn box_bytes(min: [f32; 3], max: [f32; 3], surface: [u8; 4]) -> Vec<u8> {
+        let mut out = Vec::new();
+        p3(&mut out, min);
+        p3(&mut out, max);
+        out.extend(surface);
+        out
+    }
+    fn mesh_vertices(points: &[[i16; 3]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in points {
+            for c in p {
+                out.extend(c.to_le_bytes());
+            }
+        }
+        out
+    }
+    fn face(a: u16, b: u16, c: u16, material: u8, light: u8) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend(a.to_le_bytes());
+        out.extend(b.to_le_bytes());
+        out.extend(c.to_le_bytes());
+        out.push(material);
+        out.push(light);
+        out
+    }
+    fn group_block(min: [f32; 3], max: [f32; 3], start: u16, end: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        p3(&mut out, min);
+        p3(&mut out, max);
+        out.extend(start.to_le_bytes());
+        out.extend(end.to_le_bytes());
+        out
+    }
+
+    #[derive(Clone)]
+    struct Spec {
+        magic: &'static str,
+        name: &'static str,
+        model_id: u16,
+        bbox_min: [f32; 3],
+        bbox_max: [f32; 3],
+        flags: u32,
+        num_spheres: u16,
+        num_boxes: u16,
+        num_faces: u16,
+        spheres: Vec<u8>,
+        boxes: Vec<u8>,
+        vertices: Vec<u8>,
+        groups: Option<Vec<u8>>,
+        faces: Vec<u8>,
+        shadow_n: u32,
+        shadow_vertices: Vec<u8>,
+        shadow_faces: Vec<u8>,
+        tail: Vec<u8>,
+    }
+
+    fn base(magic: &'static str) -> Spec {
+        Spec {
+            magic,
+            name: "test_model",
+            model_id: 4242,
+            bbox_min: [-4.0, -4.0, -4.0],
+            bbox_max: [4.0, 4.0, 4.0],
+            flags: FLAG_NOT_EMPTY,
+            num_spheres: 0,
+            num_boxes: 0,
+            num_faces: 0,
+            spheres: Vec::new(),
+            boxes: Vec::new(),
+            vertices: Vec::new(),
+            groups: None,
+            faces: Vec::new(),
+            shadow_n: 0,
+            shadow_vertices: Vec::new(),
+            shadow_faces: Vec::new(),
+            tail: Vec::new(),
+        }
+    }
+
+    fn build(spec: &Spec) -> Vec<u8> {
+        let header_end = if spec.magic == "COL3" {
+            HEADER_COL3_END
+        } else {
+            HEADER_COL2_END
+        };
+        let mut body = Vec::new();
+        let rel = |abs_pos: usize| -> u32 { (abs_pos - 4) as u32 };
+        let (mut off_spheres, mut off_boxes, mut off_vertices, mut off_faces, mut off_sv, mut off_sf) =
+            (0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+        if !spec.spheres.is_empty() {
+            off_spheres = rel(header_end + body.len());
+            body.extend(&spec.spheres);
+        }
+        if !spec.boxes.is_empty() {
+            off_boxes = rel(header_end + body.len());
+            body.extend(&spec.boxes);
+        }
+        if !spec.faces.is_empty() {
+            off_vertices = rel(header_end + body.len());
+            body.extend(&spec.vertices);
+            if let Some(g) = &spec.groups {
+                body.extend(g);
+            }
+            off_faces = rel(header_end + body.len());
+            body.extend(&spec.faces);
+        }
+        if spec.shadow_n > 0 {
+            off_sv = rel(header_end + body.len());
+            body.extend(&spec.shadow_vertices);
+            off_sf = rel(header_end + body.len());
+            body.extend(&spec.shadow_faces);
+        }
+        body.extend(&spec.tail);
+
+        let mut out = vec![0u8; header_end];
+        out[0..4].copy_from_slice(spec.magic.as_bytes());
+        put_u32(&mut out, 4, (header_end - 8 + body.len()) as u32);
+        let nb = spec.name.as_bytes();
+        out[8..8 + nb.len()].copy_from_slice(nb);
+        put_u16(&mut out, 0x1e, spec.model_id);
+        for k in 0..3 {
+            put_f32(&mut out, 0x20 + k * 4, spec.bbox_min[k]);
+            put_f32(&mut out, 0x2c + k * 4, spec.bbox_max[k]);
+            put_f32(&mut out, 0x38 + k * 4, (spec.bbox_min[k] + spec.bbox_max[k]) / 2.0);
+        }
+        put_f32(&mut out, 0x44, 2.0);
+        put_u16(&mut out, 0x48, spec.num_spheres);
+        put_u16(&mut out, 0x4a, spec.num_boxes);
+        put_u16(&mut out, 0x4c, spec.num_faces);
+        put_u32(&mut out, 0x50, spec.flags);
+        put_u32(&mut out, 0x54, off_spheres);
+        put_u32(&mut out, 0x58, off_boxes);
+        put_u32(&mut out, 0x60, off_vertices);
+        put_u32(&mut out, 0x64, off_faces);
+        if spec.magic == "COL3" {
+            put_u32(&mut out, 0x6c, spec.shadow_n);
+            put_u32(&mut out, 0x70, off_sv);
+            put_u32(&mut out, 0x74, off_sf);
+        }
+        out.extend(body);
+        out
+    }
+
+    fn mesh3_spec(magic: &'static str) -> Spec {
+        let mut s = base(magic);
+        s.num_faces = 1;
+        s.vertices = mesh_vertices(&[[128, 0, -128], [256, 128, 0], [0, -256, 64]]);
+        s.faces = face(0, 1, 2, 5, 7);
+        s
+    }
+
+    #[test]
+    fn col2_spheres_and_boxes_are_decoded() {
+        let mut s = base("COL2");
+        s.num_spheres = 1;
+        s.spheres = sphere_bytes([1.0, 2.0, 3.0], 0.5, [1, 0, 200, 0]);
+        s.num_boxes = 1;
+        s.boxes = box_bytes([-1.0, -2.0, -3.0], [1.0, 2.0, 3.0], [2, 0, 10, 0]);
+        let bytes = build(&s);
+        let archive = parse(&bytes).expect("parse");
+        assert_eq!(archive.models.len(), 1);
+        let m = &archive.models[0];
+        assert_eq!(m.magic, "COL2");
+        assert_eq!(m.name, "test_model");
+        assert_eq!(m.model_id, 4242);
+        assert!(m.body_supported, "status: {}", m.body_status);
+        assert_eq!(m.body_status, "ok");
+        let body = m.body.as_ref().unwrap();
+        assert_eq!(body.spheres.len(), 1);
+        assert_eq!(body.spheres[0].center, [1.0, 2.0, 3.0]);
+        assert_eq!(body.spheres[0].radius, 0.5);
+        assert_eq!(body.spheres[0].surface, [1, 0, 200, 0]);
+        assert_eq!(body.boxes.len(), 1);
+        assert_eq!(body.boxes[0].min, [-1.0, -2.0, -3.0]);
+        assert_eq!(body.boxes[0].max, [1.0, 2.0, 3.0]);
+        assert!(body.faces.is_empty());
+        assert_eq!(body.trailing_bytes, 0);
+    }
+
+    #[test]
+    fn col3_mesh_groups_padding_and_shadow_are_decoded() {
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | FLAG_FACE_GROUPS | FLAG_SHADOW_MESH;
+        // Odd vertex count → 2 padding bytes between vertices and the groups.
+        s.vertices.extend([0u8, 0u8]);
+        let mut groups = Vec::new();
+        groups.extend(1u32.to_le_bytes());
+        groups.extend(group_block([-2.0, -2.0, -2.0], [2.0, 2.0, 2.0], 0, 0));
+        s.groups = Some(groups);
+        s.shadow_n = 1;
+        s.shadow_vertices = mesh_vertices(&[[0, 0, 0], [128, 0, 0], [0, 128, 0]]);
+        s.shadow_faces = face(0, 1, 2, 0, 0);
+        let bytes = build(&s);
+        let archive = parse(&bytes).expect("parse");
+        let m = &archive.models[0];
+        assert!(m.body_supported, "status: {}", m.body_status);
+        let body = m.body.as_ref().unwrap();
+        assert_eq!(body.padding_bytes, 2);
+        assert_eq!(body.vertices.len(), 3);
+        assert_eq!(body.vertices[0], [1.0, 0.0, -1.0]);
+        assert_eq!(body.vertices[1], [2.0, 1.0, 0.0]);
+        assert_eq!(body.vertices[2], [0.0, -2.0, 0.5]);
+        assert_eq!(body.face_groups.len(), 1);
+        assert_eq!(body.face_groups[0].start_face, 0);
+        assert_eq!(body.face_groups[0].end_face, 0);
+        assert_eq!(body.faces.len(), 1);
+        assert_eq!(body.faces[0].indices, [0, 1, 2]);
+        assert_eq!(body.faces[0].material, 5);
+        assert_eq!(body.faces[0].light, 7);
+        let shadow = body.shadow.as_ref().expect("shadow");
+        assert_eq!(shadow.vertices.len(), 3);
+        assert_eq!(shadow.faces.len(), 1);
+        assert_eq!(body.trailing_bytes, 0);
+        assert_eq!(body.vertices_outside_bbox, 0);
+        assert!(body.warnings.is_empty(), "{:?}", body.warnings);
+        assert_eq!(m.vertex_count(), 3);
+        assert_eq!(m.face_count(), 1);
+        assert_eq!(m.shadow_face_count(), 1);
+    }
+
+    #[test]
+    fn mixed_versions_and_trailing_garbage_stop() {
+        let mut a = build(&base("COL2"));
+        let b = build(&mesh3_spec("COL3"));
+        a.extend(b);
+        a.extend(*b"JUNKJUNK");
+        let archive = parse(&a).expect("parse mixed");
+        assert_eq!(archive.models.len(), 2);
+        assert_eq!(archive.models[0].magic, "COL2");
+        assert_eq!(archive.models[1].magic, "COL3");
+        assert!(archive.models[1].body_supported);
+        assert!(archive.warnings.iter().any(|w| w.contains("trailing")));
+    }
+
+    /// Parses a single mutated entry and requires a rejected body with reason.
+    fn expect_malformed(bytes: &[u8], reason_part: &str) {
+        let archive = parse(bytes).expect("archive should still parse");
+        let m = &archive.models[0];
+        assert!(!m.body_supported, "body should be rejected");
+        assert!(m.body.is_none());
+        assert!(
+            m.body_status.starts_with("malformed: ") && m.body_status.contains(reason_part),
+            "status '{}' tidak memuat '{}'",
+            m.body_status,
+            reason_part
+        );
+    }
+
+    #[test]
+    fn malformed_mesh_violations_are_rejected_not_fabricated() {
+        // Face index beyond the decoded vertex count.
+        let mut s = mesh3_spec("COL3");
+        s.faces = face(0, 1, 5, 5, 7);
+        expect_malformed(&build(&s), "mereferensikan vertex");
+
+        // Vertex region 4 bytes is neither 6*N nor 6*N+2.
+        let mut s = mesh3_spec("COL3");
+        s.vertices = vec![0u8; 4];
+        expect_malformed(&build(&s), "bukan 6*N");
+
+        // Face-group count above the 10k limit.
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | FLAG_FACE_GROUPS;
+        let mut groups = Vec::new();
+        groups.extend(0x7FFF_FFFFu32.to_le_bytes());
+        groups.extend(group_block([-1.0, -1.0, -1.0], [1.0, 1.0, 1.0], 0, 0));
+        s.groups = Some(groups);
+        expect_malformed(&build(&s), "face group");
+
+        // Group face range outside the face array.
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | FLAG_FACE_GROUPS;
+        let mut groups = Vec::new();
+        groups.extend(1u32.to_le_bytes());
+        groups.extend(group_block([-1.0, -1.0, -1.0], [1.0, 1.0, 1.0], 0, 5));
+        s.groups = Some(groups);
+        expect_malformed(&build(&s), "rentang");
+
+        // Offset pointing outside the entry (0x64 = offset faces).
+        let mut bytes = build(&mesh3_spec("COL3"));
+        put_u32(&mut bytes, 0x64, 0x00FF_FFFF);
+        expect_malformed(&bytes, "array mesh tidak valid");
+    }
+
+    #[test]
+    fn malformed_sphere_box_shadow_violations_are_rejected() {
+        // NaN sphere center.
+        let mut s = base("COL2");
+        s.num_spheres = 1;
+        s.spheres = sphere_bytes([f32::NAN, 0.0, 0.0], 0.5, [0, 0, 0, 0]);
+        expect_malformed(&build(&s), "non-finite");
+
+        // Inverted box.
+        let mut s = base("COL2");
+        s.num_boxes = 1;
+        s.boxes = box_bytes([2.0, -2.0, -2.0], [1.0, 2.0, 2.0], [0, 0, 0, 0]);
+        expect_malformed(&build(&s), "min > max");
+
+        // Shadow vertex offset pointing backwards/outside.
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | FLAG_SHADOW_MESH;
+        s.shadow_n = 1;
+        s.shadow_vertices = mesh_vertices(&[[0, 0, 0], [128, 0, 0], [0, 128, 0]]);
+        s.shadow_faces = face(0, 1, 2, 0, 0);
+        let mut bytes = build(&s);
+        put_u32(&mut bytes, 0x70, 0x00FF_FFFF);
+        expect_malformed(&bytes, "array shadow tidak valid");
+
+        // Shadow face referencing a vertex beyond the shadow vertex region.
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | FLAG_SHADOW_MESH;
+        s.shadow_n = 1;
+        s.shadow_vertices = mesh_vertices(&[[0, 0, 0], [128, 0, 0], [0, 128, 0]]);
+        s.shadow_faces = face(0, 1, 9, 0, 0);
+        expect_malformed(&build(&s), "shadow face #0");
+
+        // Shadow face count above the limit (0x6C in the COL3 header).
+        let mut bytes = build(&mesh3_spec("COL3"));
+        put_u32(&mut bytes, 0x6c, 0x000F_FFFF);
+        expect_malformed(&bytes, "melebihi batas");
+    }
+
+    #[test]
+    fn warnings_are_reported_but_body_still_parses() {
+        let mut s = mesh3_spec("COL3");
+        s.flags = FLAG_NOT_EMPTY | 0x100;
+        s.tail = vec![1, 2, 3, 4];
+        let bytes = build(&s);
+        let archive = parse(&bytes).expect("parse");
+        let m = &archive.models[0];
+        assert!(m.body_supported, "{}", m.body_status);
+        let body = m.body.as_ref().unwrap();
+        assert_eq!(body.trailing_bytes, 4);
+        assert!(body.warnings.iter().any(|w| w.contains("tidak dikenal")));
+        assert!(body.warnings.iter().any(|w| w.contains("setelah section")));
+    }
+
+    #[test]
+    fn archive_level_errors_are_format_errors() {
+        // Truncated entry.
+        let mut bytes = build(&mesh3_spec("COL3"));
+        bytes.truncate(bytes.len() - 4);
+        assert!(parse(&bytes).is_err());
+
+        // Declared size below the header size.
+        let mut bytes = build(&base("COL2"));
+        put_u32(&mut bytes, 4, 4);
+        assert!(parse(&bytes).is_err());
+
+        // Unknown magic.
+        let mut bytes = build(&base("COL2"));
+        bytes[0..4].copy_from_slice(b"COLX");
+        let err = parse(&bytes).unwrap_err().to_string();
+        assert!(err.contains("unsupported COL magic"), "{err}");
+
+        // Declared entry size over the memory limit.
+        let mut bytes = build(&base("COL2"));
+        put_u32(&mut bytes, 4, (MAX_ENTRY_BYTES + 1) as u32);
+        let err = parse(&bytes).unwrap_err().to_string();
+        assert!(err.contains("limit"), "{err}");
+
+        // Tiny buffer.
+        assert!(parse(&[0u8; 4]).is_err());
+    }
+}
+
+
+
+
+

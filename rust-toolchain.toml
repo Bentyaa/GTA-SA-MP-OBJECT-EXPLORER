@@ -1,0 +1,5 @@
+[toolchain]
+channel = "stable"
+components = ["rustfmt"]
+# Pinned per-project so the global rustup default is never modified.
+targets = ["x86_64-pc-windows-msvc"]

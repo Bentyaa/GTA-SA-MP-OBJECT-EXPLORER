@@ -1,0 +1,2148 @@
+// Mapping Studio view — offline 3D mapping editor (Phase 4).
+//
+// Layout: Object Library (left) · Three.js viewport + toolbar (centre) ·
+// Scene hierarchy + inspector (right) · status bar (bottom).
+// All scene mutations go through commands (undo/redo) and the SceneDoc model;
+// visuals are derived from the doc via Studio3D + src/lib/coords.ts.
+
+import { ensureGlb, modelDetails, readGlbBytes } from "../lib/api";
+import type { ViewContext } from "../lib/context";
+import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
+import {
+  exportPawnFile,
+  sceneCreate,
+  sceneDelete,
+  sceneDuplicate,
+  sceneList,
+  sceneLoad,
+  sceneRename,
+  sceneSave,
+} from "../lib/scenes";
+import type { ModelDetails, SceneDetail, SceneSummary } from "../lib/types";
+import { el, icon, replace } from "../ui/dom";
+import {
+  confirmAction,
+  modalIsOpen,
+  openModal,
+  promptText,
+  setModalBody,
+  type ModalHandle,
+} from "../ui/modal";
+import { Studio3D, type GizmoMode, type StudioCameraPreset, type StudioSnap, type TransformSpaceMode } from "../three/studio";
+import {
+  AddItemsCommand,
+  GroupCommand,
+  RemoveItemsCommand,
+  RenameCommand,
+  TransformCommand,
+  VisibilityCommand,
+  type IndexedItem,
+  type TransformChange,
+} from "../studio/commands";
+import { History } from "../studio/history";
+import {
+  clearRecent,
+  loadFavoriteEntries,
+  loadRecent,
+  pushRecent,
+  searchLibrary,
+  takeQueuedStudioEntry,
+  toLibraryEntry,
+  type LibraryEntry,
+} from "../studio/library";
+import {
+  applyTransform,
+  itemFromRow,
+  newInstanceId,
+  rowFromItem,
+  SceneDoc,
+  transformOf,
+  type SceneItem,
+  type TransformValues,
+} from "../studio/model";
+import {
+  exportPawn,
+  TARGET_LABELS,
+  type PawnExportOptions,
+  type PawnExportResult,
+  type PawnExportItem,
+  type PawnTarget,
+} from "../studio/pawn";
+
+interface StudioPrefs {
+  snapEnabled: boolean;
+  snapTranslate: number;
+  snapRotate: number;
+  snapScale: number;
+  gridVisible: boolean;
+  gridSize: number;
+  gridStep: number;
+  axesVisible: boolean;
+  space: TransformSpaceMode;
+  mode: GizmoMode;
+}
+
+const PREFS_KEY = "object-explorer.studio-prefs";
+const LAST_SCENE_KEY = "object-explorer.studio-last-scene";
+const LIB_PAGE_SIZE = 40;
+
+const DEFAULT_PREFS: StudioPrefs = {
+  snapEnabled: false,
+  snapTranslate: 1,
+  snapRotate: 15,
+  snapScale: 0.1,
+  gridVisible: true,
+  gridSize: 100,
+  gridStep: 1,
+  axesVisible: true,
+  space: "world",
+  mode: "translate",
+};
+
+function loadPrefs(): StudioPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...DEFAULT_PREFS };
+    return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<StudioPrefs>) };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+function savePrefs(prefs: StudioPrefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // best effort
+  }
+}
+
+function rememberSceneId(id: number | null): void {
+  try {
+    if (id === null) localStorage.removeItem(LAST_SCENE_KEY);
+    else localStorage.setItem(LAST_SCENE_KEY, String(id));
+  } catch {
+    // ignore
+  }
+}
+
+function lastSceneId(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_SCENE_KEY);
+    if (!raw) return null;
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+const TRANSFORM_FIELDS: { key: keyof TransformValues; label: string; group: "pos" | "rot" | "scale" }[] = [
+  { key: "x", label: "X", group: "pos" },
+  { key: "y", label: "Y", group: "pos" },
+  { key: "z", label: "Z", group: "pos" },
+  { key: "rx", label: "RX", group: "rot" },
+  { key: "ry", label: "RY", group: "rot" },
+  { key: "rz", label: "RZ", group: "rot" },
+  { key: "sx", label: "SX", group: "scale" },
+  { key: "sy", label: "SY", group: "scale" },
+  { key: "sz", label: "SZ", group: "scale" },
+];
+
+function fmtVec(values: number[], precision = 2): string {
+  return values.map((v) => (Number.isFinite(v) ? v.toFixed(precision) : "Unknown")).join(", ");
+}
+
+function safeFileName(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .replace(/\s+/g, "_");
+  return (cleaned || "mapping").slice(0, 80);
+}
+
+function almostEqual(a: number, b: number, eps = 1e-4): boolean {
+  return Math.abs(a - b) <= eps;
+}
+
+function transformEquals(a: TransformValues, b: TransformValues): boolean {
+  return (Object.keys(a) as (keyof TransformValues)[]).every((k) => almostEqual(a[k], b[k]));
+}
+
+export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
+  ctx.setSubtitle("Mapping Studio — 3D scene editor offline");
+
+  const prefs = loadPrefs();
+  const doc = new SceneDoc();
+
+  let studio: Studio3D | null = null;
+  let disposed = false;
+  let sceneMeta: SceneSummary | null = null;
+  let sceneName = "Untitled Scene";
+  let dirty = false;
+  let lastExportPath: string | null = null;
+  let spawnCounter = 0;
+  let liveDragging = false;
+  let inspectorInputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+
+  const detailCache = new Map<string, ModelDetails>();
+  const detailPromises = new Map<string, Promise<ModelDetails | null>>();
+
+  const libState: {
+    tab: "objects" | "favorites" | "recent";
+    query: string;
+    offset: number;
+    total: number;
+    items: LibraryEntry[];
+    favorites: LibraryEntry[];
+    recent: LibraryEntry[];
+    loading: boolean;
+  } = {
+    tab: "objects",
+    query: "",
+    offset: 0,
+    total: 0,
+    items: [],
+    favorites: [],
+    recent: loadRecent(),
+    loading: false,
+  };
+
+  // ------------------------------------------------------------ DOM skeleton
+  const overlay = el("div", { class: "studio-overlay" });
+  const viewportHost = el("div", { class: "studio-canvas-host" });
+  const toolbar = el("div", { class: "studio-toolbar" });
+  const sceneLabelEl = el("span", { class: "panel-hint", text: "belum disimpan" });
+  const libCount = el("span", { class: "panel-hint", text: "" });
+  const libList = el("div", { class: "studio-lib-list" });
+  const libPager = el("div", { class: "studio-lib-pager" });
+  let libTimer = 0;
+
+  const libSearch = el("input", {
+    class: "input input--compact",
+    type: "search",
+    placeholder: "Cari Model ID / nama / DFF…",
+    "aria-label": "Cari objek",
+    autocomplete: "off",
+    spellcheck: "false",
+    oninput: (event: Event) => {
+      libState.query = (event.target as HTMLInputElement).value;
+      libState.offset = 0;
+      window.clearTimeout(libTimer);
+      libTimer = window.setTimeout(() => void loadLibrary(), 180);
+    },
+  });
+
+  const tabDefs: { key: "objects" | "favorites" | "recent"; label: string }[] = [
+    { key: "objects", label: "Objects" },
+    { key: "favorites", label: "Favorites" },
+    { key: "recent", label: "Recent" },
+  ];
+  const tabButtons = new Map<"objects" | "favorites" | "recent", HTMLButtonElement>();
+
+  const leftPane = el(
+    "aside",
+    { class: "studio-pane studio-pane--left" },
+    el(
+      "div",
+      { class: "studio-pane-head" },
+      el("h2", { class: "panel-title", text: "Object Library" }),
+      libCount,
+    ),
+    el(
+      "div",
+      { class: "studio-tabs" },
+      ...tabDefs.map((def) => {
+        const button = el("button", {
+          class: "seg",
+          type: "button",
+          text: def.label,
+          onclick: () => {
+            libState.tab = def.key;
+            libState.offset = 0;
+            renderLibrary();
+            if (def.key === "objects") void loadLibrary();
+          },
+        });
+        tabButtons.set(def.key, button);
+        return button;
+      }),
+    ),
+    el("div", { class: "studio-lib-search" }, libSearch),
+    libList,
+    libPager,
+  );
+
+  const stage = el(
+    "section",
+    { class: "studio-stage" },
+    toolbar,
+    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay),
+  );
+
+  const hierarchyHost = el("div", { class: "studio-hierarchy" });
+  const inspectorHost = el("div", { class: "studio-inspector" });
+  const rightPane = el(
+    "aside",
+    { class: "studio-pane studio-pane--right" },
+    el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Scene Hierarchy" }), sceneLabelEl),
+    hierarchyHost,
+    inspectorHost,
+  );
+
+  const statusLeft = el("span", { class: "studio-status-item", text: "0 objek" });
+  const statusCenter = el("span", { class: "studio-status-item studio-status-item--center", text: "belum disimpan" });
+  const statusRight = el("span", { class: "studio-status-item studio-status-item--right", text: "Export: —" });
+  const footer = el("footer", { class: "studio-status" }, statusLeft, statusCenter, statusRight);
+
+  const root = el("div", { class: "studio-shell" }, leftPane, stage, rightPane, footer);
+  replace(container, root);
+
+  // --------------------------------------------------------------- utilities
+  let overlayTimer = 0;
+  function toast(text: string, tone: "info" | "ok" | "error" = "info"): void {
+    replace(overlay, el("div", { class: `viewer-toast viewer-toast--${tone}`, text }));
+    window.clearTimeout(overlayTimer);
+    overlayTimer = window.setTimeout(() => replace(overlay), 3200);
+  }
+
+  function fallbackCopy(text: string): boolean {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+
+  async function copyText(text: string, label: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label} disalin`, "ok");
+    } catch {
+      if (fallbackCopy(text)) toast(`${label} disalin`, "ok");
+      else toast("Gagal menyalin", "error");
+    }
+  }
+
+  // ----------------------------------------------------------- studio engine
+  function applySnap(): void {
+    if (!studio) return;
+    const snap: StudioSnap = prefs.snapEnabled
+      ? { translate: prefs.snapTranslate, rotate: prefs.snapRotate, scale: prefs.snapScale }
+      : { translate: null, rotate: null, scale: null };
+    studio.setSnap(snap);
+  }
+
+  function ensureStudio(): Studio3D {
+    if (studio) return studio;
+    studio = new Studio3D(
+      viewportHost,
+      async (entryName: string) => {
+        const conv = await ensureGlb(entryName);
+        if (conv.status !== "ok") {
+          throw new Error(`Konversi ${entryName}: ${conv.status}`);
+        }
+        return readGlbBytes(entryName);
+      },
+      {
+        onSelectionChange(ids: string[]) {
+          // Picking in the viewport: keep the doc, the Three selection (gizmo /
+          // outline helpers) and the panels in sync.
+          doc.selection = new Set(ids);
+          studio?.setSelection(ids);
+          refreshHierarchy();
+          refreshInspector();
+          refreshStatus();
+        },
+        onTransformStart() {
+          liveDragging = true;
+        },
+        onTransformLive(ids: string[]) {
+          for (const id of ids) {
+            const item = doc.get(id);
+            const t = studio?.readItemTransform(id);
+            if (item && t) applyTransform(item, t);
+          }
+          dirty = true;
+          updateInspectorValues();
+          refreshStatus();
+        },
+        onTransformCommit(ids: string[], label: string, before: Map<string, TransformValues>) {
+          liveDragging = false;
+          const changes: TransformChange[] = [];
+          for (const id of ids) {
+            const item = doc.get(id);
+            const prev = before.get(id);
+            if (!item || !prev) continue;
+            const after = transformOf(item);
+            if (!transformEquals(prev, after)) changes.push({ id, before: prev, after });
+          }
+          if (changes.length === 0) return;
+          history.pushApplied(new TransformCommand(doc, changes, label));
+        },
+        onError(message: string) {
+          toast(message, "error");
+        },
+      },
+    );
+    studio.setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+    studio.setAxesVisible(prefs.axesVisible);
+    studio.setMode(prefs.mode);
+    studio.setSpace(prefs.space);
+    applySnap();
+    return studio;
+  }
+
+  function syncVisuals(): void {
+    const s = ensureStudio();
+    const ids = new Set(doc.items.map((item) => item.instanceId));
+    for (const existing of s.itemIds()) {
+      if (!ids.has(existing)) s.removeItem(existing);
+    }
+    for (const item of doc.items) {
+      if (s.hasVisual(item.instanceId)) s.syncItem(item);
+      else s.addItem(item);
+    }
+    s.setSelection(Array.from(doc.selection));
+  }
+
+  const history = new History(() => {
+    doc.pruneSelection();
+    dirty = true;
+    if (!liveDragging) syncVisuals();
+    refreshAll();
+  });
+
+  // ---------------------------------------------------------------- library
+  async function refreshFavorites(): Promise<void> {
+    try {
+      libState.favorites = await loadFavoriteEntries();
+    } catch {
+      libState.favorites = [];
+    }
+    if (libState.tab === "favorites") renderLibrary();
+  }
+
+  async function loadLibrary(): Promise<void> {
+    libState.loading = true;
+    try {
+      const page = await searchLibrary(libState.query, libState.offset, LIB_PAGE_SIZE);
+      libState.items = page.items.map(toLibraryEntry);
+      libState.total = page.total;
+    } catch (error) {
+      libState.items = [];
+      libState.total = 0;
+      toast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      libState.loading = false;
+      renderLibrary();
+    }
+  }
+
+  function libraryRow(entry: LibraryEntry): HTMLElement {
+    return el(
+      "button",
+      {
+        class: "model-row studio-lib-row",
+        type: "button",
+        title: `Tambah ${entry.entryName} ke scene`,
+        onclick: () => void addEntryToScene(entry),
+      },
+      el("span", { class: "model-row-id", text: entry.modelId !== null ? `#${entry.modelId}` : "—" }),
+      el(
+        "span",
+        { class: "model-row-main" },
+        el("span", { class: "model-row-name", text: entry.modelName || entry.entryName }),
+        el(
+          "span",
+          { class: "model-row-sub" },
+          entry.modelName ? el("span", { text: truncate(entry.entryName, 26) }) : null,
+          entry.sizeBytes > 0 ? el("span", { text: formatBytes(entry.sizeBytes) }) : null,
+        ),
+      ),
+      el("span", { class: "studio-lib-add", text: "+" }),
+    );
+  }
+
+  function renderLibrary(): void {
+    for (const [key, button] of tabButtons) {
+      button.className = libState.tab === key ? "seg seg--active" : "seg";
+    }
+
+    const list =
+      libState.tab === "objects"
+        ? libState.items
+        : libState.tab === "favorites"
+          ? libState.favorites
+          : libState.recent;
+
+    const emptyText =
+      libState.tab === "objects"
+        ? libState.loading
+          ? "Memuat…"
+          : libState.query
+            ? "Tidak ada model yang cocok."
+            : "Belum ada DFF. Scan IMG dan impor IDE di Asset Importer."
+        : libState.tab === "favorites"
+          ? "Belum ada favorit. Tandai model dari 3D Explorer."
+          : "Belum ada objek terbaru.";
+
+    if (list.length === 0) {
+      replace(libList, el("div", { class: "empty-state" }, el("div", { class: "empty-text", text: emptyText })));
+    } else {
+      replace(libList, ...list.map(libraryRow));
+    }
+
+    if (libState.tab === "objects") {
+      libCount.textContent = `${formatNumber(libState.total)} DFF`;
+      const page = Math.floor(libState.offset / LIB_PAGE_SIZE) + 1;
+      const pages = Math.max(1, Math.ceil(libState.total / LIB_PAGE_SIZE));
+      replace(
+        libPager,
+        el(
+          "button",
+          {
+            class: "pager-btn",
+            type: "button",
+            title: "Halaman sebelumnya",
+            disabled: libState.offset <= 0,
+            onclick: () => {
+              libState.offset = Math.max(0, libState.offset - LIB_PAGE_SIZE);
+              void loadLibrary();
+            },
+          },
+          icon("chevronLeft", 14),
+        ),
+        el("span", { class: "pager-info", text: `${page} / ${pages}` }),
+        el(
+          "button",
+          {
+            class: "pager-btn",
+            type: "button",
+            title: "Halaman berikutnya",
+            disabled: libState.offset + LIB_PAGE_SIZE >= libState.total,
+            onclick: () => {
+              libState.offset += LIB_PAGE_SIZE;
+              void loadLibrary();
+            },
+          },
+          icon("chevronRight", 14),
+        ),
+      );
+    } else if (libState.tab === "favorites") {
+      libCount.textContent = `${libState.favorites.length} favorit`;
+      replace(libPager);
+    } else {
+      libCount.textContent = `${libState.recent.length} terakhir`;
+      replace(
+        libPager,
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Bersihkan recent",
+          onclick: () => {
+            clearRecent();
+            libState.recent = [];
+            renderLibrary();
+          },
+        }),
+      );
+    }
+  }
+
+  // -------------------------------------------------------- scene mutations
+  function nextSpawn(): [number, number, number] {
+    const target = studio ? studio.viewTargetGta() : [0, 0, 0];
+    const k = spawnCounter;
+    spawnCounter += 1;
+    const radius = 2 + (k % 24) * 0.75;
+    const angle = k * 2.399963229728653;
+    return [
+      Math.round((target[0] + Math.cos(angle) * radius) * 100) / 100,
+      Math.round((target[1] + Math.sin(angle) * radius) * 100) / 100,
+      target[2],
+    ];
+  }
+
+  function createItemFromEntry(entry: LibraryEntry, position?: [number, number, number]): SceneItem {
+    const [x, y, z] = position ?? nextSpawn();
+    return {
+      instanceId: newInstanceId(),
+      instanceName: doc.uniqueName(entry.modelName || entry.entryName),
+      entryName: entry.entryName,
+      modelId: entry.modelId,
+      modelName: entry.modelName,
+      x,
+      y,
+      z,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      sx: 1,
+      sy: 1,
+      sz: 1,
+      visible: true,
+      group: "",
+    };
+  }
+
+  async function addEntryToScene(entry: LibraryEntry, position?: [number, number, number]): Promise<string> {
+    const item = createItemFromEntry(entry, position);
+    const index = doc.items.length;
+    history.execute(new AddItemsCommand(doc, [{ item, index }]));
+    libState.recent = pushRecent(entry);
+    if (libState.tab === "recent") renderLibrary();
+    void ensureDetails(entry.entryName).then(() => {
+      if (doc.selection.has(item.instanceId)) refreshInspector();
+    });
+    return item.instanceId;
+  }
+
+  function ensureDetails(entryName: string): Promise<ModelDetails | null> {
+    const cached = detailCache.get(entryName);
+    if (cached) return Promise.resolve(cached);
+    const pending = detailPromises.get(entryName);
+    if (pending) return pending;
+    const promise = modelDetails(entryName)
+      .then((details) => {
+        detailCache.set(entryName, details);
+        return details;
+      })
+      .catch(() => null)
+      .finally(() => {
+        detailPromises.delete(entryName);
+      });
+    detailPromises.set(entryName, promise);
+    return promise;
+  }
+
+  function selectedIds(): string[] {
+    return doc.items.filter((item) => doc.selection.has(item.instanceId)).map((item) => item.instanceId);
+  }
+
+  function selectIds(ids: string[], additive = false): void {
+    if (additive) {
+      const next = new Set(doc.selection);
+      for (const id of ids) {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      doc.selection = next;
+    } else {
+      doc.selection = new Set(ids);
+    }
+    ensureStudio().setSelection(Array.from(doc.selection));
+    refreshHierarchy();
+    refreshInspector();
+    refreshStatus();
+  }
+
+  // ------------------------------------------------------ selection actions
+  function duplicateSelection(): void {
+    const items = doc.selectedItems();
+    if (items.length === 0) return;
+    const base = doc.items.length;
+    const cloneIds: string[] = [];
+    const entries: IndexedItem[] = items.map((item, i) => {
+      const clone: SceneItem = {
+        ...item,
+        instanceId: newInstanceId(),
+        instanceName: doc.uniqueName(item.instanceName),
+        x: item.x + 2,
+        y: item.y + 2,
+      };
+      cloneIds.push(clone.instanceId);
+      return { item: clone, index: base + i };
+    });
+    history.execute(new AddItemsCommand(doc, entries));
+    // A duplicate selects the new copies (not the originals), like a DCC tool.
+    doc.selection = new Set(cloneIds);
+    ensureStudio().setSelection(cloneIds);
+    refreshHierarchy();
+    refreshInspector();
+    refreshStatus();
+    toast(`${entries.length} objek diduplikasi`, "ok");
+  }
+
+  function deleteSelection(): void {
+    const ids = selectedIds();
+    if (ids.length === 0) return;
+    const entries: IndexedItem[] = ids
+      .map((id) => ({ item: doc.get(id) as SceneItem, index: doc.indexOf(id) }))
+      .filter((e) => Boolean(e.item));
+    history.execute(new RemoveItemsCommand(doc, entries));
+    toast(`${entries.length} objek dihapus`, "ok");
+  }
+
+  function groupSelection(): void {
+    const items = doc.selectedItems();
+    if (items.length < 2) {
+      toast("Pilih minimal 2 objek untuk grup", "info");
+      return;
+    }
+    const used = new Set(doc.items.map((item) => item.group).filter(Boolean));
+    let n = 1;
+    while (used.has(`Group ${n}`)) n += 1;
+    const name = `Group ${n}`;
+    const changes = items.map((item) => ({ id: item.instanceId, before: item.group, after: name }));
+    history.execute(new GroupCommand(doc, changes, `Group ${items.length} objek → ${name}`));
+    toast(`Dibuat ${name}`, "ok");
+  }
+
+  function ungroupSelection(): void {
+    const items = doc.selectedItems().filter((item) => item.group !== "");
+    if (items.length === 0) {
+      toast("Tidak ada objek bergrup yang dipilih", "info");
+      return;
+    }
+    const changes = items.map((item) => ({ id: item.instanceId, before: item.group, after: "" }));
+    history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
+  }
+
+  function toggleVisibility(id: string): void {
+    const item = doc.get(id);
+    if (!item) return;
+    history.execute(
+      new VisibilityCommand(
+        doc,
+        [{ id, before: item.visible, after: !item.visible }],
+        `${item.visible ? "Sembunyikan" : "Tampilkan"} ${item.instanceName}`,
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------- hierarchy
+  async function renameItem(id: string): Promise<void> {
+    const item = doc.get(id);
+    if (!item) return;
+    const value = await promptText({
+      title: "Rename Instance",
+      label: "Nama instance",
+      value: item.instanceName,
+      confirmLabel: "Rename",
+      validate: (v) => (v.trim() ? null : "Nama tidak boleh kosong"),
+    });
+    if (value === null) return;
+    const next = value.trim();
+    if (next === item.instanceName) return;
+    history.execute(new RenameCommand(doc, id, item.instanceName, next));
+  }
+
+  function hierarchyRow(item: SceneItem, grouped: boolean): HTMLElement {
+    const active = doc.selection.has(item.instanceId);
+    return el(
+      "div",
+      {
+        class: `studio-tree-row${active ? " studio-tree-row--active" : ""}${grouped ? " studio-tree-row--grouped" : ""}`,
+        role: "button",
+        tabindex: 0,
+        title: `${item.instanceName} · ${item.entryName}`,
+        onclick: (event: MouseEvent) => selectIds([item.instanceId], event.ctrlKey || event.shiftKey || event.metaKey),
+        ondblclick: () => void renameItem(item.instanceId),
+      },
+      el("button", {
+        class: "studio-eye",
+        type: "button",
+        title: item.visible ? "Sembunyikan di viewport" : "Tampilkan di viewport",
+        text: item.visible ? "◉" : "○",
+        onclick: (event: MouseEvent) => {
+          event.stopPropagation();
+          toggleVisibility(item.instanceId);
+        },
+      }),
+      el("span", { class: "studio-tree-id", text: item.modelId !== null ? `#${item.modelId}` : "#—" }),
+      el("span", { class: "studio-tree-name", text: truncate(item.instanceName, 22) }),
+      el(
+        "span",
+        { class: "studio-tree-actions" },
+        el("button", {
+          class: "studio-mini",
+          type: "button",
+          title: "Rename",
+          text: "✎",
+          onclick: (event: MouseEvent) => {
+            event.stopPropagation();
+            void renameItem(item.instanceId);
+          },
+        }),
+        el("button", {
+          class: "studio-mini",
+          type: "button",
+          title: "Duplicate",
+          text: "⧉",
+          onclick: (event: MouseEvent) => {
+            event.stopPropagation();
+            selectIds([item.instanceId]);
+            duplicateSelection();
+          },
+        }),
+        el("button", {
+          class: "studio-mini",
+          type: "button",
+          title: "Hapus",
+          text: "✕",
+          onclick: (event: MouseEvent) => {
+            event.stopPropagation();
+            selectIds([item.instanceId]);
+            deleteSelection();
+          },
+        }),
+      ),
+    );
+  }
+
+  function refreshHierarchy(): void {
+    if (doc.items.length === 0) {
+      replace(
+        hierarchyHost,
+        el(
+          "div",
+          { class: "studio-tree-empty" },
+          el("div", { class: "empty-text", text: "Scene kosong. Klik objek di Object Library untuk menambahkan." }),
+        ),
+      );
+      return;
+    }
+    const blocks: HTMLElement[] = [];
+    const groups = new Map<string, SceneItem[]>();
+    for (const item of doc.items) {
+      const key = item.group || "";
+      const bucket = groups.get(key);
+      if (bucket) bucket.push(item);
+      else groups.set(key, [item]);
+    }
+    for (const [group, items] of groups) {
+      if (group) {
+        blocks.push(
+          el(
+            "div",
+            { class: "studio-group-head" },
+            el("span", { class: "studio-group-name", text: truncate(group, 28) }),
+            el("span", { class: "panel-hint", text: `${items.length}` }),
+          ),
+        );
+      }
+      for (const item of items) {
+        blocks.push(hierarchyRow(item, Boolean(group)));
+      }
+    }
+    replace(hierarchyHost, el("div", { class: "studio-tree" }, ...blocks));
+  }
+
+  // --------------------------------------------------------------- inspector
+  let inspectorCurrentLine: HTMLElement | null = null;
+
+  function roundDisplay(value: number): string {
+    const rounded = Math.round(value * 1000) / 1000;
+    return String(rounded === 0 ? 0 : rounded);
+  }
+
+  function commitField(id: string, key: keyof TransformValues, input: HTMLInputElement): void {
+    const item = doc.get(id);
+    if (!item) return;
+    const raw = Number(input.value);
+    let value = Number.isFinite(raw) ? raw : item[key];
+    if ((key === "sx" || key === "sy" || key === "sz") && Math.abs(value) < 0.001) {
+      value = 0.001;
+    }
+    const before = transformOf(item);
+    if (almostEqual(before[key], value)) {
+      input.value = roundDisplay(item[key]);
+      return;
+    }
+    const after: TransformValues = { ...before, [key]: value };
+    history.execute(
+      new TransformCommand(doc, [{ id, before, after }], `Ubah ${key.toUpperCase()} ${item.instanceName}`),
+    );
+  }
+
+  function resetFields(item: SceneItem, keys: (keyof TransformValues)[]): void {
+    const before = transformOf(item);
+    const after: TransformValues = { ...before };
+    for (const key of keys) {
+      after[key] = key.startsWith("s") ? 1 : 0;
+    }
+    if (transformEquals(before, after)) return;
+    history.execute(
+      new TransformCommand(doc, [{ id: item.instanceId, before, after }], `Reset ${keys.join("/")} ${item.instanceName}`),
+    );
+  }
+
+  function updateInspectorValues(): void {
+    const selected = doc.selectedItems();
+    if (selected.length !== 1) return;
+    const item = selected[0];
+    for (const field of TRANSFORM_FIELDS) {
+      const input = inspectorInputs[field.key];
+      if (input && document.activeElement !== input) {
+        input.value = roundDisplay(item[field.key]);
+      }
+    }
+    if (inspectorCurrentLine) {
+      inspectorCurrentLine.textContent = `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`;
+    }
+  }
+
+  function refreshInspector(): void {
+    inspectorInputs = {};
+    inspectorCurrentLine = null;
+    const selected = doc.selectedItems();
+
+    if (selected.length === 0) {
+      replace(
+        inspectorHost,
+        el(
+          "section",
+          { class: "inspector-block" },
+          el("h3", { class: "inspector-title", text: "Selected Object Inspector" }),
+          el("div", {
+            class: "inspector-empty",
+            text: "Belum ada objek terpilih. Klik objek di viewport atau hierarchy.",
+          }),
+        ),
+      );
+      return;
+    }
+
+    if (selected.length > 1) {
+      const names = selected.slice(0, 6).map((item) => item.instanceName).join(", ");
+      replace(
+        inspectorHost,
+        el(
+          "section",
+          { class: "inspector-block" },
+          el("h3", { class: "inspector-title", text: `Multi-selection (${selected.length})` }),
+          el("div", { class: "inspector-empty", text: names + (selected.length > 6 ? ", …" : "") }),
+          el(
+            "div",
+            { class: "studio-btn-row" },
+            el("button", { class: "btn btn--compact", type: "button", text: "Group", onclick: groupSelection }),
+            el("button", { class: "btn btn--compact", type: "button", text: "Ungroup", onclick: ungroupSelection }),
+            el("button", { class: "btn btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
+            el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
+          ),
+        ),
+      );
+      return;
+    }
+
+    const item = selected[0];
+    const inputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+    const fieldRows = TRANSFORM_FIELDS.map((field) => {
+      const input = el("input", {
+        class: "input input--compact studio-num",
+        type: "number",
+        step: field.group === "rot" ? "1" : "0.01",
+        value: roundDisplay(item[field.key]),
+        "aria-label": `${field.label} ${item.instanceName}`,
+        onchange: () => commitField(item.instanceId, field.key, input),
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") input.blur();
+        },
+      });
+      inputs[field.key] = input;
+      return el("label", { class: "studio-field" }, el("span", { text: field.label }), input);
+    });
+    inspectorInputs = inputs;
+
+    const headerSection = el(
+      "section",
+      { class: "inspector-block studio-inspector-head" },
+      el("h3", { class: "inspector-title", text: "Selected Object" }),
+      el(
+        "label",
+        { class: "studio-field studio-field--wide" },
+        el("span", { text: "Nama" }),
+        el("input", {
+          class: "input input--compact",
+          type: "text",
+          value: item.instanceName,
+          "aria-label": "Nama instance",
+          onchange: (event: Event) => {
+            const input = event.target as HTMLInputElement;
+            const next = input.value.trim();
+            if (!next) {
+              input.value = item.instanceName;
+              return;
+            }
+            if (next !== item.instanceName) {
+              history.execute(new RenameCommand(doc, item.instanceId, item.instanceName, next));
+            }
+          },
+        }),
+      ),
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", onclick: groupSelection }),
+        el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
+      ),
+    );
+
+    const transformSection = el(
+      "section",
+      { class: "inspector-block" },
+      el("h3", { class: "inspector-title", text: "Transform (GTA / SA-MP)" }),
+      el("div", { class: "studio-grid-3" }, ...fieldRows),
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset rotasi",
+          onclick: () => resetFields(item, ["rx", "ry", "rz"]),
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset skala",
+          onclick: () => resetFields(item, ["sx", "sy", "sz"]),
+        }),
+      ),
+      el("div", {
+        class: "inspector-empty",
+        text: "Rotasi derajat urutan ZXY (SA-MP). Skala hanya preview — tidak ada padanannya di Pawn.",
+      }),
+    );
+
+    // Model information: DB metadata first, GLB template stats as fallback.
+    const details = detailCache.get(item.entryName);
+    const stats = studio?.templateStats(item.entryName) ?? null;
+    const unknown = (value: unknown): string =>
+      value === null || value === undefined || value === "" ? "Unknown" : String(value);
+    const countText = (db: number | null | undefined, fallback: number | null | undefined): string =>
+      typeof db === "number"
+        ? formatNumber(db)
+        : typeof fallback === "number"
+          ? formatNumber(fallback)
+          : "Unknown";
+
+    const kv = (label: string, value: string): HTMLElement =>
+      el("div", { class: "inspector-row" }, el("dt", { text: label }), el("dd", { text: value }));
+
+    const currentLine = el("dd", {
+      text: `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`,
+    });
+    inspectorCurrentLine = currentLine;
+
+    const modelSection = el(
+      "section",
+      { class: "inspector-block" },
+      el("h3", { class: "inspector-title", text: "Model Information" }),
+      el(
+        "dl",
+        { class: "studio-kv" },
+        kv("Model ID", item.modelId !== null ? `#${item.modelId}` : "Unknown"),
+        kv("Model name", item.modelName || unknown(details?.modelName)),
+        kv("DFF file", item.entryName),
+        kv("TXD file", unknown(details?.txdName)),
+        kv("Vertices", countText(details?.vertexCount, stats?.vertices)),
+        kv("Triangles", countText(details?.triangleCount, stats?.triangles)),
+        kv("Materials", countText(details?.materialCount, stats?.materials)),
+        kv("Textures", countText(details?.textureCount, stats?.textures)),
+        kv("Dimensions", details?.dimensions ? fmtVec(details.dimensions) : "Unknown"),
+        kv("Group", item.group || "—"),
+        kv("Visible", item.visible ? "ya" : "tidak"),
+        kv("Original transform", "0.00, 0.00, 0.00 · rot 0.00, 0.00, 0.00 (asset frame, Z-up)"),
+        el("div", { class: "inspector-row" }, el("dt", { text: "Current transform" }), currentLine),
+      ),
+    );
+
+    if (!details) {
+      void ensureDetails(item.entryName).then(() => {
+        if (doc.selection.size === 1 && doc.selection.has(item.instanceId)) {
+          refreshInspector();
+        }
+      });
+    }
+
+    replace(inspectorHost, headerSection, transformSection, modelSection);
+  }
+
+  // -------------------------------------------------------------- persistence
+  function applySceneDetail(detail: SceneDetail): void {
+    doc.replaceAll(detail.objects.map(itemFromRow));
+    doc.selection.clear();
+    history.clear();
+    sceneMeta = {
+      id: detail.id,
+      name: detail.name,
+      description: detail.description,
+      objectCount: detail.objectCount,
+      createdAt: detail.createdAt,
+      updatedAt: detail.updatedAt,
+    };
+    sceneName = detail.name;
+    dirty = false;
+    lastExportPath = null;
+    rememberSceneId(detail.id);
+    syncVisuals();
+    ensureStudio().frameSelection();
+    refreshAll();
+  }
+
+  async function saveScene(): Promise<boolean> {
+    ensureStudio();
+    if (!sceneMeta) return saveSceneAs();
+    try {
+      const summary = await sceneSave(sceneMeta.id, doc.toRows());
+      sceneMeta = summary;
+      sceneName = summary.name;
+      dirty = false;
+      rememberSceneId(summary.id);
+      refreshAll();
+      toast(`Scene "${summary.name}" tersimpan (${summary.objectCount} objek)`, "ok");
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    }
+  }
+
+  async function saveSceneAs(): Promise<boolean> {
+    const suggested = sceneMeta ? `${sceneMeta.name} copy` : sceneName;
+    const name = await promptText({
+      title: "Save Scene As",
+      label: "Nama scene",
+      value: suggested,
+      confirmLabel: "Simpan",
+      validate: (value) => (value.trim() ? null : "Nama tidak boleh kosong"),
+    });
+    if (name === null) return false;
+    try {
+      const created = await sceneCreate(name.trim(), "");
+      const saved = await sceneSave(created.id, doc.toRows());
+      sceneMeta = saved;
+      sceneName = saved.name;
+      dirty = false;
+      rememberSceneId(saved.id);
+      refreshAll();
+      toast(`Tersimpan sebagai "${saved.name}"`, "ok");
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    }
+  }
+
+  async function newSceneFlow(): Promise<void> {
+    if (dirty) {
+      const ok = await confirmAction({
+        title: "Scene baru",
+        message: "Ada perubahan yang belum disimpan. Buang perubahan dan buat scene baru?",
+        confirmLabel: "Buang & Baru",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    doc.replaceAll([]);
+    doc.selection.clear();
+    history.clear();
+    sceneMeta = null;
+    sceneName = "Untitled Scene";
+    dirty = false;
+    lastExportPath = null;
+    spawnCounter = 0;
+    rememberSceneId(null);
+    syncVisuals();
+    ensureStudio().frameSelection();
+    refreshAll();
+    toast("Scene baru dibuat", "info");
+  }
+
+  async function loadSceneById(id: number): Promise<boolean> {
+    try {
+      const detail = await sceneLoad(id);
+      applySceneDetail(detail);
+      toast(`Scene "${detail.name}" dibuka`, "ok");
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    }
+  }
+
+  async function bootstrapScene(): Promise<void> {
+    const remembered = lastSceneId();
+    if (remembered !== null) {
+      try {
+        const detail = await sceneLoad(remembered);
+        applySceneDetail(detail);
+        return;
+      } catch {
+        // Scene was deleted outside the app — fall through to the next option.
+        rememberSceneId(null);
+      }
+    }
+    try {
+      const scenes = await sceneList();
+      if (scenes.length > 0) {
+        const detail = await sceneLoad(scenes[0].id);
+        applySceneDetail(detail);
+        return;
+      }
+    } catch {
+      // ignore: start with an empty unsaved scene
+    }
+    refreshAll();
+  }
+
+  // ----------------------------------------------------------- scene manager
+  function openSceneManager(): void {
+    const body = el("div", { class: "studio-scene-manager" });
+    const handle = openModal({ title: "Scenes", body, width: 760 });
+    void renderSceneManager(handle);
+  }
+
+  async function renderSceneManager(handle: ModalHandle): Promise<void> {
+    let scenes: SceneSummary[] = [];
+    try {
+      scenes = await sceneList();
+    } catch (error) {
+      setModalBody(handle, el("div", { class: "modal-text", text: error instanceof Error ? error.message : String(error) }));
+      return;
+    }
+
+    const rows = scenes.map((scene) => {
+      const isCurrent = sceneMeta?.id === scene.id;
+      return el(
+        "div",
+        { class: `studio-scene-row${isCurrent ? " studio-scene-row--active" : ""}` },
+        el(
+          "div",
+          { class: "studio-scene-info" },
+          el(
+            "div",
+            { class: "studio-scene-name" },
+            scene.name,
+            isCurrent ? el("span", { class: "badge badge--ok", text: "aktif" }) : null,
+          ),
+          el("div", {
+            class: "studio-scene-meta",
+            text: `${formatNumber(scene.objectCount)} objek · diubah ${formatTimestamp(scene.updatedAt)}`,
+          }),
+        ),
+        el(
+          "div",
+          { class: "studio-btn-row" },
+          el("button", {
+            class: "btn btn--accent btn--compact",
+            type: "button",
+            text: "Buka",
+            onclick: () => {
+              void (async () => {
+                if (dirty && !isCurrent) {
+                  const ok = await confirmAction({
+                    title: "Buka scene",
+                    message: "Perubahan yang belum disimpan akan dibuang. Lanjutkan?",
+                    confirmLabel: "Buang & Buka",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                }
+                handle.close();
+                await loadSceneById(scene.id);
+              })();
+            },
+          }),
+          el("button", {
+            class: "btn btn--compact",
+            type: "button",
+            text: "Rename",
+            onclick: () => {
+              void (async () => {
+                const name = await promptText({
+                  title: "Rename Scene",
+                  label: "Nama scene",
+                  value: scene.name,
+                  confirmLabel: "Rename",
+                  validate: (v) => (v.trim() ? null : "Nama tidak boleh kosong"),
+                });
+                if (name === null) return;
+                try {
+                  const updated = await sceneRename(scene.id, name.trim());
+                  if (sceneMeta?.id === scene.id) {
+                    sceneMeta = updated;
+                    sceneName = updated.name;
+                    refreshAll();
+                  }
+                  await renderSceneManager(handle);
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : String(error), "error");
+                }
+              })();
+            },
+          }),
+          el("button", {
+            class: "btn btn--compact",
+            type: "button",
+            text: "Duplikat",
+            onclick: () => {
+              void (async () => {
+                try {
+                  const copy = await sceneDuplicate(scene.id);
+                  toast(`Scene "${copy.name}" dibuat`, "ok");
+                  await renderSceneManager(handle);
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : String(error), "error");
+                }
+              })();
+            },
+          }),
+          el("button", {
+            class: "btn btn--danger btn--compact",
+            type: "button",
+            text: "Hapus",
+            onclick: () => {
+              void (async () => {
+                const ok = await confirmAction({
+                  title: "Hapus scene",
+                  message: `Hapus scene "${scene.name}" beserta ${scene.objectCount} objeknya? Tindakan ini permanen.`,
+                  confirmLabel: "Hapus",
+                  danger: true,
+                });
+                if (!ok) return;
+                try {
+                  await sceneDelete(scene.id);
+                  if (sceneMeta?.id === scene.id) {
+                    handle.close();
+                    dirty = false;
+                    await newSceneFlow();
+                    return;
+                  }
+                  await renderSceneManager(handle);
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : String(error), "error");
+                }
+              })();
+            },
+          }),
+        ),
+      );
+    });
+
+    const newButton = el(
+      "button",
+      {
+        class: "btn btn--accent btn--compact",
+        type: "button",
+        text: "+ Scene baru",
+        onclick: () => {
+          void (async () => {
+            const name = await promptText({
+              title: "Scene Baru",
+              label: "Nama scene",
+              value: sceneName === "Untitled Scene" ? "Scene Baru" : sceneName,
+              confirmLabel: "Buat",
+              validate: (v) => (v.trim() ? null : "Nama tidak boleh kosong"),
+            });
+            if (name === null) return;
+            try {
+              const created = await sceneCreate(name.trim(), "");
+              handle.close();
+              if (dirty) {
+                dirty = false;
+              }
+              await loadSceneById(created.id);
+            } catch (error) {
+              toast(error instanceof Error ? error.message : String(error), "error");
+            }
+          })();
+        },
+      },
+    );
+
+    setModalBody(
+      handle,
+      rows.length > 0
+        ? el("div", { class: "studio-scene-list" }, ...rows)
+        : el("div", { class: "modal-text", text: "Belum ada scene tersimpan di database." }),
+      el("div", { class: "studio-btn-row studio-scene-new" }, newButton),
+    );
+  }
+
+
+  // ----------------------------------------------------------- pawn exporter
+  function buildExportItems(scope: "all" | "selected"): PawnExportItem[] {
+    const source = scope === "selected" ? doc.selectedItems() : doc.items;
+    return source.map((item) => ({
+      instanceId: item.instanceId,
+      instanceName: item.instanceName,
+      modelId: item.modelId,
+      modelName: item.modelName,
+      x: item.x,
+      y: item.y,
+      z: item.z,
+      rx: item.rx,
+      ry: item.ry,
+      rz: item.rz,
+      sx: item.sx,
+      sy: item.sy,
+      sz: item.sz,
+      visible: item.visible,
+      groupName: item.group,
+      entryName: item.entryName,
+    }));
+  }
+
+  function openExportDialog(): void {
+    if (doc.items.length === 0) {
+      toast("Scene masih kosong — tidak ada yang diekspor", "info");
+      return;
+    }
+
+    const state = {
+      scope: (doc.selection.size > 0 ? "selected" : "all") as "all" | "selected",
+      target: "streamer" as PawnTarget,
+      precision: 3,
+      comments: true,
+      groupComments: true,
+      playerId: 0,
+      drawDistance: 0,
+      worldId: -1,
+      interiorId: -1,
+      streamerPlayerId: -1,
+      streamDistance: 300,
+      streamerDrawDistance: 0,
+      areaId: -1,
+      priority: 0,
+    };
+    let lastResult: PawnExportResult | null = null;
+    const preview = el("pre", { class: "pawn-output studio-export-preview" });
+    const summary = el("div", { class: "studio-export-summary" });
+    const warningHost = el("div", { class: "studio-export-warnings" });
+
+    const update = (): void => {
+      const options: PawnExportOptions = {
+        target: state.target,
+        precision: state.precision,
+        comments: state.comments,
+        groupComments: state.groupComments,
+        sceneName: sceneMeta?.name ?? sceneName,
+        playerId: state.playerId,
+        drawDistance: state.drawDistance,
+        worldId: state.worldId,
+        interiorId: state.interiorId,
+        streamerPlayerId: state.streamerPlayerId,
+        streamDistance: state.streamDistance,
+        streamerDrawDistance: state.streamerDrawDistance,
+        areaId: state.areaId,
+        priority: state.priority,
+      };
+      lastResult = exportPawn(buildExportItems(state.scope), options);
+      preview.textContent = lastResult.code;
+      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan skala`;
+      replace(
+        warningHost,
+        ...lastResult.skipped.map((s) =>
+          el("div", {
+            class: "studio-warning",
+            text: `Dilewati: ${s.instanceName || s.instanceId} (${s.entryName}) — ${s.reason}`,
+          }),
+        ),
+        ...lastResult.warnings.map((w) => el("div", { class: "studio-warning studio-warning--scale", text: w })),
+      );
+    };
+
+    const num = (
+      label: string,
+      value: number,
+      onChange: (v: number) => void,
+      opts: { step?: string; min?: string; integer?: boolean } = {},
+    ): HTMLElement => {
+      const input = el("input", {
+        class: "input input--compact studio-num",
+        type: "number",
+        step: opts.step ?? "1",
+        min: opts.min,
+        value: String(value),
+        "aria-label": label,
+      });
+      input.addEventListener("change", () => {
+        const raw = Number(input.value);
+        const next = Number.isFinite(raw) ? (opts.integer ? Math.trunc(raw) : raw) : value;
+        onChange(next);
+        update();
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), input);
+    };
+
+    const select = (
+      label: string,
+      value: string,
+      options: { value: string; label: string }[],
+      onChange: (v: string) => void,
+    ): HTMLElement => {
+      const sel = el(
+        "select",
+        { class: "select select--compact", "aria-label": label },
+        ...options.map((o) => el("option", { value: o.value, text: o.label, selected: o.value === value })),
+      );
+      sel.addEventListener("change", () => {
+        onChange(sel.value);
+        update();
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), sel);
+    };
+
+    const check = (label: string, value: boolean, onChange: (v: boolean) => void): HTMLElement => {
+      const box = el("input", { type: "checkbox", checked: value, "aria-label": label });
+      box.addEventListener("change", () => {
+        onChange(box.checked);
+        update();
+      });
+      return el("label", { class: "studio-check" }, box, el("span", { text: label }));
+    };
+
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el(
+        "div",
+        { class: "studio-grid-2" },
+        select(
+          "Scope",
+          state.scope,
+          [
+            { value: "all", label: "Semua objek scene" },
+            { value: "selected", label: `Objek terpilih (${doc.selection.size})` },
+          ],
+          (v) => {
+            state.scope = v === "selected" ? "selected" : "all";
+          },
+        ),
+        select(
+          "Target fungsi",
+          state.target,
+          (Object.keys(TARGET_LABELS) as PawnTarget[]).map((t) => ({ value: t, label: TARGET_LABELS[t] })),
+          (v) => {
+            state.target = v as PawnTarget;
+          },
+        ),
+        num(
+          "Presisi desimal (0–6)",
+          state.precision,
+          (v) => {
+            state.precision = Math.max(0, Math.min(6, Math.round(v)));
+          },
+          { min: "0", step: "1", integer: true },
+        ),
+        num(
+          "playerid (CreatePlayerObject)",
+          state.playerId,
+          (v) => {
+            state.playerId = v;
+          },
+          { integer: true },
+        ),
+        num(
+          "DrawDistance (CreateObject)",
+          state.drawDistance,
+          (v) => {
+            state.drawDistance = v;
+          },
+          { min: "0", step: "10" },
+        ),
+      ),
+      el(
+        "div",
+        { class: "studio-grid-3" },
+        num("World ID", state.worldId, (v) => { state.worldId = v; }, { integer: true }),
+        num("Interior ID", state.interiorId, (v) => { state.interiorId = v; }, { integer: true }),
+        num("Player ID (streamer)", state.streamerPlayerId, (v) => { state.streamerPlayerId = v; }, { integer: true }),
+        num("Stream distance", state.streamDistance, (v) => { state.streamDistance = v; }, { min: "0", step: "10" }),
+        num(
+          "Draw distance (streamer)",
+          state.streamerDrawDistance,
+          (v) => { state.streamerDrawDistance = v; },
+          { min: "0", step: "10" },
+        ),
+        num("Area ID", state.areaId, (v) => { state.areaId = v; }, { integer: true }),
+        num("Priority", state.priority, (v) => { state.priority = v; }, { integer: true }),
+      ),
+      el(
+        "div",
+        { class: "studio-checks" },
+        check("Komentar nama objek", state.comments, (v) => {
+          state.comments = v;
+        }),
+        check("Komentar grup", state.groupComments, (v) => {
+          state.groupComments = v;
+        }),
+      ),
+      summary,
+      warningHost,
+      preview,
+    );
+
+    const actions = [
+      el("button", { class: "btn", type: "button", text: "Tutup", onclick: () => handle.close() }),
+      el("button", {
+        class: "btn",
+        type: "button",
+        text: "Copy Pawn code",
+        onclick: () => void copyText(preview.textContent ?? "", "Pawn code"),
+      }),
+      el("button", {
+        class: "btn btn--accent",
+        type: "button",
+        text: "Export .pwn",
+        onclick: () => {
+          void (async () => {
+            if (!lastResult) return;
+            const fileName = `${safeFileName(sceneMeta?.name ?? sceneName)}.pwn`;
+            try {
+              const path = await exportPawnFile(fileName, lastResult.code);
+              lastExportPath = path;
+              refreshStatus();
+              toast(`Export tersimpan: ${path}`, "ok");
+            } catch (error) {
+              toast(error instanceof Error ? error.message : String(error), "error");
+            }
+          })();
+        },
+      }),
+    ];
+
+    const handle = openModal({ title: "Export Pawn", body, actions, width: 840 });
+    update();
+  }
+
+  // ----------------------------------------------------------------- toolbar
+  function segButton(label: string, active: boolean, title: string, onClick: () => void): HTMLButtonElement {
+    return el("button", {
+      class: active ? "seg seg--active" : "seg",
+      type: "button",
+      title,
+      text: label,
+      onclick: onClick,
+    });
+  }
+
+  function setMode(mode: GizmoMode): void {
+    prefs.mode = mode;
+    savePrefs(prefs);
+    ensureStudio().setMode(mode);
+    refreshToolbar();
+  }
+
+  function setSpace(space: TransformSpaceMode): void {
+    prefs.space = space;
+    savePrefs(prefs);
+    ensureStudio().setSpace(space);
+    refreshToolbar();
+  }
+
+  function snapNum(label: string, value: number, title: string, onCommit: (v: number) => void): HTMLElement {
+    const input = el("input", {
+      class: "input input--compact studio-snap-num",
+      type: "number",
+      step: "any",
+      min: "0",
+      value: String(value),
+      title,
+      "aria-label": title,
+    });
+    input.addEventListener("change", () => {
+      const next = Number(input.value);
+      if (Number.isFinite(next) && next > 0) {
+        onCommit(next);
+        savePrefs(prefs);
+        applySnap();
+      } else {
+        input.value = String(value);
+      }
+    });
+    return el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: label }), input);
+  }
+
+  const CAMERA_PRESETS: [StudioCameraPreset, string][] = [
+    ["front", "Front"],
+    ["back", "Back"],
+    ["left", "Left"],
+    ["right", "Right"],
+    ["top", "Top"],
+    ["bottom", "Bottom"],
+    ["iso", "Iso"],
+  ];
+
+  function refreshToolbar(): void {
+    const row1 = el(
+      "div",
+      { class: "control-row" },
+      el("span", { class: "control-label", text: "Gizmo" }),
+      el(
+        "div",
+        { class: "segmented" },
+        segButton("Move · W", prefs.mode === "translate", "Mode pindah (W)", () => setMode("translate")),
+        segButton("Rotate · E", prefs.mode === "rotate", "Mode rotasi (E)", () => setMode("rotate")),
+        segButton("Scale · R", prefs.mode === "scale", "Mode skala (R)", () => setMode("scale")),
+      ),
+      el("span", { class: "control-label", text: "Space" }),
+      el(
+        "div",
+        { class: "segmented" },
+        segButton("World", prefs.space === "world", "Sumbu world", () => setSpace("world")),
+        segButton("Local", prefs.space === "local", "Sumbu lokal objek", () => setSpace("local")),
+      ),
+      el("span", { class: "control-label", text: "Snap" }),
+      segButton(prefs.snapEnabled ? "On" : "Off", prefs.snapEnabled, "Aktif/nonaktifkan snapping", () => {
+        prefs.snapEnabled = !prefs.snapEnabled;
+        savePrefs(prefs);
+        applySnap();
+        refreshToolbar();
+      }),
+      snapNum("POS", prefs.snapTranslate, "Snap posisi (unit)", (v) => {
+        prefs.snapTranslate = v;
+      }),
+      snapNum("ROT", prefs.snapRotate, "Snap rotasi (derajat)", (v) => {
+        prefs.snapRotate = v;
+      }),
+      snapNum("SCL", prefs.snapScale, "Snap skala", (v) => {
+        prefs.snapScale = v;
+      }),
+    );
+
+    const gridSizeSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Ukuran grid",
+        onchange: (event: Event) => {
+          prefs.gridSize = Number((event.target as HTMLSelectElement).value);
+          savePrefs(prefs);
+          ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+        },
+      },
+      ...[25, 50, 100, 200, 500].map((size) =>
+        el("option", { value: String(size), text: `${size} m`, selected: size === prefs.gridSize }),
+      ),
+    );
+
+    const gridStepSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Skala grid",
+        onchange: (event: Event) => {
+          prefs.gridStep = Number((event.target as HTMLSelectElement).value);
+          savePrefs(prefs);
+          ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+        },
+      },
+      ...[0.5, 1, 2, 5, 10].map((step) =>
+        el("option", { value: String(step), text: `${step} m`, selected: step === prefs.gridStep }),
+      ),
+    );
+
+    const row2 = el(
+      "div",
+      { class: "control-row" },
+      segButton("Grid", prefs.gridVisible, "Tampilkan / sembunyikan grid", () => {
+        prefs.gridVisible = !prefs.gridVisible;
+        savePrefs(prefs);
+        ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+        refreshToolbar();
+      }),
+      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "SIZE" }), gridSizeSel),
+      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "STEP" }), gridStepSel),
+      segButton("Axes", prefs.axesVisible, "Tampilkan sumbu", () => {
+        prefs.axesVisible = !prefs.axesVisible;
+        savePrefs(prefs);
+        ensureStudio().setAxesVisible(prefs.axesVisible);
+        refreshToolbar();
+      }),
+      el("span", { class: "control-label", text: "Camera" }),
+      el(
+        "div",
+        { class: "segmented segmented--wrap" },
+        ...CAMERA_PRESETS.map(([preset, label]) =>
+          el("button", {
+            class: "seg",
+            type: "button",
+            text: label,
+            onclick: () => ensureStudio().setCameraPreset(preset),
+          }),
+        ),
+        el("button", {
+          class: "seg",
+          type: "button",
+          text: "Fit · F",
+          title: "Fokus ke seleksi / seluruh scene",
+          onclick: () => ensureStudio().frameSelection(),
+        }),
+      ),
+    );
+
+    const row3 = el(
+      "div",
+      { class: "control-row studio-action-row" },
+      el("button", {
+        class: "btn btn--compact",
+        type: "button",
+        text: "Undo",
+        title: history.canUndo() ? `Undo: ${history.undoLabel()} (Ctrl+Z)` : "Tidak ada yang bisa di-undo",
+        disabled: !history.canUndo(),
+        onclick: () => history.undo(),
+      }),
+      el("button", {
+        class: "btn btn--compact",
+        type: "button",
+        text: "Redo",
+        title: history.canRedo() ? `Redo: ${history.redoLabel()} (Ctrl+Y)` : "Tidak ada yang bisa di-redo",
+        disabled: !history.canRedo(),
+        onclick: () => history.redo(),
+      }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplikat", title: "Duplikat objek terpilih (Ctrl+D)", onclick: duplicateSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
+      el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", title: "Hapus objek terpilih (Delete)", onclick: deleteSelection }),
+      el("span", { class: "studio-toolbar-spacer" }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", title: "Kelola scene tersimpan", onclick: openSceneManager }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
+      el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
+    );
+
+    replace(toolbar, row1, row2, row3);
+  }
+
+
+  // ------------------------------------------------------------------ status
+  function refreshSceneLabel(): void {
+    const state = dirty
+      ? "● belum disimpan"
+      : sceneMeta
+        ? `tersimpan ${formatTimestamp(sceneMeta.updatedAt)}`
+        : "belum disimpan";
+    sceneLabelEl.textContent = sceneMeta ? `${truncate(sceneMeta.name, 18)} · ${state}` : `${sceneName} · ${state}`;
+  }
+
+  function refreshStatus(): void {
+    const undoPart = history.canUndo() ? ` · undo: ${history.undoLabel()}` : "";
+    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${undoPart}`;
+
+    const state = dirty
+      ? "belum disimpan"
+      : sceneMeta
+        ? `tersimpan · ${formatTimestamp(sceneMeta.updatedAt)}`
+        : "belum disimpan";
+    let perf = "";
+    if (studio) {
+      const info = studio.rendererInfo();
+      perf = ` · ${formatNumber(info.calls)} draw · ${formatNumber(info.triangles)} tri`;
+      const memory = (performance as unknown as { memory?: { usedJSHeapSize?: number } }).memory;
+      if (memory && typeof memory.usedJSHeapSize === "number") {
+        perf += ` · RAM ${formatBytes(memory.usedJSHeapSize)}`;
+      }
+    }
+    statusCenter.textContent = `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${perf}`;
+    statusRight.textContent = lastExportPath ? `Export: ${lastExportPath}` : "Export: —";
+    refreshSceneLabel();
+  }
+
+  function refreshAll(): void {
+    refreshToolbar();
+    refreshHierarchy();
+    refreshInspector();
+    refreshStatus();
+  }
+
+  // -------------------------------------------------------------- shortcuts
+  function isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (disposed || modalIsOpen()) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && key === "s") {
+      event.preventDefault();
+      void saveScene();
+      return;
+    }
+    if (isTypingTarget(event.target)) return;
+    if (mod && key === "z" && !event.shiftKey) {
+      event.preventDefault();
+      history.undo();
+      return;
+    }
+    if ((mod && key === "y") || (mod && event.shiftKey && key === "z")) {
+      event.preventDefault();
+      history.redo();
+      return;
+    }
+    if (mod && key === "d") {
+      event.preventDefault();
+      duplicateSelection();
+      return;
+    }
+    if (mod && key === "g") {
+      event.preventDefault();
+      if (event.shiftKey) ungroupSelection();
+      else groupSelection();
+      return;
+    }
+    if (mod && key === "a") {
+      event.preventDefault();
+      selectIds(doc.items.map((item) => item.instanceId));
+      return;
+    }
+    if (key === "delete" || key === "backspace") {
+      event.preventDefault();
+      deleteSelection();
+      return;
+    }
+    if (key === "escape") {
+      selectIds([]);
+      return;
+    }
+    if (key === "w") {
+      setMode("translate");
+      return;
+    }
+    if (key === "e") {
+      setMode("rotate");
+      return;
+    }
+    if (key === "r") {
+      setMode("scale");
+      return;
+    }
+    if (key === "f") {
+      ensureStudio().frameSelection();
+    }
+  }
+  window.addEventListener("keydown", onKeyDown);
+
+  // ------------------------------------------------------------- debug hook
+  function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
+    const item = doc.get(id);
+    if (!item) return false;
+    const before = transformOf(item);
+    const after: TransformValues = { ...before, ...patch };
+    if (after.sx === 0 || after.sy === 0 || after.sz === 0) return false;
+    if (transformEquals(before, after)) return true;
+    history.execute(new TransformCommand(doc, [{ id, before, after }], label));
+    return true;
+  }
+
+  const debugApi = {
+    ready: () => !disposed,
+    state: () => ({
+      sceneId: sceneMeta?.id ?? null,
+      sceneName: sceneMeta?.name ?? sceneName,
+      dirty,
+      objectCount: doc.items.length,
+      selected: selectedIds(),
+      canUndo: history.canUndo(),
+      canRedo: history.canRedo(),
+      templates: studio ? studio.templateCount() : 0,
+      mode: prefs.mode,
+      space: prefs.space,
+      snap: prefs.snapEnabled,
+      grid: { visible: prefs.gridVisible, size: prefs.gridSize, step: prefs.gridStep },
+    }),
+    items: () => doc.items.map(rowFromItem),
+    addObject: async (
+      entryName: string,
+      opts?: { modelId?: number | null; modelName?: string; at?: [number, number, number] },
+    ) => {
+      const entry: LibraryEntry = {
+        entryName,
+        modelId: opts?.modelId ?? null,
+        modelName: opts?.modelName ?? entryName.replace(/\.dff$/i, ""),
+        section: null,
+        sizeBytes: 0,
+      };
+      return addEntryToScene(entry, opts?.at);
+    },
+    addMany: async (entryName: string, count: number, opts?: { modelId?: number | null; spacing?: number }) => {
+      if (count <= 0) return [];
+      const spacing = opts?.spacing ?? 6;
+      const stem = entryName.replace(/\.dff$/i, "");
+      const cols = Math.ceil(Math.sqrt(count));
+      const rows = Math.ceil(count / cols);
+      const taken = new Set(doc.items.map((it) => it.instanceName.toLowerCase()));
+      let counter = 1;
+      const nextName = (): string => {
+        while (taken.has(`${stem} ${counter}`.toLowerCase())) counter += 1;
+        const name = `${stem} ${counter}`;
+        taken.add(name.toLowerCase());
+        counter += 1;
+        return name;
+      };
+      const base = doc.items.length;
+      const entries: IndexedItem[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const item: SceneItem = {
+          instanceId: newInstanceId(),
+          instanceName: nextName(),
+          entryName,
+          modelId: opts?.modelId ?? null,
+          modelName: stem,
+          x: Math.round((col - (cols - 1) / 2) * spacing * 100) / 100,
+          y: Math.round((row - (rows - 1) / 2) * spacing * 100) / 100,
+          z: 0,
+          rx: 0,
+          ry: 0,
+          rz: 0,
+          sx: 1,
+          sy: 1,
+          sz: 1,
+          visible: true,
+          group: "",
+        };
+        entries.push({ item, index: base + i });
+      }
+      history.execute(new AddItemsCommand(doc, entries));
+      return entries.map((e) => e.item.instanceId);
+    },
+    select: (ids: string[]) => selectIds(ids),
+    transform: (id: string, patch: Partial<TransformValues>) => patchTransform(id, patch, "Debug transform"),
+    duplicateSelected: () => duplicateSelection(),
+    deleteSelected: () => deleteSelection(),
+    groupSelected: () => groupSelection(),
+    ungroupSelected: () => ungroupSelection(),
+    rename: (id: string, name: string) => {
+      const item = doc.get(id);
+      if (!item || !name.trim()) return false;
+      history.execute(new RenameCommand(doc, id, item.instanceName, name.trim()));
+      return true;
+    },
+    toggleVisible: (id: string) => toggleVisibility(id),
+    undo: () => history.undo(),
+    redo: () => history.redo(),
+    save: () => saveScene(),
+    saveAs: async (name: string) => {
+      try {
+        const created = await sceneCreate(name, "");
+        const saved = await sceneSave(created.id, doc.toRows());
+        sceneMeta = saved;
+        sceneName = saved.name;
+        dirty = false;
+        rememberSceneId(saved.id);
+        refreshAll();
+        return saved;
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error), "error");
+        return null;
+      }
+    },
+    openScene: (id: number) => loadSceneById(id),
+    newScene: () => newSceneFlow(),
+    clearScene: () => {
+      doc.replaceAll([]);
+      doc.selection.clear();
+      history.clear();
+      syncVisuals();
+      refreshAll();
+    },
+    exportPawn: (target: PawnTarget, scope: "all" | "selected", precision = 3) => {
+      const result = exportPawn(buildExportItems(scope), {
+        target,
+        precision,
+        comments: true,
+        groupComments: true,
+        sceneName: sceneMeta?.name ?? sceneName,
+      });
+      return {
+        exported: result.exported,
+        skipped: result.skipped.length,
+        warnings: result.warnings.length,
+        code: result.code,
+      };
+    },
+    readBack: (id: string) => (studio ? studio.readItemTransform(id) : null),
+    gizmoProbe: (axis: "x" | "y" | "z", pixels = 45) =>
+      studio ? studio.gizmoProbe(axis, pixels) : null,
+    listScenes: () => sceneList(),
+    deleteScene: (id: number) => sceneDelete(id),
+    openExportDialog: () => openExportDialog(),
+    frame: () => ensureStudio().frameSelection(),
+    templateStats: (entryName: string) => studio?.templateStats(entryName) ?? null,
+    loadTemplate: async (entryName: string) => {
+      const s = ensureStudio();
+      const tpl = await s.ensureTemplate(entryName);
+      return tpl ? s.templateStats(entryName) : null;
+    },
+    grid: (visible: boolean, size: number, step: number) => {
+      prefs.gridVisible = visible;
+      prefs.gridSize = size;
+      prefs.gridStep = step;
+      savePrefs(prefs);
+      ensureStudio().setGrid(visible, size, step);
+      refreshToolbar();
+    },
+    setMode: (mode: GizmoMode, space?: TransformSpaceMode) => {
+      setMode(mode);
+      if (space) setSpace(space);
+    },
+    stats: () => {
+      const s = ensureStudio();
+      const memory = (performance as unknown as { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } })
+        .memory;
+      return {
+        objects: doc.items.length,
+        visuals: s.itemCount(),
+        templates: s.templateCount(),
+        renderer: s.rendererInfo(),
+        memory: memory
+          ? { usedJSHeapSize: memory.usedJSHeapSize ?? 0, jsHeapSizeLimit: memory.jsHeapSizeLimit ?? 0 }
+          : null,
+      };
+    },
+    measure: (frames = 60) => ensureStudio().measureFps(frames),
+  };
+
+  // -------------------------------------------------------------------- init
+  (window as unknown as Record<string, unknown>).__objectExplorerStudio = debugApi;
+
+  ensureStudio();
+  refreshAll();
+  renderLibrary();
+  void refreshFavorites();
+  void loadLibrary();
+  void (async () => {
+    await bootstrapScene();
+    // Object handed over from the 3D Explorer ("Tambah ke Mapping Studio").
+    const queued = takeQueuedStudioEntry();
+    if (queued && !disposed) {
+      await addEntryToScene(queued);
+      toast(`${queued.entryName} ditambahkan ke scene`, "ok");
+    }
+  })();
+
+  const cleanup = (): void => {
+    if (disposed) return;
+    disposed = true;
+    window.removeEventListener("keydown", onKeyDown);
+    window.clearTimeout(overlayTimer);
+    window.clearTimeout(libTimer);
+    if (studio) {
+      studio.dispose();
+      studio = null;
+    }
+    delete (window as unknown as Record<string, unknown>).__objectExplorerStudio;
+  };
+  window.addEventListener("hashchange", cleanup, { once: true });
+
+  // __VIEW_BODY__
+}
