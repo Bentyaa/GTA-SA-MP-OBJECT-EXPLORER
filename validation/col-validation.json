@@ -1,0 +1,3969 @@
+{
+  "generatedAt": "2026-12-26T06:48:44.190Z",
+  "partial": false,
+  "entriesInDb": 216,
+  "entriesTested": 216,
+  "totals": {
+    "entries": 216,
+    "models": 8255,
+    "supported": 8255,
+    "malformed": 0,
+    "unsupported": 0,
+    "vertices": 734647,
+    "faces": 1058484,
+    "faceGroups": 32046,
+    "shadowFaces": 156305,
+    "spheres": 1912,
+    "boxes": 30993,
+    "byMagic": {
+      "COL2": 762,
+      "COL3": 7493
+    }
+  },
+  "payloadErrors": [],
+  "malformedEntries": [],
+  "unsupportedEntries": [],
+  "comparison": {
+    "researchFile": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\col-research.json",
+    "researchGeneratedAt": "2026-12-25T14:14:27.412Z",
+    "scope": "Riset mencakup 219 file (216 entry IMG + 3 legacy models/coll/peds.col, models/coll/vehicles.col, models/coll/weapons.col). Perbandingan hanya terhadap subset IMG; legacy (14 model) tidak ada di DB dan tidak ikut dibandingkan.",
+    "coverageSame": true,
+    "partial": false,
+    "entriesTested": 216,
+    "researchImgFiles": 216,
+    "researchImgByMagic": {
+      "COL2": 762,
+      "COL3": 7493
+    },
+    "payloadByMagic": {
+      "COL2": 762,
+      "COL3": 7493
+    },
+    "metrics": {
+      "models": {
+        "researchImgSubset": 8255,
+        "payload": 8255,
+        "match": true
+      },
+      "faces": {
+        "researchImgSubset": 1058484,
+        "payload": 1058484,
+        "match": true
+      },
+      "vertices": {
+        "researchImgSubset": 734647,
+        "payload": 734647,
+        "match": true
+      },
+      "spheres": {
+        "researchImgSubset": 1912,
+        "payload": 1912,
+        "match": true
+      },
+      "boxes": {
+        "researchImgSubset": 30993,
+        "payload": 30993,
+        "match": true
+      },
+      "shadowFaces": {
+        "researchImgSubset": 156305,
+        "payload": 156305,
+        "match": true
+      },
+      "faceGroups": {
+        "researchImgSubset": 32046,
+        "payload": 32046,
+        "match": true
+      }
+    },
+    "note": "Cakupan sama (semua entry IMG diuji); mismatch berarti perbedaan nyata parser vs riset."
+  },
+  "perEntry": [
+    {
+      "entryName": "barriers.col",
+      "magic": "COL2",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 96,
+      "faces": 101,
+      "faceGroups": 0,
+      "shadowFaces": 0,
+      "spheres": 40,
+      "boxes": 35,
+      "warnings": [
+        "trailing bytes at 6728 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_1.col",
+      "magic": "COL3",
+      "models": 24,
+      "supported": 24,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3419,
+      "faces": 5669,
+      "faceGroups": 170,
+      "shadowFaces": 716,
+      "spheres": 0,
+      "boxes": 71,
+      "warnings": [
+        "trailing bytes at 83668 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_10.col",
+      "magic": "COL3",
+      "models": 50,
+      "supported": 50,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4235,
+      "faces": 6922,
+      "faceGroups": 194,
+      "shadowFaces": 4236,
+      "spheres": 0,
+      "boxes": 99,
+      "warnings": [
+        "trailing bytes at 142216 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_11.col",
+      "magic": "COL3",
+      "models": 31,
+      "supported": 31,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4816,
+      "faces": 7934,
+      "faceGroups": 251,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 114,
+      "warnings": [
+        "trailing bytes at 106424 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_12.col",
+      "magic": "COL3",
+      "models": 12,
+      "supported": 12,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1384,
+      "faces": 2087,
+      "faceGroups": 64,
+      "shadowFaces": 808,
+      "spheres": 0,
+      "boxes": 8,
+      "warnings": [
+        "trailing bytes at 37552 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_13.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2017,
+      "faces": 3201,
+      "faceGroups": 94,
+      "shadowFaces": 138,
+      "spheres": 6,
+      "boxes": 42,
+      "warnings": [
+        "trailing bytes at 46396 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_14.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4297,
+      "faces": 7174,
+      "faceGroups": 219,
+      "shadowFaces": 150,
+      "spheres": 0,
+      "boxes": 27,
+      "warnings": [
+        "trailing bytes at 94572 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_15.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3050,
+      "faces": 4890,
+      "faceGroups": 147,
+      "shadowFaces": 1696,
+      "spheres": 0,
+      "boxes": 53,
+      "warnings": [
+        "trailing bytes at 86436 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_16.col",
+      "magic": "COL3",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3267,
+      "faces": 5366,
+      "faceGroups": 154,
+      "shadowFaces": 0,
+      "spheres": 4,
+      "boxes": 54,
+      "warnings": [
+        "trailing bytes at 71508 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_17.col",
+      "magic": "COL3",
+      "models": 1,
+      "supported": 1,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 168,
+      "faces": 308,
+      "faceGroups": 11,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 3904 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_18.col",
+      "magic": "COL3",
+      "models": 16,
+      "supported": 16,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2755,
+      "faces": 4297,
+      "faceGroups": 133,
+      "shadowFaces": 72,
+      "spheres": 0,
+      "boxes": 26,
+      "warnings": [
+        "trailing bytes at 58148 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_19.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2704,
+      "faces": 4361,
+      "faceGroups": 130,
+      "shadowFaces": 2274,
+      "spheres": 3,
+      "boxes": 163,
+      "warnings": [
+        "trailing bytes at 88560 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_2.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3079,
+      "faces": 5097,
+      "faceGroups": 150,
+      "shadowFaces": 1188,
+      "spheres": 0,
+      "boxes": 68,
+      "warnings": [
+        "trailing bytes at 82176 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_20.col",
+      "magic": "COL3",
+      "models": 37,
+      "supported": 37,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4200,
+      "faces": 6300,
+      "faceGroups": 199,
+      "shadowFaces": 2665,
+      "spheres": 11,
+      "boxes": 304,
+      "warnings": [
+        "trailing bytes at 124784 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_3.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2080,
+      "faces": 3467,
+      "faceGroups": 105,
+      "shadowFaces": 920,
+      "spheres": 0,
+      "boxes": 20,
+      "warnings": [
+        "trailing bytes at 56332 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_4.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1705,
+      "faces": 2981,
+      "faceGroups": 85,
+      "shadowFaces": 1048,
+      "spheres": 1,
+      "boxes": 68,
+      "warnings": [
+        "trailing bytes at 53280 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_5.col",
+      "magic": "COL3",
+      "models": 23,
+      "supported": 23,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4767,
+      "faces": 7185,
+      "faceGroups": 222,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 100,
+      "warnings": [
+        "trailing bytes at 97916 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_6.col",
+      "magic": "COL3",
+      "models": 29,
+      "supported": 29,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3406,
+      "faces": 4671,
+      "faceGroups": 139,
+      "shadowFaces": 0,
+      "spheres": 4,
+      "boxes": 243,
+      "warnings": [
+        "trailing bytes at 72136 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_7.col",
+      "magic": "COL3",
+      "models": 72,
+      "supported": 72,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5829,
+      "faces": 8699,
+      "faceGroups": 272,
+      "shadowFaces": 1316,
+      "spheres": 2,
+      "boxes": 158,
+      "warnings": [
+        "trailing bytes at 139984 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_8.col",
+      "magic": "COL3",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1486,
+      "faces": 2491,
+      "faceGroups": 72,
+      "shadowFaces": 170,
+      "spheres": 0,
+      "boxes": 4,
+      "warnings": [
+        "trailing bytes at 34944 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countn2_9.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3419,
+      "faces": 5367,
+      "faceGroups": 152,
+      "shadowFaces": 1544,
+      "spheres": 5,
+      "boxes": 160,
+      "warnings": [
+        "trailing bytes at 94068 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_1.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4829,
+      "faces": 7478,
+      "faceGroups": 241,
+      "shadowFaces": 78,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 100872 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_10.col",
+      "magic": "COL3",
+      "models": 38,
+      "supported": 38,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3897,
+      "faces": 6465,
+      "faceGroups": 191,
+      "shadowFaces": 96,
+      "spheres": 0,
+      "boxes": 117,
+      "warnings": [
+        "trailing bytes at 89460 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_11.col",
+      "magic": "COL3",
+      "models": 9,
+      "supported": 9,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 676,
+      "faces": 1015,
+      "faceGroups": 32,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 4,
+      "warnings": [
+        "trailing bytes at 14284 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_12.col",
+      "magic": "COL3",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2708,
+      "faces": 4531,
+      "faceGroups": 151,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 20,
+      "warnings": [
+        "trailing bytes at 60360 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_13.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3340,
+      "faces": 4818,
+      "faceGroups": 142,
+      "shadowFaces": 456,
+      "spheres": 0,
+      "boxes": 315,
+      "warnings": [
+        "trailing bytes at 81276 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_2.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5136,
+      "faces": 7560,
+      "faceGroups": 234,
+      "shadowFaces": 856,
+      "spheres": 0,
+      "boxes": 4,
+      "warnings": [
+        "trailing bytes at 112152 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_3.col",
+      "magic": "COL3",
+      "models": 15,
+      "supported": 15,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1765,
+      "faces": 2763,
+      "faceGroups": 82,
+      "shadowFaces": 312,
+      "spheres": 0,
+      "boxes": 56,
+      "warnings": [
+        "trailing bytes at 41928 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_4.col",
+      "magic": "COL3",
+      "models": 50,
+      "supported": 50,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4771,
+      "faces": 6358,
+      "faceGroups": 187,
+      "shadowFaces": 658,
+      "spheres": 0,
+      "boxes": 346,
+      "warnings": [
+        "trailing bytes at 108476 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_5.col",
+      "magic": "COL3",
+      "models": 66,
+      "supported": 66,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5932,
+      "faces": 8346,
+      "faceGroups": 249,
+      "shadowFaces": 1008,
+      "spheres": 0,
+      "boxes": 498,
+      "warnings": [
+        "trailing bytes at 143400 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_6.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4609,
+      "faces": 7098,
+      "faceGroups": 220,
+      "shadowFaces": 468,
+      "spheres": 0,
+      "boxes": 32,
+      "warnings": [
+        "trailing bytes at 101336 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_7.col",
+      "magic": "COL3",
+      "models": 61,
+      "supported": 61,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4730,
+      "faces": 6054,
+      "faceGroups": 170,
+      "shadowFaces": 1292,
+      "spheres": 0,
+      "boxes": 534,
+      "warnings": [
+        "trailing bytes at 119200 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_8.col",
+      "magic": "COL3",
+      "models": 35,
+      "supported": 35,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3638,
+      "faces": 6064,
+      "faceGroups": 186,
+      "shadowFaces": 303,
+      "spheres": 0,
+      "boxes": 49,
+      "warnings": [
+        "trailing bytes at 84716 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrye_9.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4675,
+      "faces": 7820,
+      "faceGroups": 241,
+      "shadowFaces": 12,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 100696 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_1.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4363,
+      "faces": 7494,
+      "faceGroups": 220,
+      "shadowFaces": 1180,
+      "spheres": 2,
+      "boxes": 145,
+      "warnings": [
+        "trailing bytes at 114076 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_2.col",
+      "magic": "COL3",
+      "models": 11,
+      "supported": 11,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3135,
+      "faces": 5451,
+      "faceGroups": 175,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 53,
+      "warnings": [
+        "trailing bytes at 70164 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_3.col",
+      "magic": "COL3",
+      "models": 12,
+      "supported": 12,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3829,
+      "faces": 6692,
+      "faceGroups": 206,
+      "shadowFaces": 796,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 92884 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_4.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4169,
+      "faces": 6882,
+      "faceGroups": 205,
+      "shadowFaces": 2552,
+      "spheres": 0,
+      "boxes": 181,
+      "warnings": [
+        "trailing bytes at 126864 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_5.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2420,
+      "faces": 4451,
+      "faceGroups": 126,
+      "shadowFaces": 1546,
+      "spheres": 10,
+      "boxes": 48,
+      "warnings": [
+        "trailing bytes at 75492 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_6.col",
+      "magic": "COL3",
+      "models": 2,
+      "supported": 2,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 668,
+      "faces": 1180,
+      "faceGroups": 37,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 14736 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_7.col",
+      "magic": "COL3",
+      "models": 14,
+      "supported": 14,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3086,
+      "faces": 5509,
+      "faceGroups": 170,
+      "shadowFaces": 58,
+      "spheres": 0,
+      "boxes": 26,
+      "warnings": [
+        "trailing bytes at 70464 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_8.col",
+      "magic": "COL3",
+      "models": 8,
+      "supported": 8,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2826,
+      "faces": 5339,
+      "faceGroups": 160,
+      "shadowFaces": 1710,
+      "spheres": 0,
+      "boxes": 20,
+      "warnings": [
+        "trailing bytes at 86420 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryn_9.col",
+      "magic": "COL3",
+      "models": 30,
+      "supported": 30,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4291,
+      "faces": 7405,
+      "faceGroups": 223,
+      "shadowFaces": 1812,
+      "spheres": 0,
+      "boxes": 91,
+      "warnings": [
+        "trailing bytes at 117780 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_1.col",
+      "magic": "COL3",
+      "models": 5,
+      "supported": 5,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 309,
+      "faces": 487,
+      "faceGroups": 15,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 6784 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_10.col",
+      "magic": "COL3",
+      "models": 34,
+      "supported": 34,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2913,
+      "faces": 4581,
+      "faceGroups": 139,
+      "shadowFaces": 794,
+      "spheres": 0,
+      "boxes": 59,
+      "warnings": [
+        "trailing bytes at 73344 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_11.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2803,
+      "faces": 4391,
+      "faceGroups": 138,
+      "shadowFaces": 1540,
+      "spheres": 2,
+      "boxes": 54,
+      "warnings": [
+        "trailing bytes at 80264 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_2.col",
+      "magic": "COL3",
+      "models": 15,
+      "supported": 15,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4490,
+      "faces": 7942,
+      "faceGroups": 259,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 20,
+      "warnings": [
+        "trailing bytes at 100148 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_3.col",
+      "magic": "COL3",
+      "models": 9,
+      "supported": 9,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 860,
+      "faces": 1426,
+      "faceGroups": 45,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 15,
+      "warnings": [
+        "trailing bytes at 19344 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_4.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4091,
+      "faces": 6389,
+      "faceGroups": 191,
+      "shadowFaces": 128,
+      "spheres": 0,
+      "boxes": 3,
+      "warnings": [
+        "trailing bytes at 86660 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_5.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2972,
+      "faces": 4810,
+      "faceGroups": 147,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 25,
+      "warnings": [
+        "trailing bytes at 64572 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_6.col",
+      "magic": "COL3",
+      "models": 49,
+      "supported": 49,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5182,
+      "faces": 8065,
+      "faceGroups": 229,
+      "shadowFaces": 668,
+      "spheres": 0,
+      "boxes": 12,
+      "warnings": [
+        "trailing bytes at 116072 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_7.col",
+      "magic": "COL3",
+      "models": 32,
+      "supported": 32,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4337,
+      "faces": 6807,
+      "faceGroups": 204,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 29,
+      "warnings": [
+        "trailing bytes at 90924 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_8.col",
+      "magic": "COL3",
+      "models": 24,
+      "supported": 24,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1985,
+      "faces": 2982,
+      "faceGroups": 83,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 41008 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countrys_9.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2085,
+      "faces": 3173,
+      "faceGroups": 88,
+      "shadowFaces": 174,
+      "spheres": 0,
+      "boxes": 3,
+      "warnings": [
+        "trailing bytes at 44756 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_1.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2801,
+      "faces": 4122,
+      "faceGroups": 126,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 16,
+      "warnings": [
+        "trailing bytes at 56120 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_10.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2300,
+      "faces": 3698,
+      "faceGroups": 93,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 48424 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_11.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3926,
+      "faces": 6707,
+      "faceGroups": 189,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 7,
+      "warnings": [
+        "trailing bytes at 86020 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_2.col",
+      "magic": "COL3",
+      "models": 24,
+      "supported": 24,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4229,
+      "faces": 6263,
+      "faceGroups": 188,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 43,
+      "warnings": [
+        "trailing bytes at 84916 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_3.col",
+      "magic": "COL3",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3253,
+      "faces": 5026,
+      "faceGroups": 143,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 66808 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_4.col",
+      "magic": "COL3",
+      "models": 29,
+      "supported": 29,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3974,
+      "faces": 5842,
+      "faceGroups": 190,
+      "shadowFaces": 0,
+      "spheres": 3,
+      "boxes": 21,
+      "warnings": [
+        "trailing bytes at 80116 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_5.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4272,
+      "faces": 6825,
+      "faceGroups": 202,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 89956 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_6.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3958,
+      "faces": 6060,
+      "faceGroups": 181,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 16,
+      "warnings": [
+        "trailing bytes at 82168 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_7.col",
+      "magic": "COL3",
+      "models": 37,
+      "supported": 37,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4235,
+      "faces": 6775,
+      "faceGroups": 200,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 39,
+      "warnings": [
+        "trailing bytes at 90840 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_8.col",
+      "magic": "COL3",
+      "models": 9,
+      "supported": 9,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1711,
+      "faces": 2822,
+      "faceGroups": 93,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 36556 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "countryw_9.col",
+      "magic": "COL3",
+      "models": 31,
+      "supported": 31,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5008,
+      "faces": 7827,
+      "faceGroups": 246,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 184,
+      "warnings": [
+        "trailing bytes at 108552 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "counxref.col",
+      "magic": "COL3",
+      "models": 81,
+      "supported": 81,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1627,
+      "faces": 2353,
+      "faceGroups": 55,
+      "shadowFaces": 1068,
+      "spheres": 5,
+      "boxes": 221,
+      "warnings": [
+        "trailing bytes at 58592 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "cranes_dyn2.col",
+      "magic": "COL3",
+      "models": 31,
+      "supported": 31,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 197,
+      "faces": 396,
+      "faceGroups": 12,
+      "shadowFaces": 1272,
+      "spheres": 22,
+      "boxes": 100,
+      "warnings": [
+        "trailing bytes at 25164 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "cuntdesxref.col",
+      "magic": "COL3",
+      "models": 48,
+      "supported": 48,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2280,
+      "faces": 3544,
+      "faceGroups": 102,
+      "shadowFaces": 0,
+      "spheres": 10,
+      "boxes": 149,
+      "warnings": [
+        "trailing bytes at 55096 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "cuntysouth.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1755,
+      "faces": 2118,
+      "faceGroups": 52,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 389,
+      "warnings": [
+        "trailing bytes at 44696 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "cxref_industrial.col",
+      "magic": "COL3",
+      "models": 11,
+      "supported": 11,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 742,
+      "faces": 1124,
+      "faceGroups": 31,
+      "shadowFaces": 0,
+      "spheres": 3,
+      "boxes": 78,
+      "warnings": [
+        "trailing bytes at 17896 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "dynamic.col",
+      "magic": "COL3",
+      "models": 119,
+      "supported": 119,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 260,
+      "faces": 190,
+      "faceGroups": 0,
+      "shadowFaces": 3623,
+      "spheres": 370,
+      "boxes": 83,
+      "warnings": [
+        "trailing bytes at 69368 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "dynamic2.col",
+      "magic": "COL3",
+      "models": 215,
+      "supported": 215,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 614,
+      "faces": 929,
+      "faceGroups": 6,
+      "shadowFaces": 1985,
+      "spheres": 323,
+      "boxes": 261,
+      "warnings": [
+        "trailing bytes at 73872 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae2_1.col",
+      "magic": "COL3",
+      "models": 38,
+      "supported": 38,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5601,
+      "faces": 7910,
+      "faceGroups": 233,
+      "shadowFaces": 1820,
+      "spheres": 11,
+      "boxes": 177,
+      "warnings": [
+        "trailing bytes at 134120 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae2_2.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3134,
+      "faces": 3930,
+      "faceGroups": 103,
+      "shadowFaces": 851,
+      "spheres": 11,
+      "boxes": 97,
+      "warnings": [
+        "trailing bytes at 70376 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae2_3.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3978,
+      "faces": 5327,
+      "faceGroups": 170,
+      "shadowFaces": 492,
+      "spheres": 4,
+      "boxes": 281,
+      "warnings": [
+        "trailing bytes at 89952 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae2_4.col",
+      "magic": "COL3",
+      "models": 97,
+      "supported": 97,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5587,
+      "faces": 6908,
+      "faceGroups": 162,
+      "shadowFaces": 2332,
+      "spheres": 7,
+      "boxes": 232,
+      "warnings": [
+        "trailing bytes at 139180 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae2_5.col",
+      "magic": "COL3",
+      "models": 68,
+      "supported": 68,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5534,
+      "faces": 6945,
+      "faceGroups": 179,
+      "shadowFaces": 1612,
+      "spheres": 0,
+      "boxes": 294,
+      "warnings": [
+        "trailing bytes at 129556 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae_1.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4833,
+      "faces": 6251,
+      "faceGroups": 195,
+      "shadowFaces": 3720,
+      "spheres": 0,
+      "boxes": 62,
+      "warnings": [
+        "trailing bytes at 134564 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae_2.col",
+      "magic": "COL3",
+      "models": 24,
+      "supported": 24,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3134,
+      "faces": 4190,
+      "faceGroups": 126,
+      "shadowFaces": 510,
+      "spheres": 0,
+      "boxes": 74,
+      "warnings": [
+        "trailing bytes at 67336 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae_3.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4366,
+      "faces": 5732,
+      "faceGroups": 173,
+      "shadowFaces": 1794,
+      "spheres": 0,
+      "boxes": 69,
+      "warnings": [
+        "trailing bytes at 103504 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae_4.col",
+      "magic": "COL3",
+      "models": 34,
+      "supported": 34,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3452,
+      "faces": 4323,
+      "faceGroups": 112,
+      "shadowFaces": 718,
+      "spheres": 4,
+      "boxes": 232,
+      "warnings": [
+        "trailing bytes at 77468 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lae_5.col",
+      "magic": "COL3",
+      "models": 41,
+      "supported": 41,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5567,
+      "faces": 7889,
+      "faceGroups": 248,
+      "shadowFaces": 2000,
+      "spheres": 4,
+      "boxes": 170,
+      "warnings": [
+        "trailing bytes at 137356 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_1.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4031,
+      "faces": 6741,
+      "faceGroups": 201,
+      "shadowFaces": 508,
+      "spheres": 0,
+      "boxes": 12,
+      "warnings": [
+        "trailing bytes at 92052 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_2.col",
+      "magic": "COL3",
+      "models": 10,
+      "supported": 10,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1913,
+      "faces": 2979,
+      "faceGroups": 86,
+      "shadowFaces": 500,
+      "spheres": 0,
+      "boxes": 15,
+      "warnings": [
+        "trailing bytes at 45212 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_3.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2466,
+      "faces": 3893,
+      "faceGroups": 111,
+      "shadowFaces": 354,
+      "spheres": 0,
+      "boxes": 50,
+      "warnings": [
+        "trailing bytes at 57168 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_4.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3310,
+      "faces": 5118,
+      "faceGroups": 157,
+      "shadowFaces": 304,
+      "spheres": 0,
+      "boxes": 154,
+      "warnings": [
+        "trailing bytes at 75404 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_5.col",
+      "magic": "COL3",
+      "models": 30,
+      "supported": 30,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4273,
+      "faces": 6674,
+      "faceGroups": 215,
+      "shadowFaces": 1088,
+      "spheres": 0,
+      "boxes": 42,
+      "warnings": [],
+      "problems": []
+    },
+    {
+      "entryName": "lahills_6.col",
+      "magic": "COL3",
+      "models": 21,
+      "supported": 21,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2139,
+      "faces": 3105,
+      "faceGroups": 93,
+      "shadowFaces": 544,
+      "spheres": 0,
+      "boxes": 127,
+      "warnings": [
+        "trailing bytes at 52876 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan2_1.col",
+      "magic": "COL3",
+      "models": 57,
+      "supported": 57,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5200,
+      "faces": 7130,
+      "faceGroups": 207,
+      "shadowFaces": 577,
+      "spheres": 0,
+      "boxes": 250,
+      "warnings": [
+        "trailing bytes at 114708 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan2_2.col",
+      "magic": "COL3",
+      "models": 55,
+      "supported": 55,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6324,
+      "faces": 8732,
+      "faceGroups": 287,
+      "shadowFaces": 578,
+      "spheres": 0,
+      "boxes": 175,
+      "warnings": [
+        "trailing bytes at 134124 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan2_3.col",
+      "magic": "COL3",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2028,
+      "faces": 2783,
+      "faceGroups": 84,
+      "shadowFaces": 514,
+      "spheres": 0,
+      "boxes": 33,
+      "warnings": [
+        "trailing bytes at 45780 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan_1.col",
+      "magic": "COL3",
+      "models": 51,
+      "supported": 51,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4375,
+      "faces": 5826,
+      "faceGroups": 164,
+      "shadowFaces": 116,
+      "spheres": 0,
+      "boxes": 163,
+      "warnings": [
+        "trailing bytes at 89616 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan_2.col",
+      "magic": "COL3",
+      "models": 56,
+      "supported": 56,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4810,
+      "faces": 6406,
+      "faceGroups": 182,
+      "shadowFaces": 294,
+      "spheres": 1,
+      "boxes": 344,
+      "warnings": [
+        "trailing bytes at 105128 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lan_3.col",
+      "magic": "COL3",
+      "models": 50,
+      "supported": 50,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6227,
+      "faces": 8780,
+      "faceGroups": 282,
+      "shadowFaces": 500,
+      "spheres": 1,
+      "boxes": 119,
+      "warnings": [
+        "trailing bytes at 130656 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las2_1.col",
+      "magic": "COL3",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2282,
+      "faces": 3373,
+      "faceGroups": 107,
+      "shadowFaces": 944,
+      "spheres": 1,
+      "boxes": 169,
+      "warnings": [
+        "trailing bytes at 62176 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las2_2.col",
+      "magic": "COL3",
+      "models": 44,
+      "supported": 44,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4412,
+      "faces": 6382,
+      "faceGroups": 205,
+      "shadowFaces": 3548,
+      "spheres": 4,
+      "boxes": 323,
+      "warnings": [
+        "trailing bytes at 140120 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las2_3.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2309,
+      "faces": 2919,
+      "faceGroups": 86,
+      "shadowFaces": 632,
+      "spheres": 6,
+      "boxes": 216,
+      "warnings": [
+        "trailing bytes at 56332 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las2_4.col",
+      "magic": "COL3",
+      "models": 82,
+      "supported": 82,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6369,
+      "faces": 8054,
+      "faceGroups": 227,
+      "shadowFaces": 5488,
+      "spheres": 2,
+      "boxes": 448,
+      "warnings": [
+        "trailing bytes at 199784 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las_1.col",
+      "magic": "COL3",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1283,
+      "faces": 1495,
+      "faceGroups": 42,
+      "shadowFaces": 556,
+      "spheres": 0,
+      "boxes": 90,
+      "warnings": [
+        "trailing bytes at 33224 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las_2.col",
+      "magic": "COL3",
+      "models": 82,
+      "supported": 82,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6476,
+      "faces": 7989,
+      "faceGroups": 237,
+      "shadowFaces": 4040,
+      "spheres": 10,
+      "boxes": 506,
+      "warnings": [
+        "trailing bytes at 183444 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las_3.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1665,
+      "faces": 2284,
+      "faceGroups": 65,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 29,
+      "warnings": [
+        "trailing bytes at 33336 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las_4.col",
+      "magic": "COL3",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3693,
+      "faces": 5764,
+      "faceGroups": 186,
+      "shadowFaces": 0,
+      "spheres": 4,
+      "boxes": 38,
+      "warnings": [
+        "trailing bytes at 77688 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "las_5.col",
+      "magic": "COL3",
+      "models": 21,
+      "supported": 21,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4942,
+      "faces": 6629,
+      "faceGroups": 214,
+      "shadowFaces": 272,
+      "spheres": 2,
+      "boxes": 36,
+      "warnings": [
+        "trailing bytes at 95352 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law2_1.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3102,
+      "faces": 4267,
+      "faceGroups": 131,
+      "shadowFaces": 0,
+      "spheres": 9,
+      "boxes": 44,
+      "warnings": [
+        "trailing bytes at 61024 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law2_2.col",
+      "magic": "COL3",
+      "models": 45,
+      "supported": 45,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5277,
+      "faces": 6790,
+      "faceGroups": 205,
+      "shadowFaces": 192,
+      "spheres": 0,
+      "boxes": 109,
+      "warnings": [
+        "trailing bytes at 102720 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law2_3.col",
+      "magic": "COL3",
+      "models": 48,
+      "supported": 48,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4815,
+      "faces": 5845,
+      "faceGroups": 159,
+      "shadowFaces": 700,
+      "spheres": 5,
+      "boxes": 213,
+      "warnings": [
+        "trailing bytes at 100112 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law2_4.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3118,
+      "faces": 4642,
+      "faceGroups": 145,
+      "shadowFaces": 260,
+      "spheres": 22,
+      "boxes": 6,
+      "warnings": [
+        "trailing bytes at 66816 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law_1.col",
+      "magic": "COL3",
+      "models": 45,
+      "supported": 45,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5437,
+      "faces": 7321,
+      "faceGroups": 220,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 325,
+      "warnings": [
+        "trailing bytes at 112008 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law_2.col",
+      "magic": "COL3",
+      "models": 15,
+      "supported": 15,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2386,
+      "faces": 3598,
+      "faceGroups": 113,
+      "shadowFaces": 108,
+      "spheres": 21,
+      "boxes": 79,
+      "warnings": [
+        "trailing bytes at 51968 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law_3.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3631,
+      "faces": 5212,
+      "faceGroups": 154,
+      "shadowFaces": 44,
+      "spheres": 1,
+      "boxes": 288,
+      "warnings": [
+        "trailing bytes at 79712 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "law_4.col",
+      "magic": "COL3",
+      "models": 34,
+      "supported": 34,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2671,
+      "faces": 3645,
+      "faceGroups": 107,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 205,
+      "warnings": [
+        "trailing bytes at 58100 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lawn_1.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3428,
+      "faces": 4449,
+      "faceGroups": 121,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 118,
+      "warnings": [
+        "trailing bytes at 67756 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lawn_2.col",
+      "magic": "COL3",
+      "models": 35,
+      "supported": 35,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3877,
+      "faces": 5119,
+      "faceGroups": 152,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 203,
+      "warnings": [
+        "trailing bytes at 78504 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lawn_3.col",
+      "magic": "COL3",
+      "models": 61,
+      "supported": 61,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3798,
+      "faces": 4414,
+      "faceGroups": 109,
+      "shadowFaces": 334,
+      "spheres": 4,
+      "boxes": 297,
+      "warnings": [
+        "trailing bytes at 81072 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "lawn_4.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4213,
+      "faces": 5707,
+      "faceGroups": 183,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 429,
+      "warnings": [
+        "trailing bytes at 93216 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "laxref.col",
+      "magic": "COL3",
+      "models": 148,
+      "supported": 148,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4230,
+      "faces": 5146,
+      "faceGroups": 114,
+      "shadowFaces": 0,
+      "spheres": 13,
+      "boxes": 719,
+      "warnings": [
+        "trailing bytes at 108032 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "laxrefdocks.col",
+      "magic": "COL3",
+      "models": 76,
+      "supported": 76,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2035,
+      "faces": 2380,
+      "faceGroups": 52,
+      "shadowFaces": 0,
+      "spheres": 6,
+      "boxes": 428,
+      "warnings": [
+        "trailing bytes at 53984 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "levelmap_1.col",
+      "magic": "COL2",
+      "models": 84,
+      "supported": 84,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5328,
+      "faces": 8660,
+      "faceGroups": 274,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 31,
+      "warnings": [
+        "trailing bytes at 118964 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "levelxre.col",
+      "magic": "COL2",
+      "models": 250,
+      "supported": 250,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 535,
+      "faces": 615,
+      "faceGroups": 5,
+      "shadowFaces": 0,
+      "spheres": 339,
+      "boxes": 148,
+      "warnings": [
+        "trailing bytes at 46204 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "multiobj.col",
+      "magic": "COL2",
+      "models": 125,
+      "supported": 125,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 715,
+      "faces": 1005,
+      "faceGroups": 5,
+      "shadowFaces": 0,
+      "spheres": 67,
+      "boxes": 129,
+      "warnings": [
+        "trailing bytes at 30936 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "procobj.col",
+      "magic": "COL2",
+      "models": 107,
+      "supported": 107,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 699,
+      "faces": 1199,
+      "faceGroups": 24,
+      "shadowFaces": 0,
+      "spheres": 95,
+      "boxes": 18,
+      "warnings": [
+        "trailing bytes at 28444 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "propext.col",
+      "magic": "COL3",
+      "models": 55,
+      "supported": 55,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 0,
+      "faces": 0,
+      "faceGroups": 0,
+      "shadowFaces": 0,
+      "spheres": 10,
+      "boxes": 65,
+      "warnings": [
+        "trailing bytes at 8620 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "quarrycrane.col",
+      "magic": "COL3",
+      "models": 2,
+      "supported": 2,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 0,
+      "faces": 0,
+      "faceGroups": 0,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 5,
+      "warnings": [
+        "trailing bytes at 380 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed1.col",
+      "magic": "COL2",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1394,
+      "faces": 1966,
+      "faceGroups": 58,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 37,
+      "warnings": [
+        "trailing bytes at 28640 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed10.col",
+      "magic": "COL2",
+      "models": 8,
+      "supported": 8,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 244,
+      "faces": 300,
+      "faceGroups": 3,
+      "shadowFaces": 0,
+      "spheres": 10,
+      "boxes": 2,
+      "warnings": [
+        "trailing bytes at 5076 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed11.col",
+      "magic": "COL2",
+      "models": 11,
+      "supported": 11,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 462,
+      "faces": 616,
+      "faceGroups": 15,
+      "shadowFaces": 0,
+      "spheres": 15,
+      "boxes": 6,
+      "warnings": [
+        "trailing bytes at 9792 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed12.col",
+      "magic": "COL2",
+      "models": 25,
+      "supported": 25,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 994,
+      "faces": 1381,
+      "faceGroups": 23,
+      "shadowFaces": 0,
+      "spheres": 3,
+      "boxes": 1,
+      "warnings": [
+        "trailing bytes at 20500 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed2.col",
+      "magic": "COL2",
+      "models": 12,
+      "supported": 12,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1110,
+      "faces": 1523,
+      "faceGroups": 44,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 21416 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed3.col",
+      "magic": "COL2",
+      "models": 8,
+      "supported": 8,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 427,
+      "faces": 600,
+      "faceGroups": 17,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 2,
+      "warnings": [
+        "trailing bytes at 8780 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed4.col",
+      "magic": "COL2",
+      "models": 10,
+      "supported": 10,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 794,
+      "faces": 1155,
+      "faceGroups": 35,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 16108 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed5.col",
+      "magic": "COL2",
+      "models": 30,
+      "supported": 30,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1253,
+      "faces": 1621,
+      "faceGroups": 8,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 23992 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed6.col",
+      "magic": "COL2",
+      "models": 13,
+      "supported": 13,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 432,
+      "faces": 582,
+      "faceGroups": 6,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 8848 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed7.col",
+      "magic": "COL2",
+      "models": 12,
+      "supported": 12,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 496,
+      "faces": 671,
+      "faceGroups": 5,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 1,
+      "warnings": [
+        "trailing bytes at 9828 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed8.col",
+      "magic": "COL2",
+      "models": 7,
+      "supported": 7,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 175,
+      "faces": 246,
+      "faceGroups": 0,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 6,
+      "warnings": [
+        "trailing bytes at 3944 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "seabed9.col",
+      "magic": "COL2",
+      "models": 10,
+      "supported": 10,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 438,
+      "faces": 591,
+      "faceGroups": 10,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 2,
+      "warnings": [
+        "trailing bytes at 8792 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_1.col",
+      "magic": "COL3",
+      "models": 62,
+      "supported": 62,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5954,
+      "faces": 8094,
+      "faceGroups": 244,
+      "shadowFaces": 576,
+      "spheres": 0,
+      "boxes": 363,
+      "warnings": [
+        "trailing bytes at 131968 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_2.col",
+      "magic": "COL3",
+      "models": 11,
+      "supported": 11,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1968,
+      "faces": 2990,
+      "faceGroups": 102,
+      "shadowFaces": 0,
+      "spheres": 15,
+      "boxes": 174,
+      "warnings": [
+        "trailing bytes at 45112 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_3.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3144,
+      "faces": 4286,
+      "faceGroups": 148,
+      "shadowFaces": 0,
+      "spheres": 6,
+      "boxes": 119,
+      "warnings": [
+        "trailing bytes at 63224 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_4.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3593,
+      "faces": 5451,
+      "faceGroups": 186,
+      "shadowFaces": 0,
+      "spheres": 68,
+      "boxes": 66,
+      "warnings": [
+        "trailing bytes at 75932 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_5.col",
+      "magic": "COL3",
+      "models": 13,
+      "supported": 13,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2793,
+      "faces": 3293,
+      "faceGroups": 108,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 229,
+      "warnings": [
+        "trailing bytes at 54160 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_6.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4041,
+      "faces": 5948,
+      "faceGroups": 192,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 89,
+      "warnings": [
+        "trailing bytes at 83148 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_7.col",
+      "magic": "COL3",
+      "models": 32,
+      "supported": 32,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4496,
+      "faces": 6403,
+      "faceGroups": 212,
+      "shadowFaces": 146,
+      "spheres": 27,
+      "boxes": 282,
+      "warnings": [
+        "trailing bytes at 98276 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_8.col",
+      "magic": "COL3",
+      "models": 32,
+      "supported": 32,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6115,
+      "faces": 6535,
+      "faceGroups": 229,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 575,
+      "warnings": [
+        "trailing bytes at 115424 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfe_9.col",
+      "magic": "COL3",
+      "models": 29,
+      "supported": 29,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5049,
+      "faces": 6531,
+      "faceGroups": 215,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 383,
+      "warnings": [
+        "trailing bytes at 102864 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfn_1.col",
+      "magic": "COL3",
+      "models": 57,
+      "supported": 57,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4112,
+      "faces": 5847,
+      "faceGroups": 149,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 87,
+      "warnings": [
+        "trailing bytes at 85028 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfn_2.col",
+      "magic": "COL3",
+      "models": 100,
+      "supported": 100,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5989,
+      "faces": 8080,
+      "faceGroups": 205,
+      "shadowFaces": 908,
+      "spheres": 1,
+      "boxes": 261,
+      "warnings": [
+        "trailing bytes at 136164 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_1.col",
+      "magic": "COL3",
+      "models": 23,
+      "supported": 23,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4332,
+      "faces": 6404,
+      "faceGroups": 205,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 56,
+      "warnings": [
+        "trailing bytes at 87400 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_2.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2823,
+      "faces": 4843,
+      "faceGroups": 148,
+      "shadowFaces": 1046,
+      "spheres": 0,
+      "boxes": 73,
+      "warnings": [
+        "trailing bytes at 76420 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_3.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6008,
+      "faces": 8427,
+      "faceGroups": 279,
+      "shadowFaces": 3688,
+      "spheres": 7,
+      "boxes": 323,
+      "warnings": [
+        "trailing bytes at 167048 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_4.col",
+      "magic": "COL3",
+      "models": 18,
+      "supported": 18,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2174,
+      "faces": 3430,
+      "faceGroups": 105,
+      "shadowFaces": 3256,
+      "spheres": 1,
+      "boxes": 28,
+      "warnings": [
+        "trailing bytes at 83108 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_5.col",
+      "magic": "COL3",
+      "models": 29,
+      "supported": 29,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4475,
+      "faces": 6877,
+      "faceGroups": 219,
+      "shadowFaces": 1144,
+      "spheres": 0,
+      "boxes": 24,
+      "warnings": [
+        "trailing bytes at 105248 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_6.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3920,
+      "faces": 5756,
+      "faceGroups": 194,
+      "shadowFaces": 5912,
+      "spheres": 1,
+      "boxes": 83,
+      "warnings": [
+        "trailing bytes at 148220 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_7.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5796,
+      "faces": 8266,
+      "faceGroups": 283,
+      "shadowFaces": 8522,
+      "spheres": 0,
+      "boxes": 157,
+      "warnings": [
+        "trailing bytes at 214308 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_8.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3147,
+      "faces": 4817,
+      "faceGroups": 154,
+      "shadowFaces": 1628,
+      "spheres": 0,
+      "boxes": 50,
+      "warnings": [
+        "trailing bytes at 84252 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfs_9.col",
+      "magic": "COL3",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3111,
+      "faces": 4543,
+      "faceGroups": 157,
+      "shadowFaces": 3392,
+      "spheres": 2,
+      "boxes": 80,
+      "warnings": [
+        "trailing bytes at 102304 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_1.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5542,
+      "faces": 8539,
+      "faceGroups": 272,
+      "shadowFaces": 3508,
+      "spheres": 2,
+      "boxes": 117,
+      "warnings": [
+        "trailing bytes at 157796 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_10.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5528,
+      "faces": 8089,
+      "faceGroups": 261,
+      "shadowFaces": 984,
+      "spheres": 5,
+      "boxes": 153,
+      "warnings": [
+        "trailing bytes at 124016 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_11.col",
+      "magic": "COL3",
+      "models": 43,
+      "supported": 43,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4103,
+      "faces": 5988,
+      "faceGroups": 199,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 160,
+      "warnings": [
+        "trailing bytes at 87884 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_12.col",
+      "magic": "COL3",
+      "models": 68,
+      "supported": 68,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4561,
+      "faces": 6822,
+      "faceGroups": 196,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 311,
+      "warnings": [
+        "trailing bytes at 104420 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_13.col",
+      "magic": "COL3",
+      "models": 16,
+      "supported": 16,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2373,
+      "faces": 3136,
+      "faceGroups": 89,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 15,
+      "warnings": [
+        "trailing bytes at 44212 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_14.col",
+      "magic": "COL3",
+      "models": 21,
+      "supported": 21,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4500,
+      "faces": 6653,
+      "faceGroups": 222,
+      "shadowFaces": 234,
+      "spheres": 0,
+      "boxes": 140,
+      "warnings": [
+        "trailing bytes at 95596 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_15.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4991,
+      "faces": 7738,
+      "faceGroups": 251,
+      "shadowFaces": 3397,
+      "spheres": 0,
+      "boxes": 1,
+      "warnings": [
+        "trailing bytes at 139284 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_16.col",
+      "magic": "COL3",
+      "models": 18,
+      "supported": 18,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2099,
+      "faces": 2951,
+      "faceGroups": 94,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 131,
+      "warnings": [
+        "trailing bytes at 44708 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_17.col",
+      "magic": "COL3",
+      "models": 23,
+      "supported": 23,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4515,
+      "faces": 7258,
+      "faceGroups": 235,
+      "shadowFaces": 0,
+      "spheres": 5,
+      "boxes": 139,
+      "warnings": [
+        "trailing bytes at 98580 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_2.col",
+      "magic": "COL3",
+      "models": 24,
+      "supported": 24,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3818,
+      "faces": 5721,
+      "faceGroups": 183,
+      "shadowFaces": 1228,
+      "spheres": 0,
+      "boxes": 101,
+      "warnings": [
+        "trailing bytes at 94104 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_3.col",
+      "magic": "COL3",
+      "models": 28,
+      "supported": 28,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5077,
+      "faces": 7827,
+      "faceGroups": 259,
+      "shadowFaces": 1816,
+      "spheres": 0,
+      "boxes": 496,
+      "warnings": [
+        "trailing bytes at 139380 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_4.col",
+      "magic": "COL3",
+      "models": 1,
+      "supported": 1,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 223,
+      "faces": 325,
+      "faceGroups": 13,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 4428 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_5.col",
+      "magic": "COL3",
+      "models": 9,
+      "supported": 9,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3041,
+      "faces": 4131,
+      "faceGroups": 126,
+      "shadowFaces": 693,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 63580 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_6.col",
+      "magic": "COL3",
+      "models": 9,
+      "supported": 9,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3166,
+      "faces": 5032,
+      "faceGroups": 148,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 64508 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_7.col",
+      "magic": "COL3",
+      "models": 16,
+      "supported": 16,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2339,
+      "faces": 3701,
+      "faceGroups": 118,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 18,
+      "warnings": [
+        "trailing bytes at 49436 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_8.col",
+      "magic": "COL3",
+      "models": 23,
+      "supported": 23,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3561,
+      "faces": 5509,
+      "faceGroups": 179,
+      "shadowFaces": 144,
+      "spheres": 0,
+      "boxes": 80,
+      "warnings": [
+        "trailing bytes at 77192 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfse_9.col",
+      "magic": "COL3",
+      "models": 30,
+      "supported": 30,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4983,
+      "faces": 7235,
+      "faceGroups": 234,
+      "shadowFaces": 94,
+      "spheres": 0,
+      "boxes": 70,
+      "warnings": [
+        "trailing bytes at 101060 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_1.col",
+      "magic": "COL3",
+      "models": 33,
+      "supported": 33,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4988,
+      "faces": 6921,
+      "faceGroups": 222,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 413,
+      "warnings": [
+        "trailing bytes at 107136 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_2.col",
+      "magic": "COL3",
+      "models": 5,
+      "supported": 5,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 781,
+      "faces": 921,
+      "faceGroups": 25,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 18,
+      "warnings": [
+        "trailing bytes at 13880 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_3.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4095,
+      "faces": 4911,
+      "faceGroups": 157,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 533,
+      "warnings": [
+        "trailing bytes at 85912 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_4.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5556,
+      "faces": 6130,
+      "faceGroups": 195,
+      "shadowFaces": 0,
+      "spheres": 1,
+      "boxes": 726,
+      "warnings": [
+        "trailing bytes at 113336 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_5.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3427,
+      "faces": 5420,
+      "faceGroups": 173,
+      "shadowFaces": 86,
+      "spheres": 0,
+      "boxes": 185,
+      "warnings": [
+        "trailing bytes at 78168 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_6.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6739,
+      "faces": 8502,
+      "faceGroups": 257,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 478,
+      "warnings": [
+        "trailing bytes at 133980 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_7.col",
+      "magic": "COL3",
+      "models": 34,
+      "supported": 34,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5231,
+      "faces": 6876,
+      "faceGroups": 204,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 371,
+      "warnings": [
+        "trailing bytes at 106688 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_8.col",
+      "magic": "COL3",
+      "models": 18,
+      "supported": 18,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3212,
+      "faces": 5402,
+      "faceGroups": 160,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 37,
+      "warnings": [
+        "trailing bytes at 70240 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfw_9.col",
+      "magic": "COL3",
+      "models": 21,
+      "supported": 21,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3895,
+      "faces": 5770,
+      "faceGroups": 176,
+      "shadowFaces": 0,
+      "spheres": 13,
+      "boxes": 14,
+      "warnings": [
+        "trailing bytes at 77708 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "sfxref.col",
+      "magic": "COL3",
+      "models": 100,
+      "supported": 100,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 1953,
+      "faces": 2562,
+      "faceGroups": 48,
+      "shadowFaces": 0,
+      "spheres": 45,
+      "boxes": 375,
+      "warnings": [
+        "trailing bytes at 57004 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_1.col",
+      "magic": "COL3",
+      "models": 47,
+      "supported": 47,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6490,
+      "faces": 8295,
+      "faceGroups": 252,
+      "shadowFaces": 96,
+      "spheres": 0,
+      "boxes": 41,
+      "warnings": [
+        "trailing bytes at 120384 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_10.col",
+      "magic": "COL3",
+      "models": 47,
+      "supported": 47,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4748,
+      "faces": 6075,
+      "faceGroups": 202,
+      "shadowFaces": 517,
+      "spheres": 0,
+      "boxes": 401,
+      "warnings": [
+        "trailing bytes at 105652 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_11.col",
+      "magic": "COL3",
+      "models": 32,
+      "supported": 32,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4208,
+      "faces": 5870,
+      "faceGroups": 180,
+      "shadowFaces": 48,
+      "spheres": 2,
+      "boxes": 65,
+      "warnings": [
+        "trailing bytes at 83588 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_12.col",
+      "magic": "COL3",
+      "models": 22,
+      "supported": 22,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3166,
+      "faces": 4123,
+      "faceGroups": 132,
+      "shadowFaces": 48,
+      "spheres": 0,
+      "boxes": 161,
+      "warnings": [
+        "trailing bytes at 63452 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_2.col",
+      "magic": "COL3",
+      "models": 48,
+      "supported": 48,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4941,
+      "faces": 5979,
+      "faceGroups": 187,
+      "shadowFaces": 663,
+      "spheres": 0,
+      "boxes": 379,
+      "warnings": [
+        "trailing bytes at 106936 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_3.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4806,
+      "faces": 6796,
+      "faceGroups": 237,
+      "shadowFaces": 416,
+      "spheres": 0,
+      "boxes": 215,
+      "warnings": [
+        "trailing bytes at 105852 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_4.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2565,
+      "faces": 3402,
+      "faceGroups": 93,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 43,
+      "warnings": [
+        "trailing bytes at 50808 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_5.col",
+      "magic": "COL3",
+      "models": 42,
+      "supported": 42,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2208,
+      "faces": 2621,
+      "faceGroups": 65,
+      "shadowFaces": 432,
+      "spheres": 0,
+      "boxes": 287,
+      "warnings": [
+        "trailing bytes at 54184 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_6.col",
+      "magic": "COL3",
+      "models": 52,
+      "supported": 52,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4494,
+      "faces": 5923,
+      "faceGroups": 190,
+      "shadowFaces": 288,
+      "spheres": 2,
+      "boxes": 377,
+      "warnings": [
+        "trailing bytes at 99924 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_7.col",
+      "magic": "COL3",
+      "models": 60,
+      "supported": 60,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 6341,
+      "faces": 8548,
+      "faceGroups": 271,
+      "shadowFaces": 0,
+      "spheres": 8,
+      "boxes": 431,
+      "warnings": [
+        "trailing bytes at 133600 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_8.col",
+      "magic": "COL3",
+      "models": 17,
+      "supported": 17,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2480,
+      "faces": 3339,
+      "faceGroups": 105,
+      "shadowFaces": 144,
+      "spheres": 0,
+      "boxes": 44,
+      "warnings": [
+        "trailing bytes at 49524 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegase_9.col",
+      "magic": "COL3",
+      "models": 38,
+      "supported": 38,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4090,
+      "faces": 5554,
+      "faceGroups": 179,
+      "shadowFaces": 0,
+      "spheres": 6,
+      "boxes": 62,
+      "warnings": [
+        "trailing bytes at 80480 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasn_1.col",
+      "magic": "COL3",
+      "models": 67,
+      "supported": 67,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5653,
+      "faces": 7692,
+      "faceGroups": 248,
+      "shadowFaces": 2300,
+      "spheres": 11,
+      "boxes": 636,
+      "warnings": [
+        "trailing bytes at 154588 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasn_2.col",
+      "magic": "COL3",
+      "models": 51,
+      "supported": 51,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4343,
+      "faces": 5769,
+      "faceGroups": 160,
+      "shadowFaces": 1092,
+      "spheres": 10,
+      "boxes": 154,
+      "warnings": [
+        "trailing bytes at 99660 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasn_3.col",
+      "magic": "COL3",
+      "models": 26,
+      "supported": 26,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2419,
+      "faces": 3025,
+      "faceGroups": 89,
+      "shadowFaces": 744,
+      "spheres": 0,
+      "boxes": 92,
+      "warnings": [
+        "trailing bytes at 55276 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasn_4.col",
+      "magic": "COL3",
+      "models": 92,
+      "supported": 92,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4619,
+      "faces": 6048,
+      "faceGroups": 178,
+      "shadowFaces": 4848,
+      "spheres": 27,
+      "boxes": 574,
+      "warnings": [
+        "trailing bytes at 163036 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasn_5.col",
+      "magic": "COL3",
+      "models": 94,
+      "supported": 94,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5363,
+      "faces": 6398,
+      "faceGroups": 187,
+      "shadowFaces": 2450,
+      "spheres": 8,
+      "boxes": 645,
+      "warnings": [
+        "trailing bytes at 146104 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegass_1.col",
+      "magic": "COL3",
+      "models": 64,
+      "supported": 64,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5974,
+      "faces": 8425,
+      "faceGroups": 260,
+      "shadowFaces": 0,
+      "spheres": 11,
+      "boxes": 99,
+      "warnings": [
+        "trailing bytes at 121380 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegass_2.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5144,
+      "faces": 6751,
+      "faceGroups": 233,
+      "shadowFaces": 380,
+      "spheres": 0,
+      "boxes": 99,
+      "warnings": [
+        "trailing bytes at 103604 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegass_3.col",
+      "magic": "COL3",
+      "models": 40,
+      "supported": 40,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3520,
+      "faces": 5242,
+      "faceGroups": 163,
+      "shadowFaces": 324,
+      "spheres": 0,
+      "boxes": 117,
+      "warnings": [
+        "trailing bytes at 79584 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegass_4.col",
+      "magic": "COL3",
+      "models": 31,
+      "supported": 31,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2823,
+      "faces": 4274,
+      "faceGroups": 130,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 37,
+      "warnings": [
+        "trailing bytes at 59620 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegass_5.col",
+      "magic": "COL3",
+      "models": 59,
+      "supported": 59,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3812,
+      "faces": 5093,
+      "faceGroups": 139,
+      "shadowFaces": 48,
+      "spheres": 0,
+      "boxes": 270,
+      "warnings": [
+        "trailing bytes at 82820 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_1.col",
+      "magic": "COL3",
+      "models": 32,
+      "supported": 32,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4025,
+      "faces": 5709,
+      "faceGroups": 186,
+      "shadowFaces": 304,
+      "spheres": 0,
+      "boxes": 26,
+      "warnings": [
+        "trailing bytes at 83220 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_2.col",
+      "magic": "COL3",
+      "models": 36,
+      "supported": 36,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4262,
+      "faces": 5784,
+      "faceGroups": 189,
+      "shadowFaces": 128,
+      "spheres": 0,
+      "boxes": 107,
+      "warnings": [
+        "trailing bytes at 86024 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_3.col",
+      "magic": "COL3",
+      "models": 60,
+      "supported": 60,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 4581,
+      "faces": 5936,
+      "faceGroups": 186,
+      "shadowFaces": 1624,
+      "spheres": 8,
+      "boxes": 166,
+      "warnings": [
+        "trailing bytes at 111400 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_4.col",
+      "magic": "COL3",
+      "models": 75,
+      "supported": 75,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 5479,
+      "faces": 7173,
+      "faceGroups": 213,
+      "shadowFaces": 280,
+      "spheres": 12,
+      "boxes": 557,
+      "warnings": [
+        "trailing bytes at 124484 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_5.col",
+      "magic": "COL3",
+      "models": 20,
+      "supported": 20,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 2855,
+      "faces": 4299,
+      "faceGroups": 140,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 20,
+      "warnings": [
+        "trailing bytes at 58476 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_6.col",
+      "magic": "COL3",
+      "models": 19,
+      "supported": 19,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3223,
+      "faces": 5403,
+      "faceGroups": 165,
+      "shadowFaces": 140,
+      "spheres": 0,
+      "boxes": 32,
+      "warnings": [
+        "trailing bytes at 72000 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_7.col",
+      "magic": "COL3",
+      "models": 27,
+      "supported": 27,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3189,
+      "faces": 4329,
+      "faceGroups": 137,
+      "shadowFaces": 392,
+      "spheres": 2,
+      "boxes": 111,
+      "warnings": [
+        "trailing bytes at 68584 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_8.col",
+      "magic": "COL3",
+      "models": 51,
+      "supported": 51,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3688,
+      "faces": 4913,
+      "faceGroups": 156,
+      "shadowFaces": 392,
+      "spheres": 1,
+      "boxes": 249,
+      "warnings": [
+        "trailing bytes at 83568 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegasw_9.col",
+      "magic": "COL3",
+      "models": 30,
+      "supported": 30,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3345,
+      "faces": 4218,
+      "faceGroups": 123,
+      "shadowFaces": 476,
+      "spheres": 0,
+      "boxes": 138,
+      "warnings": [
+        "trailing bytes at 70272 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegaxref.col",
+      "magic": "COL3",
+      "models": 123,
+      "supported": 123,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 3844,
+      "faces": 4989,
+      "faceGroups": 136,
+      "shadowFaces": 680,
+      "spheres": 26,
+      "boxes": 510,
+      "warnings": [
+        "trailing bytes at 104620 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "vegepart.col",
+      "magic": "COL3",
+      "models": 171,
+      "supported": 171,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 544,
+      "faces": 856,
+      "faceGroups": 11,
+      "shadowFaces": 10419,
+      "spheres": 56,
+      "boxes": 138,
+      "warnings": [
+        "trailing bytes at 162356 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    },
+    {
+      "entryName": "veh_mods.col",
+      "magic": "COL3",
+      "models": 194,
+      "supported": 194,
+      "malformed": 0,
+      "unsupported": 0,
+      "vertices": 0,
+      "faces": 0,
+      "faceGroups": 0,
+      "shadowFaces": 0,
+      "spheres": 0,
+      "boxes": 0,
+      "warnings": [
+        "trailing bytes at 23280 start with unknown magic '\u0000\u0000\u0000\u0000' (expected COLL/COL2/COL3/COL4); stopped"
+      ],
+      "problems": []
+    }
+  ]
+}
