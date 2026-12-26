@@ -1176,7 +1176,7 @@ export class Studio3D {
       // Press slightly off-centre, still on the centre box: starting exactly
       // at the centre makes TransformControls' uniform scale explode
       // (near-zero start distance), as the Windows validation showed.
-      press = { x: c.x + 10, y: c.y - 10 };
+      press = { x: c.x + 3, y: c.y - 3 };
       drag = { x: c.x + pixels * 0.7, y: c.y - pixels * 0.7 };
     } else if (mode === "rotate") {
       // Radial direction in the ring plane, chosen for screen visibility.
@@ -1185,7 +1185,9 @@ export class Studio3D {
       const candidates = [camRight, camUp].map((v) =>
         v.addScaledVector(axisVec, -v.dot(axisVec)),
       );
-      candidates.sort((a, b) => b.lengthSq() - a.lengthSq());
+      // Smaller projected radial = tangent more parallel to the screen,
+      // so the tangential drag actually rotates (rotate-z validation).
+      candidates.sort((a, b) => a.lengthSq() - b.lengthSq());
       const radial = candidates[0].normalize();
       press = project(center.clone().addScaledVector(radial, handleRadius));
       const rotated = radial
