@@ -263,4 +263,5 @@ tabel `favorites`, `pawn_presets`, `texture_thumb_cache`.
 - Export lain selain GLB, FTS5 bila volume data menuntut.
 - Packaging installer / auto-update.
 #   G T A - S A - M P - O B J E C T - E X P L O R E R  
+ #   G T A - S A - M P - O B J E C T - E X P L O R E R  
  
