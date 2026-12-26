@@ -283,6 +283,21 @@ bentrok antar-arsip, definisi kalah tetap ada, jalur-jalur memakai
 pemenang sama, migrasi 0008→0009, dan COL nama-dulu (header bergeser,
 nama tak ketemu jatuh ke ID, multi-model, unsupported tidak dilewati).
 
+**Status validasi Windows (27 Desember 2026):** terbukti di aset nyata
+Bent (`RESOLVER_REPORT.md` + `validation/resolver.json`, commit bukti
+`f859104`). Relink nama-dulu: link COL **9.359 → 10.662/14.706**,
+konflik tersisa **0** dari 1.303, selisih header tercatat 4.265, ID
+menunjuk model lain 1.303, tidak di indeks tetap 4.044. Keputusan
+duplikat 86/86 tercatat dan deterministik (dua run identik); temuan
+penting: ke-86 duplikat itu baris identik `default.ide` yang terimpor
+dua kali (file+baris sama, satu bukti snapshot discovery 54, satu
+path-heuristic tanpa discovery), bukan definisi berbeda — pemenang
+selalu salinan berbukti snapshot lewat faktor discovery, yang kalah
+tetap tersimpan. Bentrok nama antar-arsip 6/6 berkeputusan; urutan
+discovery arsip tidak diketahui pada run ini sehingga pemenang
+(gta3.img) ditentukan penentu stabil path+index dan dinyatakan apa
+adanya. Kategori definisi: map 14.258, gameplay 276, core 172.
+
 ## P6-4. Audit mapping compatibility (ekspor Pawn)
 
 **Tujuan:** ekspor Pawn yang akurat terhadap batasan API SA-MP/open.mp
