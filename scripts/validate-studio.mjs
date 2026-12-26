@@ -199,15 +199,30 @@ async function main() {
   report.checks.push({ step: "group-rename-hide-delete", ...groupOps });
 
   // C: hierarchy + inspector + status DOM.
+  // P6-5: hierarchy is virtualized, so the old contract rows ===
+  // objectCount no longer holds in general. Assert the virtualization
+  // contract instead: logical total correct, rendered rows bounded by the
+  // window (this small scene fits entirely, so rows === objectCount here),
+  // and the selected row is rendered. Large-scene proof is
+  // validate-hierarchy.mjs.
   const dom = await cdp.eval(`(() => {
     const d = window.__objectExplorerStudio;
     d.select([d.items()[0].instanceId]);
     const rows = document.querySelectorAll(".studio-tree-row").length;
     const inspector = document.querySelector(".studio-inspector")?.textContent ?? "";
     const status = document.querySelector(".studio-status")?.textContent ?? "";
-    return { rows, inspector: inspector.slice(0, 500), status, objectCount: d.state().objectCount };
+    const info = typeof d.hierarchyInfo === "function" ? d.hierarchyInfo() : null;
+    return { rows, inspector: inspector.slice(0, 500), status, objectCount: d.state().objectCount, info };
   })()`);
-  expect("hierarchy lists every placed object", dom.rows === dom.objectCount, dom);
+  expect(
+    "hierarchy logical total correct, rendered rows bounded (virtualized)",
+    dom.info !== null &&
+      dom.info.logicalItems === dom.objectCount &&
+      dom.rows <= dom.objectCount &&
+      dom.rows === dom.info.renderedRows &&
+      dom.info.selectedRendered.length === 1,
+    dom,
+  );
   expect(
     "inspector shows Model ID + GTA transform section",
     /Model ID/.test(dom.inspector) && /Transform \(GTA \/ SA-MP\)/.test(dom.inspector),
@@ -215,7 +230,7 @@ async function main() {
   );
   expect("inspector marks unknown model id honestly", /Unknown/.test(dom.inspector), dom.inspector.slice(0, 140));
   expect("status bar reports object count", /\d+ objek/.test(dom.status), dom.status);
-  report.checks.push({ step: "dom", rows: dom.rows, status: dom.status });
+  report.checks.push({ step: "dom", rows: dom.rows, hierarchy: dom.info, status: dom.status });
 
   // D: save -> clear -> reload, then compare persisted state.
   const persisted = await cdp.eval(`(async () => {

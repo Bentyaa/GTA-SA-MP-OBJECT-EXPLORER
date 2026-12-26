@@ -1691,6 +1691,14 @@ svg {
   max-height: 44%;
   overflow-y: auto;
   padding: 6px 0;
+  outline: none;
+}
+.studio-hierarchy:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent-cyan);
+}
+/* Virtualization spacers (P6-5): heights set inline from the row list. */
+.studio-tree-spacer {
+  flex: none;
 }
 .studio-tree {
   display: flex;
@@ -1703,6 +1711,9 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* Fixed height: must match HIERARCHY_ROW_HEIGHT in src/studio/hierarchy.ts */
+  height: 30px;
+  flex: none;
   padding: 5px 10px;
   border-left: 2px solid transparent;
   cursor: pointer;
@@ -1783,8 +1794,10 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 3px;
-  margin-top: 2px;
+  /* Fixed height: must match HIERARCHY_GROUP_HEIGHT in src/studio/hierarchy.ts */
+  height: 26px;
+  flex: none;
+  padding: 4px 10px 3px;
   background: rgba(141, 125, 255, 0.07);
   border-top: 1px solid rgba(141, 125, 255, 0.16);
   border-bottom: 1px solid rgba(141, 125, 255, 0.1);

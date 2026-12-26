@@ -453,6 +453,123 @@ virtualisasi Object Library (sudah terpaginasi).
 **Estimasi:** pengukuran 1 hari; virtualisasi + tes 3–6 hari tergantung
 hasil ukur.
 
+**Status implementasi (27 Desember 2026):** selesai di workspace Muse
+(branch `phase6-asset-discovery`), **belum terbukti di Windows/WebView2**
+— validasi Bent menunggu (perintah di bawah). Keputusan Bent 27 Des
+2026: lanjut P6-5, ukur dulu, intervensi dari hasil ukur. Range-select
+dan header grup interaktif **tidak** dikerjakan (bukan syarat, tidak
+mengganggu virtualisasi). Backend Rust tidak disentuh; tidak ada
+dependensi baru.
+
+**Hasil ukur Linux (baseline, sebelum intervensi)** —
+`scripts/bench-hierarchy.mjs`, Node 24.22.1, median pengulangan,
+viewport hierarchy 360 px, overscan 8. Keterbatasan jujur: tidak ada
+jsdom di dependensi dan tidak ada yang diinstal; builder baris asli
+berjalan di atas DOM palsu minimal (createElement/addEventListener/
+appendChild), jadi angka render adalah biaya konstruksi
+elemen+handler saja — **batas bawah** tanpa layout/style/paint
+WebView2. Hitungan elemen/handler eksak. `syncVisuals`/flush/seleksi/
+undo memakai kode asli `three/studio.ts` + model/commands/history
+headless (stub pola test-phase5). Angka Windows **tidak** diklaim dari
+sini.
+
+| Objek | Render penuh (baseline) | Elemen/handler | Render window | Seleksi (logika) | syncVisuals + flush | Command undo |
+|---|---|---|---|---|---|---|
+| 500 | ±2,7 ms | 4.002 / 3.000 | ±0,11 ms (28 baris, 226 el) | ±0,03 ms | ±0,8–1,5 ms | <0,01 ms |
+| 1.000 | ±3,9 ms | 8.002 / 6.000 | ±0,11 ms | ±0,03 ms | ±1,7–2,0 ms | ±0,01 ms |
+| 2.000 | ±8,0 ms | 16.002 / 12.000 | ±0,11 ms | ±0,04 ms | ±2,5 ms | ±0,01 ms |
+| 5.000 | ±33–51 ms | 40.002 / 30.000 | ±0,11–0,22 ms | ±0,10 ms | ±10,4–14,5 ms | ±0,05–0,09 ms |
+
+Kesimpulan ukur: konstruksi DOM hierarchy mendominasi jalur
+seleksi/undo (undo+render penuh ±2,0/4,0/8,2/22,5 ms vs undo+window
+±0,15/0,17/0,25/0,8–1,1 ms, belum termasuk layout/paint browser yang
+hanya menambah biaya baseline); logika seleksi dan command undo
+sendiri murah (<0,1 ms). Biaya terbesar berikutnya adalah
+`syncVisuals` penuh + rebuild instanced pada setiap mutasi history
+(±10–14 ms di 5.000), jadi rebuild parsial **terbukti perlu** dan
+dikerjakan terbatas (di bawah).
+
+**Yang terimplementasikan:**
+
+1. **Virtualisasi daftar tergrup** (`src/studio/hierarchy.ts` murni +
+   wiring di `src/views/studio.ts`): daftar visual sama persis
+   (header grup urutan first-appearance, item urutan dokumen di dalam
+   grup), tinggi tetap baris 30 px / header 26 px (CSS diselaraskan),
+   hanya window terlihat + overscan 8 yang ada di DOM, spacer menjaga
+   geometri scrollbar. Scroll position dipertahankan saat rebuild,
+   fokus baris/tombol dipulihkan setelah rebuild (item keluar window
+   → fokus ke container list, item terhapus tidak mencuri fokus),
+   seleksi tunggal/viewport-picking/duplikat tunggal men-scroll baris
+   tujuan ke tampilan, multi-select tidak melompat. Item tak
+   ter-render tetap terseleksi/ter-undo/inspector-nya benar karena
+   state hidup di `SceneDoc`/commands, bukan DOM. Object Library
+   tidak disentuh.
+2. **Rebuild parsial history** (dibenarkan pengukuran): command
+   melaporkan `affectedIds`; ≤64 id hanya visual itu yang di-sync
+   (`Studio3D.updateItemVisual`, slot instanced diperbarui in-place,
+   boundingSphere di-null-kan agar picking tidak basi), rename/grup
+   tanpa sync visual, sisanya (termasuk addMany besar) fallback
+   `syncVisuals()` penuh. Semantik command undo/redo tidak berubah.
+   Bench: sync parsial+flush ±0,01–0,10 ms vs ±0,8–14,5 ms penuh.
+3. **Kontrak validasi diperbarui sadar:** asersi lama
+   `rows === objectCount` di `validate-studio.mjs` diganti asersi
+   virtualisasi (total logis benar, baris ter-render terbatas dan
+   sama dengan `hierarchyInfo().renderedRows`, baris terseleksi
+   ter-render); `validate-scale.mjs` mencatat `hierarchy` per count
+   dan mengasersi `renderedRows < 200` untuk count ≥1.000.
+4. **Pembanding baseline vs akhir di build yang sama:** debug hook
+   `setHierarchyVirtualization(false)` me-render semua baris (perilaku
+   pra-P6-5) khusus untuk pengukuran; `hierarchyInfo()`,
+   `scrollHierarchyTo()`, `revealHierarchy()`,
+   `measureHierarchyRender()`, `measureSyncVisuals()` memisahkan
+   biaya render/sync/flush di WebView2.
+5. **Tes regresi** `scripts/test-hierarchy.mjs` (45 check): urutan
+   tergrup interleaved, window/spacer/clamp, reveal, seleksi +
+   transform/delete undo-redo item tak ter-render di 5.000 objek,
+   kontrak `affectedIds`/`affectsVisuals`, builder baris (8 elemen/6
+   handler seperti semula), `updateItemVisual` in-place.
+
+**Baseline vs akhir (perilaku):** baseline semua baris hierarchy ada
+di DOM dan dibangun ulang tiap seleksi/history (40.002 elemen di
+5.000 objek), scroll/fokus hilang saat rebuild, `syncVisuals` penuh
+tiap mutasi. Akhir: ±28 baris ter-render (viewport 360 px; selalu
+<200 pada viewport wajar), total logis tetap benar, scroll/fokus
+dipertahankan, seleksi tunggal ter-reveal, sync parsial untuk mutasi
+kecil. Yang sengaja tidak berubah: urutan visual tergrup, markup/
+handler baris, semantik selection (Shift/Ctrl toggle, bukan range),
+grouping string datar, undo/redo command limit 250, inspector,
+Object Library terpaginasi.
+
+**Hasil tes Linux (27 Desember 2026):** `npm run build` lulus
+(peringatan chunk >500 kB lama tetap ada), `test:coords` 21/21,
+`test:pawn` 126/126, `test:phase5` 41/41, `test:hierarchy` 45/45.
+Cargo tidak dijalankan karena backend tidak disentuh.
+
+**Validasi Windows untuk Bent (belum dijalankan):** prasyarat aplikasi
+Tauri build branch ini berjalan dengan
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`
+dan entry `bistrobar.dff` tersedia (sama seperti validate-scale).
+PERINGATAN: scene Studio yang terbuka dibersihkan script (tidak
+disimpan); pakai scene sekali pakai.
+
+```
+npm run validate:hierarchy
+npm run validate:scale
+```
+
+`validate:hierarchy` mengukur 500/1.000/2.000/5.000 baseline vs
+virtualisasi di WebView2 (render, elemen DOM, seleksi+reveal,
+undo/redo, scroll, syncVisuals vs flush, draw call/FPS) dan menguji
+fungsional di count terbesar (seleksi/inspector/undo/delete item tak
+ter-render, grouping, scroll/fokus bertahan, event scroll asli).
+Exit 0 lulus, 1 asersi gagal, 2 prasyarat CDP/build tidak terpenuhi
+tanpa laporan. Bukti yang dikirim balik:
+`validation/hierarchy-validation.json` +
+`validation/hierarchy-5000.png`, dan untuk regresi Phase 5
+`validation/scale-validation.json`. Sampai bukti itu ada, P6-5
+berstatus terimplementasi + teruji headless, **bukan** terbukti
+cepat di WebView2.
+
 ## P6-6. In-game validation terisolasi
 
 **Tujuan:** membuktikan objek hasil ekspor benar-benar tampil dan

@@ -22,7 +22,10 @@
     "report:img-discovery": "node scripts/img-discovery-report.mjs",
     "test:phase5": "node scripts/test-phase5.mjs",
     "report:col-index": "node scripts/col-index-report.mjs",
-    "report:resolver": "node scripts/resolver-report.mjs"
+    "report:resolver": "node scripts/resolver-report.mjs",
+    "test:hierarchy": "node scripts/test-hierarchy.mjs",
+    "bench:hierarchy": "node scripts/bench-hierarchy.mjs",
+    "validate:hierarchy": "node scripts/validate-hierarchy.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
