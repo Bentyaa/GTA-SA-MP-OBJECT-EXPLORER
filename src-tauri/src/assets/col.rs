@@ -276,6 +276,47 @@ fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> Co
     }
 }
 
+/// Header-only index of a COL archive: (model name, model id) per entry,
+/// walking declared sizes without decoding bodies. Used to resolve which
+/// archive contains a model (real GTA archives group many models per file,
+/// e.g. objs.col, so a same-named sibling file rarely exists).
+pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+    while offset + 8 <= buf.len() {
+        let magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
+        if !is_known_magic(&magic) {
+            break;
+        }
+        let size = u32::from_le_bytes([
+            buf[offset + 4],
+            buf[offset + 5],
+            buf[offset + 6],
+            buf[offset + 7],
+        ]) as usize;
+        let total = 8usize.saturating_add(size);
+        if total < 8 || offset + total > buf.len() {
+            break;
+        }
+        let entry = &buf[offset..offset + total];
+        let name = if entry.len() >= 30 {
+            let raw = &entry[8..30];
+            let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+            String::from_utf8_lossy(&raw[..nul]).trim().to_string()
+        } else {
+            String::new()
+        };
+        let model_id = if entry.len() >= 0x20 {
+            u16::from_le_bytes([entry[0x1e], entry[0x1f]])
+        } else {
+            0
+        };
+        out.push((name, model_id));
+        offset += total;
+    }
+    out
+}
+
 /// Parses a COL archive (COL2/COL3 bodies decoded; COLL/COL4 entries are
 /// explicit unsupported models; mixed versions allowed per file).
 pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
