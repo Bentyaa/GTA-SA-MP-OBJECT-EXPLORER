@@ -1,6 +1,9 @@
 import {
   assetOverview,
   cancelImport,
+  ideDiscover,
+  imgDiscover,
+  imgScanBatch,
   importIdeFile,
   listIdeModels,
   listImgEntries,
@@ -12,7 +15,10 @@ import type { ViewContext } from "../lib/context";
 import type {
   AssetOverview,
   IdeModelRow,
+  ImgDiscovery,
+  ImgDiscoveryReport,
   ImgEntryRow,
+  ImgScanBatchResult,
   RwProbe,
   ScanRun,
 } from "../lib/types";
@@ -102,6 +108,448 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
   const tableHost = el("div", {});
   const logHost = el("div", {});
   const probeHost = el("div", {});
+  const discoveryHost = el("div", {});
+
+  // ------------------------------------------ Phase 6: Discovery IMG (P6-1)
+  // Panel ini TIDAK scan otomatis saat dibuka: discovery hanya membaca daftar
+  // file; scan + re-impor IDE hanya jalan saat tombol ditekan eksplisit.
+  let discovery: ImgDiscovery | null = null;
+  const discoverySelected = new Set<string>();
+  let discoveryReport: ImgDiscoveryReport | null = null;
+  let discoveryBatch: ImgScanBatchResult | null = null;
+
+  const gtaDatInput = el("input", {
+    class: "input mono",
+    type: "text",
+    placeholder: "Contoh: D:\\GTA\\...\\data\\gta.dat",
+    "aria-label": "Path gta.dat untuk discovery IMG",
+    spellcheck: "false",
+    autocomplete: "off",
+  });
+  const includeSampBox = el("input", { type: "checkbox", "aria-label": "Ikutkan kategori samp" });
+  const includeUnrefBox = el("input", {
+    type: "checkbox",
+    "aria-label": "Ikutkan kategori unreferenced",
+  });
+  const discoveryDiscoverButton = el(
+    "button",
+    { class: "btn btn--accent", type: "button", onclick: () => void runImgDiscovery() },
+    icon("search", 15),
+    el("span", { text: "Discovery IMG" }),
+  );
+  const discoveryScanButton = el(
+    "button",
+    {
+      class: "btn btn--accent",
+      type: "button",
+      disabled: true,
+      onclick: () => void runImgScanBatch(),
+    },
+    icon("layers", 15),
+    el("span", { text: "Scan terpilih + re-impor IDE" }),
+  );
+
+  function buildDiscoveryPanel(): HTMLElement {
+    return el(
+      "section",
+      { class: "panel" },
+      el(
+        "div",
+        { class: "panel-head" },
+        icon("database", 15),
+        el("h2", { class: "panel-title", text: "Discovery IMG (Phase 6)" }),
+        el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "READ-ONLY"),
+      ),
+      el(
+        "div",
+        { class: "panel-body stack" },
+        el(
+          "div",
+          { class: "form-row" },
+          el("div", { class: "form-label", text: "Path file gta.dat (folder data instalasi GTA SA)" }),
+          el("div", { class: "form-inline" }, gtaDatInput, discoveryDiscoverButton),
+        ),
+        el("div", {
+          class: "notice-text",
+          text:
+            "Discovery hanya membaca daftar arsip IMG dari gta.dat dan folder models — " +
+            "tidak ada scan yang berjalan otomatis. Scan arsip terpilih lalu re-impor IDE " +
+            "baru terjadi saat tombol di bawah ditekan (urutan IMG dulu ditegakkan backend).",
+        }),
+        el(
+          "div",
+          { class: "form-actions" },
+          el("label", {}, includeSampBox, el("span", { text: " Ikutkan kategori samp (opt-in)" })),
+          el(
+            "label",
+            {},
+            includeUnrefBox,
+            el("span", { text: " Ikutkan kategori unreferenced (opt-in)" }),
+          ),
+          discoveryScanButton,
+        ),
+        discoveryHost,
+      ),
+    );
+  }
+
+  function staleNotice(stale: boolean, reason: string): HTMLElement | null {
+    if (!stale) return null;
+    return el(
+      "div",
+      { class: "notice notice--warning" },
+      icon("alert", 16),
+      el(
+        "div",
+        {},
+        el("div", { class: "notice-title", text: "Coverage basi (stale)" }),
+        el("div", {
+          class: "notice-text",
+          text:
+            (reason || "Data coverage belum mencerminkan arsip/IDE terakhir.") +
+            " Scan arsip terpilih + re-impor IDE untuk memperbaruinya.",
+        }),
+      ),
+    );
+  }
+
+  function renderDiscovery(): void {
+    if (!discovery) {
+      replace(
+        discoveryHost,
+        el("div", {
+          class: "notice notice--info",
+          text: "Belum ada hasil discovery. Isi path data\\gta.dat lalu klik Discovery IMG.",
+        }),
+      );
+      return;
+    }
+    const d = discovery;
+    const rows = d.archives.map((a) => {
+      const checkbox = el("input", {
+        type: "checkbox",
+        checked: discoverySelected.has(a.path),
+        disabled: !a.exists || state.busy,
+        "aria-label": `Pilih ${a.relativePath} untuk di-scan`,
+      });
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) discoverySelected.add(a.path);
+        else discoverySelected.delete(a.path);
+        discoveryScanButton.disabled = state.busy || discoverySelected.size === 0;
+      });
+      const scanStatus = !a.exists
+        ? el("span", { class: "cat-chip cat-chip--warn", text: "tidak ada" })
+        : a.scanned
+          ? el("span", {
+              class: "cat-chip",
+              text: `${a.lastScanStatus ?? "sudah di-scan"} · ${formatTimestamp(a.lastScanAt ?? "")}`,
+            })
+          : el("span", { class: "cat-chip cat-chip--warn", text: "belum di-scan" });
+      return el(
+        "tr",
+        {},
+        el("td", {}, checkbox),
+        el("td", { class: "cell-name", text: a.relativePath, title: a.path }),
+        el("td", {}, el("span", { class: "cat-chip", text: a.declaredBy })),
+        el("td", { text: a.exists ? "ada" : "tidak ada" }),
+        el("td", { class: "mono", text: a.exists ? formatBytes(a.sizeBytes) : "—" }),
+        el("td", {}, scanStatus),
+        el("td", { class: "mono", text: a.scanned ? formatNumber(a.entryCount) : "—" }),
+      );
+    });
+    replace(
+      discoveryHost,
+      el(
+        "div",
+        { class: "kv" },
+        el("dt", { text: "Install root" }),
+        el("dd", { class: "mono", text: d.installRoot }),
+        el("dt", { text: "Arsip terdeteksi" }),
+        el(
+          "dd",
+          {
+            text:
+              `${formatNumber(d.archives.length)} arsip · ` +
+              `${formatNumber(d.archives.filter((a) => a.exists).length)} ada di disk · ` +
+              `${formatNumber(d.archives.filter((a) => a.scanned).length)} sudah di-scan`,
+          },
+        ),
+      ),
+      staleNotice(d.coverageStale, d.staleReason),
+      d.declaredMissing.length > 0
+        ? el(
+            "div",
+            { class: "notice notice--warning" },
+            icon("alert", 16),
+            el(
+              "div",
+              {},
+              el("div", {
+                class: "notice-title",
+                text: "IMG dideklarasikan gta.dat tapi tidak ada di disk",
+              }),
+              el("div", { class: "notice-text", text: d.declaredMissing.join(", ") }),
+            ),
+          )
+        : null,
+      el(
+        "div",
+        { class: "table-wrap table-wrap--short" },
+        d.archives.length === 0
+          ? emptyBlock("Tidak ada arsip IMG terdeteksi", "Periksa path gta.dat dan folder models.")
+          : el(
+              "table",
+              { class: "data-table" },
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  el("th", { text: "Pilih" }),
+                  el("th", { text: "Arsip" }),
+                  el("th", { text: "Declared by" }),
+                  el("th", { text: "Ada" }),
+                  el("th", { text: "Ukuran" }),
+                  el("th", { text: "Status scan" }),
+                  el("th", { text: "Entry" }),
+                ),
+              ),
+              el("tbody", {}, ...rows),
+            ),
+      ),
+      renderDiscoveryResult(),
+    );
+  }
+
+  function renderDiscoveryResult(): HTMLElement | null {
+    const batch = discoveryBatch;
+    const report = discoveryReport;
+    if (!batch && !report) return null;
+    const blocks: (HTMLElement | null)[] = [];
+    if (batch) {
+      const scanOk = batch.scans.filter((s) => s.ok).length;
+      const ideOk = batch.ideImports.filter((s) => s.ok).length;
+      blocks.push(
+        el("div", {
+          class: "notice notice--info",
+          text:
+            `Hasil batch: scan IMG ${scanOk}/${batch.scans.length} berhasil · ` +
+            `re-impor IDE ${ideOk}/${batch.ideImports.length} berhasil` +
+            (batch.stoppedBeforeIde
+              ? " · berhenti sebelum re-impor IDE (dibatalkan/gagal di tahap scan)"
+              : "") +
+            (batch.coverageStale ? " · coverage masih basi" : ""),
+        }),
+      );
+      const failures = [
+        ...batch.scans.filter((s) => !s.ok).map((s) => `IMG ${s.path}: ${s.error ?? "gagal"}`),
+        ...batch.ideImports
+          .filter((s) => !s.ok)
+          .map((s) => `IDE ${s.path}: ${s.error ?? "gagal"}`),
+      ];
+      if (failures.length > 0) {
+        blocks.push(
+          el(
+            "div",
+            { class: "notice notice--warning" },
+            icon("alert", 16),
+            el(
+              "div",
+              {},
+              el("div", { class: "notice-title", text: "Sebagian gagal" }),
+              el("div", { class: "notice-text", text: failures.join(" · ") }),
+            ),
+          ),
+        );
+      }
+    }
+    if (report) {
+      blocks.push(staleNotice(report.coverageStale, report.staleReason));
+      blocks.push(
+        el("div", {
+          class: "notice-text",
+          text:
+            `Kategori ikut: ${report.categoriesIncluded.join(", ") || "—"} ` +
+            `(samp=${report.includeSamp ? "ya" : "tidak"}, ` +
+            `unreferenced=${report.includeUnreferenced ? "ya" : "tidak"}) · ` +
+            `DFF resolved ${formatNumber(report.dffResolved)} / missing ${formatNumber(report.dffMissing)} · ` +
+            `TXD resolved ${formatNumber(report.txdResolved)} / missing ${formatNumber(report.txdMissing)}`,
+        }),
+      );
+      if (report.archives.length > 0) {
+        blocks.push(
+          el(
+            "div",
+            { class: "table-wrap table-wrap--short" },
+            el(
+              "table",
+              { class: "data-table" },
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  el("th", { text: "Arsip" }),
+                  el("th", { text: "Entry" }),
+                  el("th", { text: "Per ekstensi" }),
+                ),
+              ),
+              el(
+                "tbody",
+                {},
+                ...report.archives.map((a) =>
+                  el(
+                    "tr",
+                    {},
+                    el("td", { class: "cell-name", text: a.label || a.path, title: a.path }),
+                    el("td", { class: "mono", text: formatNumber(a.entries) }),
+                    el("td", {
+                      class: "mono",
+                      text:
+                        Object.entries(a.byExtension)
+                          .sort((x, y) => y[1] - x[1])
+                          .map(([ext, n]) => `${ext} ${formatNumber(n)}`)
+                          .join(" · ") || "—",
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      blocks.push(
+        el("div", {
+          class: "notice-text",
+          text:
+            `Baru ter-resolve: ${formatNumber(report.newlyResolved.length)}` +
+            (report.newlyResolved.length > 0
+              ? ` (${report.newlyResolved
+                  .slice(0, 20)
+                  .map((n) => `${n.kind} ${n.name} [${n.ideFile}]`)
+                  .join(", ")}${report.newlyResolved.length > 20 ? ", …" : ""})`
+              : "") +
+            ` · Missing: menampilkan ${formatNumber(report.missing.length)} dari ` +
+            `${formatNumber(report.missingTotal)}` +
+            (report.missing.length > 0
+              ? ` (${report.missing
+                  .slice(0, 20)
+                  .map((m) => `${m.kind} ${m.name} #${m.modelId} [${m.ideFile}, ${m.classification}]`)
+                  .join(", ")}${report.missing.length > 20 ? ", …" : ""})`
+              : "") +
+            ` · Bentrok nama: menampilkan ${formatNumber(report.nameConflicts.length)} dari ` +
+            `${formatNumber(report.nameConflictTotal)}` +
+            (report.nameConflicts.length > 0
+              ? ` (${report.nameConflicts
+                  .slice(0, 20)
+                  .map((c) => `${c.name} di ${c.archives.join("/")}`)
+                  .join(", ")}${report.nameConflicts.length > 20 ? ", …" : ""})`
+              : ""),
+        }),
+      );
+    }
+    return el("div", { class: "stack" }, ...blocks);
+  }
+
+  async function runImgDiscovery(): Promise<void> {
+    if (state.busy) return;
+    const path = gtaDatInput.value.trim();
+    if (!path) {
+      showBanner("danger", "Discovery IMG gagal", "Isi path gta.dat terlebih dahulu.");
+      return;
+    }
+    clearBanner();
+    setBusy(true);
+    try {
+      discovery = await imgDiscover(path);
+      discoverySelected.clear();
+      for (const a of discovery.archives) {
+        if (a.exists && !a.scanned) discoverySelected.add(a.path);
+      }
+      discoveryBatch = null;
+      discoveryReport = null;
+      renderDiscovery();
+      showBanner(
+        "ok",
+        "Discovery IMG selesai (tanpa scan)",
+        `${formatNumber(discovery.archives.length)} arsip terdeteksi; ` +
+          `${formatNumber(discoverySelected.size)} belum di-scan dipilih otomatis. ` +
+          "Periksa pilihan lalu tekan Scan terpilih + re-impor IDE bila siap.",
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showBanner("danger", "Discovery IMG gagal", message);
+    } finally {
+      setBusy(false);
+      renderDiscovery();
+    }
+  }
+
+  async function runImgScanBatch(): Promise<void> {
+    if (state.busy || !discovery) return;
+    const imgPaths = discovery.archives
+      .filter((a) => a.exists && discoverySelected.has(a.path))
+      .map((a) => a.path);
+    if (imgPaths.length === 0) {
+      showBanner("danger", "Belum ada arsip dipilih", "Centang minimal satu arsip IMG yang ada.");
+      return;
+    }
+    const gtaDat = gtaDatInput.value.trim() || discovery.gtaDat;
+    clearBanner();
+    setBusy(true);
+    showBanner(
+      "info",
+      "Scan IMG + re-impor IDE…",
+      "Backend men-scan arsip terpilih dulu, baru re-impor IDE agar link DFF/TXD akurat.",
+    );
+    try {
+      const ide = await ideDiscover(gtaDat);
+      const categories = new Set(["map", "core", "gameplay"]);
+      if (includeSampBox.checked) categories.add("samp");
+      if (includeUnrefBox.checked) categories.add("unreferenced");
+      const idePaths = ide.files
+        .filter((f) => f.exists && categories.has(f.category))
+        .map((f) => f.path);
+      discoveryBatch = await imgScanBatch(
+        imgPaths,
+        idePaths,
+        includeSampBox.checked,
+        includeUnrefBox.checked,
+      );
+      discoveryReport = discoveryBatch.report;
+      // Segarkan daftar arsip (status scan/entry) tanpa scan ulang.
+      try {
+        discovery = await imgDiscover(gtaDat);
+        discoverySelected.clear();
+        for (const a of discovery.archives) {
+          if (a.exists && !a.scanned) discoverySelected.add(a.path);
+        }
+      } catch {
+        // daftar lama tetap ditampilkan bila refresh gagal
+      }
+      renderDiscovery();
+      showBanner(
+        discoveryBatch.coverageStale ? "info" : "ok",
+        "Scan + re-impor selesai",
+        `DFF resolved ${formatNumber(discoveryReport.dffResolved)} / missing ` +
+          `${formatNumber(discoveryReport.dffMissing)} · TXD resolved ` +
+          `${formatNumber(discoveryReport.txdResolved)} / missing ` +
+          `${formatNumber(discoveryReport.txdMissing)}` +
+          (discoveryBatch.coverageStale ? " · coverage masih basi, lihat peringatan panel" : ""),
+      );
+      await loadOverview();
+      await refreshTab();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showBanner("danger", "Scan terpilih + re-impor IDE gagal", message);
+      await loadOverview();
+    } finally {
+      setBusy(false);
+      renderDiscovery();
+    }
+  }
 
   const scanPanel = el(
     "section",
@@ -148,10 +596,13 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
     ),
   );
 
+  const discoveryPanel = buildDiscoveryPanel();
+
   replace(
     root,
     banner,
     scanPanel,
+    discoveryPanel,
     cards,
     decoderHost,
     historyHost,
@@ -161,12 +612,15 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
   );
   const decoder = mountDecoderPanel(decoderHost);
   void decoder;
+  renderDiscovery();
 
   // ------------------------------------------------------------ helpers
   function setBusy(busy: boolean): void {
     state.busy = busy;
     scanButton.disabled = busy;
     importButton.disabled = busy;
+    discoveryDiscoverButton.disabled = busy;
+    discoveryScanButton.disabled = busy || discoverySelected.size === 0;
     cancelButton.disabled = !busy;
     ctx.setBusy(busy);
   }
@@ -587,6 +1041,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
       el("div", { class: "empty-text", text }),
     );
   }
+
 
   // ------------------------------------------------------------ data loading
   async function loadOverview(): Promise<void> {

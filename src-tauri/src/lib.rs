@@ -3,6 +3,7 @@ pub mod commands;
 pub mod db;
 pub mod error;
 pub mod ide_catalog;
+pub mod img_discovery;
 pub mod models;
 pub mod scenes;
 
@@ -67,6 +68,9 @@ pub fn run() {
             commands::ide_discover,
             commands::ide_latest_discovery,
             commands::ide_coverage,
+            commands::img_discover,
+            commands::img_scan_batch,
+            commands::img_discovery_report,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run GTA SA-MP Object Explorer");

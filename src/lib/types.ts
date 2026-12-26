@@ -663,3 +663,95 @@ export interface IdeCoverage {
 }
 
 
+
+// ------------------------------------------- Phase 6: IMG discovery (P6-1)
+
+export interface ImgCandidate {
+  path: string;
+  relativePath: string;
+  declaredBy: "gta.dat" | "models-scan" | "gta.dat+models-scan" | string;
+  exists: boolean;
+  sizeBytes: number;
+  scanned: boolean;
+  lastScanStatus: string | null;
+  lastScanAt: string | null;
+  entryCount: number;
+}
+
+export interface ImgDiscovery {
+  installRoot: string;
+  gtaDat: string;
+  declaredMissing: string[];
+  archives: ImgCandidate[];
+  coverageStale: boolean;
+  staleReason: string;
+}
+
+export interface ImgScanBatchItem {
+  path: string;
+  ok: boolean;
+  error: string | null;
+  summary: ImgImportSummary | null;
+}
+
+export interface IdeImportBatchItem {
+  path: string;
+  ok: boolean;
+  error: string | null;
+  summary: IdeImportSummary | null;
+}
+
+export interface ImgArchiveReport {
+  path: string;
+  label: string;
+  entries: number;
+  byExtension: Record<string, number>;
+}
+
+export interface NewlyResolved {
+  kind: string;
+  name: string;
+  ideFile: string;
+}
+
+export interface MissingAssetRef {
+  kind: string;
+  name: string;
+  ideFile: string;
+  modelId: number;
+  modelName: string;
+  classification: string;
+}
+
+export interface NameConflict {
+  name: string;
+  archives: string[];
+}
+
+export interface ImgDiscoveryReport {
+  includeSamp: boolean;
+  includeUnreferenced: boolean;
+  categoriesIncluded: string[];
+  coverageStale: boolean;
+  staleReason: string;
+  archives: ImgArchiveReport[];
+  dffResolved: number;
+  dffMissing: number;
+  txdResolved: number;
+  txdMissing: number;
+  newlyResolved: NewlyResolved[];
+  /** Possibly capped by the backend; missingTotal is the real count. */
+  missing: MissingAssetRef[];
+  missingTotal: number;
+  /** Possibly capped by the backend; nameConflictTotal is the real count. */
+  nameConflicts: NameConflict[];
+  nameConflictTotal: number;
+}
+
+export interface ImgScanBatchResult {
+  scans: ImgScanBatchItem[];
+  ideImports: IdeImportBatchItem[];
+  stoppedBeforeIde: boolean;
+  coverageStale: boolean;
+  report: ImgDiscoveryReport;
+}
