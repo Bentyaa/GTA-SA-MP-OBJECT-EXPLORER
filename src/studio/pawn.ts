@@ -66,6 +66,15 @@
 //    Ranges the audit could not verify (world/player/area upper bounds,
 //    priority range, modelId upper bound) are deliberately NOT invented;
 //    they are documented as unverified in PAWN_COMPATIBILITY_AUDIT.md.
+//  * P7-6 extreme inputs: the only hard bounds applied are the Pawn
+//    language representation itself, not invented API limits — integers
+//    must fit a signed 32-bit cell, and Float values must fit the finite
+//    single-precision range a 32-bit cell holds (a finite double such as
+//    1e308 is rejected/skipped with a recorded reason instead of becoming
+//    the invalid literal `Infinity.000`). A distance that is non-zero
+//    but rounds to 0.000 at the chosen precision is warned about, because
+//    the emitted 0 changes its meaning (e.g. a tiny negative
+//    streamdistance loses the documented static behaviour).
 
 import {
   cloneMaterials,
@@ -190,6 +199,15 @@ const MAP_BOUNDARY = 3000;
 const STREAMER_CELL_DISTANCE = 600;
 /** Documented interior count (open.mp Limits: Interiors 256). */
 const MAX_INTERIOR_ID = 255;
+/** Signed 32-bit Pawn cell range: the hard bound for integer literals. */
+export const PAWN_CELL_MIN = -2147483648;
+export const PAWN_CELL_MAX = 2147483647;
+/**
+ * Largest finite Pawn Float: a Float lives in one 32-bit cell as
+ * single-precision, so a finite double beyond this has no finite Pawn
+ * representation. This is a language bound, not an API limit.
+ */
+export const PAWN_FLOAT_MAX = 3.4028234663852886e38;
 
 function clampPrecision(value: number): number {
   if (!Number.isFinite(value)) return 3;
@@ -217,6 +235,14 @@ function expandExponential(text: string): string {
 export function formatPawnNumber(value: number, precision: number): string {
   if (!Number.isFinite(value)) {
     throw new RangeError(`formatPawnNumber: nilai bukan angka finite (${String(value)})`);
+  }
+  if (Math.abs(value) > PAWN_FLOAT_MAX) {
+    // Without this guard the rounding multiplication below overflows to
+    // Infinity and the literal would come out as `Infinity.000`.
+    throw new RangeError(
+      `formatPawnNumber: nilai ${String(value)} melewati Float Pawn finite terbesar ` +
+        `(${PAWN_FLOAT_MAX}) — tidak ada representasi Float 32-bit untuk nilai ini`,
+    );
   }
   const p = clampPrecision(precision);
   const factor = 10 ** p;
@@ -292,7 +318,46 @@ function resolveIntParam(
   if (truncated !== raw) {
     warnings.push(`parameter ${name} ${raw} bukan bilangan bulat — dipotong menjadi ${truncated}`);
   }
+  if (truncated < PAWN_CELL_MIN || truncated > PAWN_CELL_MAX) {
+    // Same rejection pattern as a non-finite global parameter: a literal
+    // outside the signed 32-bit cell cannot be written honestly (whether
+    // pawncc would wrap or error is unverified, so it is never emitted).
+    throw new RangeError(
+      `Parameter ekspor ${name} ${truncated} di luar cell Pawn 32-bit ` +
+        `(${PAWN_CELL_MIN}..${PAWN_CELL_MAX}) — ekspor dibatalkan, perbaiki nilai parameter tersebut`,
+    );
+  }
   return truncated;
+}
+
+/** Finite + representable as a Pawn Float, else the export is rejected. */
+function requirePawnFloat(name: string, value: number): number {
+  requireFinite(name, value);
+  if (Math.abs(value) > PAWN_FLOAT_MAX) {
+    throw new RangeError(
+      `Parameter ekspor ${name} ${String(value)} melewati Float Pawn finite terbesar ` +
+        `(${PAWN_FLOAT_MAX}) — ekspor dibatalkan, perbaiki nilai parameter tersebut`,
+    );
+  }
+  return value;
+}
+
+/**
+ * Records a warning when a non-zero distance rounds to 0 at the chosen
+ * precision: the emitted 0.000 does not mean what the input meant.
+ */
+function warnIfRoundsToZero(
+  name: string,
+  value: number,
+  precision: number,
+  consequence: string,
+  warnings: string[],
+): void {
+  if (value !== 0 && Number(formatPawnNumber(value, precision)) === 0) {
+    warnings.push(
+      `${name} ${value} ter-rounding menjadi ${formatPawnNumber(0, precision)} pada presisi ${precision}: ${consequence}`,
+    );
+  }
 }
 
 /**
@@ -346,13 +411,21 @@ function resolveOptions(options: PawnCallOptions): { resolved: ResolvedOptions; 
   }
 
   if (target === "samp" || target === "player") {
-    resolved.drawDistance = requireFinite("drawDistance", options.drawDistance ?? 0);
+    resolved.drawDistance = requirePawnFloat("drawDistance", options.drawDistance ?? 0);
     if (resolved.drawDistance < 0) {
       warnings.push(
         `drawDistance ${resolved.drawDistance} negatif belum terverifikasi — parameter dihilangkan ` +
           "(jarak render default dipakai)",
       );
       resolved.drawDistance = 0;
+    } else {
+      warnIfRoundsToZero(
+        "drawDistance",
+        resolved.drawDistance,
+        precision,
+        "nilai 0 berarti jarak render default, bukan jarak sangat kecil yang diminta",
+        warnings,
+      );
     }
   }
 
@@ -367,11 +440,11 @@ function resolveOptions(options: PawnCallOptions): { resolved: ResolvedOptions; 
     );
     resolved.areaId = resolveIntParam("areaId", options.areaId, -1, warnings);
     resolved.priority = resolveIntParam("priority", options.priority, 0, warnings);
-    resolved.streamDistance = requireFinite(
+    resolved.streamDistance = requirePawnFloat(
       "streamDistance",
       options.streamDistance ?? STREAMER_OBJECT_SD,
     );
-    resolved.streamerDrawDistance = requireFinite(
+    resolved.streamerDrawDistance = requirePawnFloat(
       "streamerDrawDistance",
       options.streamerDrawDistance ?? STREAMER_OBJECT_DD,
     );
@@ -397,7 +470,22 @@ function resolveOptions(options: PawnCallOptions): { resolved: ResolvedOptions; 
         `areaId ${resolved.areaId} di bawah default -1; perilaku nilai ini belum terverifikasi`,
       );
     }
-    if (resolved.streamDistance < 0) {
+    if (
+      resolved.streamDistance !== 0 &&
+      Number(formatPawnNumber(resolved.streamDistance, precision)) === 0
+    ) {
+      // e.g. -0.0001 at precision 3: the emitted 0.000 is neither the
+      // documented negative-static behaviour nor a verified 0.
+      warnIfRoundsToZero(
+        "streamDistance",
+        resolved.streamDistance,
+        precision,
+        resolved.streamDistance < 0
+          ? "perilaku static streamer (nilai negatif) hilang dan 0 belum terverifikasi (default streamer 300.0)"
+          : "0 belum terverifikasi (default streamer 300.0)",
+        warnings,
+      );
+    } else if (resolved.streamDistance < 0) {
       warnings.push(
         `streamDistance ${resolved.streamDistance} negatif: objek menjadi static resmi streamer ` +
           "(cek jarak diabaikan, selalu visible) — diekspor apa adanya",
@@ -418,6 +506,14 @@ function resolveOptions(options: PawnCallOptions): { resolved: ResolvedOptions; 
           "memakai 0.0 (jarak render bawaan game per objek)",
       );
       resolved.streamerDrawDistance = 0;
+    } else {
+      warnIfRoundsToZero(
+        "streamerDrawDistance",
+        resolved.streamerDrawDistance,
+        precision,
+        "nilai 0 berarti jarak render bawaan game per objek, bukan jarak sangat kecil yang diminta",
+        warnings,
+      );
     }
   }
 
@@ -438,6 +534,11 @@ function inputSkipReason(input: PawnCallInput): string | null {
   if (input.modelId < 0) {
     return `Model ID ${input.modelId} negatif tidak diekspor`;
   }
+  if (input.modelId > PAWN_CELL_MAX) {
+    return (
+      `Model ID ${input.modelId} melewati cell Pawn 32-bit terbesar (${PAWN_CELL_MAX}) — tidak diekspor`
+    );
+  }
   const fields: [string, number][] = [
     ["x", input.x],
     ["y", input.y],
@@ -449,6 +550,13 @@ function inputSkipReason(input: PawnCallInput): string | null {
   const bad = fields.filter(([, v]) => !Number.isFinite(v)).map(([name]) => name);
   if (bad.length > 0) {
     return `koordinat/rotasi tidak valid (${bad.join(", ")} bukan angka finite) — tidak diekspor sebagai 0`;
+  }
+  const extreme = fields.filter(([, v]) => Math.abs(v) > PAWN_FLOAT_MAX).map(([name]) => name);
+  if (extreme.length > 0) {
+    return (
+      `koordinat/rotasi ekstrem (${extreme.join(", ")} melewati Float Pawn finite terbesar ` +
+      `${PAWN_FLOAT_MAX}) — tidak ada representasi Float 32-bit, tidak diekspor`
+    );
   }
   return null;
 }
@@ -678,7 +786,11 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
         `[${label}] skala bukan angka finite — diekspor tanpa skala (skala hanya preview)`,
       );
     } else if (scalePreviewOnly) {
-      const scaleText = [item.sx, item.sy, item.sz].map((s) => formatPawnNumber(s, 3)).join(", ");
+      // Extreme finite scale must not reach the formatter (it would throw
+      // now, and used to print Infinity in the warning): show it raw.
+      const scaleText = [item.sx, item.sy, item.sz]
+        .map((s) => (Math.abs(s) > PAWN_FLOAT_MAX ? String(s) : formatPawnNumber(s, 3)))
+        .join(", ");
       warnings.push(
         `[${label}] skala (${scaleText}) tidak didukung ${TARGET_LABELS[options.target]} — diekspor tanpa skala`,
       );
@@ -704,6 +816,14 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     const call = buildCall(item, item.modelId as number, resolved);
     const materials = cloneMaterials(item.materials);
     const materialErrors = materials.length > 0 ? validateMaterials(materials) : [];
+    // Material source modelId is an integer literal too: same cell bound.
+    for (const slot of materials) {
+      if (Number.isInteger(slot.modelId) && slot.modelId > PAWN_CELL_MAX) {
+        materialErrors.push(
+          `slot ${slot.slot}: modelId sumber ${slot.modelId} melewati cell Pawn 32-bit terbesar (${PAWN_CELL_MAX})`,
+        );
+      }
+    }
     if (materialErrors.length > 0) {
       // Never emit invalid material lines, and never drop them silently:
       // the object itself is exported, the reason is recorded.
@@ -785,10 +905,33 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
           : "."),
     );
   }
+  if (includeName === "a_samp") {
+    // The samp/player targets are labelled SA-MP / open.mp because the
+    // call signatures match, but <a_samp> itself is the SA-MP include:
+    // never present it as the open.mp include. open.mp compilation of
+    // this export is unverified (no qawno run yet, audit §2.5).
+    lines.push(
+      "// Catatan include: <a_samp> adalah include SA-MP; untuk open.mp ganti baris include " +
+        "di bawah dengan include open.mp proyekmu (signatur panggilan sama menurut docs open.mp, " +
+        "tetapi kompilasi open.mp hasil ekspor ini belum terverifikasi).",
+    );
+  }
   lines.push("// --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---");
   lines.push(`#include <${includeName}>`);
+  // Paste context follows the target: a player-variable call has no
+  // playerid inside OnGameModeInit, and a literal player call only works
+  // once that player is connected.
+  const pasteContext =
+    options.target === "player" && resolved.playerIdMode === "variable"
+      ? "tempel di dalam OnPlayerConnect (atau callback lain yang memiliki variabel playerid), " +
+        "BUKAN di OnGameModeInit yang tidak memiliki playerid"
+      : options.target === "player"
+        ? `tempel di kode yang berjalan setelah player ${intText(resolved.playerId)} terhubung ` +
+          "(mis. OnPlayerConnect untuk player itu); OnGameModeInit hanya benar bila player " +
+          "tersebut sudah terhubung saat itu"
+        : "tempel di dalam OnGameModeInit (atau callback init lain)";
   lines.push(
-    "// --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit (atau callback init lain), " +
+    `// --- Bagian 2: panggilan objek — ${pasteContext}, ` +
       "JANGAN tempel #include di atas ke dalam fungsi ---",
   );
   lines.push("");

@@ -903,6 +903,226 @@ const callLines = (code) =>
     bare.code.includes('SetObjectMaterialText(obj_1, "X", 5, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0);'));
 }
 
+// ------------------------------------------- P7-6: extreme finite inputs
+{
+  const { PAWN_CELL_MIN, PAWN_CELL_MAX, PAWN_FLOAT_MAX } = mod;
+  check("cell/float bounds exported exact",
+    PAWN_CELL_MIN === -2147483648 && PAWN_CELL_MAX === 2147483647 &&
+      PAWN_FLOAT_MAX === 3.4028234663852886e38);
+
+  // formatPawnNumber itself never yields Infinity.000.
+  for (const v of [1e308, -1e308, PAWN_FLOAT_MAX * 2]) {
+    let message = "";
+    try { formatPawnNumber(v, 3); } catch (e) { message = String(e.message ?? e); }
+    check(`formatPawnNumber rejects beyond Float max (${v})`,
+      /Float Pawn finite terbesar/.test(message) && !message.includes("Infinity.000"), message);
+  }
+  check("formatPawnNumber at Float max stays finite digits",
+    /^[0-9]+\.000$/.test(formatPawnNumber(PAWN_FLOAT_MAX, 3)),
+    formatPawnNumber(PAWN_FLOAT_MAX, 3).slice(0, 48));
+
+  // Per-object extreme transform: skipped with reason, neighbour exports,
+  // no Infinity literal anywhere (all targets, every field).
+  for (const target of ["samp", "player", "streamer", "streamer-ex"]) {
+    for (const field of ["x", "y", "z", "rx", "ry", "rz"]) {
+      const res = exportPawn([base, { ...base, instanceId: "ext", [field]: 1e308 }],
+        { target, precision: 3, comments: false, groupComments: false });
+      check(`1e308 ${field} skipped with reason (${target})`,
+        res.exported === 1 && res.skipped.length === 1 &&
+          res.skipped[0].reason.includes(field) &&
+          /Float Pawn finite terbesar/.test(res.skipped[0].reason) &&
+          !/Infinity|NaN/.test(res.code),
+        JSON.stringify(res.skipped));
+    }
+  }
+  const singleExtreme = generatePawnCall({ ...base, x: -1e308 }, { target: "samp", precision: 3 });
+  check("generatePawnCall 1e308 rejected with reason",
+    singleExtreme.call === null && /ekstrem/.test(singleExtreme.skipReason));
+  // Large but representable coordinate: exported (far-map warning only,
+  // no invented API bound), digits not exponential/Infinity.
+  const farButFloat = exportPawn([{ ...base, x: 1e30 }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("1e30 coordinate exported as digits with far-map warning",
+    farButFloat.exported === 1 &&
+      argsOf(callLines(farButFloat.code)[0])[1] === `${"1"}${"0".repeat(30)}.000` &&
+      farButFloat.warnings.some((w) => /di luar batas map/.test(w)) &&
+      !/Infinity|e\+/.test(callLines(farButFloat.code)[0]),
+    callLines(farButFloat.code)[0]);
+  // Extreme scale: warning shows raw value, never Infinity, no throw.
+  const scaleExtreme = exportPawn([{ ...base, sx: 1e308 }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("1e308 scale warns raw, exports without scale, no Infinity",
+    scaleExtreme.exported === 1 &&
+      scaleExtreme.warnings.some((w) => w.includes("1e+308")) &&
+      !scaleExtreme.code.includes("Infinity"),
+    JSON.stringify(scaleExtreme.warnings));
+
+  // Global float parameters beyond Float max: rejected like non-finite.
+  for (const [target, extra] of [
+    ["samp", { drawDistance: 1e308 }],
+    ["player", { drawDistance: -1e308 }],
+    ["streamer", { streamDistance: 1e308 }],
+    ["streamer", { streamerDrawDistance: 1e308 }],
+    ["streamer-ex", { streamDistance: -1e308 }],
+  ]) {
+    let message = "";
+    try {
+      exportPawn([base], { target, precision: 3, comments: false, groupComments: false, ...extra });
+    } catch (e) { message = String(e.message ?? e); }
+    check(`extreme float parameter rejected (${target} ${Object.keys(extra)[0]})`,
+      /Float Pawn finite terbesar/.test(message) && /ekspor dibatalkan/.test(message), message);
+  }
+
+  // Integer cell bound: at-bound exported verbatim, beyond rejected.
+  const atCell = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false,
+    worldId: PAWN_CELL_MAX, interiorId: 2, streamerPlayerId: PAWN_CELL_MIN,
+    areaId: PAWN_CELL_MAX, priority: PAWN_CELL_MIN,
+  });
+  const ca = argsOf(callLines(atCell.code)[0]);
+  check("integer params at cell bounds exported verbatim",
+    ca[7] === String(PAWN_CELL_MAX) && ca[9] === String(PAWN_CELL_MIN) &&
+      ca[12] === String(PAWN_CELL_MAX) && ca[13] === String(PAWN_CELL_MIN),
+    JSON.stringify(ca));
+  for (const [target, extra] of [
+    ["player", { playerId: PAWN_CELL_MAX + 1 }],
+    ["player", { playerId: PAWN_CELL_MIN - 1 }],
+    ["streamer", { worldId: 1e20 }],
+    ["streamer", { interiorId: PAWN_CELL_MAX + 1 }],
+    ["streamer", { streamerPlayerId: PAWN_CELL_MIN - 1 }],
+    ["streamer", { areaId: PAWN_CELL_MAX + 1 }],
+    ["streamer", { priority: PAWN_CELL_MIN - 1 }],
+    ["streamer-ex", { priority: 1e20 }],
+  ]) {
+    let message = "";
+    try {
+      exportPawn([base], { target, precision: 3, comments: false, groupComments: false, ...extra });
+    } catch (e) { message = String(e.message ?? e); }
+    check(`integer parameter beyond cell rejected (${target} ${Object.keys(extra)[0]})`,
+      /cell Pawn 32-bit/.test(message) && /ekspor dibatalkan/.test(message), message);
+  }
+  // Truncation into range stays truncation+warning, not rejection.
+  const truncIntoCell = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false,
+    worldId: PAWN_CELL_MAX + 0.9,
+  });
+  check("2147483647.9 truncates into cell with warning",
+    argsOf(callLines(truncIntoCell.code)[0])[7] === String(PAWN_CELL_MAX) &&
+      truncIntoCell.warnings.some((w) => /dipotong/.test(w)));
+
+  // modelId: beyond cell skipped; large in-cell exported (upper API
+  // bound unverified, not invented); material source modelId likewise.
+  const bigModel = exportPawn([{ ...base, modelId: PAWN_CELL_MAX + 1 }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("modelId beyond cell skipped with reason",
+    bigModel.exported === 0 && /cell Pawn 32-bit/.test(bigModel.skipped[0].reason) &&
+      callLines(bigModel.code).length === 0);
+  const largeInCell = exportPawn([{ ...base, modelId: 100000 }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("modelId 100000 (in cell, API bound unverified) exported, no invented rejection",
+    largeInCell.exported === 1 && argsOf(callLines(largeInCell.code)[0])[0] === "100000");
+  const bigMaterial = exportPawn(
+    [{ ...base, materials: [{ slot: 0, modelId: PAWN_CELL_MAX + 1, txdName: "a", textureName: "b", colorARGB: 0 }] }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("material source modelId beyond cell withheld + warned",
+    bigMaterial.exported === 1 && !bigMaterial.code.includes("SetObjectMaterial(") &&
+      bigMaterial.warnings.some((w) => /material tidak diekspor/.test(w) && /cell Pawn 32-bit/.test(w)),
+    JSON.stringify(bigMaterial.warnings));
+
+  // Rounding to zero: streamdistance -0.0001 / +0.0001 at precision 3,
+  // and -0.4 at precision 0; -1 stays static without rounding warning.
+  for (const [sd, precision, label] of [[-0.0001, 3, "-0.0001 p3"], [0.0001, 3, "0.0001 p3"], [-0.4, 0, "-0.4 p0"]]) {
+    const res = exportPawn([base], {
+      target: "streamer", precision, comments: false, groupComments: false, streamDistance: sd,
+    });
+    check(`streamDistance ${label} rounding-to-zero warned`,
+      Number(argsOf(callLines(res.code)[0])[10]) === 0 &&
+        res.warnings.some((w) => /streamDistance .* ter-rounding menjadi 0/.test(w)) &&
+        !res.warnings.some((w) => /menjadi static resmi/.test(w)),
+      JSON.stringify(res.warnings));
+  }
+  const tinyNegative = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false, streamDistance: -0.0001,
+  });
+  check("tiny negative streamDistance warning names lost static behaviour",
+    tinyNegative.warnings.some((w) => /perilaku static streamer .* hilang/.test(w)));
+  const stillStatic = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false, streamDistance: -0.001,
+  });
+  check("streamDistance -0.001 stays static, no rounding warning",
+    argsOf(callLines(stillStatic.code)[0])[10] === "-0.001" &&
+      stillStatic.warnings.some((w) => /static/.test(w)) &&
+      !stillStatic.warnings.some((w) => /ter-rounding/.test(w)));
+  const zeroExact = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false, streamDistance: 0,
+  });
+  check("streamDistance exact 0 keeps unverified warning only",
+    zeroExact.warnings.length === 1 && /streamDistance 0 belum terverifikasi/.test(zeroExact.warnings[0]));
+  // Draw distances rounding to zero (0 = default, not tiny distance).
+  const tinyDraw = exportPawn([base], {
+    target: "samp", precision: 3, comments: false, groupComments: false, drawDistance: 0.0001,
+  });
+  check("drawDistance 0.0001 rounding-to-zero warned",
+    argsOf(callLines(tinyDraw.code)[0])[7] === "0.000" &&
+      tinyDraw.warnings.some((w) => /drawDistance .* ter-rounding/.test(w)),
+    JSON.stringify(tinyDraw.warnings));
+  const tinyStreamerDraw = exportPawn([base], {
+    target: "streamer", precision: 3, comments: false, groupComments: false,
+    streamerDrawDistance: 0.0001,
+  });
+  check("streamerDrawDistance 0.0001 rounding-to-zero warned",
+    tinyStreamerDraw.warnings.some((w) => /streamerDrawDistance .* ter-rounding/.test(w)));
+  const normalDraw = exportPawn([base], {
+    target: "samp", precision: 3, comments: false, groupComments: false, drawDistance: 0.001,
+  });
+  check("drawDistance 0.001 no rounding warning", normalDraw.warnings.length === 0);
+}
+
+// ------------------------------------------------- P7-6: header per target
+{
+  const samp = exportPawn([base], { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("samp header: a_samp named SA-MP include, open.mp replacement + unverified stated",
+    samp.code.includes("#include <a_samp>") &&
+      /<a_samp> adalah include SA-MP; untuk open\.mp ganti/.test(samp.code) &&
+      /kompilasi open\.mp hasil ekspor ini belum terverifikasi/.test(samp.code) &&
+      /Bagian 2: panggilan objek — tempel di dalam OnGameModeInit/.test(samp.code));
+  const playerLiteral = exportPawn([base], {
+    target: "player", precision: 3, comments: false, groupComments: false, playerId: 4,
+  });
+  check("player literal header: paste after that player connects, not plain OnGameModeInit",
+    /Bagian 2: panggilan objek — tempel di kode yang berjalan setelah player 4 terhubung/.test(playerLiteral.code) &&
+      !/Bagian 2: panggilan objek — tempel di dalam OnGameModeInit/.test(playerLiteral.code) &&
+      /<a_samp> adalah include SA-MP/.test(playerLiteral.code));
+  const playerVar = exportPawn([base], {
+    target: "player", precision: 3, comments: false, groupComments: false, playerIdMode: "variable",
+  });
+  check("player variable header: OnPlayerConnect context, explicitly not OnGameModeInit",
+    /Bagian 2: panggilan objek — tempel di dalam OnPlayerConnect/.test(playerVar.code) &&
+      /BUKAN di OnGameModeInit yang tidak memiliki playerid/.test(playerVar.code));
+  for (const target of ["streamer", "streamer-ex"]) {
+    const res = exportPawn([base], { target, precision: 3, comments: false, groupComments: false });
+    check(`${target} header unchanged: streamer include + OnGameModeInit, no a_samp note`,
+      res.code.includes("#include <streamer>") &&
+        /Bagian 2: panggilan objek — tempel di dalam OnGameModeInit \(atau callback init lain\)/.test(res.code) &&
+        !res.code.includes("a_samp"));
+  }
+  // Normal object call lines unchanged by the header fix (all targets).
+  const expectedCalls = {
+    samp: "CreateObject(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000);",
+    player: "CreatePlayerObject(0, 325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000);",
+    streamer: "CreateDynamicObject(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000, -1, -1, -1, 300.000, 0.000);",
+    "streamer-ex": "CreateDynamicObjectEx(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000, 300.000, 0.000, {-1}, {-1}, {-1}, {-1}, 0);",
+  };
+  for (const target of Object.keys(expectedCalls)) {
+    const res = exportPawn([base], { target, precision: 3, comments: false, groupComments: false });
+    check(`normal call line byte-identical after P7-6 (${target})`,
+      callLines(res.code)[0] === expectedCalls[target], callLines(res.code)[0]);
+  }
+  const studioSource = readFileSync(resolve(__dirname, "../src/views/studio.ts"), "utf8");
+  check("studio export dialog catches rejected parameters instead of stale preview",
+    /Ekspor ditolak/.test(studioSource) && /lastResult = null/.test(studioSource));
+}
+
 if (failures.length > 0) {
   console.error(`pawn tests: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(`  FAIL ${f}`);

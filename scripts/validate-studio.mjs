@@ -199,28 +199,51 @@ async function main() {
   report.checks.push({ step: "group-rename-hide-delete", ...groupOps });
 
   // C: hierarchy + inspector + status DOM.
-  // P6-5: hierarchy is virtualized, so the old contract rows ===
-  // objectCount no longer holds in general. Assert the virtualization
-  // contract instead: logical total correct, rendered rows bounded by the
-  // window (this small scene fits entirely, so rows === objectCount here),
-  // and the selected row is rendered. Large-scene proof is
-  // validate-hierarchy.mjs.
+  // P6-5/P7-6: hierarchy is virtualized, so rows === objectCount only
+  // holds when the whole list fits the viewport. Assert the exact
+  // virtualization contract instead of the old weak rows <= objectCount:
+  // this scene is ungrouped (group ops above end ungrouped), so logical
+  // rows are exactly the items in document order, the window starts at
+  // 0, rendered DOM rows are exactly the window slice (ids, in order),
+  // and the selected row is exactly the one rendered active. With only
+  // 4 rows and overscan 8 the window is always the full list here, at
+  // any viewport height. Large-scene proof is validate-hierarchy.mjs.
   const dom = await cdp.eval(`(() => {
     const d = window.__objectExplorerStudio;
-    d.select([d.items()[0].instanceId]);
-    const rows = document.querySelectorAll(".studio-tree-row").length;
+    const selectedId = d.items()[0].instanceId;
+    d.select([selectedId]);
+    const rowNodes = Array.from(document.querySelectorAll(".studio-tree-row"));
     const inspector = document.querySelector(".studio-inspector")?.textContent ?? "";
     const status = document.querySelector(".studio-status")?.textContent ?? "";
     const info = typeof d.hierarchyInfo === "function" ? d.hierarchyInfo() : null;
-    return { rows, inspector: inspector.slice(0, 500), status, objectCount: d.state().objectCount, info };
+    return {
+      rows: rowNodes.length,
+      rowIds: rowNodes.map((n) => n.dataset.hierId ?? null),
+      itemIds: d.items().map((i) => i.instanceId),
+      selectedId,
+      inspector: inspector.slice(0, 500),
+      status,
+      objectCount: d.state().objectCount,
+      info,
+    };
   })()`);
   expect(
-    "hierarchy logical total correct, rendered rows bounded (virtualized)",
+    "hierarchy exact virtualization contract (logical/window/rendered ids)",
     dom.info !== null &&
+      dom.objectCount === 4 &&
       dom.info.logicalItems === dom.objectCount &&
-      dom.rows <= dom.objectCount &&
+      dom.info.logicalRows === dom.objectCount &&
+      dom.info.renderedGroupHeads === 0 &&
+      dom.info.totalHeight === dom.objectCount * 30 && // 30 = HIERARCHY_ROW_HEIGHT, no group heads
+      dom.info.windowStart === 0 &&
       dom.rows === dom.info.renderedRows &&
-      dom.info.selectedRendered.length === 1,
+      dom.rows === dom.info.windowEnd - dom.info.windowStart &&
+      JSON.stringify(dom.rowIds) ===
+        JSON.stringify(dom.itemIds.slice(dom.info.windowStart, dom.info.windowEnd)) &&
+      new Set(dom.rowIds).size === dom.rows &&
+      JSON.stringify(dom.info.selectedRendered) === JSON.stringify([dom.selectedId]) &&
+      dom.rows === dom.objectCount &&
+      dom.info.windowEnd === dom.info.logicalRows,
     dom,
   );
   expect(

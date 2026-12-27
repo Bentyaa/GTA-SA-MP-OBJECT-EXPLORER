@@ -29,6 +29,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const USAGE = `validate-col.mjs — validasi korpus COL2/COL3 lewat collision_payload (CDP)
 
@@ -186,6 +187,7 @@ function researchTotals(path) {
 }
 
 await runMain("validate-col", async () => {
+  assertNoForbiddenPath("--research", flags.research);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     // Paginate .col entries from the DB.

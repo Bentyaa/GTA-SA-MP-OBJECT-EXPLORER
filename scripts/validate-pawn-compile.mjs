@@ -21,6 +21,11 @@
 // open.mp as prerequisite-missing, and the exit code is 2 (never a false
 // success) unless --samp-only was passed explicitly.
 //
+// Safety fence (P7-6): --pawncc/--include/--qawno/--qawno-include (flag,
+// env, default, and every derived candidate) pointing into
+// SERVER_SAMP_CEF — including via junction/symlink — is refused with
+// exit 2 before anything is stat'ed, read, or executed.
+//
 // Without CDP there is no real export code: use --structural-only, which
 // generates clearly-labelled fixture code in the export format and only runs
 // structural checks (call shape, argument counts, precision formatting,
@@ -55,6 +60,7 @@ import {
   tryConnectCdp,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath, assertNoForbiddenPaths } from "./lib-guard.mjs";
 
 const USAGE = `validate-pawn-compile.mjs — kompilasi ekspor Pawn dengan pawncc nyata
 
@@ -85,7 +91,10 @@ Flags:
 ${CDP_USAGE}
 
 Hasil: validation/pawn/*.pwn (+ .amx) dan validation/pawn-compile.json.
-pawncc tidak ada -> exit 2 (kecuali --structural-only).`;
+pawncc tidak ada -> exit 2 (kecuali --structural-only).
+Segmen path SERVER_SAMP_CEF (termasuk via junction/symlink) pada
+--pawncc/--include/--qawno/--qawno-include DITOLAK (exit 2) sebelum
+apa pun dibaca/dieksekusi.`;
 
 const flags = parseFlags(
   process.argv.slice(2),
@@ -427,14 +436,19 @@ function fixtureExport(target, precision, variant = "") {
 }
 
 function findIncludeDir(pawnccPath, explicitDir = "") {
-  if (explicitDir) return explicitDir;
+  if (explicitDir) {
+    assertNoForbiddenPath("--include", explicitDir);
+    return explicitDir;
+  }
   const dir = dirname(pawnccPath);
   const candidates = [resolve(dir, "include"), resolve(dir, "..", "include")];
+  for (const candidate of candidates) assertNoForbiddenPath("folder include turunan", candidate);
   return candidates.find((c) => existsSync(resolve(c, "a_samp.inc"))) ?? candidates[0];
 }
 
 /** Records include presence + version defines actually found on disk. */
 function includeInfo(includeDirs) {
+  for (const dir of includeDirs) assertNoForbiddenPath("folder include", dir);
   const info = {};
   for (const inc of ["a_samp.inc", "streamer.inc"]) {
     const found = includeDirs.map((d) => resolve(d, inc)).find((p) => existsSync(p)) ?? null;
@@ -484,6 +498,14 @@ function compile(pawnccPath, includeDirs, pwnPath, amxSuffix = "") {
 }
 
 await runMain("validate-pawn-compile", async () => {
+  // Guard first: no compiler/include from production is stat'ed, read,
+  // or executed — in structural mode too (the fence is literal).
+  assertNoForbiddenPaths({
+    "--pawncc": flags.pawncc,
+    "--include": flags.include,
+    "--qawno": flags.qawno,
+    "--qawno-include": flags["qawno-include"],
+  });
   const structuralOnly = flags["structural-only"];
 
   // Prerequisite order matters for fail-safe behaviour: pawncc first (unless
@@ -517,6 +539,9 @@ await runMain("validate-pawn-compile", async () => {
       qawno = { status: "skipped-by-flag", path: null, searchedPaths: [], includeDirs: [] };
     } else {
       const searchedPaths = flags.qawno ? [flags.qawno] : qawnoCandidates(flags.pawncc);
+      for (const candidate of searchedPaths) {
+        assertNoForbiddenPath(flags.qawno ? "--qawno" : "kandidat qawno turunan", candidate);
+      }
       const found = searchedPaths.find((candidate) => existsSync(candidate)) ?? null;
       if (!found) {
         qawno = {

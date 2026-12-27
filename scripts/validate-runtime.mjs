@@ -11,7 +11,7 @@
 //      labelled fixture in export format (never presented as app
 //      export). Parsed export values are checked against the test scene.
 //      WARNING (CDP mode): the open Studio scene is cleared, not saved.
-//   3. Isolated server copy in %TEMP%\gtoe-runtime-<pid>: samp-server.exe
+//   3. Isolated server copy in a random mkdtemp dir (%TEMP%\gtoe-runtime-*): samp-server.exe
 //      + root DLLs + pawno/ copied read-only from --server-dir, plus
 //      ONLY plugins/streamer.dll when the streamer targets run (other
 //      plugins are never copied). server.cfg: test port, bind
@@ -59,10 +59,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
@@ -90,7 +88,6 @@ import {
   evaluateTarget,
   evidenceSummary,
   exitCodeFor,
-  firstForbiddenPath,
   fixtureCallLines,
   fixtureObjects,
   laneObjects,
@@ -101,6 +98,11 @@ import {
   visualSceneObjects,
   visualViewpoints,
 } from "./lib-runtime.mjs";
+import {
+  assertNoForbiddenPaths,
+  makeOwnTempDir,
+  removeOwnTempDir,
+} from "./lib-guard.mjs";
 
 const USAGE = `validate-runtime.mjs — cek runtime SA-MP/open.mp terisolasi (hanya Windows)
 
@@ -111,7 +113,8 @@ Usage:
 Flags:
   --server-dir <path>  Folder sumber samp-server + pawno (hanya dibaca/disalin)
                        (default D:\\Projects\\GM_MAPPING, env SAMP_SERVER_DIR)
-                       Path mengandung SERVER_SAMP_CEF DITOLAK (exit 2).
+                       Segmen path SERVER_SAMP_CEF (termasuk via junction/
+                       symlink) DITOLAK untuk semua flag path (exit 2).
   --targets <csv>      Target yang diuji: samp,player,streamer,streamer-ex
                        (default keempatnya)
   --samp-only          Lingkup Phase 5 saja; target lain + open.mp ditandai
@@ -138,7 +141,8 @@ ${CDP_USAGE}
 
 PERINGATAN (mode CDP): scene Studio yang terbuka DIBERSIHKAN script
 (tidak disimpan); pakai scene sekali pakai.
-Server disalin ke %TEMP%\\gtoe-runtime-<pid>, dijalankan dari sana saja
+Server disalin ke folder temp acak %TEMP%\\gtoe-runtime-* (mkdtemp),
+dijalankan dari sana saja
 (bind 127.0.0.1, announce 0), dan hanya proses anak itu yang dihentikan.
 Hasil: validation/runtime-validation.json (mode visual:
 validation/in-game-visual-scene.json).`;
@@ -264,7 +268,8 @@ async function obtainExports(jobs, entry = flags.entry) {
 
 /** Copy the isolated SA-MP server copy; returns the copied entry list. */
 function copySampServer(tempDir, streamer) {
-  rmSync(tempDir, { recursive: true, force: true });
+  // tempDir is a fresh mkdtemp dir owned by this process; nothing is
+  // deleted here (no predictable name to clean up first).
   mkdirSync(join(tempDir, "gamemodes"), { recursive: true });
   mkdirSync(join(tempDir, "scriptfiles"), { recursive: true });
   const copied = [];
@@ -378,14 +383,17 @@ async function runIsolatedServer({ exePath, cwd, logNames, timeoutMs }) {
 }
 
 await runMain("validate-runtime", async () => {
-  // Forbidden-path check first, for every path flag, on every platform.
-  const forbidden = firstForbiddenPath({
+  // Forbidden-path check first, for every path flag (explicit, env, and
+  // the effective streamer defaults derived from --server-dir), on every
+  // platform, before any existence check or spawn.
+  assertNoForbiddenPaths({
     "--server-dir": flags["server-dir"],
-    "--streamer-plugin": flags["streamer-plugin"],
-    "--streamer-include": flags["streamer-include"],
+    "--streamer-plugin":
+      flags["streamer-plugin"] || join(flags["server-dir"], "plugins", "streamer.dll"),
+    "--streamer-include":
+      flags["streamer-include"] || join(flags["server-dir"], "pawno", "include"),
     "--omp-dir": flags["omp-dir"],
   });
-  if (forbidden) throw new PrereqError(forbidden);
   const { targets: requestedTargets, error: targetsError } = parseTargets(flags.targets);
   if (targetsError) throw new PrereqError(targetsError);
   if (!Number.isInteger(flags.port) || flags.port < 1 || flags.port > 65535) {
@@ -464,7 +472,7 @@ await runMain("validate-runtime", async () => {
       viewpoints,
     });
 
-    const tempDir = join(tmpdir(), `gtoe-runtime-visual-${process.pid}`);
+    const tempDir = makeOwnTempDir("gtoe-runtime-visual-");
     const copied = copySampServer(tempDir, streamerUsable ? streamer : null);
     const manifest = {
       generatedAt: new Date().toISOString(),
@@ -591,7 +599,7 @@ await runMain("validate-runtime", async () => {
       }
     } finally {
       const keepTemp = flags["keep-temp"] || failures.length > 0;
-      if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
+      if (!keepTemp) removeOwnTempDir(tempDir);
       tempKept = keepTemp;
       manifest.tempKept = tempKept;
       manifest.failures = failures;
@@ -645,7 +653,7 @@ await runMain("validate-runtime", async () => {
     }
   }
 
-  const tempDir = join(tmpdir(), `gtoe-runtime-${process.pid}`);
+  const tempDir = makeOwnTempDir("gtoe-runtime-");
   const copied = copySampServer(tempDir, streamerUsable ? streamer : null);
   let tempKept = true;
   let compile = null;
@@ -718,7 +726,7 @@ await runMain("validate-runtime", async () => {
     }
   } finally {
     const keepTemp = flags["keep-temp"] || failures.length > 0;
-    if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
+    if (!keepTemp) removeOwnTempDir(tempDir);
     tempKept = keepTemp;
   }
 
@@ -751,8 +759,7 @@ await runMain("validate-runtime", async () => {
     } else {
       const ompTargets = runnableTargets.filter((t) => t === "samp" || t === "player" ||
         (STREAMER_TARGETS.includes(t) && streamer.available));
-      const ompTempDir = join(tmpdir(), `gtoe-runtime-omp-${process.pid}`);
-      rmSync(ompTempDir, { recursive: true, force: true });
+      const ompTempDir = makeOwnTempDir("gtoe-runtime-omp-");
       mkdirSync(join(ompTempDir, "gamemodes"), { recursive: true });
       const ompCopied = [];
       for (const name of readdirSync(flags["omp-dir"])) {
@@ -858,7 +865,7 @@ await runMain("validate-runtime", async () => {
         };
       } finally {
         const keepTemp = flags["keep-temp"] || failures.length > 0;
-        if (!keepTemp) rmSync(ompTempDir, { recursive: true, force: true });
+        if (!keepTemp) removeOwnTempDir(ompTempDir);
         ompTempKept = keepTemp;
         openMp.tempKept = ompTempKept;
       }

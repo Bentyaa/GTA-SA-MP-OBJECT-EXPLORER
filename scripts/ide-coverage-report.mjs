@@ -26,6 +26,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const USAGE = `ide-coverage-report.mjs — laporan cakupan katalog IDE Phase 5 (CDP)
 
@@ -230,10 +231,12 @@ function buildMarkdown(report) {
 }
 
 await runMain("ide-coverage-report", async () => {
+  assertNoForbiddenPath("--gta-dat", flags["gta-dat"]);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     const discovery = await cdp.invoke("ide_discover", { path: flags["gta-dat"] });
     const files = discovery.files ?? [];
+    for (const file of files) assertNoForbiddenPath("file IDE discovery", file.path);
 
     const imports = [];
     let importErrors = 0;

@@ -36,6 +36,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const USAGE = `resolver-report.mjs — resolver Model ID + precedence Phase 6 P6-3 (CDP)
 
@@ -250,11 +251,15 @@ async function takeSnapshot(cdp) {
 }
 
 await runMain("resolver-report", async () => {
+  assertNoForbiddenPath("--gta-dat", flags["gta-dat"]);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     let ideDiscovery = null;
     if (flags["gta-dat"]) {
       ideDiscovery = await cdp.invoke("ide_discover", { path: flags["gta-dat"] });
+      for (const file of ideDiscovery.files ?? []) {
+        assertNoForbiddenPath("file IDE discovery", file.path);
+      }
       console.log(
         `discovery IDE disegarkan: ${ideDiscovery.files?.length ?? 0} file kandidat (snapshot #${ideDiscovery.id})`,
       );

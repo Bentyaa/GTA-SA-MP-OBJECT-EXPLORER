@@ -7,7 +7,7 @@
 **Aplikasi desktop lokal untuk menjelajahi aset GTA San Andreas, memeriksa model 3D dan collision,
 membuat scene mapping, dan mengekspor kode Pawn untuk SA-MP / open.mp.**
 
-![Status](https://img.shields.io/badge/status-Phase%205%20complete-2ea44f)
+![Status](https://img.shields.io/badge/status-Phase%207%20in%20progress-yellow)
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
 ![Rust](https://img.shields.io/badge/Rust-stable-orange)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db)
@@ -56,8 +56,11 @@ Tidak ada aset GTA yang disertakan di repository ini, dan aplikasi tidak mengund
 runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 
 > [!NOTE]
-> Phase 1–5 sudah selesai; Phase 5 telah divalidasi di Windows dan di-merge ke `main`.
-> Phase 6 saat ini masih tahap perencanaan — lihat [Roadmap](#roadmap).
+> Phase 1–6 sudah selesai, divalidasi di Windows, dan di-merge ke `main`.
+> Phase 7 berjalan di branch `phase7-planning` (belum di-merge): P7-1 sampai P7-4
+> sudah terimplementasi dan tervalidasi di Windows, termasuk visual material yang
+> dinyatakan cocok; P7-5 (open.mp) belum terbukti dan P7-6 masih berjalan —
+> lihat [Roadmap](#roadmap) dan [Known Limitations](#known-limitations).
 
 ---
 
@@ -74,10 +77,18 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 ### IDE Database & Model Resolver
 
 - Mengimpor file `.ide` dari instalasi GTA dan membangun katalog definisi model
-  (Model ID, nama DFF, nama TXD, kategori).
-- Model ID duplikat ditandai sebagai duplikat, bukan ditimpa diam-diam.
+  (Model ID, nama DFF, nama TXD, kategori), termasuk discovery arsip IMG tambahan
+  (misalnya `gta_int.img`) dari `gta.dat` dan `models/*.img`.
+- Model ID duplikat ditandai sebagai duplikat, bukan ditimpa diam-diam; yang kalah
+  tetap tersimpan dengan provenance-nya. Resolver deterministik yang sama dipakai di
+  semua jalur baca (explorer, viewer, Studio, exporter, GLB, collision): kategori IDE,
+  kelengkapan relasi, urutan discovery, lalu file/baris; untuk COL, nama model yang
+  cocok persis menang atas header ID (header ID COL terbukti bergeser sistematis).
 - Relasi DFF/TXD/COL di-resolve terhadap hasil pemindaian IMG terakhir; DFF tanpa pasangan IDE
   tidak pernah diberi Model ID karangan.
+- Coverage yang basi dilacak **per kategori IDE** (map/core/gameplay/samp/unreferenced/
+  unknown): batch re-impor sebagian tidak membersihkan kategori yang belum diimpor
+  ulang seluruhnya, dan report discovery menghitung hanya kategori yang dipilih.
 
 ### DFF/TXD Decoder
 
@@ -85,14 +96,24 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
   UV, dan indeks triangle.
 - Decoder TXD untuk raster DXT1, DXT3, DXT5, A8R8G8B8, dan X8R8G8B8; format lain dilaporkan
   sebagai *unsupported*, bukan menghasilkan tekstur palsu.
-- Parser body COL2/COL3 (vertex, face, face group, shadow face, sphere, box). `COLL` v1 dan
-  `COL4` dilaporkan eksplisit sebagai *unsupported*.
+- Parser body COL2/COL3 dan `COLL` v1 (vertex, face, face group, shadow face, sphere, box).
+  `COL4` dilaporkan eksplisit sebagai *unsupported* karena belum ada sampel nyata.
+- Isi arsip COL diindeks per model dengan status jujur tiga keadaan — **body-valid**,
+  **header-saja** (header terbaca, body belum/tidak terdecode), dan **malformed** — dan
+  angka link COL dilaporkan sebagai pasangan (body-valid, header-saja), bukan satu
+  angka yang mencampur keduanya. Satu header korup menjadi model malformed per-model,
+  tidak menggagalkan seluruh arsip.
 
 ### GLB Conversion Pipeline
 
 - Mengonversi DFF + TXD menjadi GLB (glTF 2.0 binary) dengan tekstur PNG tertanam.
 - Konversi koordinat terdokumentasi: GTA Z-up → glTF Y-up, UV dibalik vertikal, skala 1:1.
 - Hasil konversi di-cache (SQLite + file `.glb` lokal) agar model yang sama tidak dikonversi ulang.
+  Cache mengikuti **resolver winner**: kunci memuat identitas arsip sumber dan hash isi
+  DFF/TXD, nama file `<entry>.<hash>.glb` tidak saling menimpa untuk nama yang bentrok
+  antar-arsip, dan cache lama yang bukan winner dilaporkan basi, bukan disajikan.
+  Jalur baca TXD (termasuk fallback pencarian berdasarkan isi) juga hanya membaca
+  salinan winner.
 
 ### 3D Object Explorer
 
@@ -121,14 +142,30 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
   world/local, dan multi-selection.
 - Undo/redo berbasis command untuk setiap perubahan scene.
 - Rendering duplikat model memakai `InstancedMesh` (aktif di atas ambang 64 instance) sehingga
-  draw call tetap rendah pada scene besar.
+  draw call tetap rendah pada scene besar; hierarchy scene divirtualisasi (5.000 objek:
+  render 248,8 → 1,0 ms, DOM 40.001 → 154 elemen pada validasi Windows Phase 6).
+- **Material per slot objek** (slot 0–15): tekstur dari TXD model lain, warna ARGB,
+  slot alpha/warna-saja, dan material-text (teks, ukuran material, font, warna
+  font/latar, alignment; batas 2048 karakter/byte dan fontSize 255 ditolak tercatat,
+  tidak terpotong diam-diam). Editor slot ada di inspector, material ikut tersimpan
+  di scene, duplikasi, dan undo/redo; scene lama tanpa material tetap termuat.
+- **Preview material di viewport Studio**: tekstur pengganti (exact-match dari TXD
+  winner resolver), tint warna/alpha, dan teks canvas langsung terlihat, dengan
+  status per slot di inspector. Preview adalah aproksimasi — batasnya dinyatakan di
+  [Known Limitations](#known-limitations).
 
 ### Pawn Code Exporter
 
 - Target ekspor: `CreateObject` (SA-MP / open.mp), `CreatePlayerObject`,
   `CreateDynamicObject`, dan `CreateDynamicObjectEx` (streamer).
+- Objek bermaterial menangkap handle (`new obj_<n> = Create…(…);`) diikuti
+  `SetObjectMaterial` / `SetPlayerObjectMaterial` / `SetDynamicObjectMaterial` dan
+  varian `…MaterialText` per slot, dengan urutan parameter yang benar per target
+  (termasuk urutan dynamic yang berbeda). Objek tanpa material menghasilkan output
+  yang sama seperti sebelum fitur material.
 - Presisi desimal dapat dipilih; skala hanya untuk preview karena Pawn tidak memiliki parameter
-  skala objek, dan exporter memberi peringatan bila skala bukan 1.
+  skala objek, dan exporter memberi peringatan bila skala bukan 1. Target player di
+  Studio menulis `playerid` sebagai literal sesuai field ekspor.
 
 ---
 
@@ -141,11 +178,15 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 | Phase 2 | Advanced Decoder | ✅ Complete |
 | Phase 3 | Interactive 3D Object Explorer | ✅ Complete |
 | Phase 4 | Mapping Studio | ✅ Complete |
-| Phase 5 | Advanced Mapping & Asset Completion | ✅ Complete — Windows validated |
-| Phase 6 | Asset Intelligence & Mapping Compatibility | 📝 Planning |
+| Phase 5 | Advanced Mapping & Asset Completion | ✅ Complete — Windows validated, merged |
+| Phase 6 | Asset Intelligence & Mapping Compatibility | ✅ Complete — Windows validated, merged |
+| Phase 7 | Index Correctness, Material & Guards | 🚧 In progress di branch `phase7-planning` — P7-1 s.d. P7-4 Windows validated; P7-5 open.mp belum terbukti; P7-6 berjalan |
 
-Angka validasi Phase 5 dapat dilihat di [Validation Results](#validation-results), dan rincian
-lengkapnya di [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md).
+Angka validasi dapat dilihat di [Validation Results](#validation-results), dan rincian
+lengkapnya di [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md),
+[`PHASE_6_REPORT.md`](PHASE_6_REPORT.md), dan laporan P7-1 s.d. P7-4
+(`PHASE_7_P7_*_REPORT.md`). Rencana Phase 7 ada di
+[`PHASE_7_PLAN.md`](PHASE_7_PLAN.md).
 
 ---
 
@@ -225,7 +266,16 @@ Test frontend yang tersedia:
 npm run test:coords
 npm run test:pawn
 npm run test:phase5
+npm run test:material
+npm run test:material-preview
+npm run test:hierarchy
+npm run test:runtime
 ```
+
+Script validasi Windows (aset asli, pawncc, server terisolasi) antara lain
+`npm run validate:p7-1` (pasangan COL, winner nama bentrok, stale batch subset) dan
+`npm run validate:material` (preview Studio, kompilasi material/material-text
+keempat target, runtime terisolasi, lane visual).
 
 > [!TIP]
 > Menjalankan `npm run dev` di browser biasa hanya menampilkan UI dengan banner
@@ -279,7 +329,7 @@ flowchart LR
     DB --> DEC["DFF/TXD Decoder"]
     DEC --> GLB["GLB Converter"]
     GLB --> VIEW["3D Viewer"]
-    DB --> COL["COL Parser<br/>COL2 / COL3"]
+    DB --> COL["COL Parser<br/>COLL / COL2 / COL3"]
     COL --> COLEX["Collision Explorer"]
     VIEW --> STUDIO["Mapping Studio"]
     STUDIO --> PAWN["Pawn Exporter"]
@@ -298,11 +348,13 @@ terpisah dari database yang sama, dan scene dari Mapping Studio diekspor menjadi
 - **Migrasi:** forward-only dan idempoten, dilacak lewat `PRAGMA user_version`; migrasi lama
   tidak pernah diubah, skema baru selalu aditif.
 - **Isi utama:**
-  - katalog aset: sumber impor, riwayat pemindaian, entry IMG, definisi IDE, dan relasi model;
-  - cache konversi GLB dan thumbnail tekstur;
+  - katalog aset: sumber impor, riwayat pemindaian, entry IMG, definisi IDE, dan relasi model
+    beserta tier resolusi dan provenance-nya;
+  - indeks isi COL per model (status body-valid/header-saja/malformed) dan status entry COL;
+  - cache konversi GLB berkunci winner dan thumbnail tekstur;
   - favorit dan preset Pawn;
-  - scene Mapping Studio beserta objeknya;
-  - hasil discovery dan coverage katalog IDE.
+  - scene Mapping Studio beserta objek dan slot materialnya (tekstur/warna/teks);
+  - hasil discovery, coverage katalog IDE, dan penanda stale per kategori.
 - **Tanpa data contoh:** tidak ada seeder; database terisi hanya dari aset yang pengguna impor
   sendiri.
 
@@ -310,8 +362,25 @@ terpisah dari database yang sama, dan scene dari Mapping Studio diekspor menjadi
 
 ## Validation Results
 
-Hasil berikut berasal dari validasi Phase 5 di Windows dengan aset GTA nyata
-(lihat [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md) untuk rincian dan metode):
+Hasil berikut berasal dari validasi di Windows dengan aset GTA nyata; angka sintetis/
+headless Linux di laporan per item tidak dihitung sebagai bukti aset nyata (lihat
+[`PHASE_5_REPORT.md`](PHASE_5_REPORT.md), [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
+dan `PHASE_7_P7_*_REPORT.md` untuk rincian dan metode).
+
+Phase 6–7 (keadaan terbaru yang terbukti):
+
+| Area | Hasil |
+|---|---|
+| Discovery multi-IMG (P6-1) | DFF missing **1.974 → 73**, TXD missing **2.025 → 129**; sisa 202 tidak ada di arsip ter-scan maupun file lepas, dicatat apa adanya |
+| Link COL (P6-2/P6-3) | **0 → 10.662 / 14.706** definisi (hitungan header), konflik nama-vs-ID 1.303 → 0, 86 duplikat terbukti baris identik `default.ide` terimpor dua kali |
+| Korektnes indeks (P7-1) | Link COL **body-valid 10.742 / 16.161** definisi pada keadaan database saat validasi itu (penyebut berubah karena IDE opt-in ikut terimpor, jadi tidak dibandingkan langsung dengan 14.706); header-saja dan malformed dilaporkan terpisah. Enam nama bentrok antar-arsip terbukti membaca bytes winner; batch IDE subset terbukti tidak membersihkan stale kategori lain |
+| COLL / COL4 (P6-7) | `COLL` v1 **30 / 36** entry tiling exact, 6 known-corrupt `peds.col`, 0 malformed lain; `COL4` **0 entry di 6/6 arsip** ter-scan |
+| Hierarchy 5.000 objek (P6-5) | Render **248,8 → 1,0 ms**, DOM **40.001 → 154** elemen |
+| Ekspor + material (P6-4, P7-2/P7-3) | 12 ekspor Phase 6 dan ekspor material + material-text **keempat target** (samp/player/streamer/streamer-ex) terkompilasi pawncc SA-MP asli, 0 error |
+| Runtime material (P7-4) | Server terisolasi: streamer/streamer-ex lulus dengan **baca-balik getter material**; samp/player observasi tanpa getter (lihat Known Limitations). Lane visual material in-game dinyatakan **cocok** |
+| In-game terisolasi (P6-6) | samp/streamer/streamer-ex passed, player observed tanpa client, `fixture: false`; visual manual terstruktur cocok |
+
+Phase 5 (basis awal, tetap berlaku sebagai riwayat pengukuran):
 
 | Area | Hasil |
 |---|---|
@@ -327,7 +396,11 @@ Catatan kejujuran pengukuran:
 - Working set terukur 36,6 MB adalah **proses utama aplikasi saja**; proses anak WebView2 tidak
   ikut terukur, jadi RAM total aplikasi lebih besar dari angka tersebut.
 - Runtime test membuktikan server terisolasi **menerima dan menyimpan objek** hasil ekspor pada
-  posisi/rotasi yang dimaksud; test itu **bukan** bukti rendering visual in-game.
+  posisi/rotasi yang dimaksud; bukti rendering visual in-game datang dari lane visual
+  manual terstruktur (Phase 6 dan material Phase 7), bukan dari runtime test itu sendiri.
+- Angka link COL berubah mengikuti keadaan database (IDE mana saja yang terimpor);
+  yang dibandingkan antar-run adalah pasangan body-valid/header-saja beserta
+  penyebutnya, bukan satu angka lepas.
 
 ---
 
@@ -335,15 +408,34 @@ Catatan kejujuran pengukuran:
 
 Batasan berikut diketahui dan dicatat apa adanya, bukan disembunyikan:
 
-- **287 DFF** belum ter-resolve ke definisi IDE.
-- **1.974 DFF interior** dan **2.025 TXD interior** tidak ditemukan di arsip yang sudah dipindai
-  (polanya file interior seperti `int_*` dan `gen_int*`).
-- **86 Model ID duplikat** pada definisi IDE.
-- Link COL pada definisi IDE masih **0**; collision saat ini di-resolve lewat pemindaian arsip
-  berdasarkan nama/Model ID.
-- **`COLL` v1 dan `COL4` belum didukung** — dilaporkan eksplisit sebagai *unsupported*, tanpa
+- **open.mp belum terbukti**: kompilasi dengan qawno dan runtime open.mp belum pernah
+  dijalankan (perkakasnya belum tersedia); statusnya *prerequisite-missing*, bukan
+  lulus. Target ekspor `CreateObject` yang sama dipakai untuk SA-MP/open.mp, tetapi
+  itu bukan bukti open.mp.
+- **`COL4` belum didukung** — nol sampel di 6/6 arsip ter-scan, jadi tidak ada parser
+  tanpa sampel nyata; dilaporkan eksplisit sebagai *unsupported*/header-saja, tanpa
   geometri karangan.
-- Hierarchy Mapping Studio pada **2.000 objek belum divirtualisasi** (DOM 2.000 baris).
+- **6 entry `COLL` known-corrupt di `peds.col`** adalah korupsi asli file game:
+  tetap malformed tanpa geometri, tidak diperbaiki diam-diam.
+- **73 DFF dan 129 TXD** tidak ditemukan di arsip yang sudah dipindai maupun file
+  lepas; **86 duplikat Model ID** terbukti baris identik `default.ide` yang terimpor
+  dua kali dan tetap disimpan apa adanya, tidak dihapus.
+- **Preview material adalah aproksimasi**, bukan janji tampilan game:
+  slot di luar daftar material model **tidak terpetakan** — preview tidak mengubah
+  apa pun untuk slot itu dan memberi labelnya (ekspor tetap menulis slot apa adanya);
+  material-text dirender sebagai **canvas** (font/wrap bisa berbeda dari game);
+  pemetaan slot model **multi-geometry** memakai asumsi urutan flatten yang
+  **belum terbukti** di game (model satu geometry terbukti dari provenance DFF);
+  dua slot yang berbagi material hasil dedup menampilkan slot tertinggi berlabel
+  konflik; tekstur preview dibatasi 1024px per sisi.
+- **Target player Studio menulis `playerid` literal** sesuai field ekspor, bukan
+  variabel `playerid` (generator satu objek di viewer memang memakai variabel).
+- **Material samp/player baru observasi runtime**: include yang diperiksa tidak
+  menyediakan getter material untuk target itu, jadi baca-balik nilai material hanya
+  terbukti untuk streamer/streamer-ex; samp/player dibuktikan lewat kompilasi,
+  penerimaan server terisolasi, dan lane visual, bukan getter.
+- Keberadaan tekstur material di server tidak diverifikasi aplikasi; katalog TXD
+  bergantung indeks lokal, model sumber yang belum terimpor hanya bisa diisi manual.
 - Warna overlay collision mengikuti indeks byte material di file; nama material GTA-nya belum
   terverifikasi.
 - Helper sphere/box collision dibatasi 512 per jenis per model, dengan jumlah yang terpotong
@@ -353,15 +445,28 @@ Batasan berikut diketahui dan dicatat apa adanya, bukan disembunyikan:
 
 ## Roadmap
 
-**Phase 6 — Asset Intelligence & Mapping Compatibility** saat ini masih tahap **perencanaan**
-dan belum diimplementasikan. Fokus rencananya: discovery aset yang hilang, resolver konflik
-Model ID, relasi aset yang dapat ditelusuri ke sumbernya, audit kompatibilitas ekspor Pawn,
-validasi in-game terisolasi, virtualisasi hierarchy, dan riset format `COLL`/`COL4` sebelum ada
-klaim dukungan.
+**Phase 7** berjalan di branch `phase7-planning`. Sudah tervalidasi di Windows:
+korektnes indeks (P7-1: pasangan COL body-valid/header-saja, TXD/GLB mengikuti
+resolver winner, stale per kategori), material tekstur+warna (P7-2), material-text
+(P7-3), dan preview material di viewport (P7-4). Sisa pekerjaan:
+
+- **P7-5 — open.mp terbukti (bersyarat perkakas):** kompilasi ekspor termasuk
+  material dengan qawno dan runtime terisolasi open.mp, hanya bila perkakasnya
+  tersedia; tanpa itu statusnya tetap *prerequisite-missing* yang dinyatakan apa
+  adanya.
+- **P7-6 — pagar, validasi, dan dokumentasi (berjalan):** guard path produksi
+  merata ke semua script, temp runtime acak, input Pawn ekstrem, assertion
+  validasi diperkuat, dan dokumentasi diselaraskan dengan keadaan sebenarnya
+  (termasuk README ini).
+
+Sesudah P7-6 dan validasi Windows-nya, merge Phase 7 ke `main` menunggu keputusan
+pemilik proyek. Yang sengaja tidak dikerjakan di Phase 7: parser `COL4` tanpa
+sampel, IPL/placement import, TXD parent penuh, skinned mesh, packaging/auto-update.
 
 Dokumen perencanaannya:
 
-- [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) — rencana implementasi Phase 6
+- [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) — rencana dan status per item Phase 7
+- [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) — rencana implementasi Phase 6 (selesai)
 - [`PHASE_6_GAP_ANALYSIS.md`](PHASE_6_GAP_ANALYSIS.md) — analisis celah dari kondisi Phase 5
 - [`PHASE_6_VALIDATION_PLAN.md`](PHASE_6_VALIDATION_PLAN.md) — rencana validasi Phase 6
 
@@ -380,9 +485,18 @@ Dokumen perencanaannya:
 | [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md) | Laporan hasil dan validasi Windows Phase 5 |
 | [`COL_FORMAT_RESEARCH.md`](COL_FORMAT_RESEARCH.md) | Riset format collision COL2/COL3 |
 | [`IDE_COVERAGE_REPORT.md`](IDE_COVERAGE_REPORT.md) | Laporan coverage katalog IDE dari run nyata |
-| [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) | Rencana Phase 6 (perencanaan) |
-| [`PHASE_6_GAP_ANALYSIS.md`](PHASE_6_GAP_ANALYSIS.md) | Analisis celah untuk Phase 6 (perencanaan) |
-| [`PHASE_6_VALIDATION_PLAN.md`](PHASE_6_VALIDATION_PLAN.md) | Rencana validasi Phase 6 (perencanaan) |
+| [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) | Rencana Phase 6 |
+| [`PHASE_6_GAP_ANALYSIS.md`](PHASE_6_GAP_ANALYSIS.md) | Analisis celah untuk Phase 6 |
+| [`PHASE_6_VALIDATION_PLAN.md`](PHASE_6_VALIDATION_PLAN.md) | Rencana validasi Phase 6 |
+| [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md) | Laporan hasil dan validasi Windows Phase 6 |
+| [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) | Rencana dan status per item Phase 7 |
+| [`PHASE_7_P7_1A_1D_REPORT.md`](PHASE_7_P7_1A_1D_REPORT.md) | P7-1a/1d — status COL body-valid/header-saja/malformed, ketahanan parse arsip |
+| [`PHASE_7_P7_1B_REPORT.md`](PHASE_7_P7_1B_REPORT.md) | P7-1b — TXD dan cache GLB mengikuti resolver winner |
+| [`PHASE_7_P7_1C_REPORT.md`](PHASE_7_P7_1C_REPORT.md) | P7-1c — coverage stale dan report per kategori |
+| [`PHASE_7_P7_2_REPORT.md`](PHASE_7_P7_2_REPORT.md) | P7-2 — material tekstur + warna |
+| [`PHASE_7_P7_3_REPORT.md`](PHASE_7_P7_3_REPORT.md) | P7-3 — material-text |
+| [`PHASE_7_P7_4_REPORT.md`](PHASE_7_P7_4_REPORT.md) | P7-4 — preview material di viewport + validasi material |
+| [`PHASE_7_P7_6_REPORT.md`](PHASE_7_P7_6_REPORT.md) | P7-6 — pagar, validasi, dan dokumentasi (draf berjalan) |
 
 ---
 

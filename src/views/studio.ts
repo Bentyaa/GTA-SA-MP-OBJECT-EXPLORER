@@ -2188,7 +2188,18 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         areaId: state.areaId,
         priority: state.priority,
       };
-      lastResult = exportPawn(buildExportItems(state.scope), options);
+      try {
+        lastResult = exportPawn(buildExportItems(state.scope), options);
+      } catch (error) {
+        // Rejected global parameter (non-finite / outside Pawn cell or
+        // Float range): show the reason instead of stale preview code.
+        lastResult = null;
+        const message = error instanceof Error ? error.message : String(error);
+        preview.textContent = `// Ekspor ditolak: ${message}`;
+        summary.textContent = "Ekspor ditolak — perbaiki parameter di atas";
+        replace(warningHost, el("div", { class: "studio-warning", text: message }));
+        return;
+      }
       preview.textContent = lastResult.code;
       summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
       replace(
@@ -2341,7 +2352,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "per target, handle obj_<n> hanya untuk objek bermaterial); " +
           "collision belum didukung ekspor ini. " +
           "Target player menulis playerid literal sesuai field di atas. " +
-          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan OnGameModeInit.",
+          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
+          "(OnGameModeInit, atau konteks player untuk target player).",
       }),
       summary,
       warningHost,

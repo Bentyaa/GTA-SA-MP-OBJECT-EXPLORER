@@ -2,12 +2,12 @@
 
 > Rencana, 27 Desember 2026. Basis: `main` = `e92fe4a` (Phase 6
 > ter-merge lewat PR #3 setelah cancel-safety tervalidasi Windows).
-> Status 27 Desember 2026: **P7-1, P7-2, P7-3, dan P7-4
-> terimplementasi di branch `phase7-planning`, menunggu validasi
-> Windows Bent** (lihat status per item di bawah; P7-2..P7-4 satu
-> perintah `npm run validate:material` + lane visual protokol §6);
-> P7-5 dan seterusnya masih rencana dan menunggu keputusan Bent di
-> bagian akhir. Keputusan urutan Bent tercatat:
+> Status 28 Desember 2026: **P7-1, P7-2, P7-3, dan P7-4
+> terimplementasi di branch `phase7-planning` dan tervalidasi
+> Windows Bent** (termasuk visual material yang dinyatakan cocok);
+> P7-5 open.mp belum terbukti, dan P7-6 terimplementasi
+> (guard/temp, Pawn ekstrem, hierarchy, dokumentasi; laporan
+> PHASE_7_P7_6_REPORT.md) menunggu validasi Windows Bent. Keputusan urutan Bent tercatat:
 > **korektnes indeks dulu (urutan rekomendasi audit), material
 > sesudahnya** — alternatif material-didahulukan tidak diambil.
 > Sumber: `PHASE_6_FINAL_AUDIT.md` (risiko sedang 2–7, rendah 8–11,
@@ -303,6 +303,19 @@ Kecil-kecil tetapi menutup temuan audit yang tersisa:
   ulang Bent (runtime terisolasi + pawn-compile) dengan hasil
   sama seperti sebelumnya.
 - **Estimasi:** 1–2 hari efektif.
+- **Status 28 Desember 2026: berjalan — bagian dokumentasi selesai,
+  menunggu guard + pawn + validasi Windows.** README diperbarui ke
+  keadaan Phase 7 sebenarnya (korektnes indeks P7-1, material lengkap,
+  angka terbukti Windows, Known Limitations jujur termasuk open.mp
+  belum terbukti dan preview aproksimasi); `esbuild` dideklarasikan di
+  `devDependencies` dari versi yang sudah terkunci (0.25.12, tanpa
+  unduhan/`npm install`); komentar migrasi `0008` yang drift
+  **tidak** diubah di file migrasi (runner tanpa checksum diperiksa,
+  tetapi konvensi migrasi lama tidak diubah — drift dan usulan teks
+  koreksi dicatat di laporan); ekspor resolver yang menimpa
+  `resolver-report.json` senama dilaporkan saja, kode Rust belum
+  diubah. Detail + placeholder bagian guard/pawn/validasi di
+  `PHASE_7_P7_6_REPORT.md`. Belum commit/push/merge.
 
 ## Estimasi total
 

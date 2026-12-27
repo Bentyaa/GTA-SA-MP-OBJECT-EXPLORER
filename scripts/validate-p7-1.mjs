@@ -68,6 +68,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const DEFAULT_GTA_ROOT = "D:\\GTA\\GTA SAMP ORI";
 const BASELINE = 10662;
@@ -144,12 +145,11 @@ const flags = parseFlags(
   USAGE,
 );
 
+// Shared canonical guard (P7-6): exact segment, junction/symlink-aware,
+// exit 2. Applied to --gta-root, the derived gta.dat, and every
+// discovery/archive path before it is read or sent to the app.
 function guardPath(label, path) {
-  if (/SERVER_SAMP_CEF/i.test(String(path))) {
-    throw new PrereqError(
-      `${label} menunjuk SERVER_SAMP_CEF (produksi) — ditolak, tidak ada yang dijalankan: ${path}`,
-    );
-  }
+  assertNoForbiddenPath(label, path);
 }
 
 const normPath = (p) => String(p).replace(/\\/g, "/").toLowerCase();

@@ -49,10 +49,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
@@ -77,7 +75,6 @@ import {
   buildVisualGamemode,
   evaluateMaterialTarget,
   exitCodeFor,
-  firstForbiddenPath,
   fixtureMaterialCallLines,
   laneObjects,
   materialPreviewSceneObjects,
@@ -87,6 +84,11 @@ import {
   parseTargets,
   probeGetterDeclarations,
 } from "./lib-runtime.mjs";
+import {
+  assertNoForbiddenPaths,
+  makeOwnTempDir,
+  removeOwnTempDir,
+} from "./lib-guard.mjs";
 
 const USAGE = `validate-material.mjs — validasi material lengkap P7-2/P7-3/P7-4 (Windows)
 
@@ -98,7 +100,8 @@ Usage:
 Flags:
   --server-dir <path>  Folder sumber samp-server + pawno (hanya dibaca/disalin)
                        (default D:\\\\Projects\\\\GM_MAPPING, env SAMP_SERVER_DIR)
-                       Path mengandung SERVER_SAMP_CEF DITOLAK (exit 2).
+                       Segmen path SERVER_SAMP_CEF (termasuk via junction/
+                       symlink) DITOLAK untuk semua flag path (exit 2).
   --pawncc <path>      pawncc.exe untuk kompilasi ekspor
                        (default D:\\\\Projects\\\\GM_MAPPING\\\\pawno\\\\pawncc.exe, env PAWNCC)
   --include <dir>      Folder include (a_samp.inc + streamer.inc).
@@ -353,7 +356,8 @@ async function cdpSection(targets) {
 }
 
 function copySampServer(tempDir, streamerAvailable) {
-  rmSync(tempDir, { recursive: true, force: true });
+  // tempDir is a fresh mkdtemp dir owned by this process; nothing is
+  // deleted here (no predictable name to clean up first).
   mkdirSync(join(tempDir, "gamemodes"), { recursive: true });
   mkdirSync(join(tempDir, "scriptfiles"), { recursive: true });
   const copied = [];
@@ -420,12 +424,13 @@ async function runIsolatedServer(tempDir) {
 }
 
 await runMain("validate-material", async () => {
-  const forbidden = firstForbiddenPath({
+  // Guard first (explicit/env/default + effective include dir), before
+  // structural include reads, existence checks, or any spawn.
+  assertNoForbiddenPaths({
     "--server-dir": flags["server-dir"],
     "--pawncc": flags.pawncc,
-    "--include": flags.include,
+    "--include": includeDir,
   });
-  if (forbidden) throw new PrereqError(forbidden);
   const { targets, error: targetsError } = parseTargets(flags.targets);
   if (targetsError) throw new PrereqError(targetsError);
   if (!Number.isInteger(flags.port) || flags.port < 1 || flags.port > 65535) {
@@ -687,7 +692,7 @@ await runMain("validate-material", async () => {
       title: "gtoe-material-visual",
       commandsText: "/m1 /m2 /m3 /pos",
     });
-    const tempDir = join(tmpdir(), `gtoe-material-visual-${process.pid}`);
+    const tempDir = makeOwnTempDir("gtoe-material-visual-");
     const copied = copySampServer(tempDir, streamerAvailable);
     const manifest = {
       generatedAt: new Date().toISOString(),
@@ -802,7 +807,7 @@ await runMain("validate-material", async () => {
       }
     } finally {
       const keepTemp = flags["keep-temp"] || failures.length > 0;
-      if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
+      if (!keepTemp) removeOwnTempDir(tempDir);
       tempKept = keepTemp;
       manifest.tempKept = tempKept;
       manifest.failures = failures;
@@ -854,7 +859,7 @@ await runMain("validate-material", async () => {
   }
 
   // ---------------------------------------------------------- runtime
-  const tempDir = join(tmpdir(), `gtoe-material-${process.pid}`);
+  const tempDir = makeOwnTempDir("gtoe-material-");
   const copied = copySampServer(tempDir, streamerAvailable);
   const runtimeReport = { tempDir, copied, targets: {} };
   let tempKept = true;
@@ -912,7 +917,7 @@ await runMain("validate-material", async () => {
     }
   } finally {
     const keepTemp = flags["keep-temp"] || failures.length > 0;
-    if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
+    if (!keepTemp) removeOwnTempDir(tempDir);
     tempKept = keepTemp;
     runtimeReport.tempKept = tempKept;
   }

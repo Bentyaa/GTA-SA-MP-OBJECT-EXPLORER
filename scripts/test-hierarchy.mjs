@@ -412,6 +412,143 @@ const rowIds = (list) =>
   check("updateItemVisual unhides slot", Math.abs(new THREE.Vector3().setFromMatrixPosition(m).x - 999) < 1e-4);
 }
 
+// --------------------- P7-6: exact window contract (validate-studio basis)
+{
+  // Ungrouped small scene (the validate-studio shape): logical rows are
+  // exactly the items, a fitting viewport renders the full window, and
+  // rendered ids are exactly the document-order slice.
+  const items = [item("a"), item("b"), item("c"), item("d")];
+  const list = buildHierarchyList(items);
+  check("small ungrouped: logicalRows == items, totalHeight == 4*rowHeight",
+    list.rows.length === 4 && list.totalHeight === 4 * HIERARCHY_ROW_HEIGHT);
+  const fit = hierarchyWindow(list, 0, 360);
+  check("small ungrouped fitting viewport: window is the full list",
+    fit.start === 0 && fit.end === 4 && fit.topSpacer === 0 && fit.bottomSpacer === 0);
+  check("small ungrouped rendered ids == document slice",
+    JSON.stringify(list.rows.slice(fit.start, fit.end).map((r) => r.item.instanceId)) ===
+      JSON.stringify(["a", "b", "c", "d"]));
+  // Viewport shorter than the list: strict prefix window, exact size
+  // (visible rows + overscan), never the weak rows <= objectCount.
+  const short = hierarchyWindow(list, 0, HIERARCHY_ROW_HEIGHT, 0);
+  check("short viewport renders exactly the visible prefix",
+    short.start === 0 && short.end === 1 && short.end - short.start < list.rows.length &&
+      short.bottomSpacer === 3 * HIERARCHY_ROW_HEIGHT,
+    JSON.stringify(short));
+
+  // Grouped window accounting: rendered item rows + group heads in the
+  // window always sum to end-start, spacers + rendered heights = total,
+  // at several scroll positions (the identity validate scripts rely on).
+  const groupedItems = [
+    ...Array.from({ length: 100 }, (_, i) => item(`a-${i}`, "Alpha")),
+    ...Array.from({ length: 100 }, (_, i) => item(`b-${i}`, "Beta")),
+    ...Array.from({ length: 50 }, (_, i) => item(`u-${i}`)),
+  ];
+  const grouped = buildHierarchyList(groupedItems);
+  check("grouped logical rows = items + 2 heads",
+    grouped.rows.length === 252 &&
+      grouped.totalHeight === 250 * HIERARCHY_ROW_HEIGHT + 2 * HIERARCHY_GROUP_HEIGHT);
+  for (const scroll of [0, 1000, grouped.totalHeight / 2, grouped.totalHeight]) {
+    const win = hierarchyWindow(grouped, scroll, 360);
+    const slice = grouped.rows.slice(win.start, win.end);
+    const heads = slice.filter((r) => r.kind === "group").length;
+    const renderedHeight = slice.reduce((sum, r) => sum + r.height, 0);
+    check(`window accounting exact at scroll ${scroll}`,
+      slice.length === win.end - win.start &&
+        slice.filter((r) => r.kind === "item").length + heads === slice.length &&
+        win.topSpacer + renderedHeight + win.bottomSpacer === grouped.totalHeight &&
+        new Set(slice.filter((r) => r.kind === "item").map((r) => r.item.instanceId)).size ===
+          slice.length - heads,
+      JSON.stringify(win));
+  }
+}
+
+// ------------- P7-6: visual partial sync for a far non-rendered slot
+{
+  // Same harness shape as updateItemVisual above, but the moved item is
+  // the last slot (outside any hierarchy window at 5000-scale scenes):
+  // its instanced matrix must follow move/hide/unhide in place, and no
+  // other slot may move (partial sync touches only the affected item).
+  const s = Object.create(studioMod.Studio3D.prototype);
+  s.disposed = true;
+  s.scene = new THREE.Scene();
+  s.items = new Map();
+  s.templates = new Map();
+  s.instanced = new Map();
+  s.entryCounts = new Map([["bistrobar.dff", 70]]);
+  s.plainEntryCounts = new Map([["bistrobar.dff", 70]]);
+  s.instancedItemIds = new Set();
+  s.itemMaterials = new Map();
+  s.itemPreviewStatuses = new Map();
+  s.overrideMaterials = new Map();
+  s.previewTextures = new Map();
+  s.textureStates = new Map();
+  s.texturePromises = new Map();
+  s.textureWaiters = new Map();
+  s.loadTexture = null;
+  s.events = { onError() {} };
+  s.dirtyInstanced = new Set();
+  s.instancedFlushQueued = false;
+  s.selection = [];
+  s.helpers = [];
+  const geometry = new THREE.BoxGeometry(2, 2, 2);
+  const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const templateRoot = new THREE.Group();
+  templateRoot.add(new THREE.Mesh(geometry, material));
+  s.templates.set("bistrobar.dff", {
+    root: templateRoot,
+    stats: { meshes: 1, triangles: 12, vertices: 24, materials: 1, textures: 0 },
+    refs: 70,
+    disposed: false,
+    primitives: [{ geometry, material, localMatrix: new THREE.Matrix4() }],
+    localBox: new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
+    hasMaterialArray: false,
+    materials: [material],
+    slotMap: {
+      basis: "dff-single-geometry",
+      geometryCount: 1,
+      materialCount: 1,
+      bySlot: new Map([[0, [0]]]),
+    },
+  });
+  const items = Array.from({ length: 70 }, (_, i) => item(`item-${i}`, "", { x: i * 10 }));
+  for (const it of items) {
+    const group = new THREE.Group();
+    group.userData.instanceId = it.instanceId;
+    group.userData.entryName = it.entryName;
+    group.userData.template = s.templates.get(it.entryName);
+    group.position.set(it.x, 0, 0);
+    group.visible = true;
+    group.updateMatrixWorld(true);
+    s.items.set(it.instanceId, group);
+    s.scene.add(group);
+  }
+  s.markInstancedDirty("bistrobar.dff");
+  s.flushInstanced();
+  const mesh = s.instanced.get("bistrobar.dff").meshes[0];
+  const slotX = (slot) => {
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(slot, m);
+    return new THREE.Vector3().setFromMatrixPosition(m).x;
+  };
+  const last = items[69];
+  s.updateItemVisual({ ...last, x: 12345 });
+  check("far slot visual moves in place (partial sync)",
+    Math.abs(slotX(69) - 12345) < 1e-3 && s.dirtyInstanced.size === 0, String(slotX(69)));
+  check("neighbour slots untouched by partial sync",
+    Math.abs(slotX(68) - 680) < 1e-4 && Math.abs(slotX(0) - 0) < 1e-4,
+    `${slotX(68)} ${slotX(0)}`);
+  check("far slot group transform follows (readBack source)",
+    Math.abs(s.items.get("item-69").position.x - 12345) < 1e-3);
+  s.updateItemVisual({ ...last, x: 12345, visible: false });
+  const hidden = new THREE.Matrix4();
+  mesh.getMatrixAt(69, hidden);
+  check("far slot hide zeroes only its matrix",
+    Math.abs(hidden.elements[0]) < 1e-9 && Math.abs(slotX(68) - 680) < 1e-4);
+  s.updateItemVisual({ ...last, x: 690 });
+  check("far slot unhide/undo restores matrix",
+    Math.abs(slotX(69) - 690) < 1e-4, String(slotX(69)));
+}
+
 console.log(`hierarchy tests: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 process.exit(failures.length > 0 ? 1 : 0);

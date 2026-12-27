@@ -287,7 +287,7 @@ export async function runMain(label, fn) {
     const code = await fn();
     process.exit(code ?? 0);
   } catch (error) {
-    if (error instanceof PrereqError) {
+    if (error instanceof PrereqError || error?.exitCode === 2) {
       console.error(`[${label}] PRASYARAT TIDAK TERPENUHI (exit 2): ${error.message}`);
       process.exit(2);
     }

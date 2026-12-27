@@ -19,6 +19,7 @@ import { mkdirSync, openSync, readSync, closeSync, readFileSync, writeFileSync }
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
+import { assertNoForbiddenPathsOrExit } from "./lib-guard.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = resolve(__dirname, "../validation");
@@ -26,6 +27,11 @@ const DB_PATH =
   process.env.OBJECT_EXPLORER_DB ||
   resolve(homedir(), "AppData/Roaming/com.databyte.gtasamp.objectexplorer/objects.sqlite3");
 const LEGACY_COLL = "D:\\GTA\\GTA SAMP ORI\\models\\coll";
+// Guard (P7-6) before sqlite/readFileSync touches either path.
+assertNoForbiddenPathsOrExit("col-research", {
+  "env OBJECT_EXPLORER_DB": DB_PATH,
+  "models/coll legacy": LEGACY_COLL,
+});
 
 function sqliteJson(sql) {
   const out = execFileSync("sqlite3", ["-cmd", ".timeout 8000", "-json", DB_PATH, sql], {

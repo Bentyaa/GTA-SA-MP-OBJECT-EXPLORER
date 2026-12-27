@@ -32,6 +32,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const USAGE = `img-discovery-report.mjs — laporan discovery IMG Phase 6 (CDP)
 
@@ -331,10 +332,12 @@ function buildMarkdown(report) {
 }
 
 await runMain("img-discovery-report", async () => {
+  assertNoForbiddenPath("--gta-dat", flags["gta-dat"]);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     const discovery = await cdp.invoke("img_discover", { path: flags["gta-dat"] });
     const archives = discovery.archives ?? [];
+    for (const archive of archives) assertNoForbiddenPath("arsip discovery", archive.path);
 
     let batch = null;
     let reportBefore = null;
@@ -355,6 +358,9 @@ await runMain("img-discovery-report", async () => {
         includeUnreferenced: flags["include-unreferenced"],
       });
       ideDiscovery = await cdp.invoke("ide_discover", { path: flags["gta-dat"] });
+      for (const file of ideDiscovery.files ?? []) {
+        assertNoForbiddenPath("file IDE discovery", file.path);
+      }
       selectedIdePaths = (ideDiscovery.files ?? [])
         .filter((f) => f.exists && IDE_CATEGORIES.has(f.category))
         .map((f) => f.path);

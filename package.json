@@ -29,6 +29,7 @@
     "bench:hierarchy": "node scripts/bench-hierarchy.mjs",
     "validate:hierarchy": "node scripts/validate-hierarchy.mjs",
     "test:runtime": "node scripts/test-runtime.mjs",
+    "test:guard": "node scripts/test-guard.mjs",
     "validate:cancel-safety": "node scripts/validate-cancel-safety.mjs",
     "validate:p7-1": "node scripts/validate-p7-1.mjs",
     "test:material-preview": "node scripts/test-material-preview.mjs",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.1.0",
+    "esbuild": "^0.25.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.3"
   }

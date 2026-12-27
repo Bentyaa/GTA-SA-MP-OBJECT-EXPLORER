@@ -21,9 +21,11 @@
 //                          IN_GAME_VALIDATION_PROTOCOL.md count; nothing
 //                          in this module claims visual proof.
 //
-// Safety fence (Phase 5, kept whole): every path that comes from a flag
-// is refused when it contains SERVER_SAMP_CEF, before any platform or
-// existence check, so the refusal is testable on any OS.
+// Safety fence (Phase 5, kept whole; P7-6 canonicalised in
+// lib-guard.mjs): every path that comes from a flag is refused when a
+// canonical segment is SERVER_SAMP_CEF (junction/symlink included),
+// before any platform or existence check, so the refusal is testable
+// on any OS. Re-exported here for the existing importers/tests.
 
 export const RUNTIME_TARGETS = ["samp", "player", "streamer", "streamer-ex"];
 
@@ -37,30 +39,7 @@ export const TARGET_FN = {
 /** Targets that need the streamer plugin (DLL) + streamer.inc. */
 export const STREAMER_TARGETS = ["streamer", "streamer-ex"];
 
-/**
- * Forbidden-path refusal for ANY flag-supplied path (server dir, streamer
- * plugin/include, open.mp dir, ...). Returns an error message string when
- * the path is forbidden, null when it is allowed (or empty/absent).
- */
-export function forbiddenPathError(label, path) {
-  if (path === undefined || path === null || path === "") return null;
-  if (/SERVER_SAMP_CEF/i.test(String(path))) {
-    return (
-      `${label} mengandung SERVER_SAMP_CEF (${path}) — path itu tidak boleh ` +
-      "disentuh sama sekali. Pakai folder server lain, mis. D:\\Projects\\GM_MAPPING."
-    );
-  }
-  return null;
-}
-
-/** Check a {label: path} map; returns the first refusal message or null. */
-export function firstForbiddenPath(pathsByLabel) {
-  for (const [label, path] of Object.entries(pathsByLabel)) {
-    const error = forbiddenPathError(label, path);
-    if (error) return error;
-  }
-  return null;
-}
+export { firstForbiddenPath, forbiddenPathError } from "./lib-guard.mjs";
 
 /**
  * Parse --targets csv into an ordered, de-duplicated target list.
