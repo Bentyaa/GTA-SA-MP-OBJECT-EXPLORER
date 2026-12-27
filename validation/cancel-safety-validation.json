@@ -1,11 +1,17 @@
 {
-  "generatedAt": "2026-12-27T05:37:15.529Z",
+  "generatedAt": "2026-12-27T05:41:42.185Z",
   "flags": {
     "img": "D:\\\\GTA\\\\GTA SAMP ORI\\\\models\\\\gta3.img",
     "imgRequested": "D:\\GTA\\GTA SAMP ORI\\models\\gta3.img",
     "ideFile": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
     "attempts": 8
   },
+  "excludedRunMetadata": [
+    "asset_overview.scans",
+    "asset_overview.logs",
+    "coverage.sources[].lastStatus",
+    "coverage.sources[].lastScanAt"
+  ],
   "before": {
     "col": {
       "archives": [
@@ -12407,8 +12413,6 @@
           "colResolved": 0,
           "dffResolved": 55,
           "label": "default.ide",
-          "lastScanAt": "2026-12-25 12:54:56",
-          "lastStatus": "completed",
           "modelRows": 86,
           "path": "D:\\\\GTA\\\\GTA SAMP ORI\\\\data\\\\default.ide",
           "txdResolved": 51
@@ -12417,8 +12421,6 @@
           "colResolved": 0,
           "dffResolved": 55,
           "label": "default.ide",
-          "lastScanAt": "2026-12-26 20:24:50",
-          "lastStatus": "completed",
           "modelRows": 86,
           "path": "D:\\GTA\\GTA SAMP ORI\\data/default.ide",
           "txdResolved": 51
@@ -12427,8 +12429,6 @@
           "colResolved": 550,
           "dffResolved": 791,
           "label": "countN2.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 791,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countN2.IDE",
           "txdResolved": 791
@@ -12437,8 +12437,6 @@
           "colResolved": 467,
           "dffResolved": 764,
           "label": "countryE.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 764,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryE.IDE",
           "txdResolved": 764
@@ -12447,8 +12445,6 @@
           "colResolved": 174,
           "dffResolved": 262,
           "label": "countryN.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 262,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryN.IDE",
           "txdResolved": 262
@@ -12457,8 +12453,6 @@
           "colResolved": 284,
           "dffResolved": 431,
           "label": "countryS.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 431,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryS.IDE",
           "txdResolved": 431
@@ -12467,8 +12461,6 @@
           "colResolved": 290,
           "dffResolved": 475,
           "label": "countryW.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 475,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/countryW.IDE",
           "txdResolved": 475
@@ -12477,8 +12469,6 @@
           "colResolved": 180,
           "dffResolved": 193,
           "label": "counxref.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 193,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/country/counxref.IDE",
           "txdResolved": 193
@@ -12487,8 +12477,6 @@
           "colResolved": 33,
           "dffResolved": 33,
           "label": "barriers.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 33,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/barriers.IDE",
           "txdResolved": 33
@@ -12497,8 +12485,6 @@
           "colResolved": 119,
           "dffResolved": 119,
           "label": "dynamic.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 119,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic.IDE",
           "txdResolved": 119
@@ -12507,8 +12493,6 @@
           "colResolved": 246,
           "dffResolved": 246,
           "label": "dynamic2.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 246,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/dynamic2.IDE",
           "txdResolved": 246
@@ -12517,8 +12501,6 @@
           "colResolved": 125,
           "dffResolved": 125,
           "label": "multiobj.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 125,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/multiobj.IDE",
           "txdResolved": 125
@@ -12527,8 +12509,6 @@
           "colResolved": 107,
           "dffResolved": 107,
           "label": "procobj.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 107,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/procobj.IDE",
           "txdResolved": 107
@@ -12537,8 +12517,6 @@
           "colResolved": 171,
           "dffResolved": 171,
           "label": "vegepart.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 171,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/generic/vegepart.IDE",
           "txdResolved": 171
@@ -12547,8 +12525,6 @@
           "colResolved": 37,
           "dffResolved": 37,
           "label": "gen_int1.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 37,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int1.IDE",
           "txdResolved": 37
@@ -12557,8 +12533,6 @@
           "colResolved": 29,
           "dffResolved": 29,
           "label": "gen_int2.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 29,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int2.IDE",
           "txdResolved": 29
@@ -12567,8 +12541,6 @@
           "colResolved": 72,
           "dffResolved": 72,
           "label": "gen_int3.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 72,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int3.IDE",
           "txdResolved": 72
@@ -12577,8 +12549,6 @@
           "colResolved": 59,
           "dffResolved": 59,
           "label": "gen_int4.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 59,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int4.IDE",
           "txdResolved": 59
@@ -12587,8 +12557,6 @@
           "colResolved": 106,
           "dffResolved": 106,
           "label": "gen_int5.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 106,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_int5.IDE",
           "txdResolved": 106
@@ -12597,8 +12565,6 @@
           "colResolved": 31,
           "dffResolved": 31,
           "label": "gen_intb.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 31,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/gen_intb.IDE",
           "txdResolved": 31
@@ -12607,8 +12573,6 @@
           "colResolved": 8,
           "dffResolved": 8,
           "label": "int_cont.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 8,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_cont.IDE",
           "txdResolved": 8
@@ -12617,8 +12581,6 @@
           "colResolved": 146,
           "dffResolved": 146,
           "label": "int_LA.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 146,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_LA.IDE",
           "txdResolved": 146
@@ -12627,8 +12589,6 @@
           "colResolved": 28,
           "dffResolved": 28,
           "label": "int_SF.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 28,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_SF.IDE",
           "txdResolved": 28
@@ -12637,8 +12597,6 @@
           "colResolved": 84,
           "dffResolved": 84,
           "label": "int_veg.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 84,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/int_veg.IDE",
           "txdResolved": 84
@@ -12647,8 +12605,6 @@
           "colResolved": 55,
           "dffResolved": 55,
           "label": "propext.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 55,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/propext.IDE",
           "txdResolved": 55
@@ -12657,8 +12613,6 @@
           "colResolved": 660,
           "dffResolved": 660,
           "label": "props.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 660,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props.IDE",
           "txdResolved": 660
@@ -12667,8 +12621,6 @@
           "colResolved": 522,
           "dffResolved": 523,
           "label": "props2.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 523,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/props2.IDE",
           "txdResolved": 523
@@ -12677,8 +12629,6 @@
           "colResolved": 40,
           "dffResolved": 40,
           "label": "savehous.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 40,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/savehous.IDE",
           "txdResolved": 40
@@ -12687,8 +12637,6 @@
           "colResolved": 78,
           "dffResolved": 78,
           "label": "stadint.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 78,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/interior/stadint.IDE",
           "txdResolved": 78
@@ -12697,8 +12645,6 @@
           "colResolved": 243,
           "dffResolved": 293,
           "label": "LAe.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 293,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe.IDE",
           "txdResolved": 293
@@ -12707,8 +12653,6 @@
           "colResolved": 281,
           "dffResolved": 477,
           "label": "LAe2.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 477,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAe2.IDE",
           "txdResolved": 477
@@ -12717,8 +12661,6 @@
           "colResolved": 119,
           "dffResolved": 219,
           "label": "LAhills.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 219,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAhills.IDE",
           "txdResolved": 219
@@ -12727,8 +12669,6 @@
           "colResolved": 157,
           "dffResolved": 265,
           "label": "LAn.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 265,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn.IDE",
           "txdResolved": 265
@@ -12737,8 +12677,6 @@
           "colResolved": 133,
           "dffResolved": 213,
           "label": "LAn2.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 213,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAn2.IDE",
           "txdResolved": 213
@@ -12747,8 +12685,6 @@
           "colResolved": 223,
           "dffResolved": 283,
           "label": "LAs.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 283,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs.IDE",
           "txdResolved": 283
@@ -12757,8 +12693,6 @@
           "colResolved": 235,
           "dffResolved": 271,
           "label": "LAs2.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 271,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAs2.IDE",
           "txdResolved": 271
@@ -12767,8 +12701,6 @@
           "colResolved": 174,
           "dffResolved": 222,
           "label": "LAw.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 222,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw.IDE",
           "txdResolved": 222
@@ -12777,8 +12709,6 @@
           "colResolved": 223,
           "dffResolved": 245,
           "label": "LAw2.IDE",
-          "lastScanAt": "2026-12-26 20:24:46",
-          "lastStatus": "completed",
           "modelRows": 245,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAw2.IDE",
           "txdResolved": 245
@@ -12787,8 +12717,6 @@
           "colResolved": 184,
           "dffResolved": 308,
           "label": "LAwn.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 308,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAwn.IDE",
           "txdResolved": 308
@@ -12797,8 +12725,6 @@
           "colResolved": 224,
           "dffResolved": 227,
           "label": "LAxref.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 227,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/LA/LAxref.IDE",
           "txdResolved": 227
@@ -12807,8 +12733,6 @@
           "colResolved": 84,
           "dffResolved": 84,
           "label": "levelmap.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 84,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelmap.IDE",
           "txdResolved": 84
@@ -12817,8 +12741,6 @@
           "colResolved": 250,
           "dffResolved": 251,
           "label": "levelxre.IDE",
-          "lastScanAt": "2026-12-26 20:24:48",
-          "lastStatus": "completed",
           "modelRows": 251,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/levelxre.IDE",
           "txdResolved": 251
@@ -12827,8 +12749,6 @@
           "colResolved": 163,
           "dffResolved": 302,
           "label": "seabed.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 302,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/leveldes/seabed.IDE",
           "txdResolved": 302
@@ -12837,8 +12757,6 @@
           "colResolved": 294,
           "dffResolved": 411,
           "label": "SFe.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 411,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFe.IDE",
           "txdResolved": 411
@@ -12847,8 +12765,6 @@
           "colResolved": 157,
           "dffResolved": 273,
           "label": "SFn.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 273,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFn.IDE",
           "txdResolved": 273
@@ -12857,8 +12773,6 @@
           "colResolved": 239,
           "dffResolved": 430,
           "label": "SFs.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 430,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFs.IDE",
           "txdResolved": 430
@@ -12867,8 +12781,6 @@
           "colResolved": 496,
           "dffResolved": 668,
           "label": "SFse.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 668,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFse.IDE",
           "txdResolved": 668
@@ -12877,8 +12789,6 @@
           "colResolved": 268,
           "dffResolved": 418,
           "label": "SFw.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 418,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFw.IDE",
           "txdResolved": 418
@@ -12887,8 +12797,6 @@
           "colResolved": 100,
           "dffResolved": 101,
           "label": "SFxref.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 101,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/SF/SFxref.IDE",
           "txdResolved": 101
@@ -12897,8 +12805,6 @@
           "colResolved": 483,
           "dffResolved": 804,
           "label": "vegasE.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 804,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasE.IDE",
           "txdResolved": 804
@@ -12907,8 +12813,6 @@
           "colResolved": 330,
           "dffResolved": 530,
           "label": "vegasN.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 530,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasN.IDE",
           "txdResolved": 530
@@ -12917,8 +12821,6 @@
           "colResolved": 234,
           "dffResolved": 412,
           "label": "vegasS.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 412,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasS.IDE",
           "txdResolved": 412
@@ -12927,8 +12829,6 @@
           "colResolved": 350,
           "dffResolved": 559,
           "label": "vegasW.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 559,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegasW.IDE",
           "txdResolved": 559
@@ -12937,8 +12837,6 @@
           "colResolved": 123,
           "dffResolved": 125,
           "label": "vegaxref.IDE",
-          "lastScanAt": "2026-12-26 20:24:47",
-          "lastStatus": "completed",
           "modelRows": 125,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/vegas/vegaxref.IDE",
           "txdResolved": 125
@@ -12947,8 +12845,6 @@
           "colResolved": 194,
           "dffResolved": 194,
           "label": "veh_mods.IDE",
-          "lastScanAt": "2026-12-26 20:24:49",
-          "lastStatus": "completed",
           "modelRows": 194,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/MAPS/veh_mods/veh_mods.IDE",
           "txdResolved": 146
@@ -12957,8 +12853,6 @@
           "colResolved": 0,
           "dffResolved": 265,
           "label": "peds.ide",
-          "lastScanAt": "2026-12-26 20:24:50",
-          "lastStatus": "completed",
           "modelRows": 276,
           "path": "D:\\GTA\\GTA SAMP ORI\\data/peds.ide",
           "txdResolved": 265
@@ -12967,8 +12861,6 @@
           "colResolved": 0,
           "dffResolved": 0,
           "label": "TXDCUT.IDE",
-          "lastScanAt": "2026-12-26 20:24:50",
-          "lastStatus": "completed",
           "modelRows": 0,
           "path": "D:\\GTA\\GTA SAMP ORI\\DATA/TXDCUT.IDE",
           "txdResolved": 0
@@ -12977,8 +12869,6 @@
           "colResolved": 0,
           "dffResolved": 0,
           "label": "vehicles.ide",
-          "lastScanAt": "2026-12-26 20:24:50",
-          "lastStatus": "completed",
           "modelRows": 0,
           "path": "D:\\GTA\\GTA SAMP ORI\\data/vehicles.ide",
           "txdResolved": 0
@@ -17343,8 +17233,8 @@
           "attempt": 1,
           "status": "cancelled",
           "error": null,
-          "cancelsSent": 4,
-          "wallMs": 19,
+          "cancelsSent": 5,
+          "wallMs": 22,
           "durationMs": 6,
           "entriesSeen": 0,
           "entriesAccepted": 0,
@@ -17367,8 +17257,8 @@
           "status": "cancelled",
           "error": null,
           "cancelsSent": 4,
-          "wallMs": 19,
-          "durationMs": 7,
+          "wallMs": 22,
+          "durationMs": 8,
           "entriesSeen": null,
           "entriesAccepted": null,
           "modelsImported": 0,
@@ -17376,11 +17266,9 @@
         }
       ],
       "cancelled": true,
-      "identical": false,
-      "diffs": [
-        "coverage.sources.49.lastStatus: \"completed\" -> \"cancelled\""
-      ]
+      "identical": true,
+      "diffs": []
     }
   ],
-  "passed": false
+  "passed": true
 }

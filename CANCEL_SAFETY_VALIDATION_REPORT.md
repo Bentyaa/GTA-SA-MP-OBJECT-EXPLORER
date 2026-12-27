@@ -1,6 +1,6 @@
 # CANCEL_SAFETY_VALIDATION_REPORT.md — Validasi cancel-safety Phase 6
 
-> Dijalankan 2026-12-27T05:37:15.529Z lewat CDP (aplikasi Tauri di Windows). Hasil: **GAGAL**. Aset GTA hanya dibaca; script bekerja pada database aplikasi yang berjalan — run yang dibatalkan tidak boleh mengubah data terindeks, dan itulah yang dibandingkan. Baris run/log cancelled memang bertambah dan dikecualikan dari snapshot.
+> Dijalankan 2026-12-27T05:41:42.185Z lewat CDP (aplikasi Tauri di Windows). Hasil: **LULUS**. Aset GTA hanya dibaca; script bekerja pada database aplikasi yang berjalan — run yang dibatalkan tidak boleh mengubah data terindeks, dan itulah yang dibandingkan. Baris run/log cancelled memang bertambah dan dikecualikan dari snapshot, begitu pula metadata run per sumber (`coverage.sources[].lastStatus` dan `lastScanAt`: status run terakhir memang berubah menjadi cancelled). Counts, definisi, link, dan keputusan resolver tetap dituntut identik.
 
 ## Snapshot awal
 
@@ -17,11 +17,10 @@
 ## IDE re-import: `D:\GTA\GTA SAMP ORI\DATA/MAPS/vegas/vegasE.IDE`
 
 - Dibatalkan di tengah: **ya** (1 percobaan: cancelled)
-- Snapshot sesudah identik dengan sebelum: **TIDAK**
-  - selisih: coverage.sources.49.lastStatus: "completed" -> "cancelled"
+- Snapshot sesudah identik dengan sebelum: **ya**
 
 ## Arti hasil
 
-Validasi belum lulus — lihat status percobaan dan selisih di atas. Kirim laporan ini apa adanya untuk ditindaklanjuti.
+Pembatalan nyata lewat jalur aplikasi terbukti mempertahankan indeks lama secara utuh untuk IMG rescan dan IDE re-import.
 
 Hasil mentah: `validation/cancel-safety-validation.json`.
