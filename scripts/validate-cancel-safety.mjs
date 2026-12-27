@@ -8,6 +8,12 @@
 // Snapshot = asset_overview counts (scan-run/log rows excluded: a
 // cancelled run is recorded honestly, so those rows legitimately grow)
 // + col_link_report + resolver_report + ide_coverage, deep-compared.
+// Run-metadata fields are excluded explicitly and only those:
+// ide_coverage sources[].lastStatus (status of the latest scan_runs row
+// per source; a cancelled re-import honestly flips it to "cancelled")
+// and sources[].lastScanAt (asset_sources timestamp, touched only by a
+// completed swap). Counts, definitions, links and resolver decisions
+// are all still required to be identical.
 //
 // Cancel race: the scan/import invoke is started without awaiting, then
 // cancel_import is invoked repeatedly until the run settles. If a run
@@ -162,6 +168,7 @@ async function snapshot(cdp) {
     sources,
     ...counts
   } = overview;
+  const coverage = await cdp.invoke("ide_coverage");
   return canonical({
     overviewCounts: counts,
     // Source identity without last-scan timestamps (a cancelled run may
@@ -169,7 +176,18 @@ async function snapshot(cdp) {
     sources: (sources ?? []).map(({ id, path, kind, label }) => ({ id, path, kind, label })),
     col: await cdp.invoke("col_link_report"),
     resolver: await cdp.invoke("resolver_report"),
-    coverage: await cdp.invoke("ide_coverage"),
+    coverage: {
+      ...coverage,
+      // Run metadata, excluded explicitly: lastStatus is the status of
+      // the newest scan_runs row for the source (ide_catalog coverage
+      // query), so a cancelled re-import flips it to "cancelled" without
+      // touching indexed data; lastScanAt is the asset_sources timestamp
+      // a completed swap updates. Every count on the source row
+      // (modelRows, dff/txd/colResolved) stays in the comparison.
+      sources: (coverage.sources ?? []).map(
+        ({ lastStatus: _lastStatus, lastScanAt: _lastScanAt, ...source }) => source,
+      ),
+    },
   });
 }
 
@@ -238,7 +256,10 @@ function buildMarkdown(report) {
       "script bekerja pada database aplikasi yang berjalan — run yang " +
       "dibatalkan tidak boleh mengubah data terindeks, dan itulah yang " +
       "dibandingkan. Baris run/log cancelled memang bertambah dan " +
-      "dikecualikan dari snapshot.",
+      "dikecualikan dari snapshot, begitu pula metadata run per sumber " +
+      "(`coverage.sources[].lastStatus` dan `lastScanAt`: status run " +
+      "terakhir memang berubah menjadi cancelled). Counts, definisi, " +
+      "link, dan keputusan resolver tetap dituntut identik.",
     "",
     "## Snapshot awal",
     "",
@@ -339,6 +360,10 @@ await runMain("validate-cancel-safety", async () => {
     const report = {
       generatedAt: new Date().toISOString(),
       flags: { img: imgPath, imgRequested: flags.img, ideFile: idePath, attempts: flags.attempts },
+      excludedRunMetadata: [
+        "asset_overview.scans", "asset_overview.logs",
+        "coverage.sources[].lastStatus", "coverage.sources[].lastScanAt",
+      ],
       before,
       targets: [img, ide],
       passed,
