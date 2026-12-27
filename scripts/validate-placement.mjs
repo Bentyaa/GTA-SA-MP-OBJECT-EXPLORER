@@ -345,8 +345,21 @@ function validationExpression(entry, replaceEntry) {
     await sleep(300);
     notes.push("drag rect sesudah start=" + JSON.stringify(rectOf()));
     const dropProbe = findGrid("drag");
-    const dropPt = dropProbe?.pt ?? d.clientPointForGta([-9, -9, 0]);
-    const dropTarget = dropProbe?.target ?? [-9, -9, 0];
+    // clientX/clientY MouseEvent/DragEvent bertipe integer: koordinat
+    // subpiksel probe terpotong saat event dikirim (run Windows:
+    // rect tidak bergeser, tetapi dragover/dropped sama-sama meleset
+    // ~0,3 unit dari target subpiksel, karena 1 piksel di titik drag
+    // yang jauh bernilai ~0,3 unit dunia pada bidang tanah miring).
+    // Probe ulang pada piksel bulat yang persis dikirim event, dan
+    // target asersi adalah hit raycast piksel itu.
+    const dropRawPt = dropProbe?.pt ?? d.clientPointForGta([-9, -9, 0]);
+    const dropPt = { x: Math.round(dropRawPt.x), y: Math.round(dropRawPt.y) };
+    const dropHit = d.placementPointAt(dropPt.x, dropPt.y);
+    const dropTarget = dropHit?.surface === "grid"
+      ? dropHit.rawPoint : (dropProbe?.target ?? [-9, -9, 0]);
+    notes.push("drag client=" + JSON.stringify(dropPt) +
+      " subpiksel=" + JSON.stringify(dropRawPt) +
+      " hitPiksel=" + JSON.stringify(dropHit));
     const host = document.querySelector(".studio-canvas-host");
     host.dispatchEvent(new DragEvent("dragover", {
       bubbles: true, cancelable: true, dataTransfer: dt,
@@ -365,6 +378,7 @@ function validationExpression(entry, replaceEntry) {
     notes.push("drag target=" + JSON.stringify(dropTarget) +
       " dropped=" + JSON.stringify(dropped && [dropped.x, dropped.y, dropped.z]));
     checks.dragDropPlacesOnce = dropProbe !== null &&
+      dropHit?.surface === "grid" &&
       d.state().objectCount === countBeforeEsc + 1 &&
       dropped && near(dropped.x, dropTarget[0], 0.05) &&
       near(dropped.y, dropTarget[1], 0.05) && near(dropped.z, 0, 0.001);

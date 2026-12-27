@@ -125,6 +125,28 @@ dan mencatat rect canvas sebelum/sesudah start serta hit dragover
 di notes sebagai bukti. Toleransi tidak dilonggarkan (tetap
 0,05 xy / 0,001 z). Run ulang Windows menunggu Bent.
 
+## Koreksi run Windows ketiga (2026-12-28)
+
+Run ketiga Bent: `dragDropPlacesOnce` masih gagal dengan angka
+dropped yang persis sama `[-5.407696,19.510786,0]`, rect canvas
+identik sebelum/sesudah start `[518,338.25,486,491.75]`, dan hit
+dragover sama dengan dropped. Jadi bukan layout bergeser dan bukan
+koordinat basi: `clientX/clientY` pada MouseEvent/DragEvent
+bertipe integer, sehingga koordinat subpiksel hasil
+`clientPointForGta` terpotong ke piksel bulat saat script
+mengirim DragEvent, sedangkan probe `placementPointAt` memakai
+koordinat subpiksel persis. Di titik drag yang jauh dari kamera,
+1 piksel pada bidang tanah miring bernilai sekitar 0,3 unit
+dunia, persis sebesar melesetnya. Klik grid lulus karena titiknya
+lebih dekat sehingga nilai pikselnya lebih kecil dari toleransi.
+Produk benar: drag nyata pun berkoordinat client integer.
+Perbaikan script: titik drop dibulatkan ke piksel integer dulu,
+di-probe ulang pada piksel itu, dan target asersi adalah hit
+raycast piksel tersebut; koordinat client, subpiksel, dan hit
+piksel dicatat di notes. Toleransi tidak berubah (0,05 xy /
+0,001 z) dan kini membandingkan dua raycast pada piksel yang sama.
+Run ulang Windows menunggu Bent.
+
 ## Belum terbukti
 
 - Run ulang WebView2/Windows P9-5 setelah koreksi script di atas.
