@@ -15,6 +15,7 @@
 
 import {
   INVALID_MODEL_PROBES,
+  PAWN_COMPILE_MATERIAL_TEXT,
   RUNTIME_TARGETS,
   VISUAL_BASE,
   VISUAL_DEFAULT_ENTRY,
@@ -45,6 +46,7 @@ import {
   probeGetterDeclarations,
   parseServerLog,
   parseTargets,
+  pawnCompileSetupExpression,
   splitCallArgs,
   visualSceneObjects,
   visualViewpoints,
@@ -530,6 +532,46 @@ function check(name, condition, detail = "") {
   check("visual gabungan: objek polos tetap tanpa handle",
     combined.code.split("\n").filter((l) => /Create(?:Dynamic|Player)?Object\(/.test(l)).length === 18 &&
     declarations.length === 15);
+}
+
+// --------------------------------- pawn-compile CDP setup expression
+// Regression (Windows 2026-12-28): the material text was a quoted
+// literal inside a template literal, so \n became a raw newline in a
+// single-quoted string and the WebView rejected the eval with
+// SyntaxError before any app code ran. The builder must produce an
+// expression that parses and delivers the exact text value.
+{
+  const expr = pawnCompileSetupExpression("flowera.dff", 325);
+  let parseError = null;
+  try {
+    new Function(`return ${expr}`);
+  } catch (e) {
+    parseError = e;
+  }
+  check("pawn-compile setup: ekspresi eval ter-parse (tanpa SyntaxError)",
+    parseError === null, parseError ? String(parseError) : "");
+  let capturedMaterials = null;
+  let nextId = 0;
+  globalThis.window = {
+    __objectExplorerStudio: {
+      clearScene() {},
+      async addObject() { nextId += 1; return nextId; },
+      async loadTemplate() {},
+      transform() {},
+      setMaterials(id, materials) { capturedMaterials = materials; return true; },
+      items() { return [{}, {}, {}]; },
+    },
+  };
+  const setup = await eval(expr);
+  delete globalThis.window;
+  check("pawn-compile setup: scene uji 3 objek terbentuk", setup.items.length === 3);
+  check("pawn-compile setup: teks material persis (quote/persen/backslash/newline)",
+    capturedMaterials?.[3]?.text === PAWN_COMPILE_MATERIAL_TEXT &&
+    PAWN_COMPILE_MATERIAL_TEXT.includes("\n") &&
+    PAWN_COMPILE_MATERIAL_TEXT.includes("\\"),
+    JSON.stringify(capturedMaterials?.[3]?.text));
+  check("pawn-compile setup: slot tekstur memakai modelId flag",
+    capturedMaterials?.[0]?.modelId === 325 && capturedMaterials.length === 4);
 }
 
 console.log(`runtime tests: ${passed} passed, ${failures.length} failed`);

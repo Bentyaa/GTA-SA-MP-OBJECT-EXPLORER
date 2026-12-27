@@ -1383,3 +1383,52 @@ export function evaluateMaterialTarget(target, objects, log, getters = {}) {
   }
   return { target, status, evidence, comparisons, failures, observations, anyGetter };
 }
+
+/**
+ * Material-text value used by the validate-pawn-compile CDP scene. It
+ * deliberately contains a quote, a percent sign, a backslash and a real
+ * newline so the exporter escaping is exercised end to end.
+ */
+export const PAWN_COMPILE_MATERIAL_TEXT = 'Validasi "teks" 100% \\ baris\nkedua';
+
+/**
+ * CDP setup expression for validate-pawn-compile: builds the 3-object
+ * test scene (material object a, scaled object b, model-less object c)
+ * in the running studio and returns their ids plus the item list.
+ *
+ * Every interpolated value goes through JSON.stringify. Writing the
+ * material text as a quoted literal inside this template literal was
+ * the Windows failure of 2026-12-28: the template turned \n into a raw
+ * newline inside a single-quoted string in the sent expression, so the
+ * WebView rejected the whole eval with "SyntaxError: Invalid or
+ * unexpected token" before any app code ran (app version irrelevant).
+ */
+export function pawnCompileSetupExpression(entry, modelId) {
+  return `(async () => {
+        const d = window.__objectExplorerStudio;
+        d.clearScene();
+        const a = await d.addObject(${JSON.stringify(entry)}, { modelId: ${JSON.stringify(modelId)}, at: [12.5, -34.25, 1.5] });
+        const b = await d.addObject(${JSON.stringify(entry)}, { modelId: ${JSON.stringify(modelId)}, at: [-100.125, 200.5, 3.25] });
+        const c = await d.addObject(${JSON.stringify(entry)}, { modelId: null, at: [0, 0, 1] });
+        await d.loadTemplate(${JSON.stringify(entry)});
+        d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: -90 });
+        d.transform(b, { x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270, sx: 1.5 });
+        if (typeof d.setMaterials !== "function") {
+          throw new Error("debug hook setMaterials tidak ada — build aplikasi belum P7-2/P7-3");
+        }
+        const materialOk = d.setMaterials(a, [
+          { slot: 0, modelId: ${JSON.stringify(modelId)}, txdName: "validationtxd", textureName: "validationtexture", colorARGB: 0xFF112233 },
+          { slot: 1, modelId: -1, txdName: "", textureName: "", colorARGB: 0x80FF0000 },
+          { slot: 2, modelId: 0, txdName: "", textureName: "", colorARGB: 0 },
+          { slot: 3, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+            text: ${JSON.stringify(PAWN_COMPILE_MATERIAL_TEXT)}, materialSize: 90, fontFace: "Arial",
+            fontSize: 24, bold: true, fontColorARGB: 0xFFFFFFFF, backColorARGB: 0, textAlignment: 0 },
+        ]);
+        if (!materialOk) throw new Error("setMaterials objek uji ditolak");
+        if (typeof d.groupSelected === "function") {
+          d.select([a, b]);
+          d.groupSelected();
+        }
+        return { a, b, c, items: d.items() };
+      })()`;
+}

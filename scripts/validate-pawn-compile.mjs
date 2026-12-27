@@ -61,6 +61,7 @@ import {
   writeJson,
 } from "./lib-cdp.mjs";
 import { assertNoForbiddenPath, assertNoForbiddenPaths } from "./lib-guard.mjs";
+import { pawnCompileSetupExpression } from "./lib-runtime.mjs";
 
 const USAGE = `validate-pawn-compile.mjs — kompilasi ekspor Pawn dengan pawncc nyata
 
@@ -604,33 +605,7 @@ await runMain("validate-pawn-compile", async () => {
     }
     try {
       await gotoStudio(cdp);
-      const setup = await cdp.eval(`(async () => {
-        const d = window.__objectExplorerStudio;
-        d.clearScene();
-        const a = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: ${flags["model-id"]}, at: [12.5, -34.25, 1.5] });
-        const b = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: ${flags["model-id"]}, at: [-100.125, 200.5, 3.25] });
-        const c = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: null, at: [0, 0, 1] });
-        await d.loadTemplate(${JSON.stringify(flags.entry)});
-        d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: -90 });
-        d.transform(b, { x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270, sx: 1.5 });
-        if (typeof d.setMaterials !== "function") {
-          throw new Error("debug hook setMaterials tidak ada — build aplikasi belum P7-2/P7-3");
-        }
-        const materialOk = d.setMaterials(a, [
-          { slot: 0, modelId: ${flags["model-id"]}, txdName: "validationtxd", textureName: "validationtexture", colorARGB: 0xFF112233 },
-          { slot: 1, modelId: -1, txdName: "", textureName: "", colorARGB: 0x80FF0000 },
-          { slot: 2, modelId: 0, txdName: "", textureName: "", colorARGB: 0 },
-          { slot: 3, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
-            text: 'Validasi "teks" 100% \\ baris\nkedua', materialSize: 90, fontFace: "Arial",
-            fontSize: 24, bold: true, fontColorARGB: 0xFFFFFFFF, backColorARGB: 0, textAlignment: 0 },
-        ]);
-        if (!materialOk) throw new Error("setMaterials objek uji ditolak");
-        if (typeof d.groupSelected === "function") {
-          d.select([a, b]);
-          d.groupSelected();
-        }
-        return { a, b, c, items: d.items() };
-      })()`);
+      const setup = await cdp.eval(pawnCompileSetupExpression(flags.entry, flags["model-id"]));
       if (setup.items.length !== 3) throw new Error(`setup scene uji gagal: ${JSON.stringify(setup)}`);
       provenance =
         "kode ekspor nyata dari debug hook exportPawn lewat CDP " +
