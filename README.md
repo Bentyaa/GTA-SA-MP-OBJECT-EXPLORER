@@ -7,7 +7,7 @@
 **Aplikasi desktop lokal untuk menjelajahi aset GTA San Andreas, memeriksa model 3D dan collision,
 membuat scene mapping, dan mengekspor kode Pawn untuk SA-MP / open.mp.**
 
-![Status](https://img.shields.io/badge/status-Phase%208%20in%20progress-yellow)
+![Status](https://img.shields.io/badge/status-Phase%208%20complete%2C%20merge%20pending-green)
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
 ![Rust](https://img.shields.io/badge/Rust-stable-orange)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db)
@@ -57,10 +57,11 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 
 > [!NOTE]
 > Phase 1–7 sudah selesai, divalidasi di Windows, dan di-merge ke `main`
-> (merge Phase 7: `978a847`). Phase 8 berjalan di branch `phase8`: audit dan
-> rencana selesai, P0-1 perlindungan overwrite ekspor selesai dan tervalidasi
-> di Windows; item berikutnya masih rencana — lihat [Roadmap](#roadmap) dan
-> [Known Limitations](#known-limitations).
+> (merge Phase 7: `978a847`). Phase 8 selesai di branch `phase8` dan
+> merge-nya ke `main` menyusul: perlindungan overwrite ekspor, verifikasi
+> Rust, README, benchmark Windows, dan validasi material multi-geometry
+> selesai; open.mp dan COL4 tetap menunggu prasyarat — lihat
+> [Roadmap](#roadmap) dan [Known Limitations](#known-limitations).
 
 ---
 
@@ -185,14 +186,14 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 | Phase 5 | Advanced Mapping & Asset Completion | ✅ Complete — Windows validated, merged |
 | Phase 6 | Asset Intelligence & Mapping Compatibility | ✅ Complete — Windows validated, merged |
 | Phase 7 | Index Correctness, Material & Guards | ✅ Complete — Windows validated, merged ke `main` (`978a847`); P7-5 open.mp tetap belum terbukti |
-| Phase 8 | Post-Phase 7 Audit & Development | 🚧 In progress di branch `phase8` — audit/rencana selesai, P0-1 overwrite protection Windows validated; sisanya rencana |
+| Phase 8 | Post-Phase 7 Audit & Development | ✅ Complete di branch `phase8`, merge ke `main` menyusul — P0-1/P1-1/P1-3/P2-2 Windows validated; open.mp dan COL4 menunggu prasyarat |
 
 Angka validasi dapat dilihat di [Validation Results](#validation-results), dan rincian
 lengkapnya di [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md),
 [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
 [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
-[`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md). Rencana Phase 8 ada di
-[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md).
+[`PHASE_8_REPORT.md`](PHASE_8_REPORT.md). Rencana dan status akhir Phase 8
+ada di [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -376,9 +377,9 @@ Hasil berikut berasal dari validasi di Windows dengan aset GTA nyata; angka sint
 headless Linux di laporan per item tidak dihitung sebagai bukti aset nyata (lihat
 [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md), [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
 [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
-[`PHASE_8_P0_1_REPORT.md`](PHASE_8_P0_1_REPORT.md) untuk rincian dan metode).
+[`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) untuk rincian dan metode).
 
-Phase 6–7 (keadaan terbaru yang terbukti):
+Phase 6–8 (keadaan terbaru yang terbukti):
 
 | Area | Hasil |
 |---|---|
@@ -391,6 +392,9 @@ Phase 6–7 (keadaan terbaru yang terbukti):
 | Runtime material (P7-4) | Server terisolasi: streamer/streamer-ex lulus dengan **baca-balik getter material**; samp/player observasi tanpa getter (lihat Known Limitations). Lane visual material in-game dinyatakan **cocok** |
 | In-game terisolasi (P6-6) | samp/streamer/streamer-ex passed, player observed tanpa client, `fixture: false`; visual manual terstruktur cocok |
 | Overwrite ekspor (Phase 8 P0-1) | Dialog Timpa / nama baru / Batal terbukti di Windows dari file nyata di disk: **12 cek, 0 gagal**, exit 0 |
+| Backend Rust (Phase 8 P1-1) | `cargo test --lib` di Windows: **165 passed, 0 failed, 26 ignored**; jalur Linux dengan stub yang dibangun ulang juga lulus |
+| Benchmark (Phase 8 P1-3) | Windows exit 0; 5.000 objek hierarchy **2,0 ms**, DOM **154**, draw calls **13**, **28 fps** |
+| Material multi-geometry (Phase 8 P2-2) | `a51_radar_scan.dff` (2 geometry, 3 material): preview flatten lulus dan lane visual in-game dinyatakan **cocok**; bukan klaim universal semua model |
 
 Phase 5 (basis awal, tetap berlaku sebagai riwayat pengukuran):
 
@@ -436,8 +440,8 @@ Batasan berikut diketahui dan dicatat apa adanya, bukan disembunyikan:
   slot di luar daftar material model **tidak terpetakan** — preview tidak mengubah
   apa pun untuk slot itu dan memberi labelnya (ekspor tetap menulis slot apa adanya);
   material-text dirender sebagai **canvas** (font/wrap bisa berbeda dari game);
-  pemetaan slot model **multi-geometry** memakai asumsi urutan flatten yang
-  **belum terbukti** di game (model satu geometry terbukti dari provenance DFF);
+  pemetaan slot flatten model **multi-geometry** terbukti cocok pada kasus
+  `a51_radar_scan.dff`, tetapi belum dibuktikan untuk semua model;
   dua slot yang berbagi material hasil dedup menampilkan slot tertinggi berlabel
   konflik; tekstur preview dibatasi 1024px per sisi.
 - **Target player Studio menulis `playerid` literal** sesuai field ekspor, bukan
@@ -463,19 +467,21 @@ viewport (P7-4), dan pagar/validasi/dokumentasi (P7-6), semuanya tervalidasi
 di Windows. P7-5 open.mp tetap belum terbukti dan dilanjutkan sebagai item
 Phase 8 yang bersyarat perkakas.
 
-**Phase 8** berjalan di branch `phase8` berdasarkan
+**Phase 8** selesai di branch `phase8` berdasarkan
 [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) dan
-[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md). Selesai:
-P0-1 perlindungan overwrite ekspor (dialog konfirmasi, tervalidasi Windows).
-Urutan berikutnya yang disetujui:
+[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md);
+merge ke `main` menyusul. Item yang disetujui selesai:
 
-- **P1-2 — README** selaras status Phase 7/8 (item ini).
+- **P0-1 — perlindungan overwrite ekspor** dengan dialog konfirmasi.
+- **P1-2 — README** selaras status Phase 7/8.
 - **P1-1 — verifikasi pengujian Rust** yang dapat diulang.
 - **P1-3 — benchmark Windows pasca-merge.**
 - **P2-2 — validasi material multi-geometry** dengan model asli.
-- **P2-1 open.mp** dan **P2-3 COL4** menunggu prasyarat: perkakas
-  qawno/include/server open.mp, dan sampel COL4 nyata. Tanpa itu statusnya
-  tetap belum terbukti / *unsupported*, dinyatakan apa adanya.
+
+Berikutnya bersyarat: **P2-1 open.mp** dan **P2-3 COL4** menunggu
+prasyarat perkakas qawno/include/server open.mp dan sampel COL4 nyata.
+Tanpa itu statusnya tetap belum terbukti / *unsupported*, dinyatakan apa
+adanya.
 
 Ditunda: folder tujuan ekspor pilihan pengguna (P3-1), code-splitting
 (P3-2), dan keputusan terbuka lama yang ditinjau satu per satu (P3-3).
@@ -484,7 +490,8 @@ IPL/placement import, TXD parent penuh, skinned mesh, packaging/auto-update.
 
 Dokumen perencanaannya:
 
-- [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) — rencana P0–P3 Phase 8
+- [`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) — laporan hasil Phase 8
+- [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) — rencana dan status akhir P0–P3 Phase 8
 - [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) — audit pasca-merge Phase 7
 - [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) — rencana dan status per item Phase 7 (selesai)
 - [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) — rencana implementasi Phase 6 (selesai)
@@ -520,8 +527,12 @@ Dokumen perencanaannya:
 | [`PHASE_7_P7_6_REPORT.md`](PHASE_7_P7_6_REPORT.md) | P7-6 — pagar, validasi, dan dokumentasi |
 | [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md) | Laporan hasil dan validasi Windows Phase 7 |
 | [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) | Audit pasca-merge Phase 7 |
-| [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) | Rencana implementasi Phase 8 (P0–P3) |
+| [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) | Rencana dan status akhir implementasi Phase 8 (P0–P3) |
 | [`PHASE_8_P0_1_REPORT.md`](PHASE_8_P0_1_REPORT.md) | P0-1 — perlindungan overwrite ekspor + validasi Windows |
+| [`PHASE_8_P1_1_REPORT.md`](PHASE_8_P1_1_REPORT.md) | P1-1 — verifikasi backend Rust berulang |
+| [`PHASE_8_P1_3_REPORT.md`](PHASE_8_P1_3_REPORT.md) | P1-3 — benchmark Windows pasca-merge |
+| [`PHASE_8_P2_2_REPORT.md`](PHASE_8_P2_2_REPORT.md) | P2-2 — validasi material multi-geometry |
+| [`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) | Laporan hasil Phase 8 |
 
 ---
 
