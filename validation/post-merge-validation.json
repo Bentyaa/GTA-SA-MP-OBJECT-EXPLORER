@@ -1,0 +1,105 @@
+{
+  "generatedAt": "2026-12-27T22:44:43.554Z",
+  "git": {
+    "branch": "main",
+    "head": "d12bb4d"
+  },
+  "entry": "bistrobar.dff",
+  "cdp": {
+    "host": "127.0.0.1",
+    "port": 9222
+  },
+  "preflight": {
+    "sceneId": null,
+    "sceneName": "Untitled Scene",
+    "dirty": false,
+    "objectCount": 0,
+    "autosaveEnabled": true,
+    "recoveryPromptAnsweredLater": true
+  },
+  "results": [
+    {
+      "key": "hierarchy-safety",
+      "script": "validate-hierarchy-safety.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 11538,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\hierarchy-safety-validation.json",
+      "error": null
+    },
+    {
+      "key": "advanced-transform",
+      "script": "validate-advanced-transform.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 2395,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\advanced-transform-validation.json",
+      "error": null
+    },
+    {
+      "key": "arrangement",
+      "script": "validate-arrangement.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 2351,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\arrangement-validation.json",
+      "error": null
+    },
+    {
+      "key": "advanced-groups",
+      "script": "validate-advanced-groups.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 12582,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\advanced-groups-validation.json",
+      "error": null
+    },
+    {
+      "key": "placement",
+      "script": "validate-placement.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 6103,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\placement-validation.json",
+      "error": null
+    },
+    {
+      "key": "environment",
+      "script": "validate-environment.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 2555,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\environment-validation.json",
+      "error": null
+    },
+    {
+      "key": "pawn-import",
+      "script": "validate-pawn-import.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 5306,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn-import-validation.json",
+      "error": null
+    },
+    {
+      "key": "scene-check",
+      "script": "validate-scene-check.mjs",
+      "status": "lulus",
+      "exitCode": 0,
+      "durationMs": 4154,
+      "report": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\scene-check-validation.json",
+      "error": null
+    }
+  ],
+  "restore": {
+    "reopenedOriginal": false,
+    "tempSceneUsed": true,
+    "autosaveEnabled": true,
+    "dirty": false,
+    "error": null,
+    "notes": []
+  },
+  "failureCount": 0,
+  "prereqCount": 0,
+  "exitCode": 0
+}
