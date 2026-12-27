@@ -1,0 +1,669 @@
+{
+  "generatedAt": "2026-12-27T04:22:04.111Z",
+  "gtaDir": "D:\\GTA\\GTA SAMP ORI",
+  "passed": false,
+  "summary": {
+    "collFiles": 3,
+    "collEntriesLegacy": 14,
+    "collEntriesInImg": 0,
+    "collEntriesTotal": 14,
+    "collTilingOk": 7,
+    "totalSpheres": 140,
+    "totalBoxes": 133,
+    "totalVertices": 111,
+    "totalFaces": 91,
+    "verticesOutsideBBox": 0,
+    "archivesScanned": 6,
+    "archivesTotal": 6,
+    "col4Total": 0
+  },
+  "collFiles": [
+    {
+      "file": "models/coll/peds.col",
+      "fileBytes": 21477,
+      "walkedBytes": 6196,
+      "paddingBytes": 0,
+      "entries": 8,
+      "byMagic": {
+        "COLL": 8
+      }
+    },
+    {
+      "file": "models/coll/vehicles.col",
+      "fileBytes": 1096,
+      "walkedBytes": 1096,
+      "paddingBytes": 0,
+      "entries": 1,
+      "byMagic": {
+        "COLL": 1
+      }
+    },
+    {
+      "file": "models/coll/weapons.col",
+      "fileBytes": 560,
+      "walkedBytes": 560,
+      "paddingBytes": 0,
+      "entries": 5,
+      "byMagic": {
+        "COLL": 5
+      }
+    }
+  ],
+  "collEntries": [
+    {
+      "source": "models/coll/peds.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "cop",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 133,
+      "vertices": null,
+      "faces": null,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "array box COLL [404..4128) melewati akhir entry 740; tiling gagal"
+      ],
+      "bboxMin": [
+        -0.9724589586257935,
+        -2.3607234954833984,
+        -0.4204605221748352
+      ],
+      "bboxMax": [
+        0.9545789957046509,
+        2.079925537109375,
+        0.8195205330848694
+      ],
+      "boundingSphere": [
+        -0.008940000087022781,
+        -0.1403989940881729,
+        0.1995300054550171,
+        2.373821973800659
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 740,
+      "magic": "COLL",
+      "name": "playert",
+      "modelId": 0,
+      "entryBytes": 852,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 18,
+      "faces": 14,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "sphere #0 flag surface 3 (harus 0/1)",
+        "sphere #2 flag surface 3 (harus 0/1)",
+        "sphere #3 flag surface 11 (harus 0/1)",
+        "sphere #4 flag surface 5 (harus 0/1)",
+        "sphere #5 flag surface 5 (harus 0/1)",
+        "sphere #6 flag surface 9 (harus 0/1)",
+        "sphere #7 flag surface 11 (harus 0/1)",
+        "sphere #8 flag surface 11 (harus 0/1)",
+        "sphere #9 flag surface 3 (harus 0/1)",
+        "sphere #10 flag surface 10 (harus 0/1)",
+        "sphere #11 flag surface 6 (harus 0/1)",
+        "sphere #12 flag surface 6 (harus 0/1)",
+        "sphere #13 flag surface 12 (harus 0/1)",
+        "sphere #14 flag surface 12 (harus 0/1)",
+        "sphere #15 flag surface 12 (harus 0/1)",
+        "face #2 mereferensikan vertex 134 di luar 18",
+        "face #8 mereferensikan vertex 74 di luar 18"
+      ],
+      "bboxMin": [
+        -1.6059690713882446,
+        -4.358993053436279,
+        -1.2492015361785889
+      ],
+      "bboxMax": [
+        1.6020045280456543,
+        4.860947132110596,
+        2.088219404220581
+      ],
+      "boundingSphere": [
+        -0.0019779999274760485,
+        0.2509770095348358,
+        0.41950899362564087,
+        4.588830947875977
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 1592,
+      "magic": "COLL",
+      "name": "mwat",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "sphere #1 flag surface 2 (harus 0/1)",
+        "sphere #2 flag surface 3 (harus 0/1)",
+        "sphere #3 flag surface 4 (harus 0/1)",
+        "sphere #4 flag surface 5 (harus 0/1)",
+        "sphere #5 flag surface 7 (harus 0/1)",
+        "sphere #6 flag surface 9 (harus 0/1)",
+        "sphere #7 flag surface 9 (harus 0/1)",
+        "sphere #8 flag surface 7 (harus 0/1)",
+        "sphere #9 flag surface 3 (harus 0/1)",
+        "sphere #10 flag surface 10 (harus 0/1)",
+        "sphere #11 flag surface 10 (harus 0/1)",
+        "sphere #12 flag surface 6 (harus 0/1)",
+        "sphere #13 flag surface 8 (harus 0/1)",
+        "sphere #14 flag surface 8 (harus 0/1)",
+        "sphere #15 flag surface 4 (harus 0/1)",
+        "face #8 mereferensikan vertex 55 di luar 14"
+      ],
+      "bboxMin": [
+        -1.1792584657669067,
+        -2.947521448135376,
+        -0.5146020650863647
+      ],
+      "bboxMax": [
+        1.1829725503921509,
+        2.6915295124053955,
+        0.7676219940185547
+      ],
+      "boundingSphere": [
+        0.0018570000538602471,
+        -0.12799599766731262,
+        0.12650999426841736,
+        2.5748610496520996
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 2332,
+      "magic": "COLL",
+      "name": "fbi",
+      "modelId": 64,
+      "entryBytes": 412,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "sphere #0 flag surface 7 (harus 0/1)",
+        "sphere #1 flag surface 4 (harus 0/1)",
+        "sphere #2 flag surface 3 (harus 0/1)",
+        "sphere #3 flag surface 5 (harus 0/1)",
+        "sphere #4 flag surface 9 (harus 0/1)",
+        "sphere #5 flag surface 7 (harus 0/1)",
+        "sphere #6 flag surface 9 (harus 0/1)",
+        "sphere #8 flag surface 2 (harus 0/1)",
+        "sphere #9 flag surface 3 (harus 0/1)",
+        "sphere #10 flag surface 10 (harus 0/1)",
+        "sphere #11 flag surface 10 (harus 0/1)",
+        "sphere #12 flag surface 6 (harus 0/1)",
+        "sphere #13 flag surface 8 (harus 0/1)",
+        "sphere #14 flag surface 8 (harus 0/1)",
+        "sphere #15 flag surface 4 (harus 0/1)"
+      ],
+      "bboxMin": [
+        -1.3714085817337036,
+        -3.0898680686950684,
+        -0.733689546585083
+      ],
+      "bboxMax": [
+        1.3699904680252075,
+        2.7979421615600586,
+        0.8082623481750488
+      ],
+      "boundingSphere": [
+        -0.0007089999853633344,
+        -0.14596299827098846,
+        0.03728500008583069,
+        2.863924026489258
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 2744,
+      "magic": "COLL",
+      "name": "army",
+      "modelId": 64,
+      "entryBytes": 1368,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 33,
+      "faces": 35,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -2.385830879211426,
+        -6.90762996673584,
+        -0.8954564929008484
+      ],
+      "bboxMax": [
+        2.382546901702881,
+        6.263646125793457,
+        1.9279544353485107
+      ],
+      "boundingSphere": [
+        -0.0016420000465586782,
+        -0.32199200987815857,
+        0.5162490010261536,
+        6.592813968658447
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 4112,
+      "magic": "COLL",
+      "name": "medic",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "sphere #0 flag surface 3 (harus 0/1)",
+        "sphere #2 flag surface 3 (harus 0/1)",
+        "sphere #3 flag surface 7 (harus 0/1)",
+        "sphere #4 flag surface 5 (harus 0/1)",
+        "sphere #5 flag surface 11 (harus 0/1)",
+        "sphere #6 flag surface 9 (harus 0/1)",
+        "sphere #7 flag surface 9 (harus 0/1)",
+        "sphere #8 flag surface 11 (harus 0/1)",
+        "sphere #9 flag surface 3 (harus 0/1)",
+        "sphere #10 flag surface 6 (harus 0/1)",
+        "sphere #11 flag surface 10 (harus 0/1)",
+        "sphere #12 flag surface 10 (harus 0/1)",
+        "sphere #13 flag surface 12 (harus 0/1)",
+        "sphere #14 flag surface 12 (harus 0/1)",
+        "sphere #15 flag surface 8 (harus 0/1)"
+      ],
+      "bboxMin": [
+        -1.4376535415649414,
+        -4.400982856750488,
+        -0.9546029567718506
+      ],
+      "bboxMax": [
+        1.4344635009765625,
+        4.298165321350098,
+        1.6569910049438477
+      ],
+      "boundingSphere": [
+        -0.0015950000379234552,
+        -0.05140899866819382,
+        0.35119399428367615,
+        4.474020004272461
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 4716,
+      "magic": "COLL",
+      "name": "fireman",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "sphere #1 flag surface 2 (harus 0/1)",
+        "sphere #2 flag surface 3 (harus 0/1)",
+        "sphere #3 flag surface 3 (harus 0/1)",
+        "sphere #4 flag surface 4 (harus 0/1)",
+        "sphere #5 flag surface 4 (harus 0/1)",
+        "sphere #6 flag surface 5 (harus 0/1)",
+        "sphere #7 flag surface 5 (harus 0/1)",
+        "sphere #8 flag surface 6 (harus 0/1)",
+        "sphere #9 flag surface 6 (harus 0/1)",
+        "sphere #10 flag surface 9 (harus 0/1)",
+        "sphere #11 flag surface 9 (harus 0/1)",
+        "sphere #12 flag surface 5 (harus 0/1)",
+        "sphere #13 flag surface 10 (harus 0/1)",
+        "sphere #14 flag surface 10 (harus 0/1)",
+        "sphere #15 flag surface 6 (harus 0/1)"
+      ],
+      "bboxMin": [
+        -1.018555998802185,
+        -2.1294264793395996,
+        -0.4590024948120117
+      ],
+      "bboxMax": [
+        1.01895010471344,
+        2.657052516937256,
+        0.8822344541549683
+      ],
+      "boundingSphere": [
+        0.00019700000120792538,
+        0.26381298899650574,
+        0.21161599457263947,
+        2.315295934677124
+      ]
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 5456,
+      "magic": "COLL",
+      "name": "male01",
+      "modelId": 52992,
+      "entryBytes": 740,
+      "spheres": null,
+      "boxes": null,
+      "vertices": null,
+      "faces": null,
+      "unknown": null,
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "bounding COLL non-finite atau radius negatif"
+      ]
+    },
+    {
+      "source": "models/coll/vehicles.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "airtrain",
+      "modelId": 47,
+      "entryBytes": 1096,
+      "spheres": 23,
+      "boxes": 0,
+      "vertices": 24,
+      "faces": 16,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -15.908428192138672,
+        -21.922199249267578,
+        -4.003507614135742
+      ],
+      "bboxMax": [
+        15.908428192138672,
+        27.2548828125,
+        7.322483062744141
+      ],
+      "boundingSphere": [
+        0,
+        2.66634202003479,
+        1.6594879627227783,
+        25.86322784423828
+      ]
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "molotov",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.1778983771800995,
+        -0.19844424724578857,
+        -0.2487073540687561
+      ],
+      "bboxMax": [
+        0.2962411344051361,
+        0.2756953537464142,
+        0.22543221712112427
+      ],
+      "boundingSphere": [
+        0.059171371161937714,
+        0.038625553250312805,
+        -0.011637561023235321,
+        0.19706974923610687
+      ]
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 112,
+      "magic": "COLL",
+      "name": "grenade",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.06499022245407104,
+        -0.08129771053791046,
+        -0.11568993330001831
+      ],
+      "bboxMax": [
+        0.1730097532272339,
+        0.15670228004455566,
+        0.12231001257896423
+      ],
+      "boundingSphere": [
+        0.05400976166129112,
+        0.0377022847533226,
+        0.003310035914182663,
+        0.07871723920106888
+      ]
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 224,
+      "magic": "COLL",
+      "name": "TearGas",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.08255376666784286,
+        -0.10616333782672882,
+        -0.11485578864812851
+      ],
+      "bboxMax": [
+        0.20744624733924866,
+        0.1838366836309433,
+        0.175144225358963
+      ],
+      "boundingSphere": [
+        0.062446244060993195,
+        0.03883667662739754,
+        0.03014422208070755,
+        0.11497808992862701
+      ]
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 336,
+      "magic": "COLL",
+      "name": "missile",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.3459179997444153,
+        -0.21252089738845825,
+        -0.3608326315879822
+      ],
+      "bboxMax": [
+        0.3600819706916809,
+        0.49347907304763794,
+        0.345167338848114
+      ],
+      "boundingSphere": [
+        0.0070819854736328125,
+        0.14047908782958984,
+        -0.007832646369934082,
+        0.35281217098236084
+      ]
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 448,
+      "magic": "COLL",
+      "name": "satchel",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.20100000500679016,
+        -0.20100000500679016,
+        -0.25551876425743103
+      ],
+      "bboxMax": [
+        0.20100000500679016,
+        0.20100000500679016,
+        0.3308122456073761
+      ],
+      "boundingSphere": [
+        0,
+        0,
+        0.037646740674972534,
+        0.3146009147167206
+      ]
+    }
+  ],
+  "archives": [
+    {
+      "archive": "DATA\\PATHS\\CARREC.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA\\PATHS\\CARREC.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 426,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 2357248
+    },
+    {
+      "archive": "DATA\\SCRIPT\\SCRIPT.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA\\SCRIPT\\SCRIPT.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 79,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 581632
+    },
+    {
+      "archive": "MODELS\\CUTSCENE.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\MODELS\\CUTSCENE.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 634,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 26947584
+    },
+    {
+      "archive": "models\\gta3.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\gta3.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 16316,
+      "colEntries": 216,
+      "byMagic": {
+        "COL3": 7493,
+        "COL2": 762
+      },
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 940064768
+    },
+    {
+      "archive": "models\\gta_int.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\gta_int.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 2484,
+      "colEntries": 35,
+      "byMagic": {
+        "COL3": 1777,
+        "COL2": 123
+      },
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 150024192
+    },
+    {
+      "archive": "models\\player.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\player.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 542,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "problems": [],
+      "fileBytes": 66738176
+    }
+  ],
+  "problems": [
+    "models/coll/peds.col: magic tidak dikenal \"OLLÐ\" di offset 6196; walk berhenti",
+    "COLL models/coll/peds.col model 'cop': array box COLL [404..4128) melewati akhir entry 740; tiling gagal",
+    "COLL models/coll/peds.col model 'playert': sphere #0 flag surface 3 (harus 0/1); sphere #2 flag surface 3 (harus 0/1); sphere #3 flag surface 11 (harus 0/1); sphere #4 flag surface 5 (harus 0/1); sphere #5 flag surface 5 (harus 0/1); sphere #6 flag surface 9 (harus 0/1); sphere #7 flag surface 11 (harus 0/1); sphere #8 flag surface 11 (harus 0/1); sphere #9 flag surface 3 (harus 0/1); sphere #10 flag surface 10 (harus 0/1); sphere #11 flag surface 6 (harus 0/1); sphere #12 flag surface 6 (harus 0/1); sphere #13 flag surface 12 (harus 0/1); sphere #14 flag surface 12 (harus 0/1); sphere #15 flag surface 12 (harus 0/1); face #2 mereferensikan vertex 134 di luar 18; face #8 mereferensikan vertex 74 di luar 18",
+    "COLL models/coll/peds.col model 'mwat': sphere #1 flag surface 2 (harus 0/1); sphere #2 flag surface 3 (harus 0/1); sphere #3 flag surface 4 (harus 0/1); sphere #4 flag surface 5 (harus 0/1); sphere #5 flag surface 7 (harus 0/1); sphere #6 flag surface 9 (harus 0/1); sphere #7 flag surface 9 (harus 0/1); sphere #8 flag surface 7 (harus 0/1); sphere #9 flag surface 3 (harus 0/1); sphere #10 flag surface 10 (harus 0/1); sphere #11 flag surface 10 (harus 0/1); sphere #12 flag surface 6 (harus 0/1); sphere #13 flag surface 8 (harus 0/1); sphere #14 flag surface 8 (harus 0/1); sphere #15 flag surface 4 (harus 0/1); face #8 mereferensikan vertex 55 di luar 14",
+    "COLL models/coll/peds.col model 'fbi': sphere #0 flag surface 7 (harus 0/1); sphere #1 flag surface 4 (harus 0/1); sphere #2 flag surface 3 (harus 0/1); sphere #3 flag surface 5 (harus 0/1); sphere #4 flag surface 9 (harus 0/1); sphere #5 flag surface 7 (harus 0/1); sphere #6 flag surface 9 (harus 0/1); sphere #8 flag surface 2 (harus 0/1); sphere #9 flag surface 3 (harus 0/1); sphere #10 flag surface 10 (harus 0/1); sphere #11 flag surface 10 (harus 0/1); sphere #12 flag surface 6 (harus 0/1); sphere #13 flag surface 8 (harus 0/1); sphere #14 flag surface 8 (harus 0/1); sphere #15 flag surface 4 (harus 0/1)",
+    "COLL models/coll/peds.col model 'medic': sphere #0 flag surface 3 (harus 0/1); sphere #2 flag surface 3 (harus 0/1); sphere #3 flag surface 7 (harus 0/1); sphere #4 flag surface 5 (harus 0/1); sphere #5 flag surface 11 (harus 0/1); sphere #6 flag surface 9 (harus 0/1); sphere #7 flag surface 9 (harus 0/1); sphere #8 flag surface 11 (harus 0/1); sphere #9 flag surface 3 (harus 0/1); sphere #10 flag surface 6 (harus 0/1); sphere #11 flag surface 10 (harus 0/1); sphere #12 flag surface 10 (harus 0/1); sphere #13 flag surface 12 (harus 0/1); sphere #14 flag surface 12 (harus 0/1); sphere #15 flag surface 8 (harus 0/1)",
+    "COLL models/coll/peds.col model 'fireman': sphere #1 flag surface 2 (harus 0/1); sphere #2 flag surface 3 (harus 0/1); sphere #3 flag surface 3 (harus 0/1); sphere #4 flag surface 4 (harus 0/1); sphere #5 flag surface 4 (harus 0/1); sphere #6 flag surface 5 (harus 0/1); sphere #7 flag surface 5 (harus 0/1); sphere #8 flag surface 6 (harus 0/1); sphere #9 flag surface 6 (harus 0/1); sphere #10 flag surface 9 (harus 0/1); sphere #11 flag surface 9 (harus 0/1); sphere #12 flag surface 5 (harus 0/1); sphere #13 flag surface 10 (harus 0/1); sphere #14 flag surface 10 (harus 0/1); sphere #15 flag surface 6 (harus 0/1)",
+    "COLL models/coll/peds.col model 'male01': bounding COLL non-finite atau radius negatif"
+  ]
+}
