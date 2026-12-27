@@ -64,3 +64,5 @@ screenshot preview Studio. Cocok berarti flatten benar; warna slot
 yang sama muncul di kedua geometry berarti penomoran per-atomic yang
 benar dan pemetaan preview harus diperbaiki sebelum label asumsi
 dicabut.
+
+Koreksi run Windows pertama: script berhenti senyap setelah peringatan scene karena permintaan explorer_models kekurangan field wajib query dan tidak ada timeout/log progres. Diperbaiki: query disertakan, log per halaman pencarian, timeout berlabel 30-120 detik per panggilan CDP, dan exit code dikembalikan eksplisit.

@@ -93,29 +93,39 @@ const SLOT_COLORS = [
   0xff808000, 0xff000080, 0xff808080, 0xffffffff,
 ];
 
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`timeout ${ms} ms: ${label}`)), ms),
+    ),
+  ]);
+}
+
 async function findMultiGeometry(cdp) {
   if (flags.entry) {
-    const info = await cdp.eval(`(async () => {
+    const info = await withTimeout(cdp.eval(`(async () => {
       const d = window.__objectExplorerStudio;
       await d.loadTemplate(${JSON.stringify(flags.entry)});
       return d.templateMaterials(${JSON.stringify(flags.entry)});
-    })()`);
+    })()`), 60000, `loadTemplate ${flags.entry}`);
     return { entryName: flags.entry, modelId: flags["model-id"] || null, info, tried: 1 };
   }
   let tried = 0;
   for (let offset = 0; tried < flags["max-tries"]; offset += 100) {
-    const page = await cdp.invoke("explorer_models", {
-      request: { limit: 100, offset, withModelId: true },
-    });
+    console.log(`mencari model multi-geometry: offset=${offset} dicoba=${tried}`);
+    const page = await withTimeout(cdp.invoke("explorer_models", {
+      request: { query: "", limit: 100, offset, withModelId: true },
+    }), 30000, `explorer_models offset=${offset}`);
     if (!page.items?.length) break;
     for (const item of page.items) {
       if (tried >= flags["max-tries"]) break;
       tried += 1;
-      const info = await cdp.eval(`(async () => {
+      const info = await withTimeout(cdp.eval(`(async () => {
         const d = window.__objectExplorerStudio;
         await d.loadTemplate(${JSON.stringify(item.entryName)});
         return d.templateMaterials(${JSON.stringify(item.entryName)});
-      })()`);
+      })()`), 60000, `loadTemplate ${item.entryName}`);
       if (info && info.geometryCount > 1 && info.materialCount > 1) {
         return { entryName: item.entryName, modelId: item.modelId, info, tried };
       }
@@ -161,7 +171,7 @@ async function main() {
       slot, kind: "texture", modelId: -1, txdName: "", textureName: "",
       colorARGB: SLOT_COLORS[slot],
     }));
-    const result = await cdp.eval(`(async () => {
+    const result = await withTimeout(cdp.eval(`(async () => {
       const d = window.__objectExplorerStudio;
       d.clearScene();
       const plain = await d.addObject(${JSON.stringify(entryName)}, {
@@ -181,7 +191,7 @@ async function main() {
         status: d.materialPreview(coloured),
         exported: d.exportPawn("streamer", "all", 3),
       };
-    })()`);
+    })()`), 120000, "scene preview multi-geometry");
     await sleep(400);
     const screenshot = await cdp.screenshot(
       resolve(VALIDATION_DIR, "multi-geometry-preview.png"),
@@ -215,10 +225,11 @@ async function main() {
     );
     if (failures.length) {
       for (const f of failures) console.error(`FAIL ${f}`);
-      process.exitCode = 1;
-    } else {
-      console.log("LULUS (exit 0) — provenance + preview flatten; in-game belum terbukti");
+      console.error(`GAGAL (exit 1): ${failures.length} asersi gagal`);
+      return 1;
     }
+    console.log("LULUS (exit 0) — provenance + preview flatten; in-game belum terbukti");
+    return 0;
   } finally {
     cdp.close();
   }
