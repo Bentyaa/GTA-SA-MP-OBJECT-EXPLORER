@@ -90,6 +90,46 @@ function guardPath(label, path) {
   }
 }
 
+const normPath = (p) => String(p).replace(/\\/g, "/").toLowerCase();
+const baseName = (p) => normPath(p).split("/").filter(Boolean).at(-1) ?? "";
+
+/**
+ * Resolve a requested target against paths recorded in the DB.
+ * Exact normalized-path match wins; otherwise basename case-insensitive
+ * (same fallback as P6-1 discovery: sources were recorded under a
+ * different path spelling than the one requested). The recorded path is
+ * what gets rescanned/re-imported, so before/after snapshots compare the
+ * same source row. Returns null when nothing matches; throws PrereqError
+ * listing candidates when a basename matches several distinct paths.
+ */
+function resolveRecordedPath(recordedPaths, requested, label) {
+  const unique = [...new Set(recordedPaths.filter(Boolean))];
+  const exact = unique.find((p) => normPath(p) === normPath(requested));
+  if (exact) return exact;
+  const byBase = unique.filter((p) => baseName(p) === baseName(requested));
+  if (byBase.length === 1) return byBase[0];
+  if (byBase.length > 1) {
+    throw new PrereqError(
+      `${label} ambigu: basename "${baseName(requested)}" cocok dengan ` +
+        `${byBase.length} path tercatat di database:\n` +
+        byBase.map((p) => `  - ${p}`).join("\n") +
+        "\nSebutkan path persis salah satunya. Tidak ada laporan yang ditulis.",
+    );
+  }
+  return null;
+}
+
+function prereqNotRecorded(label, requested, recordedPaths) {
+  const unique = [...new Set(recordedPaths.filter(Boolean))];
+  return new PrereqError(
+    `${label} belum pernah ter-scan/impor completed di database ini: ${requested}. ` +
+      (unique.length
+        ? `Path tercatat di database:\n${unique.map((p) => `  - ${p}`).join("\n")}\n`
+        : "Tidak ada path tercatat di database. ") +
+      "Scan/impor sampai selesai dulu, lalu ulangi. Tidak ada laporan yang ditulis.",
+  );
+}
+
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") {
@@ -251,30 +291,44 @@ await runMain("validate-cancel-safety", async () => {
           "scan dan impor dulu, lalu ulangi. Tidak ada laporan yang ditulis.",
       );
     }
-    const norm = (p) => p.replace(/\\/g, "/").toLowerCase();
-    const imgKnown = before.sources.some(
-      (s) => s.kind === "img" && norm(s.path) === norm(flags.img),
-    );
-    if (!imgKnown) {
-      throw new PrereqError(
-        `arsip target belum pernah ter-scan completed di database ini: ${flags.img}. ` +
-          "Scan sampai selesai dulu, lalu ulangi. Tidak ada laporan yang ditulis.",
-      );
+    const imgRecorded = before.sources
+      .filter((s) => s.kind === "img")
+      .map((s) => s.path);
+    const imgPath = resolveRecordedPath(imgRecorded, flags.img, "arsip target");
+    if (!imgPath) {
+      throw prereqNotRecorded("arsip target", flags.img, imgRecorded);
     }
+    if (imgPath !== flags.img) {
+      console.log(`target IMG: ${imgPath} (path tercatat di DB, diminta ${flags.img})`);
+    }
+    guardPath("target IMG", imgPath);
+    const ideRecorded = [
+      ...(before.coverage.sources ?? []).map((s) => s.path),
+      ...before.sources.filter((s) => s.kind === "ide").map((s) => s.path),
+    ];
     let idePath = flags["ide-file"];
     if (!idePath) {
       const largest = [...(before.coverage.sources ?? [])]
         .sort((a, b) => b.modelRows - a.modelRows)[0];
       if (!largest) {
-          throw new PrereqError("tidak ada sumber IDE di database. Tidak ada laporan yang ditulis.");
+          throw prereqNotRecorded("target IDE", "(default)", ideRecorded);
       }
       idePath = largest.path;
       console.log(`target IDE: ${idePath} (${largest.modelRows} definisi, terbanyak)`);
+    } else {
+      const resolved = resolveRecordedPath(ideRecorded, idePath, "target IDE");
+      if (!resolved) {
+        throw prereqNotRecorded("target IDE", idePath, ideRecorded);
+      }
+      if (resolved !== idePath) {
+        console.log(`target IDE: ${resolved} (path tercatat di DB, diminta ${idePath})`);
+      }
+      idePath = resolved;
     }
     guardPath("target IDE", idePath);
 
     const img = await cancelTarget(cdp, {
-      label: "IMG rescan", cmd: "scan_img_archive", path: flags.img,
+      label: "IMG rescan", cmd: "scan_img_archive", path: imgPath,
       before, attempts: flags.attempts,
     });
     const ide = await cancelTarget(cdp, {
@@ -284,7 +338,7 @@ await runMain("validate-cancel-safety", async () => {
     const passed = img.cancelled && img.identical && ide.cancelled && ide.identical;
     const report = {
       generatedAt: new Date().toISOString(),
-      flags: { img: flags.img, ideFile: idePath, attempts: flags.attempts },
+      flags: { img: imgPath, imgRequested: flags.img, ideFile: idePath, attempts: flags.attempts },
       before,
       targets: [img, ide],
       passed,
