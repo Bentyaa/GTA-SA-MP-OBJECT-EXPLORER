@@ -111,8 +111,18 @@ function validationExpression(entry) {
       });
       d.transform(baseId, { rz: 90 });
       d.rename(baseId, "Gate Uji P9-8");
-      d.select([baseId]);
+      // groupSelection refuses fewer than 2 selected items (P9-4), so
+      // the round-trip scene needs a second grouped member; grouping
+      // a single object silently left groupName empty and the export
+      // honestly wrote "// Group: (tanpa grup)".
+      const mateId = await d.addObject(${JSON.stringify(entry)}, {
+        modelId: 966, modelName: "bar_gatebar01", at: [1505, -2593, 13.5],
+      });
+      d.rename(mateId, "Gate Uji P9-8 B");
+      d.select([baseId, mateId]);
       d.groupSelected();
+      const groupedBefore = d.items().filter((it) => it.groupName === "Group 1").length;
+      notes.push("anggota grup sebelum ekspor=" + groupedBefore);
       const materialOk = d.setMaterials(baseId, [
         { slot: 0, kind: "texture", modelId: 19379, txdName: "landjump2",
           textureName: "CJ_SKIP", colorARGB: 0xffff0000 },
@@ -126,17 +136,18 @@ function validationExpression(entry) {
 
       // --- round-trip ekspor -> import -> ekspor
       const exported = d.exportPawn("streamer", "all", 3);
-      checks.exportHasMaterial = exported.exported === 1 &&
+      checks.exportHasMaterial = exported.exported === 2 && groupedBefore === 2 &&
         exported.code.includes("SetDynamicObjectMaterial") &&
         exported.code.includes("SetDynamicObjectMaterialText");
       d.clearScene();
       const imported = await d.importPawnText(exported.code, "append");
-      checks.roundTripImported = imported.imported === 1 &&
-        imported.materialCalls === 2 && d.items().length === 1;
-      const item = d.items()[0];
-      checks.roundTripFields = item.modelId === 966 &&
-        item.instanceName === "Gate Uji P9-8" &&
-        item.groupName !== "" &&
+      checks.roundTripImported = imported.imported === 2 &&
+        imported.materialCalls === 2 && d.items().length === 2;
+      const item = d.items().find((it) => it.instanceName === "Gate Uji P9-8") ??
+        d.items()[0] ?? { materials: [] };
+      checks.roundTripFields = Boolean(item) && item.modelId === 966 &&
+        item.groupName === "Group 1" &&
+        d.items().every((it) => it.groupName === "Group 1") &&
         Math.abs(item.x - 1500) < 0.001 && Math.abs(item.rz - 90) < 0.001;
       checks.roundTripMaterials = item.materials.length === 2 &&
         item.materials[0].textureName === "CJ_SKIP" &&
@@ -208,8 +219,22 @@ function validationExpression(entry) {
         checks.dialogPreviewCounts = modalText.includes("Siap import 1 objek") &&
           modalText.includes("1 baris dilewati");
         checks.dialogConfirmEnabled = confirm.disabled === false;
+        // The click handler awaits an index search per Model ID over
+        // IPC before adding anything; a fixed 600 ms wait raced that
+        // search on Bent's machine and read the scene too early.
+        // Poll for the real completion state instead (same assertion,
+        // bounded wait), and record how long it actually took.
+        const clickAt = Date.now();
         confirm.click();
-        await sleep(600);
+        while (Date.now() - clickAt < 15000 &&
+               !(d.items().length === beforeDialog + 1 &&
+                 !document.querySelector("[data-pawn-import-text]"))) {
+          await sleep(50);
+        }
+        notes.push("dialog import selesai dalam " + (Date.now() - clickAt) +
+          " ms, objek=" + d.items().length + "/" + (beforeDialog + 1) +
+          ", modalTerbuka=" + Boolean(document.querySelector("[data-pawn-import-text]")) +
+          ", toast=" + (document.querySelector(".viewer-toast")?.textContent ?? ""));
       }
       checks.dialogImported = d.items().length === beforeDialog + 1 &&
         !document.querySelector("[data-pawn-import-text]");

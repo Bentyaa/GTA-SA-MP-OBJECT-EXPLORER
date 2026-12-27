@@ -86,9 +86,34 @@ Selain itu, uji manual yang disarankan: buka dialog **Import Pawn…**
 dan impor satu file mapping Bent sendiri; periksa laporan baris
 dilewati di pratinjau sebelum menekan Import.
 
+## Koreksi run Windows pertama (2026-12-28)
+
+Run pertama Bent: 16 cek ok, `roundTripCallLinesIdentical` ok, FAIL
+`roundTripFields` (catatan `grup=` kosong) dan `dialogImported`.
+Keduanya bug script validasi, bukan produk:
+
+- `groupSelection()` menolak grup berisi kurang dari 2 objek, tetapi
+  script hanya memilih 1 objek sebelum `groupSelected()` — grup tidak
+  pernah terbentuk, ekspor jujur menulis `// Group: (tanpa grup)`, dan
+  import mengembalikan grup kosong. Script kini menambah anggota
+  kedua, menuntut 2 anggota `Group 1` sebelum ekspor dan sesudah
+  import (asersi diperketat dari `groupName !== ""` menjadi persis
+  `Group 1` untuk semua objek hasil round-trip).
+- Klik tombol Import menjalankan pencarian indeks per Model ID lewat
+  IPC sebelum objek ditambah; script hanya menunggu tetap 600 ms lalu
+  membaca scene, sehingga kalah cepat dari pencarian itu di mesin
+  Bent. Script kini polling keadaan selesai sebenarnya (objek
+  bertambah dan modal tertutup) maks 15 detik, mencatat durasi nyata
+  dan toast di notes. Asersi `dialogImported` tidak berubah.
+
+Pemeriksaan Linux setelah koreksi: `node --check` lulus,
+`--structural-only` exit 0, `test:pawn-import` 55 passed 0 failed,
+`git diff --check` bersih. Run ulang Windows masih menunggu.
+
 ## Belum terbukti
 
-- Bukti WebView2/Windows apa pun untuk P9-8.
+- Run Windows penuh hijau untuk P9-8 (run pertama 16 ok, 2 FAIL
+  script di atas; run ulang menunggu).
 - File mapping nyata Bent (variasi gamemode di luar fixture).
 - Klik/file-picker manual di dialog.
 
