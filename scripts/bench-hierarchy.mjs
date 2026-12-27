@@ -159,7 +159,9 @@ function makeItems(n) {
       sy: 1,
       sz: 1,
       visible: true,
+      locked: i % 100 === 0,
       group: "",
+      materials: [],
     });
   }
   return items;
@@ -171,6 +173,7 @@ const handlers = {
   onDuplicate() {},
   onDelete() {},
   onToggleVisibility() {},
+  onToggleLock() {},
 };
 
 function renderRows(list, start, end, selection) {
@@ -214,6 +217,20 @@ function makeStudio3dStub(items) {
   s.templates = new Map();
   s.instanced = new Map();
   s.entryCounts = new Map([["bistrobar.dff", items.length]]);
+  // P7-4 material-preview fields + P9-1 lock set (harness parity with
+  // test-hierarchy.mjs; without these flushInstanced crashes).
+  s.plainEntryCounts = new Map([["bistrobar.dff", items.length]]);
+  s.instancedItemIds = new Set();
+  s.itemMaterials = new Map();
+  s.itemPreviewStatuses = new Map();
+  s.overrideMaterials = new Map();
+  s.previewTextures = new Map();
+  s.textureStates = new Map();
+  s.texturePromises = new Map();
+  s.textureWaiters = new Map();
+  s.loadTexture = null;
+  s.events = { onError() {} };
+  s.lockedIds = new Set(items.filter((i) => i.locked).map((i) => i.instanceId));
   s.dirtyInstanced = new Set();
   s.instancedFlushQueued = false;
   s.selection = [];
@@ -234,6 +251,13 @@ function makeStudio3dStub(items) {
     primitives: [{ geometry, material, localMatrix: new THREE.Matrix4() }],
     localBox: new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
     hasMaterialArray: false,
+    materials: [material],
+    slotMap: {
+      basis: "dff-single-geometry",
+      geometryCount: 1,
+      materialCount: 1,
+      bySlot: new Map([[0, [0]]]),
+    },
   });
   for (const item of items) {
     const group = new THREE.Group();
@@ -264,6 +288,15 @@ for (const n of counts) {
   const reps = n <= 500 ? 30 : n <= 1000 ? 20 : n <= 2000 ? 12 : 6;
 
   const flattenMs = timeMedian(() => buildHierarchyList(doc.items), reps * 4);
+  // P9-1: filtered flatten (query matches all; lockedOnly matches 1%).
+  const filterQueryMs = timeMedian(
+    () => buildHierarchyList(doc.items, { query: "bistrobar", visibleOnly: false, lockedOnly: false }),
+    reps * 4,
+  );
+  const filterLockedMs = timeMedian(
+    () => buildHierarchyList(doc.items, { query: "", visibleOnly: false, lockedOnly: true }),
+    reps * 4,
+  );
 
   let fullTree = null;
   const fullRenderMs = timeMedian(() => {
@@ -355,6 +388,8 @@ for (const n of counts) {
     count: n,
     logicalRows: list.rows.length,
     flattenMs,
+    filterQueryMs,
+    filterLockedMs,
     fullRenderMs,
     fullElements: fullCounts.elements,
     fullHandlers: fullCounts.handlers,
@@ -373,7 +408,8 @@ for (const n of counts) {
   };
   results.push(row);
   console.log(
-    `n=${n} flatten=${flattenMs.toFixed(3)}ms fullRender=${fullRenderMs.toFixed(2)}ms ` +
+    `n=${n} flatten=${flattenMs.toFixed(3)}ms filterQuery=${filterQueryMs.toFixed(3)}ms ` +
+      `filterLocked=${filterLockedMs.toFixed(3)}ms fullRender=${fullRenderMs.toFixed(2)}ms ` +
       `(${fullCounts.elements} el, ${fullCounts.handlers} handlers) ` +
       `windowRender=${windowRenderMs.toFixed(3)}ms (${row.windowRows} rows, ${winCounts.elements} el) ` +
       `selection=${selectionMs.toFixed(3)}ms syncVisuals=${syncVisualsMs.toFixed(2)}ms ` +

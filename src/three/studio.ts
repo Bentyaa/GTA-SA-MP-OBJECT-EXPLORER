@@ -13,8 +13,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { gtaTransformToThree, threeToGtaTransform, threeToGtaPosition } from "../lib/coords";
+import { gtaToThreePosition, gtaTransformToThree, threeToGtaTransform, threeToGtaPosition } from "../lib/coords";
+import {
+  normalizePlacementRotation,
+  snapPlacementPoint,
+  type PlacementHit,
+} from "../studio/placement";
 import type { SceneItem, TransformValues } from "../studio/model";
+import { gridFollowCenter, type Vec3 as GtaVec3 } from "../studio/environment";
 import {
   cloneMaterials,
   validateMaterials,
@@ -95,6 +101,19 @@ export interface StudioEvents {
   onError(message: string): void;
   /** Material preview status changed (texture arrived, mapping, …). */
   onMaterialPreviewChange?(id: string): void;
+  /** P9-5 placement ghost moved (null = pointer has no hit). */
+  onPlacementMove?(hit: PlacementHit | null): void;
+  /** P9-5 placement click: commit one object at this hit. */
+  onPlacementCommit?(hit: PlacementHit): void;
+}
+
+export interface PlacementInfo {
+  active: boolean;
+  entryName: string | null;
+  rotationDeg: number;
+  snapStep: number | null;
+  ghostLoaded: boolean;
+  hit: PlacementHit | null;
 }
 
 interface TemplatePrimitive {
@@ -295,9 +314,33 @@ export class Studio3D {
   private instancedFlushQueued = false;
   private helpers: THREE.BoxHelper[] = [];
   private selection: string[] = [];
+  /** P9-1 locked item ids: unpickable, unselectable, gizmo-proof. */
+  private lockedIds = new Set<string>();
+
+  private isLocked(id: string): boolean {
+    return this.lockedIds?.has(id) ?? false;
+  }
+
+  private recordLocked(item: SceneItem): void {
+    // ??= keeps headless harnesses that build Studio3D via
+    // Object.create (no field initializers) working.
+    this.lockedIds ??= new Set<string>();
+    if (item.locked) this.lockedIds.add(item.instanceId);
+    else this.lockedIds.delete(item.instanceId);
+  }
 
   private raycaster = new THREE.Raycaster();
   private pointerDown: { x: number; y: number } | null = null;
+  // P9-5 placement mode: ghost preview + surface/grid raycast. The
+  // ghost is never a scene item, never pickable, and never exported.
+  private placementEntry: string | null = null;
+  private placementRotationDeg = 0;
+  private placementSnapStep: number | null = null;
+  private placementGhost: THREE.Group | null = null;
+  private placementGhostLoaded = false;
+  private placementTemplate: Template | null = null;
+  private placementHit: PlacementHit | null = null;
+  private placementToken = 0;
   private gizmoEngaged = false;
   private transformDragging = false;
 
@@ -313,6 +356,8 @@ export class Studio3D {
   private gridVisible = true;
   private gridSize = 100;
   private gridStep = 1;
+  /** P9-6: grid centre follows the orbit target, snapped to steps. */
+  private gridFollow = true;
   private r3fIdle = true;
   private rafHandle = 0;
   private resizeObserver: ResizeObserver;
@@ -361,7 +406,10 @@ export class Studio3D {
     this.orbit.minDistance = 0.2;
     this.orbit.maxDistance = 9000;
     this.orbit.target.set(0, 0, 0);
-    this.orbit.addEventListener("change", () => this.requestRender());
+    this.orbit.addEventListener("change", () => {
+      this.updateGridFollow();
+      this.requestRender();
+    });
 
     // Lighting — no shadow maps so hundreds of instances stay cheap.
     const ambient = new THREE.AmbientLight(0xffffff, 0.75);
@@ -406,6 +454,8 @@ export class Studio3D {
 
     this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
     this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
+    this.renderer.domElement.addEventListener("pointermove", this.onPointerMove);
+    this.renderer.domElement.addEventListener("pointerleave", this.onPointerLeave);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -477,8 +527,52 @@ export class Studio3D {
       this.rebuildGrid();
     } else {
       this.grid.visible = visible;
-      this.requestRender();
     }
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  /**
+   * P9-6 grid follow: the grid centre tracks the orbit target,
+   * snapped to whole grid steps in GTA X/Y so lines stay on
+   * world-coordinate multiples of the step (no drift relative to
+   * snapping). Turning follow off recentres the grid on the origin.
+   * Guards keep headless Object.create harnesses working.
+   */
+  setGridFollow(enabled: boolean): void {
+    this.gridFollow = enabled;
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  private updateGridFollow(): void {
+    if (!this.grid || !this.orbit) return;
+    if (!(this.gridFollow ?? true)) {
+      this.grid.position.set(0, 0, 0);
+      return;
+    }
+    const target = this.viewTargetGta();
+    const [cx, cy] = gridFollowCenter(target, this.gridStep ?? 1);
+    // GTA (cx, cy, 0) -> Three (cx, 0, -cy).
+    this.grid.position.set(cx, 0, -cy);
+  }
+
+  /** Grid state for validation: centre in GTA X/Y. */
+  gridInfo(): {
+    visible: boolean;
+    size: number;
+    step: number;
+    follow: boolean;
+    centerGta: [number, number];
+  } {
+    const pos = this.grid?.position;
+    return {
+      visible: this.gridVisible ?? true,
+      size: this.gridSize ?? 100,
+      step: this.gridStep ?? 1,
+      follow: this.gridFollow ?? true,
+      centerGta: pos ? [round6(pos.x), round6(-pos.z)] : [0, 0],
+    };
   }
 
   setAxesVisible(visible: boolean): void {
@@ -527,7 +621,9 @@ export class Studio3D {
 
   /** Applies a selection coming from the UI (hierarchy list, debug hook…). */
   setSelection(ids: string[]): void {
-    this.selection = ids.filter((id) => this.items.has(id));
+    // Locked items can never enter the selection (P9-1), whatever the
+    // caller passes; the gizmo anchor therefore never covers them.
+    this.selection = ids.filter((id) => this.items.has(id) && !this.isLocked(id));
     this.clearHelpers();
 
     if (this.selection.length === 0) {
@@ -607,12 +703,34 @@ export class Studio3D {
     this.pointerDown = { x: event.clientX, y: event.clientY };
   };
 
+  private onPointerMove = (event: PointerEvent): void => {
+    if (!this.placementEntry) return;
+    this.updatePlacementAt(event.clientX, event.clientY);
+  };
+
+  private onPointerLeave = (): void => {
+    if (!this.placementEntry) return;
+    this.placementHit = null;
+    if (this.placementGhost) this.placementGhost.visible = false;
+    this.events.onPlacementMove?.(null);
+    this.requestRender();
+  };
+
   private onPointerUp = (event: PointerEvent): void => {
     if (event.button !== 0 || !this.pointerDown) return;
     const start = this.pointerDown;
     this.pointerDown = null;
     const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
     if (moved > 4 || this.gizmoEngaged || this.transformDragging) {
+      return;
+    }
+    if (this.placementEntry) {
+      // Placement mode owns left-click: commit, never select.
+      const hit = this.placementPointAt(event.clientX, event.clientY);
+      if (hit) {
+        this.applyPlacementHit(hit);
+        this.events.onPlacementCommit?.(hit);
+      }
       return;
     }
     const hitId = this.pickAt(event.clientX, event.clientY);
@@ -659,7 +777,8 @@ export class Studio3D {
       const entry = hit.object.userData?.instancedEntry as string | undefined;
       if (entry && typeof hit.instanceId === "number") {
         const id = this.instanced.get(entry)?.slotToId[hit.instanceId];
-        if (id && this.items.get(id)?.visible) return id;
+        // Locked: picking passes through to the next hit behind it.
+        if (id && this.items.get(id)?.visible && !this.isLocked(id)) return id;
         continue;
       }
       let node: THREE.Object3D | null = hit.object;
@@ -672,9 +791,246 @@ export class Studio3D {
         }
         node = node.parent;
       }
-      if (candidate && this.items.get(candidate)?.visible) return candidate;
+      if (candidate && this.items.get(candidate)?.visible && !this.isLocked(candidate)) return candidate;
     }
     return null;
+  }
+
+  // ------------------------------------------------------- placement (P9-5)
+
+  /**
+   * Enters placement mode for one library entry (null exits). Orbit
+   * left-drag and the gizmo are disabled while placing so a click can
+   * never rotate the camera or grab a handle instead of placing;
+   * right-drag pan and wheel zoom stay available. The ghost is a
+   * translucent clone of the template (placeholder box until it
+   * loads) and follows the surface/grid raycast.
+   */
+  async setPlacement(
+    entryName: string | null,
+    opts?: { rotationDeg?: number; snapStep?: number | null },
+  ): Promise<PlacementInfo> {
+    const token = ++this.placementToken;
+    this.clearPlacementGhost();
+    this.placementEntry = entryName;
+    this.placementHit = null;
+    if (opts?.rotationDeg !== undefined) {
+      this.placementRotationDeg = normalizePlacementRotation(opts.rotationDeg);
+    }
+    if (opts?.snapStep !== undefined) this.placementSnapStep = opts.snapStep;
+    const placing = entryName !== null;
+    this.orbit.mouseButtons = placing
+      ? { LEFT: -1 as THREE.MOUSE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.transform.enabled = !placing;
+    this.transform.getHelper().visible = !placing && this.selection.length > 0;
+    this.renderer.domElement.style.cursor = placing ? "crosshair" : "";
+    if (!placing) {
+      this.requestRender();
+      return this.placementInfo();
+    }
+    // Placeholder until the real template arrives.
+    const ghost = new THREE.Group();
+    ghost.name = "studio-placement-ghost";
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({
+        color: SELECT_COLOR,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        wireframe: true,
+      }),
+    );
+    box.position.y = 0.5;
+    ghost.add(box);
+    ghost.visible = false;
+    this.scene.add(ghost);
+    this.placementGhost = ghost;
+    this.placementGhostLoaded = false;
+    const tpl = await this.ensureTemplate(entryName);
+    if (this.disposed || token !== this.placementToken || this.placementEntry !== entryName) {
+      return this.placementInfo();
+    }
+    if (tpl && !tpl.disposed && this.placementGhost === ghost) {
+      ghost.clear();
+      const clone = tpl.root.clone(true);
+      clone.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const ghostMat = (m: THREE.Material): THREE.Material => {
+          const copy = m.clone();
+          copy.transparent = true;
+          copy.opacity = 0.55;
+          copy.depthWrite = false;
+          return copy;
+        };
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map(ghostMat)
+          : ghostMat(obj.material);
+      });
+      ghost.add(clone);
+      this.placementGhostLoaded = true;
+      // Hold a template ref so LRU eviction cannot dispose the
+      // ghost's shared geometry while it is on screen.
+      tpl.refs += 1;
+      this.placementTemplate = tpl;
+      if (this.placementHit) this.applyPlacementHit(this.placementHit);
+    }
+    this.requestRender();
+    return this.placementInfo();
+  }
+
+  private clearPlacementGhost(): void {
+    if (!this.placementGhost) return;
+    this.scene.remove(this.placementGhost);
+    this.placementGhost.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      // Ghost materials are clones; geometry belongs to the template
+      // (or the placeholder box, whose geometry is ghost-owned).
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) m.dispose();
+      if (!this.placementGhostLoaded) obj.geometry.dispose();
+    });
+    this.placementGhost = null;
+    this.placementGhostLoaded = false;
+    if (this.placementTemplate) {
+      this.placementTemplate.refs = Math.max(0, this.placementTemplate.refs - 1);
+      this.placementTemplate = null;
+    }
+  }
+
+  setPlacementRotation(degrees: number): PlacementInfo {
+    this.placementRotationDeg = normalizePlacementRotation(degrees);
+    if (this.placementHit) this.applyPlacementHit(this.placementHit);
+    this.requestRender();
+    return this.placementInfo();
+  }
+
+  setPlacementSnap(snapStep: number | null): PlacementInfo {
+    this.placementSnapStep = snapStep;
+    if (this.placementHit) {
+      const hit: PlacementHit = {
+        ...this.placementHit,
+        point: snapPlacementPoint(this.placementHit.rawPoint, snapStep),
+      };
+      this.applyPlacementHit(hit);
+    }
+    return this.placementInfo();
+  }
+
+  placementInfo(): PlacementInfo {
+    return {
+      active: this.placementEntry !== null,
+      entryName: this.placementEntry,
+      rotationDeg: this.placementRotationDeg,
+      snapStep: this.placementSnapStep,
+      ghostLoaded: this.placementGhostLoaded,
+      hit: this.placementHit
+        ? { ...this.placementHit, point: [...this.placementHit.point] as PlacementHit["point"], rawPoint: [...this.placementHit.rawPoint] as PlacementHit["rawPoint"] }
+        : null,
+    };
+  }
+
+  private applyPlacementHit(hit: PlacementHit): void {
+    this.placementHit = hit;
+    if (this.placementGhost) {
+      const t = gtaTransformToThree(hit.point, [0, 0, this.placementRotationDeg], [1, 1, 1]);
+      this.placementGhost.position.set(t.position[0], t.position[1], t.position[2]);
+      this.placementGhost.quaternion.set(
+        t.quaternion[0], t.quaternion[1], t.quaternion[2], t.quaternion[3],
+      );
+      this.placementGhost.visible = true;
+    }
+    this.events.onPlacementMove?.(hit);
+    this.requestRender();
+  }
+
+  /** Moves the ghost to client coordinates; returns the hit. */
+  updatePlacementAt(clientX: number, clientY: number): PlacementHit | null {
+    const hit = this.placementPointAt(clientX, clientY);
+    if (hit) this.applyPlacementHit(hit);
+    else {
+      this.placementHit = null;
+      if (this.placementGhost) this.placementGhost.visible = false;
+      this.events.onPlacementMove?.(null);
+      this.requestRender();
+    }
+    return hit;
+  }
+
+  /**
+   * Raycast for placement: nearest visible scene surface (instanced
+   * and locked items included — they are physical surfaces), else
+   * the grid plane z = 0. Snap applies to x/y only.
+   */
+  placementPointAt(clientX: number, clientY: number): PlacementHit | null {
+    this.flushInstanced();
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const targets: THREE.Object3D[] = [];
+    for (const [id, group] of this.items) {
+      if (group.visible && !this.instancedItemIds.has(id)) targets.push(group);
+    }
+    for (const state of this.instanced.values()) targets.push(...state.meshes);
+    const hits = targets.length > 0 ? this.raycaster.intersectObjects(targets, true) : [];
+    for (const hit of hits) {
+      let hitId: string | null = null;
+      const entry = hit.object.userData?.instancedEntry as string | undefined;
+      if (entry && typeof hit.instanceId === "number") {
+        hitId = this.instanced.get(entry)?.slotToId[hit.instanceId] ?? null;
+        if (!hitId || !this.items.get(hitId)?.visible) continue;
+      } else {
+        let node: THREE.Object3D | null = hit.object;
+        while (node) {
+          const id = node.userData?.instanceId;
+          if (typeof id === "string") {
+            hitId = id;
+            break;
+          }
+          node = node.parent;
+        }
+        if (!hitId || !this.items.get(hitId)?.visible) continue;
+      }
+      const raw = threeToGtaPosition([hit.point.x, hit.point.y, hit.point.z]);
+      const rawPoint: PlacementHit["rawPoint"] = [
+        round6(raw[0]), round6(raw[1]), round6(raw[2]),
+      ];
+      return {
+        point: snapPlacementPoint(rawPoint, this.placementSnapStep),
+        rawPoint,
+        surface: "object",
+        hitId,
+      };
+    }
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const point = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(plane, point)) return null;
+    const raw = threeToGtaPosition([point.x, point.y, point.z]);
+    const rawPoint: PlacementHit["rawPoint"] = [round6(raw[0]), round6(raw[1]), 0];
+    return {
+      point: snapPlacementPoint(rawPoint, this.placementSnapStep),
+      rawPoint,
+      surface: "grid",
+      hitId: null,
+    };
+  }
+
+  /** Client coordinates of a GTA point (validation + future overlays). */
+  clientPointForGta(point: [number, number, number]): { x: number; y: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const three = gtaToThreePosition(point);
+    this.camera.updateMatrixWorld(true);
+    const ndc = new THREE.Vector3(three[0], three[1], three[2]).project(this.camera);
+    return {
+      x: rect.left + (ndc.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-ndc.y * 0.5 + 0.5) * rect.height,
+    };
   }
 
   // ------------------------------------------------------- templates / items
@@ -1017,6 +1373,7 @@ export class Studio3D {
     }
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     this.attachTemplate(group, item);
     this.markInstancedDirty(item.entryName);
     this.requestRender();
@@ -1085,6 +1442,7 @@ export class Studio3D {
       );
     }
     this.itemMaterials.delete(id);
+    this.lockedIds?.delete(id);
     this.itemPreviewStatuses.delete(id);
     this.instancedItemIds.delete(id);
     this.entryCounts.set(entry, Math.max(0, (this.entryCounts.get(entry) ?? 1) - 1));
@@ -1109,6 +1467,7 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     this.recordItemMaterials(item);
     // Material items need their clone back if instancing cleared it;
     // the instanced rebuild restores it, and the preview applies then.
@@ -1140,6 +1499,7 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     const flipped = this.recordItemMaterials(item);
     if (flipped) {
       // Plain <-> material changes instancing membership (P7-4).
@@ -1603,7 +1963,7 @@ export class Studio3D {
   // ------------------------------------------------------------- gizmo drag
 
   private beginDrag(): void {
-    const ids = this.selection.filter((id) => this.items.has(id));
+    const ids = this.selection.filter((id) => this.items.has(id) && !this.isLocked(id));
     if (ids.length === 0) return;
     this.dragIds = ids;
     this.dragBefore = new Map();
@@ -1703,6 +2063,7 @@ export class Studio3D {
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(center);
     this.orbit.update();
+    this.updateGridFollow();
     this.requestRender();
   }
 
@@ -1714,6 +2075,7 @@ export class Studio3D {
       this.camera.position.set(26, 20, 30);
       this.camera.lookAt(0, 0, 0);
       this.orbit.update();
+      this.updateGridFollow();
       this.requestRender();
       return;
     }
@@ -1725,6 +2087,58 @@ export class Studio3D {
     const t = this.orbit.target;
     const g = threeToGtaPosition([t.x, t.y, t.z]);
     return [round6(g[0]), round6(g[1]), round6(g[2])];
+  }
+
+  /** Full camera state in GTA coordinates (P9-6 bookmarks). */
+  cameraStateGta(): { camera: GtaVec3; target: GtaVec3 } {
+    const c = this.camera.position;
+    const cam = threeToGtaPosition([c.x, c.y, c.z]);
+    return {
+      camera: [round6(cam[0]), round6(cam[1]), round6(cam[2])],
+      target: this.viewTargetGta(),
+    };
+  }
+
+  /**
+   * Restores a bookmarked camera state exactly (P9-6): camera
+   * position and orbit target in GTA coordinates. Near/far follow
+   * the camera distance so far bookmarks stay visible.
+   */
+  setCameraStateGta(camera: GtaVec3, target: GtaVec3): void {
+    const camThree = gtaToThreePosition(camera);
+    const targetThree = gtaToThreePosition(target);
+    this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
+    this.camera.position.set(camThree[0], camThree[1], camThree[2]);
+    const distance = this.camera.position.distanceTo(this.orbit.target);
+    this.camera.near = Math.max(distance * 0.001, 0.05);
+    this.camera.far = Math.max(distance * 200, 5000);
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.orbit.target);
+    this.orbit.update();
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  /**
+   * Jump-to-coordinate (P9-6): moves the orbit target to the GTA
+   * point, keeping the current camera offset (direction + distance)
+   * so the view angle does not change.
+   */
+  jumpToGta(point: GtaVec3): { camera: GtaVec3; target: GtaVec3 } {
+    const offset = this.camera.position.clone().sub(this.orbit.target);
+    if (offset.lengthSq() < 0.01) offset.set(26, 20, 30);
+    const targetThree = gtaToThreePosition(point);
+    this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
+    this.camera.position.copy(this.orbit.target).add(offset);
+    const distance = offset.length();
+    this.camera.near = Math.max(distance * 0.001, 0.05);
+    this.camera.far = Math.max(distance * 200, 5000);
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.orbit.target);
+    this.orbit.update();
+    this.updateGridFollow();
+    this.requestRender();
+    return this.cameraStateGta();
   }
 
   /**
@@ -1934,6 +2348,11 @@ export class Studio3D {
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
     this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
+    this.renderer.domElement.removeEventListener("pointermove", this.onPointerMove);
+    this.renderer.domElement.removeEventListener("pointerleave", this.onPointerLeave);
+    this.placementToken += 1;
+    this.clearPlacementGhost();
+    this.placementEntry = null;
     this.clearHelpers();
     this.transform.detach();
     this.scene.remove(this.transform.getHelper());

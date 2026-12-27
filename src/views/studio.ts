@@ -10,15 +10,26 @@ import type { ViewContext } from "../lib/context";
 import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
 import {
   exportPawnFile,
+  sceneBookmarksSave,
   sceneCreate,
   sceneDelete,
+  sceneDraftClear,
+  sceneDraftList,
+  sceneDraftLoad,
+  sceneDraftSave,
   sceneDuplicate,
   sceneList,
   sceneLoad,
   sceneRename,
   sceneSave,
 } from "../lib/scenes";
-import type { ModelDetails, SceneDetail, SceneSummary } from "../lib/types";
+import type {
+  ModelDetails,
+  SceneBookmark,
+  SceneDetail,
+  SceneDraftSummary,
+  SceneSummary,
+} from "../lib/types";
 import { exportWithOverwriteDialog } from "../lib/export-file";
 import { el, icon, replace } from "../ui/dom";
 import {
@@ -33,9 +44,13 @@ import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset,
 import {
   AddItemsCommand,
   GroupCommand,
+  ImportItemsCommand,
+  LockCommand,
   MaterialCommand,
   RemoveItemsCommand,
   RenameCommand,
+  ReplaceModelCommand,
+  ReorderCommand,
   TransformCommand,
   VisibilityCommand,
   type IndexedItem,
@@ -57,12 +72,27 @@ import {
   type MaterialSlot,
 } from "../studio/material";
 import {
+  EMPTY_HIERARCHY_FILTER,
+  buildGroupVisibilityChanges,
   buildHierarchyList,
+  buildRenameGroupChanges,
+  buildUngroupChanges,
   clampHierarchyScrollTop,
+  computeGroupDrop,
+  computeItemDrop,
+  computeItemDropOnGroup,
+  dropPositionFromOffset,
+  groupMembers,
+  groupSummaries,
+  hierarchyFilterActive,
   hierarchyGroupHead,
   hierarchyItemRow,
   hierarchyScrollTopToReveal,
   hierarchyWindow,
+  uniqueGroupCopyName,
+  validateGroupRename,
+  type DropPosition,
+  type HierarchyFilter,
   type HierarchyList,
   type HierarchyRowHandlers,
   type HierarchyWindow,
@@ -88,6 +118,41 @@ import {
   type TransformValues,
 } from "../studio/model";
 import {
+  buildBatchTransformChanges,
+  buildNudgeChanges,
+  buildResetChanges,
+  commonTransformValues,
+  isNudgeKey,
+  parseTransformInput,
+  type TransformPart,
+} from "../studio/transform-edit";
+import {
+  buildAlignChanges,
+  buildArrayCopies,
+  buildDistributeChanges,
+  buildMirrorChanges,
+  type AlignMode,
+  type ArrangeAxis,
+  type ArrangeResult,
+} from "../studio/arrange";
+import {
+  buildReplaceModelPlan,
+  stepPlacementRotation,
+  type PlacementHit,
+} from "../studio/placement";
+import {
+  autosaveDelayMs,
+  autosaveDue,
+  defaultBookmarkName,
+  draftIsRecoverable,
+  draftKeyForScene,
+  jumpCoordinateFromFields,
+  parseJumpCoordinate,
+  uniqueBookmarkName,
+  validateBookmark,
+  type Vec3 as GtaVec3,
+} from "../studio/environment";
+import {
   exportPawn,
   TARGET_LABELS,
   type PawnExportOptions,
@@ -95,6 +160,17 @@ import {
   type PawnExportItem,
   type PawnTarget,
 } from "../studio/pawn";
+import {
+  checkScene,
+  type SceneCheckItem,
+  type SceneCheckResult,
+  type SceneIssue,
+} from "../studio/scene-check";
+import {
+  PAWN_IMPORT_MAX_CHARS,
+  parsePawnImport,
+  type PawnImportResult,
+} from "../studio/pawn-import";
 
 interface StudioPrefs {
   snapEnabled: boolean;
@@ -107,6 +183,12 @@ interface StudioPrefs {
   axesVisible: boolean;
   space: TransformSpaceMode;
   mode: GizmoMode;
+  /** P9-2 uniform-scale lock in the inspector (proportional axes). */
+  uniformScale: boolean;
+  /** P9-6 grid centre follows the orbit target (snapped to steps). */
+  gridFollow: boolean;
+  /** P9-6 autosave draft on/off (draft never overwrites manual save). */
+  autosaveEnabled: boolean;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -124,6 +206,9 @@ const DEFAULT_PREFS: StudioPrefs = {
   axesVisible: true,
   space: "world",
   mode: "translate",
+  uniformScale: false,
+  gridFollow: true,
+  autosaveEnabled: true,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -211,6 +296,32 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let spawnCounter = 0;
   let liveDragging = false;
   let inspectorInputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+  // P9-2: relative Δ position mode for the multi-select inspector.
+  // View state only; reset whenever the selection becomes single/empty.
+  let relativePosMode = false;
+  // P9-3 arrangement toolbar state (view only, not persisted).
+  let arrangeAxis: ArrangeAxis = "x";
+  let alignMode: AlignMode = "center";
+  // P9-5 placement mode (view state): entry being placed, rz step
+  // rotation, and how many objects this session has placed. Each
+  // click is its own AddItemsCommand = one undo per placement.
+  let placementEntry: LibraryEntry | null = null;
+  let placementRotationDeg = 0;
+  let placementCount = 0;
+  let placementHit: PlacementHit | null = null;
+  // P9-6 environment: camera bookmarks for the open scene (persisted
+  // per scene; held in memory until an unsaved scene is first saved),
+  // jump-to-coordinate field state (survives toolbar rebuilds), and
+  // autosave draft bookkeeping. The draft lives in its own table and
+  // never overwrites the manual save.
+  let bookmarks: SceneBookmark[] = [];
+  let selectedBookmarkName = "";
+  const jumpFields = { x: "", y: "", z: "" };
+  let autosaveTimer = 0;
+  let firstDirtyAt: number | null = null;
+  let lastChangeAt: number | null = null;
+  let lastAutosavedAt: string | null = null;
+  let autosaveInFlight = false;
 
   const detailCache = new Map<string, ModelDetails>();
   const detailPromises = new Map<string, Promise<ModelDetails | null>>();
@@ -300,11 +411,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     libPager,
   );
 
+  const placementBar = el("div", {
+    class: "studio-placement-bar",
+    hidden: true,
+    "data-placement-bar": "true",
+  });
   const stage = el(
     "section",
     { class: "studio-stage" },
     toolbar,
-    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay),
+    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar),
   );
 
   const hierarchyHost = el("div", {
@@ -312,11 +428,73 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     tabindex: -1,
     "aria-label": "Scene hierarchy",
   });
+  // P9-1 hierarchy search/filter. View state only: filtering never
+  // touches the document, selection, or undo history.
+  const hierarchyFilter: HierarchyFilter = { ...EMPTY_HIERARCHY_FILTER };
+  // P9-4 collapsed groups. View state only: never saved with the
+  // scene, never in undo history, and ignored while a filter is
+  // active so search matches stay visible.
+  const collapsedGroups = new Set<string>();
+  const hierarchyFilterCount = el("span", { class: "panel-hint studio-hier-filter-count", text: "" });
+  const hierarchySearch = el("input", {
+    class: "input input--compact studio-hier-search",
+    type: "search",
+    placeholder: "Cari nama / Model ID / grup…",
+    "aria-label": "Cari di hierarchy",
+    autocomplete: "off",
+    spellcheck: "false",
+    "data-hier-filter": "query",
+    oninput: (event: Event) => {
+      hierarchyFilter.query = (event.target as HTMLInputElement).value;
+      refreshHierarchy();
+    },
+  });
+  const hierarchyVisibleOnlyBtn = el("button", {
+    class: "seg studio-hier-filter-btn",
+    type: "button",
+    text: "Visible",
+    title: "Hanya objek visible di viewport",
+    "aria-pressed": "false",
+    "data-hier-filter": "visible-only",
+    onclick: () => {
+      hierarchyFilter.visibleOnly = !hierarchyFilter.visibleOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+    },
+  });
+  const hierarchyLockedOnlyBtn = el("button", {
+    class: "seg studio-hier-filter-btn",
+    type: "button",
+    text: "🔒",
+    title: "Hanya objek terkunci",
+    "aria-pressed": "false",
+    "data-hier-filter": "locked-only",
+    onclick: () => {
+      hierarchyFilter.lockedOnly = !hierarchyFilter.lockedOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+    },
+  });
+  function syncHierarchyFilterButtons(): void {
+    hierarchyVisibleOnlyBtn.classList.toggle("seg--active", hierarchyFilter.visibleOnly);
+    hierarchyVisibleOnlyBtn.setAttribute("aria-pressed", String(hierarchyFilter.visibleOnly));
+    hierarchyLockedOnlyBtn.classList.toggle("seg--active", hierarchyFilter.lockedOnly);
+    hierarchyLockedOnlyBtn.setAttribute("aria-pressed", String(hierarchyFilter.lockedOnly));
+  }
+  const hierarchyFilterBar = el(
+    "div",
+    { class: "studio-hier-filter" },
+    hierarchySearch,
+    hierarchyVisibleOnlyBtn,
+    hierarchyLockedOnlyBtn,
+    hierarchyFilterCount,
+  );
   const inspectorHost = el("div", { class: "studio-inspector" });
   const rightPane = el(
     "aside",
     { class: "studio-pane studio-pane--right" },
     el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Scene Hierarchy" }), sceneLabelEl),
+    hierarchyFilterBar,
     hierarchyHost,
     inspectorHost,
   );
@@ -371,6 +549,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ? { translate: prefs.snapTranslate, rotate: prefs.snapRotate, scale: prefs.snapScale }
       : { translate: null, rotate: null, scale: null };
     studio.setSnap(snap);
+    if (placementEntry) {
+      studio.setPlacementSnap(prefs.snapEnabled && prefs.snapTranslate > 0 ? prefs.snapTranslate : null);
+      refreshPlacementBar();
+    }
   }
 
   function ensureStudio(): Studio3D {
@@ -387,9 +569,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       {
         onSelectionChange(ids: string[]) {
           // Picking in the viewport: keep the doc, the Three selection (gizmo /
-          // outline helpers) and the panels in sync.
-          doc.selection = new Set(ids);
-          studio?.setSelection(ids);
+          // outline helpers) and the panels in sync. Locked items are
+          // unpickable in Studio3D; filter again here so the doc
+          // selection invariant holds whatever the caller sends (P9-1).
+          const selectable = ids.filter((id) => !doc.get(id)?.locked);
+          doc.selection = new Set(selectable);
+          studio?.setSelection(selectable);
+          ids = selectable;
           // Picking in the viewport scrolls the (single) target row into view.
           refreshHierarchy(ids.length === 1 ? ids[0] : null);
           refreshInspector();
@@ -402,9 +588,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           for (const id of ids) {
             const item = doc.get(id);
             const t = studio?.readItemTransform(id);
-            if (item && t) applyTransform(item, t);
+            if (item && t && !item.locked) applyTransform(item, t);
           }
           dirty = true;
+          scheduleAutosave();
           updateInspectorValues();
           refreshStatus();
         },
@@ -414,7 +601,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           for (const id of ids) {
             const item = doc.get(id);
             const prev = before.get(id);
-            if (!item || !prev) continue;
+            if (!item || !prev || item.locked) continue;
             const after = transformOf(item);
             if (!transformEquals(prev, after)) changes.push({ id, before: prev, after });
           }
@@ -423,6 +610,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         },
         onError(message: string) {
           toast(message, "error");
+        },
+        onPlacementMove(hit: PlacementHit | null) {
+          placementHit = hit;
+          refreshPlacementBar();
+        },
+        onPlacementCommit(hit: PlacementHit) {
+          void commitPlacement(hit);
         },
         onMaterialPreviewChange(id: string) {
           // Texture arrival / mapping change: refresh the preview
@@ -439,6 +633,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       (txdEntry: string, textureName: string) => textureImage(txdEntry, textureName),
     );
     studio.setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+    studio.setGridFollow(prefs.gridFollow);
     studio.setAxesVisible(prefs.axesVisible);
     studio.setMode(prefs.mode);
     studio.setSpace(prefs.space);
@@ -484,6 +679,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const history = new History((cmd) => {
     doc.pruneSelection();
     dirty = true;
+    scheduleAutosave();
     if (!liveDragging && cmd.affectsVisuals !== false) {
       if (cmd.affectedIds && cmd.affectedIds.length <= PARTIAL_SYNC_MAX_IDS) {
         syncVisualsPartial(cmd.affectedIds);
@@ -521,13 +717,38 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function libraryRow(entry: LibraryEntry): HTMLElement {
+    const active = placementEntry?.entryName === entry.entryName;
     return el(
       "button",
       {
-        class: "model-row studio-lib-row",
+        class: `model-row studio-lib-row${active ? " studio-lib-row--placing" : ""}`,
         type: "button",
-        title: `Tambah ${entry.entryName} ke scene`,
-        onclick: () => void addEntryToScene(entry),
+        draggable: true,
+        "data-lib-entry": entry.entryName,
+        title:
+          `Klik: mode letak ${entry.entryName} (klik grid/permukaan, R rotasi 15°, Esc batal). ` +
+          "Shift+klik: tambah spiral lama. Seret ke viewport: letak sekali.",
+        onclick: (event: MouseEvent) => {
+          if (event.shiftKey) void addEntryToScene(entry);
+          else if (placementEntry?.entryName === entry.entryName) void cancelPlacement();
+          else void startPlacement(entry);
+        },
+        ondragstart: (event: DragEvent) => {
+          event.dataTransfer?.setData(
+            "application/x-gtoe-library-entry",
+            JSON.stringify(entry),
+          );
+          event.dataTransfer?.setData("text/plain", entry.entryName);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+          void startPlacement(entry);
+        },
+        ondragend: () => {
+          // A cancelled drag (no drop) exits placement; a drop has
+          // already committed and exited in the drop handler.
+          if (placementEntry?.entryName === entry.entryName && placementCount === 0) {
+            void cancelPlacement();
+          }
+        },
       },
       el("span", { class: "model-row-id", text: entry.modelId !== null ? `#${entry.modelId}` : "—" }),
       el(
@@ -645,7 +866,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ];
   }
 
-  function createItemFromEntry(entry: LibraryEntry, position?: [number, number, number]): SceneItem {
+  function createItemFromEntry(
+    entry: LibraryEntry,
+    position?: [number, number, number],
+    rotationZ = 0,
+  ): SceneItem {
     const [x, y, z] = position ?? nextSpawn();
     return {
       instanceId: newInstanceId(),
@@ -658,11 +883,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       z,
       rx: 0,
       ry: 0,
-      rz: 0,
+      rz: rotationZ,
       sx: 1,
       sy: 1,
       sz: 1,
       visible: true,
+      locked: false,
       group: "",
       materials: [],
     };
@@ -678,6 +904,254 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       if (doc.selection.has(item.instanceId)) refreshInspector();
     });
     return item.instanceId;
+  }
+
+  // ------------------------------------------------------ placement (P9-5)
+  function placementSnapStep(): number | null {
+    return prefs.snapEnabled && prefs.snapTranslate > 0 ? prefs.snapTranslate : null;
+  }
+
+  let placementBarText: HTMLElement | null = null;
+  function refreshPlacementBar(): void {
+    if (!placementEntry) {
+      placementBar.hidden = true;
+      placementBarText = null;
+      replace(placementBar);
+      return;
+    }
+    placementBar.hidden = false;
+    const hitText = placementHit
+      ? `${fmtVec(placementHit.point)} · ${placementHit.surface === "object" ? "permukaan objek" : "grid"}` +
+        (placementSnapStep() !== null ? ` · snap ${placementSnapStep()}` : "")
+      : "arahkan kursor ke viewport";
+    const text =
+      `Mode letak: ${placementEntry.entryName} · ${hitText} · rotasi ${placementRotationDeg}°` +
+      (placementCount > 0 ? ` · terletak ${placementCount}` : "");
+    // Pointermove fires constantly: update the text node in place
+    // instead of rebuilding the bar (and its button) every move.
+    if (placementBarText && placementBar.contains(placementBarText)) {
+      placementBarText.textContent = text;
+      return;
+    }
+    placementBarText = el("span", { class: "studio-placement-text", text });
+    replace(
+      placementBar,
+      placementBarText,
+      el("span", {
+        class: "studio-placement-hint",
+        text: "Klik letak (berulang) · R/Shift+R rotasi 15° · Esc selesai",
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Selesai",
+        onclick: () => void cancelPlacement(),
+      }),
+    );
+  }
+
+  async function startPlacement(entry: LibraryEntry): Promise<void> {
+    placementEntry = entry;
+    placementRotationDeg = 0;
+    placementCount = 0;
+    placementHit = null;
+    refreshPlacementBar();
+    renderLibrary();
+    await ensureStudio().setPlacement(entry.entryName, {
+      rotationDeg: 0,
+      snapStep: placementSnapStep(),
+    });
+    if (!disposed && placementEntry?.entryName === entry.entryName) {
+      refreshPlacementBar();
+      refreshStatus();
+    }
+  }
+
+  async function cancelPlacement(): Promise<void> {
+    if (!placementEntry) return;
+    const placed = placementCount;
+    placementEntry = null;
+    placementHit = null;
+    placementCount = 0;
+    refreshPlacementBar();
+    renderLibrary();
+    await ensureStudio().setPlacement(null);
+    // Restore gizmo/selection helpers for the current selection.
+    ensureStudio().setSelection(Array.from(doc.selection));
+    if (placed > 0) toast(`Mode letak selesai: ${placed} objek`, "ok");
+    refreshStatus();
+  }
+
+  async function commitPlacement(hit: PlacementHit): Promise<string | null> {
+    const entry = placementEntry;
+    if (!entry) return null;
+    const item = createItemFromEntry(entry, hit.point, placementRotationDeg);
+    history.execute(new AddItemsCommand(doc, [{ item, index: doc.items.length }]));
+    placementCount += 1;
+    libState.recent = pushRecent(entry);
+    if (libState.tab === "recent") renderLibrary();
+    refreshPlacementBar();
+    void ensureDetails(entry.entryName);
+    return item.instanceId;
+  }
+
+  function rotatePlacement(direction: 1 | -1): void {
+    if (!placementEntry) return;
+    placementRotationDeg = stepPlacementRotation(placementRotationDeg, direction);
+    ensureStudio().setPlacementRotation(placementRotationDeg);
+    refreshPlacementBar();
+  }
+
+  /** Material count of the target model, template first, DB fallback. */
+  async function targetMaterialCount(entryName: string): Promise<number | null> {
+    const s = ensureStudio();
+    await s.ensureTemplate(entryName);
+    const info = s.templateMaterialInfo(entryName);
+    if (info) return info.materialCount;
+    const details = await ensureDetails(entryName);
+    return details?.materialCount ?? null;
+  }
+
+  /**
+   * Replace model for the given items (P9-5): transform/name/group/
+   * visibility preserved, material slots kept only when valid on the
+   * new model (dropped slots reported), locked items refused, one
+   * undo for the whole batch.
+   */
+  async function replaceModelForItems(
+    ids: string[],
+    entry: LibraryEntry,
+    materialCountOverride?: number | null,
+  ): Promise<{ replaced: string[]; droppedSlots: number[]; errors: string[] }> {
+    const items = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined);
+    const materialCount =
+      materialCountOverride !== undefined
+        ? materialCountOverride
+        : await targetMaterialCount(entry.entryName);
+    const changes = [];
+    const droppedSlots: number[] = [];
+    const errors: string[] = [];
+    for (const item of items) {
+      const plan = buildReplaceModelPlan(
+        item,
+        { entryName: entry.entryName, modelId: entry.modelId, modelName: entry.modelName },
+        materialCount,
+      );
+      if (plan.change) {
+        changes.push(plan.change);
+        droppedSlots.push(...plan.droppedSlots);
+      } else if (plan.error) {
+        errors.push(plan.error);
+      }
+    }
+    if (changes.length === 0) {
+      if (errors.length > 0) toast(errors[0], "info");
+      return { replaced: [], droppedSlots, errors };
+    }
+    history.execute(
+      new ReplaceModelCommand(
+        doc,
+        changes,
+        changes.length === 1
+          ? `Ganti model ${items[0]?.instanceName ?? ""} → ${entry.entryName}`
+          : `Ganti model ${changes.length} objek → ${entry.entryName}`,
+      ),
+    );
+    libState.recent = pushRecent(entry);
+    if (libState.tab === "recent") renderLibrary();
+    void ensureDetails(entry.entryName).then(() => refreshInspector());
+    const droppedText =
+      droppedSlots.length > 0
+        ? ` Slot material ${Array.from(new Set(droppedSlots)).sort((a, b) => a - b).join(", ")} dibuang (tidak ada di model baru).`
+        : "";
+    toast(`Model diganti ke ${entry.entryName}.${droppedText}`, droppedSlots.length ? "info" : "ok");
+    return { replaced: changes.map((c) => c.id), droppedSlots, errors };
+  }
+
+  /** Search-and-pick modal for replace model (selection-wide). */
+  function openReplaceModelDialog(): void {
+    const ids = selectedIds();
+    if (ids.length === 0) {
+      toast("Pilih objek dulu untuk ganti model", "info");
+      return;
+    }
+    const resultsHost = el("div", { class: "studio-replace-results" });
+    let timer = 0;
+    const runSearch = async (query: string): Promise<void> => {
+      replace(resultsHost, el("div", { class: "inspector-empty", text: "Mencari katalog…" }));
+      try {
+        const page = await searchLibrary(query, 0, 30);
+        const entries = page.items.map(toLibraryEntry);
+        if (entries.length === 0) {
+          replace(resultsHost, el("div", { class: "inspector-empty", text: "Tidak ada model yang cocok." }));
+          return;
+        }
+        replace(
+          resultsHost,
+          ...entries.map((entry) =>
+            el(
+              "button",
+              {
+                class: "model-row studio-lib-row",
+                type: "button",
+                "data-replace-entry": entry.entryName,
+                title: `Ganti model ${ids.length} objek terpilih menjadi ${entry.entryName}`,
+                onclick: () => {
+                  handle.close();
+                  void replaceModelForItems(ids, entry);
+                },
+              },
+              el("span", { class: "model-row-id", text: entry.modelId !== null ? `#${entry.modelId}` : "—" }),
+              el(
+                "span",
+                { class: "model-row-main" },
+                el("span", { class: "model-row-name", text: entry.modelName || entry.entryName }),
+                el("span", { class: "model-row-sub" }, el("span", { text: truncate(entry.entryName, 30) })),
+              ),
+            ),
+          ),
+        );
+      } catch (error) {
+        replace(
+          resultsHost,
+          el("div", {
+            class: "inspector-empty",
+            text: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    };
+    const search = el("input", {
+      class: "input input--compact",
+      type: "search",
+      placeholder: "Cari Model ID / nama / DFF…",
+      "aria-label": "Cari model pengganti",
+      autocomplete: "off",
+      spellcheck: "false",
+      oninput: (event: Event) => {
+        const query = (event.target as HTMLInputElement).value;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => void runSearch(query), 180);
+      },
+    });
+    const body = el(
+      "div",
+      { class: "studio-replace-dialog" },
+      el("p", {
+        class: "panel-hint",
+        text:
+          `Transform, nama, grup, dan visibility ${ids.length} objek dipertahankan. ` +
+          "Slot material hanya dipertahankan bila ada di model baru; sisanya dilaporkan. " +
+          "Objek terkunci tidak diganti.",
+      }),
+      search,
+      resultsHost,
+    );
+    const handle = openModal({ title: "Ganti Model", body, width: 560 });
+    void runSearch("");
+    window.setTimeout(() => search.focus(), 0);
   }
 
   function ensureDetails(entryName: string): Promise<ModelDetails | null> {
@@ -703,16 +1177,22 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function selectIds(ids: string[], additive = false): void {
+    // P9-1: locked items can never be selected, through any path.
+    const selectable = ids.filter((id) => {
+      const item = doc.get(id);
+      return item !== undefined && !item.locked;
+    });
     if (additive) {
       const next = new Set(doc.selection);
-      for (const id of ids) {
+      for (const id of selectable) {
         if (next.has(id)) next.delete(id);
         else next.add(id);
       }
       doc.selection = next;
     } else {
-      doc.selection = new Set(ids);
+      doc.selection = new Set(selectable);
     }
+    doc.pruneSelection();
     ensureStudio().setSelection(Array.from(doc.selection));
     // A single selection is revealed in the hierarchy (no-op when the row
     // is already visible, e.g. clicked there); multi-selection keeps the
@@ -725,8 +1205,65 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   // ------------------------------------------------------ selection actions
+  /** Toast + true when the item exists and is locked (P9-1 guard). */
+  function lockedToast(item: SceneItem | undefined, action: string): boolean {
+    if (!item?.locked) return false;
+    toast(`"${item.instanceName}" terkunci — buka kunci (🔒) dulu untuk ${action}`, "info");
+    return true;
+  }
+
+  function setLocked(ids: string[], locked: boolean, label?: string): void {
+    const changes = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined && item.locked !== locked)
+      .map((item) => ({ id: item.instanceId, before: item.locked, after: locked }));
+    if (changes.length === 0) return;
+    history.execute(
+      new LockCommand(
+        doc,
+        changes,
+        label ??
+          (changes.length === 1
+            ? `${locked ? "Kunci" : "Buka kunci"} ${doc.get(changes[0].id)?.instanceName ?? ""}`
+            : `${locked ? "Kunci" : "Buka kunci"} ${changes.length} objek`),
+      ),
+    );
+  }
+
+  function toggleLock(id: string): void {
+    const item = doc.get(id);
+    if (!item) return;
+    setLocked([id], !item.locked);
+  }
+
+  function lockSelection(): void {
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast("Tidak ada objek terpilih yang bisa dikunci", "info");
+      return;
+    }
+    setLocked(
+      items.map((item) => item.instanceId),
+      true,
+    );
+    toast(`${items.length} objek dikunci`, "ok");
+  }
+
+  function toggleGroupLock(group: string): void {
+    const members = doc.items.filter((item) => item.group === group);
+    if (members.length === 0) return;
+    const lockAll = members.some((item) => !item.locked);
+    setLocked(
+      members.map((item) => item.instanceId),
+      lockAll,
+      `${lockAll ? "Kunci" : "Buka kunci"} grup ${group} (${members.length} objek)`,
+    );
+  }
+
   function duplicateSelection(): void {
-    const items = doc.selectedItems();
+    // Locked items cannot be duplicated (P9-1); selection already
+    // excludes them, the filter is defence in depth.
+    const items = doc.selectedItems().filter((item) => !item.locked);
     if (items.length === 0) return;
     const base = doc.items.length;
     const cloneIds: string[] = [];
@@ -735,6 +1272,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ...item,
         instanceId: newInstanceId(),
         instanceName: doc.uniqueName(item.instanceName),
+        locked: false,
         x: item.x + 2,
         y: item.y + 2,
         // Deep copy: editing the duplicate's slots must not edit the original.
@@ -753,8 +1291,145 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     toast(`${entries.length} objek diduplikasi`, "ok");
   }
 
+  // ------------------------------------------------------- P9-3 arrange
+  // Align/distribute/mirror run on the selection as ONE TransformCommand
+  // (one undo). Locked items are never in the selection, and the pure
+  // builders in src/studio/arrange.ts also exclude them from the
+  // reference values, so a locked object can never silently become the
+  // align target, a distribute endpoint, or shift the mirror centroid.
+  function applyArrange(result: ArrangeResult, label: string, minUsed: number): boolean {
+    if (result.usedIds.length < minUsed) {
+      toast(`Pilih minimal ${minUsed} objek tidak terkunci`, "info");
+      return false;
+    }
+    if (result.changes.length === 0) {
+      toast("Tidak ada yang berubah", "info");
+      return false;
+    }
+    history.execute(new TransformCommand(doc, result.changes, label));
+    const skipped =
+      result.lockedSkippedIds.length > 0
+        ? ` · ${result.lockedSkippedIds.length} terkunci dilewati`
+        : "";
+    toast(`${label}: ${result.changes.length} objek${skipped}`, "ok");
+    return true;
+  }
+
+  function alignSelection(): void {
+    const axisLabel = arrangeAxis.toUpperCase();
+    const modeLabel = alignMode === "min" ? "minimum" : alignMode === "max" ? "maksimum" : "tengah";
+    applyArrange(
+      buildAlignChanges(doc.selectedItems(), arrangeAxis, alignMode),
+      `Align ${axisLabel} ${modeLabel}`,
+      2,
+    );
+  }
+
+  function distributeSelection(): void {
+    applyArrange(
+      buildDistributeChanges(doc.selectedItems(), arrangeAxis),
+      `Distribute ${arrangeAxis.toUpperCase()}`,
+      3,
+    );
+  }
+
+  function mirrorSelection(): void {
+    applyArrange(
+      buildMirrorChanges(doc.selectedItems(), arrangeAxis),
+      `Mirror ${arrangeAxis.toUpperCase()}`,
+      1,
+    );
+  }
+
+  function parseVec3(raw: string): { x: number; y: number; z: number } | null {
+    const parts = raw.split(",").map((part) => Number(part.trim()));
+    if (parts.length !== 3 || !parts.every((value) => Number.isFinite(value))) return null;
+    return { x: parts[0], y: parts[1], z: parts[2] };
+  }
+
+  /**
+   * Linear array from the selection: count copies per source at
+   * k·offset with composed rotation offset. One AddItemsCommand, so
+   * the whole array is one undo; the copies become the selection.
+   * Materials/group/visibility are cloned from each source (deep copy).
+   */
+  function arraySelectionWith(
+    count: number,
+    offset: { x: number; y: number; z: number },
+    rotationOffset: { rx: number; ry: number; rz: number },
+  ): { ok: boolean; created: number; error: string | null; lockedSkipped: number } {
+    const result = buildArrayCopies(doc.selectedItems(), { count, offset, rotationOffset });
+    if (result.error) {
+      toast(result.error, "error");
+      return { ok: false, created: 0, error: result.error, lockedSkipped: result.lockedSkippedIds.length };
+    }
+    const base = doc.items.length;
+    const cloneIds: string[] = [];
+    const entries: IndexedItem[] = result.copies.map((copy, i) => {
+      const source = doc.get(copy.sourceId) as SceneItem;
+      const clone: SceneItem = {
+        ...source,
+        ...copy.transform,
+        instanceId: newInstanceId(),
+        instanceName: doc.uniqueName(source.instanceName),
+        locked: false,
+        materials: cloneMaterials(source.materials),
+      };
+      cloneIds.push(clone.instanceId);
+      return { item: clone, index: base + i };
+    });
+    history.execute(new AddItemsCommand(doc, entries));
+    doc.selection = new Set(cloneIds);
+    ensureStudio().setSelection(cloneIds);
+    refreshHierarchy(cloneIds.length === 1 ? cloneIds[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(`Array: ${entries.length} salinan dibuat`, "ok");
+    return { ok: true, created: entries.length, error: null, lockedSkipped: result.lockedSkippedIds.length };
+  }
+
+  async function arraySelectionFlow(): Promise<void> {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    if (selected.length === 0) {
+      toast("Pilih objek tidak terkunci untuk array", "info");
+      return;
+    }
+    const countRaw = await promptText({
+      title: "Array Linear",
+      label: "Jumlah salinan per objek (1–500)",
+      value: "5",
+      confirmLabel: "Lanjut",
+      validate: (v) => {
+        const n = Number(v.trim());
+        return Number.isInteger(n) && n >= 1 && n <= 500
+          ? null
+          : "Jumlah harus bilangan bulat 1–500";
+      },
+    });
+    if (countRaw === null) return;
+    const offsetRaw = await promptText({
+      title: "Array Linear",
+      label: "Offset posisi per langkah X,Y,Z (unit GTA)",
+      value: "6,0,0",
+      confirmLabel: "Lanjut",
+      validate: (v) => (parseVec3(v) ? null : "Format: dx,dy,dz (angka)"),
+    });
+    if (offsetRaw === null) return;
+    const rotRaw = await promptText({
+      title: "Array Linear",
+      label: "Offset rotasi per langkah RX,RY,RZ (derajat)",
+      value: "0,0,0",
+      confirmLabel: "Buat Array",
+      validate: (v) => (parseVec3(v) ? null : "Format: drx,dry,drz (angka)"),
+    });
+    if (rotRaw === null) return;
+    const offset = parseVec3(offsetRaw) as { x: number; y: number; z: number };
+    const rot = parseVec3(rotRaw) as { x: number; y: number; z: number };
+    arraySelectionWith(Number(countRaw.trim()), offset, { rx: rot.x, ry: rot.y, rz: rot.z });
+  }
+
   function deleteSelection(): void {
-    const ids = selectedIds();
+    const ids = selectedIds().filter((id) => !doc.get(id)?.locked);
     if (ids.length === 0) return;
     const entries: IndexedItem[] = ids
       .map((id) => ({ item: doc.get(id) as SceneItem, index: doc.indexOf(id) }))
@@ -764,7 +1439,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function groupSelection(): void {
-    const items = doc.selectedItems();
+    const items = doc.selectedItems().filter((item) => !item.locked);
     if (items.length < 2) {
       toast("Pilih minimal 2 objek untuk grup", "info");
       return;
@@ -779,7 +1454,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function ungroupSelection(): void {
-    const items = doc.selectedItems().filter((item) => item.group !== "");
+    const items = doc.selectedItems().filter((item) => item.group !== "" && !item.locked);
     if (items.length === 0) {
       toast("Tidak ada objek bergrup yang dipilih", "info");
       return;
@@ -788,9 +1463,214 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
   }
 
+  // ------------------------------------------------- P9-4 group actions
+  // Every group action is one command (one undo) and skips locked
+  // members, reporting how many were skipped. Select/collapse are
+  // view state and deliberately not undoable.
+  function lockedSkippedNote(count: number): string {
+    return count > 0 ? ` · ${count} terkunci dilewati` : "";
+  }
+
+  function toggleGroupCollapsed(group: string): void {
+    if (collapsedGroups.has(group)) collapsedGroups.delete(group);
+    else collapsedGroups.add(group);
+    refreshHierarchy();
+  }
+
+  function selectGroup(group: string): void {
+    const members = groupMembers(doc.items, group).filter((item) => !item.locked);
+    if (members.length === 0) {
+      toast(`Grup ${group}: tidak ada anggota tidak terkunci untuk dipilih`, "info");
+      return;
+    }
+    selectIds(members.map((item) => item.instanceId));
+  }
+
+  function renameGroup(group: string, rawName: string): boolean {
+    const error = validateGroupRename(doc.items, group, rawName);
+    if (error) {
+      toast(error, "error");
+      return false;
+    }
+    const next = rawName.trim();
+    const { changes, lockedSkippedIds } = buildRenameGroupChanges(doc.items, group, next);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang di-rename`, "info");
+      return false;
+    }
+    if (collapsedGroups.delete(group)) collapsedGroups.add(next);
+    history.execute(
+      new GroupCommand(doc, changes, `Rename grup ${group} → ${next}`),
+    );
+    toast(
+      `Grup ${group} → ${next} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+    return true;
+  }
+
+  async function renameGroupFlow(group: string): Promise<void> {
+    const value = await promptText({
+      title: "Rename Grup",
+      label: `Nama baru untuk grup ${group}`,
+      value: group,
+      confirmLabel: "Rename",
+      validate: (v) => validateGroupRename(doc.items, group, v),
+    });
+    if (value !== null) renameGroup(group, value);
+  }
+
+  function toggleGroupVisibility(group: string): void {
+    const { changes, lockedSkippedIds, after } = buildGroupVisibilityChanges(doc.items, group);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: tidak ada anggota tidak terkunci yang berubah`, "info");
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(
+        doc,
+        changes,
+        `${after ? "Tampilkan" : "Sembunyikan"} grup ${group}`,
+      ),
+    );
+    toast(
+      `Grup ${group} ${after ? "ditampilkan" : "disembunyikan"} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+  }
+
+  function duplicateGroup(group: string): string[] {
+    const members = groupMembers(doc.items, group);
+    const sources = members.filter((item) => !item.locked);
+    if (sources.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang diduplikat`, "info");
+      return [];
+    }
+    const copyName = uniqueGroupCopyName(doc.items, group);
+    const base = doc.items.length;
+    const cloneIds: string[] = [];
+    const entries: IndexedItem[] = sources.map((item, i) => {
+      const clone: SceneItem = {
+        ...item,
+        instanceId: newInstanceId(),
+        instanceName: doc.uniqueName(item.instanceName),
+        locked: false,
+        group: copyName,
+        x: item.x + 2,
+        y: item.y + 2,
+        materials: cloneMaterials(item.materials),
+      };
+      cloneIds.push(clone.instanceId);
+      return { item: clone, index: base + i };
+    });
+    history.execute(new AddItemsCommand(doc, entries));
+    doc.selection = new Set(cloneIds);
+    ensureStudio().setSelection(cloneIds);
+    refreshHierarchy(cloneIds.length === 1 ? cloneIds[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(
+      `Grup ${group} diduplikat → ${copyName} (${entries.length} objek${lockedSkippedNote(members.length - sources.length)})`,
+      "ok",
+    );
+    return cloneIds;
+  }
+
+  function deleteGroup(group: string): void {
+    const members = groupMembers(doc.items, group);
+    const entries: IndexedItem[] = members
+      .filter((item) => !item.locked)
+      .map((item) => ({ item, index: doc.indexOf(item.instanceId) }));
+    if (entries.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang dihapus`, "info");
+      return;
+    }
+    history.execute(new RemoveItemsCommand(doc, entries));
+    toast(
+      `Grup ${group} dihapus (${entries.length} objek${lockedSkippedNote(members.length - entries.length)})`,
+      "ok",
+    );
+  }
+
+  function ungroupGroup(group: string): void {
+    const { changes, lockedSkippedIds } = buildUngroupChanges(doc.items, group);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tetap bergrup`, "info");
+      return;
+    }
+    history.execute(new GroupCommand(doc, changes, `Ungroup ${group}`));
+    toast(
+      `Grup ${group} dilepas (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+  }
+
+  /**
+   * Applies a hierarchy drag result as one ReorderCommand. Selection
+   * is preserved (dragging never selects/deselects); scroll is kept
+   * by refreshHierarchy inside the history listener.
+   */
+  function applyReorder(
+    order: string[],
+    groupChange: { id: string; before: string; after: string } | null,
+    label: string,
+  ): boolean {
+    const beforeOrder = doc.items.map((item) => item.instanceId);
+    const orderChanged = order.some((id, i) => id !== beforeOrder[i]);
+    if (!orderChanged && (!groupChange || groupChange.before === groupChange.after)) {
+      return false;
+    }
+    history.execute(
+      new ReorderCommand(
+        doc,
+        beforeOrder,
+        order,
+        groupChange && groupChange.before !== groupChange.after ? [groupChange] : [],
+        label,
+      ),
+    );
+    return true;
+  }
+
+  function moveItemInHierarchy(
+    draggedId: string,
+    target: { itemId: string } | { group: string },
+    position: DropPosition,
+  ): boolean {
+    const dragged = doc.get(draggedId);
+    if (!dragged || lockedToast(dragged, "memindahkannya di hierarchy")) return false;
+    const result =
+      "itemId" in target
+        ? computeItemDrop(doc.items, draggedId, target.itemId, position)
+        : computeItemDropOnGroup(doc.items, draggedId, target.group);
+    if (!result) return false;
+    return applyReorder(
+      result.order,
+      { id: draggedId, before: dragged.group, after: result.group },
+      `Pindah ${dragged.instanceName} di hierarchy`,
+    );
+  }
+
+  function moveGroupInHierarchy(
+    group: string,
+    target: { group: string } | { itemId: string },
+    position: DropPosition,
+  ): boolean {
+    const result = computeGroupDrop(doc.items, group, target, position);
+    if (!result) return false;
+    if (result.lockedMemberIds.length > 0) {
+      toast(
+        `Grup ${group} tidak bisa dipindah: ${result.lockedMemberIds.length} anggota terkunci tidak boleh ikut bergerak`,
+        "info",
+      );
+      return false;
+    }
+    return applyReorder(result.order, null, `Pindah grup ${group}`);
+  }
+
   function toggleVisibility(id: string): void {
     const item = doc.get(id);
-    if (!item) return;
+    if (!item || lockedToast(item, "mengubah visibility")) return;
     history.execute(
       new VisibilityCommand(
         doc,
@@ -803,7 +1683,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // --------------------------------------------------------------- hierarchy
   async function renameItem(id: string): Promise<void> {
     const item = doc.get(id);
-    if (!item) return;
+    if (!item || lockedToast(item, "rename")) return;
     const value = await promptText({
       title: "Rename Instance",
       label: "Nama instance",
@@ -831,18 +1711,122 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let hierarchyScrollRaf = 0;
   let hierarchyLastClientHeight = 0;
 
+  // P9-4 drag state. The payload lives here (dataTransfer.getData is
+  // unavailable during dragover); dataTransfer only carries a label so
+  // the drag is a real HTML5 drag in WebView2.
+  type HierarchyDrag =
+    | { kind: "item"; id: string }
+    | { kind: "group"; group: string };
+  let hierarchyDrag: HierarchyDrag | null = null;
+  let hierarchyDropMark: HTMLElement | null = null;
+
+  function clearHierarchyDropMark(): void {
+    hierarchyDropMark?.classList.remove(
+      "studio-hier-drop-before",
+      "studio-hier-drop-after",
+      "studio-hier-drop-into",
+    );
+    hierarchyDropMark = null;
+  }
+
+  function markHierarchyDrop(
+    event: DragEvent,
+    position: DropPosition | "into",
+  ): void {
+    const node = event.currentTarget as HTMLElement;
+    if (hierarchyDropMark !== node) clearHierarchyDropMark();
+    node.classList.remove(
+      "studio-hier-drop-before",
+      "studio-hier-drop-after",
+      "studio-hier-drop-into",
+    );
+    node.classList.add(`studio-hier-drop-${position}`);
+    hierarchyDropMark = node;
+  }
+
+  function hierarchyDragPosition(event: DragEvent): DropPosition {
+    const node = event.currentTarget as HTMLElement;
+    const rect = node.getBoundingClientRect();
+    return dropPositionFromOffset(event.clientY - rect.top, rect.height);
+  }
+
+  /** Auto-scroll the virtual list while dragging near its edges. */
+  function hierarchyDragAutoScroll(event: DragEvent): void {
+    const rect = hierarchyHost.getBoundingClientRect();
+    const edge = 28;
+    if (event.clientY < rect.top + edge) hierarchyHost.scrollTop -= 18;
+    else if (event.clientY > rect.bottom - edge) hierarchyHost.scrollTop += 18;
+  }
+
+  function beginHierarchyDrag(drag: HierarchyDrag, event: DragEvent): void {
+    hierarchyDrag = drag;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      try {
+        event.dataTransfer.setData(
+          "text/plain",
+          drag.kind === "item" ? `item:${drag.id}` : `group:${drag.group}`,
+        );
+      } catch {
+        // Internal state above is authoritative either way.
+      }
+    }
+  }
+
+  function endHierarchyDrag(): void {
+    hierarchyDrag = null;
+    clearHierarchyDropMark();
+  }
+
+  function hierarchyDragOver(event: DragEvent, position: DropPosition | "into"): void {
+    if (!hierarchyDrag) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    markHierarchyDrop(event, position);
+    hierarchyDragAutoScroll(event);
+  }
+
   const hierarchyHandlers: HierarchyRowHandlers = {
-    onSelect: (id, additive) => selectIds([id], additive),
+    onSelect: (id, additive) => {
+      // Clicking a locked row changes nothing (and keeps the current
+      // selection); the 🔒 button is the way to unlock it.
+      if (lockedToast(doc.get(id), "memilihnya")) return;
+      selectIds([id], additive);
+    },
     onRename: (id) => void renameItem(id),
     onDuplicate: (id) => {
+      if (lockedToast(doc.get(id), "duplikat")) return;
       selectIds([id]);
       duplicateSelection();
     },
     onDelete: (id) => {
+      if (lockedToast(doc.get(id), "menghapus")) return;
       selectIds([id]);
       deleteSelection();
     },
     onToggleVisibility: (id) => toggleVisibility(id),
+    onToggleLock: (id) => toggleLock(id),
+    onDragStart: (id, event) => {
+      if (doc.get(id)?.locked) {
+        event.preventDefault();
+        return;
+      }
+      beginHierarchyDrag({ kind: "item", id }, event);
+    },
+    onDragOver: (id, event) => {
+      if (hierarchyDrag?.kind === "item" && hierarchyDrag.id === id) return;
+      hierarchyDragOver(event, hierarchyDragPosition(event));
+    },
+    onDrop: (id, event) => {
+      event.preventDefault();
+      const drag = hierarchyDrag;
+      const position = hierarchyDragPosition(event);
+      endHierarchyDrag();
+      if (!drag) return;
+      if (drag.kind === "item") moveItemInHierarchy(drag.id, { itemId: id }, position);
+      else moveGroupInHierarchy(drag.group, { itemId: id }, position);
+    },
+    onDragEnd: () => endHierarchyDrag(),
   };
 
   function hierarchyViewportHeight(): number {
@@ -900,11 +1884,59 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     for (let i = win.start; i < win.end; i += 1) {
       const row = hierarchyList.rows[i];
-      blocks.push(
-        row.kind === "group"
-          ? hierarchyGroupHead(row.group, row.count)
-          : hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
-      );
+      if (row.kind === "group") {
+        const members = groupMembers(doc.items, row.group);
+        const lockedCount = members.filter((item) => item.locked).length;
+        blocks.push(
+          hierarchyGroupHead(
+            row.group,
+            row.count,
+            {
+              state: lockedCount === 0 ? "none" : lockedCount === members.length ? "all" : "some",
+              onToggle: () => toggleGroupLock(row.group),
+            },
+            {
+              collapsed: row.collapsed,
+              anyVisible: members.some((item) => !item.locked && item.visible),
+              onToggleCollapse: () => toggleGroupCollapsed(row.group),
+              onSelectGroup: () => selectGroup(row.group),
+              onRenameGroup: () => void renameGroupFlow(row.group),
+              onToggleVisibility: () => toggleGroupVisibility(row.group),
+              onDuplicateGroup: () => duplicateGroup(row.group),
+              onUngroup: () => ungroupGroup(row.group),
+              onDeleteGroup: () => deleteGroup(row.group),
+              onDragStart: (event) =>
+                beginHierarchyDrag({ kind: "group", group: row.group }, event),
+              onDragOver: (event) => {
+                if (hierarchyDrag?.kind === "group" && hierarchyDrag.group === row.group) return;
+                // Item onto a header joins the group; group onto a
+                // header reorders before/after by pointer half.
+                hierarchyDragOver(
+                  event,
+                  hierarchyDrag?.kind === "item" ? "into" : hierarchyDragPosition(event),
+                );
+              },
+              onDrop: (event) => {
+                event.preventDefault();
+                const drag = hierarchyDrag;
+                const position = hierarchyDragPosition(event);
+                endHierarchyDrag();
+                if (!drag) return;
+                if (drag.kind === "item") {
+                  moveItemInHierarchy(drag.id, { group: row.group }, position);
+                } else {
+                  moveGroupInHierarchy(drag.group, { group: row.group }, position);
+                }
+              },
+              onDragEnd: () => endHierarchyDrag(),
+            },
+          ),
+        );
+      } else {
+        blocks.push(
+          hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
+        );
+      }
     }
     if (win.bottomSpacer > 0) {
       blocks.push(el("div", { class: "studio-tree-spacer", style: `height:${win.bottomSpacer}px` }));
@@ -925,15 +1957,30 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
    * item's row into view (viewport picking / single selection).
    */
   function refreshHierarchy(revealId: string | null = null): void {
-    hierarchyList = buildHierarchyList(doc.items);
-    if (doc.items.length === 0) {
+    // Revealing a single item expands its group (view state) so the
+    // row exists; multi-selection never touches collapse or scroll.
+    if (revealId !== null) {
+      const item = doc.get(revealId);
+      if (item?.group) collapsedGroups.delete(item.group);
+    }
+    hierarchyList = buildHierarchyList(doc.items, hierarchyFilter, collapsedGroups);
+    hierarchyFilterCount.textContent = hierarchyFilterActive(hierarchyFilter)
+      ? `${hierarchyList.filteredCount}/${doc.items.length}`
+      : "";
+    if (doc.items.length === 0 || hierarchyList.rows.length === 0) {
       hierarchyWindowState = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
       replace(
         hierarchyHost,
         el(
           "div",
           { class: "studio-tree-empty" },
-          el("div", { class: "empty-text", text: "Scene kosong. Klik objek di Object Library untuk menambahkan." }),
+          el("div", {
+            class: "empty-text",
+            text:
+              doc.items.length === 0
+                ? "Scene kosong. Klik objek di Object Library untuk menambahkan."
+                : "Tidak ada objek yang cocok dengan filter hierarchy.",
+          }),
         ),
       );
       hierarchyHost.scrollTop = 0;
@@ -984,55 +2031,129 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     return String(rounded === 0 ? 0 : rounded);
   }
 
-  function commitField(id: string, key: keyof TransformValues, input: HTMLInputElement): void {
-    const item = doc.get(id);
-    if (!item) return;
-    const raw = Number(input.value);
-    let value = Number.isFinite(raw) ? raw : item[key];
-    if ((key === "sx" || key === "sy" || key === "sz") && Math.abs(value) < 0.001) {
-      value = 0.001;
-    }
-    const before = transformOf(item);
-    if (almostEqual(before[key], value)) {
-      input.value = roundDisplay(item[key]);
+  /**
+   * P9-2: one inspector field edit across the whole selection (single
+   * selection is the one-item case). Only the edited field is applied;
+   * mixed values in other fields keep each item's own value. Empty or
+   * invalid input is no edit at all, so a mixed "—" field left alone
+   * never overwrites anything. Locked items never change (they cannot
+   * be selected, and the batch builder + TransformCommand skip them
+   * again). The whole batch is one TransformCommand = one undo step.
+   */
+  function commitTransformField(
+    key: keyof TransformValues,
+    input: HTMLInputElement,
+  ): void {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const value = parseTransformInput(input.value);
+    if (selected.length === 0 || value === null) {
+      refreshInspector();
       return;
     }
-    const after: TransformValues = { ...before, [key]: value };
-    history.execute(
-      new TransformCommand(doc, [{ id, before, after }], `Ubah ${key.toUpperCase()} ${item.instanceName}`),
+    const relative = relativePosMode && selected.length > 1 &&
+      (key === "x" || key === "y" || key === "z");
+    const changes = buildBatchTransformChanges(
+      selected,
+      { [key]: value },
+      {
+        relativeKeys: relative ? new Set([key]) : undefined,
+        uniformScale: prefs.uniformScale,
+      },
     );
+    if (changes.length === 0) {
+      refreshInspector();
+      return;
+    }
+    const label =
+      selected.length === 1
+        ? `Ubah ${key.toUpperCase()} ${selected[0].instanceName}`
+        : `${relative ? "Geser Δ" : "Ubah"} ${key.toUpperCase()} ${changes.length} objek`;
+    history.execute(new TransformCommand(doc, changes, label));
   }
 
-  function resetFields(item: SceneItem, keys: (keyof TransformValues)[]): void {
-    const before = transformOf(item);
-    const after: TransformValues = { ...before };
-    for (const key of keys) {
-      after[key] = key.startsWith("s") ? 1 : 0;
-    }
-    if (transformEquals(before, after)) return;
+  /** P9-2 reset one transform part for the selection, one undo step. */
+  function resetTransformPart(part: TransformPart): void {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const changes = buildResetChanges(selected, part);
+    if (changes.length === 0) return;
+    const partLabel = part === "pos" ? "posisi" : part === "rot" ? "rotasi" : "skala";
+    const label =
+      selected.length === 1
+        ? `Reset ${partLabel} ${selected[0].instanceName}`
+        : `Reset ${partLabel} ${changes.length} objek`;
+    history.execute(new TransformCommand(doc, changes, label));
+  }
+
+  /**
+   * P9-2 keyboard nudge: arrows move X/Y, PageUp/PageDown move Z, by
+   * the configured snap translate step (Shift ×10, Alt ×0.1). One
+   * command per press; holding the key merges into one undo step via
+   * mergeKey while the selection is unchanged.
+   */
+  function nudgeSelection(event: KeyboardEvent): boolean {
+    const key = event.key.toLowerCase();
+    if (!isNudgeKey(key)) return false;
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    if (selected.length === 0) return false;
+    const changes = buildNudgeChanges(selected, key, prefs.snapTranslate, {
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+    });
+    if (changes.length === 0) return false;
+    const mergeKey = `nudge:${selected.map((item) => item.instanceId).join(",")}`;
     history.execute(
-      new TransformCommand(doc, [{ id: item.instanceId, before, after }], `Reset ${keys.join("/")} ${item.instanceName}`),
+      new TransformCommand(
+        doc,
+        changes,
+        selected.length === 1
+          ? `Geser ${selected[0].instanceName}`
+          : `Geser ${changes.length} objek`,
+        mergeKey,
+      ),
     );
+    return true;
   }
 
   function updateInspectorValues(): void {
     const selected = doc.selectedItems();
-    if (selected.length !== 1) return;
-    const item = selected[0];
+    if (selected.length === 0) return;
+    if (selected.length === 1) {
+      const item = selected[0];
+      for (const field of TRANSFORM_FIELDS) {
+        const input = inspectorInputs[field.key];
+        if (input && document.activeElement !== input) {
+          input.value = roundDisplay(item[field.key]);
+        }
+      }
+      if (inspectorCurrentLine) {
+        inspectorCurrentLine.textContent = `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`;
+      }
+      return;
+    }
+    // Multi-select: shared fields show the common value, mixed fields
+    // show "—" as placeholder with an empty box (P9-2).
+    const common = commonTransformValues(selected);
     for (const field of TRANSFORM_FIELDS) {
       const input = inspectorInputs[field.key];
-      if (input && document.activeElement !== input) {
-        input.value = roundDisplay(item[field.key]);
-      }
-    }
-    if (inspectorCurrentLine) {
-      inspectorCurrentLine.textContent = `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`;
+      if (!input || document.activeElement === input) continue;
+      const entry = common[field.key];
+      const relativeField =
+        relativePosMode && field.group === "pos";
+      input.value = relativeField || entry.mixed || entry.value === null
+        ? ""
+        : roundDisplay(entry.value);
+      input.placeholder = relativeField ? "Δ" : entry.mixed ? "—" : "";
+      input.classList.toggle("studio-num--mixed", entry.mixed && !relativeField);
     }
   }
 
   // ------------------------------------------ material editor (P7-2/P7-3)
   /** Validates then records a material edit as one undoable command. */
   function commitMaterials(item: SceneItem, next: MaterialSlot[], label: string): void {
+    if (lockedToast(item, "mengubah material")) {
+      refreshInspector();
+      return;
+    }
     const errors = validateMaterials(next);
     if (errors.length > 0) {
       toast(`Material tidak valid: ${errors[0]}`, "error");
@@ -1609,7 +2730,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const source = selected[0];
     const changes = selected
       .slice(1)
-      .filter((item) => !materialsEqual(item.materials, source.materials))
+      .filter((item) => !item.locked && !materialsEqual(item.materials, source.materials))
       .map((item) => ({
         id: item.instanceId,
         before: item.materials,
@@ -1629,11 +2750,128 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     toast(`Material ${source.instanceName} diterapkan ke ${changes.length} objek`, "ok");
   }
 
+  /**
+   * P9-2 transform inspector section, shared by single and multi
+   * selection. Multi: common values show, mixed fields show "—" with
+   * an empty box; editing one field applies only that field to every
+   * selected (unlocked) object as one undo step. Relative Δ mode
+   * (multi only) adds the typed delta to each item's own position.
+   * Uniform-scale lock scales the other axes proportionally.
+   */
+  function buildTransformSection(selected: SceneItem[]): HTMLElement {
+    const multi = selected.length > 1;
+    const common = commonTransformValues(selected);
+    const inputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+    const fieldRows = TRANSFORM_FIELDS.map((field) => {
+      const entry = common[field.key];
+      const relativeField = multi && relativePosMode && field.group === "pos";
+      const mixed = multi && entry.mixed;
+      const input = el("input", {
+        class: `input input--compact studio-num${mixed && !relativeField ? " studio-num--mixed" : ""}`,
+        type: "number",
+        step: field.group === "rot" ? "1" : "0.01",
+        value:
+          relativeField || entry.value === null ? "" : roundDisplay(entry.value),
+        placeholder: relativeField ? "Δ" : mixed ? "—" : "",
+        "aria-label": multi
+          ? `${field.label} ${selected.length} objek${mixed ? " (nilai campuran)" : ""}`
+          : `${field.label} ${selected[0].instanceName}`,
+        "data-transform-field": field.key,
+        title: mixed
+          ? "Nilai campuran — ketik nilai untuk menerapkan ke semua, kosongkan untuk membiarkan"
+          : relativeField
+            ? "Delta relatif: ditambahkan ke posisi masing-masing objek"
+            : "",
+        onchange: () => commitTransformField(field.key, input),
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") input.blur();
+        },
+      });
+      inputs[field.key] = input;
+      return el("label", { class: "studio-field" }, el("span", { text: field.label }), input);
+    });
+    inspectorInputs = inputs;
+
+    const toggleRow = el(
+      "div",
+      { class: "studio-btn-row" },
+      multi
+        ? segButton(
+            relativePosMode ? "Δ Relatif: On" : "Δ Relatif: Off",
+            relativePosMode,
+            "Mode relatif posisi: nilai X/Y/Z ditambahkan sebagai delta ke tiap objek",
+            () => {
+              relativePosMode = !relativePosMode;
+              refreshInspector();
+            },
+          )
+        : null,
+      segButton(
+        prefs.uniformScale ? "Uniform scale: On" : "Uniform scale: Off",
+        prefs.uniformScale,
+        "Kunci proporsi skala: mengubah satu sumbu skala mengubah sumbu lain secara proporsional",
+        () => {
+          prefs.uniformScale = !prefs.uniformScale;
+          savePrefs(prefs);
+          refreshInspector();
+        },
+      ),
+    );
+
+    return el(
+      "section",
+      { class: "inspector-block" },
+      el("h3", {
+        class: "inspector-title",
+        text: multi
+          ? `Transform bersama (${selected.length} objek)`
+          : "Transform (GTA / SA-MP)",
+      }),
+      el("div", { class: "studio-grid-3" }, ...fieldRows),
+      toggleRow,
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset posisi",
+          title: "Posisi ke 0, 0, 0 (satu undo)",
+          onclick: () => resetTransformPart("pos"),
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset rotasi",
+          title: "Rotasi ke 0, 0, 0 (satu undo)",
+          onclick: () => resetTransformPart("rot"),
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset skala",
+          title: "Skala ke 1, 1, 1 (satu undo)",
+          onclick: () => resetTransformPart("scale"),
+        }),
+      ),
+      el("div", {
+        class: "inspector-empty",
+        text:
+          (multi
+            ? "Field “—” = nilai campuran; hanya field yang diubah yang diterapkan ke semua. "
+            : "") +
+          "Rotasi derajat urutan ZXY (SA-MP). Skala hanya preview — tidak diekspor ke Pawn. " +
+          "Nudge: panah = X/Y, PageUp/PageDown = Z, langkah snap (Shift ×10, Alt ×0,1).",
+      }),
+    );
+  }
+
   function refreshInspector(): void {
     inspectorInputs = {};
     inspectorCurrentLine = null;
     const selected = doc.selectedItems();
 
+    if (selected.length <= 1) relativePosMode = false;
     if (selected.length === 0) {
       replace(
         inspectorHost,
@@ -1673,35 +2911,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
               title: "Salin slot material objek terpilih pertama ke semua objek terpilih (satu undo)",
               onclick: applyMaterialsToSelection,
             }),
+            el("button", { class: "btn btn--compact", type: "button", text: "🔒 Kunci semua", title: "Kunci semua objek terpilih (tidak bisa dipilih/diubah/dihapus sampai dibuka)", onclick: lockSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Group", onclick: groupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Ungroup", onclick: ungroupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
+            el("button", { class: "btn btn--compact", type: "button", text: "Ganti model…", title: "Ganti model semua objek terpilih, transform dipertahankan", onclick: openReplaceModelDialog }),
             el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
           ),
         ),
+        buildTransformSection(selected),
       );
       return;
     }
 
     const item = selected[0];
-    const inputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
-    const fieldRows = TRANSFORM_FIELDS.map((field) => {
-      const input = el("input", {
-        class: "input input--compact studio-num",
-        type: "number",
-        step: field.group === "rot" ? "1" : "0.01",
-        value: roundDisplay(item[field.key]),
-        "aria-label": `${field.label} ${item.instanceName}`,
-        onchange: () => commitField(item.instanceId, field.key, input),
-        onkeydown: (event: KeyboardEvent) => {
-          if (event.key === "Enter") input.blur();
-        },
-      });
-      inputs[field.key] = input;
-      return el("label", { class: "studio-field" }, el("span", { text: field.label }), input);
-    });
-    inspectorInputs = inputs;
-
     const headerSection = el(
       "section",
       { class: "inspector-block studio-inspector-head" },
@@ -1717,6 +2940,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "aria-label": "Nama instance",
           onchange: (event: Event) => {
             const input = event.target as HTMLInputElement;
+            if (item.locked) {
+              input.value = item.instanceName;
+              return;
+            }
             const next = input.value.trim();
             if (!next) {
               input.value = item.instanceName;
@@ -1731,38 +2958,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el(
         "div",
         { class: "studio-btn-row" },
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek (tidak bisa dipilih/diubah/dihapus sampai dibuka dari hierarchy)", onclick: () => toggleLock(item.instanceId) }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", onclick: groupSelection }),
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ganti model…", title: "Ganti model, transform dipertahankan; slot material tidak valid dilaporkan", onclick: openReplaceModelDialog }),
         el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
       ),
     );
 
-    const transformSection = el(
-      "section",
-      { class: "inspector-block" },
-      el("h3", { class: "inspector-title", text: "Transform (GTA / SA-MP)" }),
-      el("div", { class: "studio-grid-3" }, ...fieldRows),
-      el(
-        "div",
-        { class: "studio-btn-row" },
-        el("button", {
-          class: "btn btn--ghost btn--compact",
-          type: "button",
-          text: "Reset rotasi",
-          onclick: () => resetFields(item, ["rx", "ry", "rz"]),
-        }),
-        el("button", {
-          class: "btn btn--ghost btn--compact",
-          type: "button",
-          text: "Reset skala",
-          onclick: () => resetFields(item, ["sx", "sy", "sz"]),
-        }),
-      ),
-      el("div", {
-        class: "inspector-empty",
-        text: "Rotasi derajat urutan ZXY (SA-MP). Skala hanya preview — tidak ada padanannya di Pawn.",
-      }),
-    );
+    const transformSection = buildTransformSection(selected);
 
     // Model information: DB metadata first, GLB template stats as fallback.
     const details = detailCache.get(item.entryName);
@@ -1802,6 +3006,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         kv("Dimensions", details?.dimensions ? fmtVec(details.dimensions) : "Unknown"),
         kv("Group", item.group || "—"),
         kv("Visible", item.visible ? "ya" : "tidak"),
+        kv("Locked", item.locked ? "ya 🔒" : "tidak"),
         kv("Original transform", "0.00, 0.00, 0.00 · rot 0.00, 0.00, 0.00 (asset frame, Z-up)"),
         el("div", { class: "inspector-row" }, el("dt", { text: "Current transform" }), currentLine),
       ),
@@ -1820,9 +3025,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   // -------------------------------------------------------------- persistence
   function applySceneDetail(detail: SceneDetail): void {
+    void cancelPlacement();
     doc.replaceAll(detail.objects.map(itemFromRow));
+    collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
+    bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
+    selectedBookmarkName = bookmarks[0]?.name ?? "";
+    resetAutosaveBookkeeping();
     sceneMeta = {
       id: detail.id,
       name: detail.name,
@@ -1848,7 +3058,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sceneMeta = summary;
       sceneName = summary.name;
       dirty = false;
+      resetAutosaveBookkeeping();
       rememberSceneId(summary.id);
+      await persistBookmarks();
       refreshAll();
       toast(`Scene "${summary.name}" tersimpan (${summary.objectCount} objek)`, "ok");
       return true;
@@ -1874,7 +3086,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sceneMeta = saved;
       sceneName = saved.name;
       dirty = false;
+      resetAutosaveBookkeeping();
       rememberSceneId(saved.id);
+      await persistBookmarks();
+      // The never-saved draft is now superseded by this manual save.
+      await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
       refreshAll();
       toast(`Tersimpan sebagai "${saved.name}"`, "ok");
       return true;
@@ -1894,9 +3110,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
       if (!ok) return;
     }
+    if (dirty) {
+      // Explicit discard: the autosave draft of the abandoned work
+      // goes with it, so it is not offered again at next launch.
+      await sceneDraftClear(draftKeyForScene(sceneMeta?.id ?? null)).catch(() => 0);
+    }
+    void cancelPlacement();
     doc.replaceAll([]);
+    collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
+    bookmarks = [];
+    selectedBookmarkName = "";
+    resetAutosaveBookkeeping();
     sceneMeta = null;
     sceneName = "Untitled Scene";
     dirty = false;
@@ -1911,6 +3137,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   async function loadSceneById(id: number): Promise<boolean> {
     try {
+      if (dirty && sceneMeta?.id !== id) {
+        await sceneDraftClear(draftKeyForScene(sceneMeta?.id ?? null)).catch(() => 0);
+      }
       const detail = await sceneLoad(id);
       applySceneDetail(detail);
       toast(`Scene "${detail.name}" dibuka`, "ok");
@@ -1944,6 +3173,293 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       // ignore: start with an empty unsaved scene
     }
     refreshAll();
+  }
+
+  // ------------------------------------------------- P9-6 environment
+  function resetAutosaveBookkeeping(): void {
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+    firstDirtyAt = null;
+    lastChangeAt = null;
+    lastAutosavedAt = null;
+  }
+
+  /**
+   * Schedules an autosave draft write (debounced, max-wait capped).
+   * The draft is separate from the manual save and labelled as such;
+   * it only ever becomes the scene through explicit recovery.
+   */
+  function scheduleAutosave(): void {
+    if (disposed || !prefs.autosaveEnabled) return;
+    const now = Date.now();
+    if (firstDirtyAt === null) firstDirtyAt = now;
+    lastChangeAt = now;
+    window.clearTimeout(autosaveTimer);
+    const delay = autosaveDelayMs({ now, firstDirtyAt, lastChangeAt });
+    autosaveTimer = window.setTimeout(() => {
+      if (
+        autosaveDue({
+          enabled: prefs.autosaveEnabled,
+          dirty,
+          now: Date.now(),
+          firstDirtyAt,
+          lastChangeAt,
+        })
+      ) {
+        void autosaveNow();
+      } else if (dirty && prefs.autosaveEnabled) {
+        scheduleAutosave();
+      }
+    }, delay);
+  }
+
+  async function autosaveNow(force = false): Promise<SceneDraftSummary | null> {
+    if (autosaveInFlight || (!dirty && !force)) return null;
+    autosaveInFlight = true;
+    try {
+      const summary = await sceneDraftSave(
+        sceneMeta?.id ?? null,
+        sceneMeta?.name ?? sceneName,
+        sceneMeta?.updatedAt ?? "",
+        doc.toRows(),
+      );
+      lastAutosavedAt = summary.updatedAt;
+      firstDirtyAt = null;
+      lastChangeAt = null;
+      refreshStatus();
+      return summary;
+    } catch (error) {
+      toast(
+        `Autosave draft gagal: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      return null;
+    } finally {
+      autosaveInFlight = false;
+    }
+  }
+
+  async function persistBookmarks(): Promise<void> {
+    if (!sceneMeta) return;
+    try {
+      bookmarks = await sceneBookmarksSave(sceneMeta.id, bookmarks);
+      if (!bookmarks.some((b) => b.name === selectedBookmarkName)) {
+        selectedBookmarkName = bookmarks[0]?.name ?? "";
+      }
+    } catch (error) {
+      toast(
+        `Bookmark gagal tersimpan: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+    }
+  }
+
+  async function addBookmark(name?: string): Promise<SceneBookmark | null> {
+    const state = ensureStudio().cameraStateGta();
+    const bookmark: SceneBookmark = {
+      id: null,
+      name: uniqueBookmarkName(
+        bookmarks.map((b) => b.name),
+        name?.trim() || defaultBookmarkName(bookmarks.map((b) => b.name)),
+      ),
+      camera: state.camera,
+      target: state.target,
+    };
+    const problem = validateBookmark(bookmark);
+    if (problem) {
+      toast(problem, "error");
+      return null;
+    }
+    bookmarks = [...bookmarks, bookmark];
+    selectedBookmarkName = bookmark.name;
+    await persistBookmarks();
+    refreshToolbar();
+    toast(
+      sceneMeta
+        ? `Bookmark "${bookmark.name}" tersimpan`
+        : `Bookmark "${bookmark.name}" dibuat (tersimpan saat scene disimpan)`,
+      "ok",
+    );
+    return bookmarks.find((b) => b.name === bookmark.name) ?? bookmark;
+  }
+
+  function goBookmark(name: string): boolean {
+    const bookmark = bookmarks.find((b) => b.name === name);
+    if (!bookmark) return false;
+    selectedBookmarkName = bookmark.name;
+    ensureStudio().setCameraStateGta(bookmark.camera, bookmark.target);
+    refreshStatus();
+    return true;
+  }
+
+  async function deleteBookmark(name: string): Promise<boolean> {
+    const before = bookmarks.length;
+    bookmarks = bookmarks.filter((b) => b.name !== name);
+    if (bookmarks.length === before) return false;
+    if (selectedBookmarkName === name) {
+      selectedBookmarkName = bookmarks[0]?.name ?? "";
+    }
+    await persistBookmarks();
+    refreshToolbar();
+    return true;
+  }
+
+  function jumpToPoint(point: GtaVec3): boolean {
+    ensureStudio().jumpToGta(point);
+    jumpFields.x = String(point[0]);
+    jumpFields.y = String(point[1]);
+    jumpFields.z = String(point[2]);
+    refreshStatus();
+    return true;
+  }
+
+  function jumpFromFields(): boolean {
+    // A pasted "x, y, z" in the X field is accepted as a whole.
+    const pasted =
+      jumpFields.y.trim() === "" && jumpFields.z.trim() === ""
+        ? parseJumpCoordinate(jumpFields.x)
+        : null;
+    const point =
+      pasted ?? jumpCoordinateFromFields(jumpFields.x, jumpFields.y, jumpFields.z);
+    if (!point) {
+      toast("Koordinat lompat tidak valid — isi X, Y, Z angka (maks ±20000)", "error");
+      return false;
+    }
+    jumpToPoint(point);
+    toast(`Kamera lompat ke ${fmtVec(point)}`, "ok");
+    return true;
+  }
+
+  /**
+   * Applies a recovered draft as the current document. The manual
+   * save is untouched until Bent explicitly saves; the draft itself
+   * stays until that manual save clears it.
+   */
+  async function recoverDraft(draftKey: string): Promise<boolean> {
+    try {
+      const draft = await sceneDraftLoad(draftKey);
+      if (!draft) return false;
+      void cancelPlacement();
+      if (draft.sceneId !== null) {
+        const detail = await sceneLoad(draft.sceneId);
+        sceneMeta = {
+          id: detail.id,
+          name: detail.name,
+          description: detail.description,
+          objectCount: detail.objectCount,
+          createdAt: detail.createdAt,
+          updatedAt: detail.updatedAt,
+        };
+        sceneName = detail.name;
+        bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
+        rememberSceneId(detail.id);
+      } else {
+        sceneMeta = null;
+        sceneName = draft.sceneName || "Untitled Scene";
+        bookmarks = [];
+      }
+      selectedBookmarkName = bookmarks[0]?.name ?? "";
+      doc.replaceAll(draft.objects.map(itemFromRow));
+      collapsedGroups.clear();
+      doc.selection.clear();
+      history.clear();
+      dirty = true;
+      resetAutosaveBookkeeping();
+      lastAutosavedAt = draft.updatedAt;
+      firstDirtyAt = Date.now();
+      lastChangeAt = Date.now();
+      syncVisuals();
+      ensureStudio().frameSelection();
+      refreshAll();
+      toast(
+        `Draft autosave dipulihkan (${draft.objectCount} objek, ${formatTimestamp(draft.updatedAt)}). ` +
+          "Simpan manual untuk menjadikannya permanen.",
+        "ok",
+      );
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    }
+  }
+
+  /**
+   * Finds drafts worth offering (newer than the manual save they were
+   * based on). With prompt=true the newest one is offered in a modal:
+   * Pulihkan / Buang draft / Nanti. Nothing is applied silently.
+   */
+  async function checkRecovery(
+    prompt = true,
+  ): Promise<SceneDraftSummary[]> {
+    let drafts: SceneDraftSummary[] = [];
+    try {
+      const [listed, scenes] = await Promise.all([sceneDraftList(), sceneList()]);
+      const updatedById = new Map(scenes.map((sc) => [sc.id, sc.updatedAt]));
+      drafts = listed.filter((draft) =>
+        draftIsRecoverable(
+          draft,
+          draft.sceneId !== null ? (updatedById.get(draft.sceneId) ?? null) : null,
+        ),
+      );
+    } catch {
+      return [];
+    }
+    if (!prompt || drafts.length === 0 || disposed) return drafts;
+    const draft = drafts[0];
+    // Identical to what is already open: not a recovery, just clear it.
+    if (draft.sceneId !== null && draft.sceneId === sceneMeta?.id && !dirty) {
+      const loaded = await sceneDraftLoad(draft.draftKey).catch(() => null);
+      if (
+        loaded &&
+        JSON.stringify(loaded.objects) === JSON.stringify(doc.toRows())
+      ) {
+        await sceneDraftClear(draft.draftKey).catch(() => 0);
+        return drafts.slice(1);
+      }
+    }
+    const body = el(
+      "div",
+      { class: "modal-text" },
+      `Draft autosave "${draft.sceneName || "Untitled Scene"}" ditemukan ` +
+        `(${formatNumber(draft.objectCount)} objek, ${formatTimestamp(draft.updatedAt)}). ` +
+        "Draft ini belum tersimpan manual — kemungkinan aplikasi tertutup/crash " +
+        "sebelum sempat menyimpan. Scene tersimpan tidak berubah.",
+    );
+    const handle = openModal({
+      title: "Pulihkan draft autosave?",
+      body,
+      width: 520,
+      actions: [
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: "Nanti",
+          onclick: () => handle.close(),
+        }),
+        el("button", {
+          class: "btn btn--danger",
+          type: "button",
+          text: "Buang draft",
+          onclick: () => {
+            void (async () => {
+              await sceneDraftClear(draft.draftKey).catch(() => 0);
+              handle.close();
+              toast("Draft autosave dibuang", "info");
+            })();
+          },
+        }),
+        el("button", {
+          class: "btn btn--accent",
+          type: "button",
+          text: "Pulihkan draft",
+          onclick: () => {
+            handle.close();
+            void recoverDraft(draft.draftKey);
+          },
+        }),
+      ],
+    });
+    return drafts;
   }
 
   // ----------------------------------------------------------- scene manager
@@ -2121,6 +3637,293 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
 
+  // ------------------------------------------------------------ pawn import
+  interface PawnImportSummary {
+    imported: number;
+    ids: string[];
+    skipped: PawnImportResult["skipped"];
+    warnings: string[];
+    unknownModelIds: number[];
+    lockedRetained: number;
+    materialCalls: number;
+    suggestedExport: PawnImportResult["suggestedExport"];
+  }
+
+  async function importPawnText(
+    text: string,
+    mode: "append" | "replace",
+  ): Promise<PawnImportSummary> {
+    const result = parsePawnImport(text);
+    const warnings = [...result.warnings];
+    const lockedRetained =
+      mode === "replace" ? doc.items.filter((item) => item.locked).length : 0;
+    if (result.objects.length === 0) {
+      return {
+        imported: 0,
+        ids: [],
+        skipped: result.skipped,
+        warnings,
+        unknownModelIds: [],
+        lockedRetained,
+        materialCalls: result.materialCalls,
+        suggestedExport: result.suggestedExport,
+      };
+    }
+
+    // Resolve each distinct Model ID against the local index. A model
+    // that is not in the index is still imported, clearly labelled as
+    // unknown with a placeholder entry, so mapping data is never lost
+    // silently; it can be replaced later with Replace Model (P9-5).
+    const resolved = new Map<number, LibraryEntry | null>();
+    const unknownModelIds: number[] = [];
+    for (const modelId of Array.from(new Set(result.objects.map((o) => o.modelId)))) {
+      try {
+        const page = await searchLibrary(String(modelId), 0, 200);
+        const exact = page.items.filter((item) => item.modelId === modelId);
+        if (exact.length > 0) {
+          resolved.set(modelId, toLibraryEntry(exact[0]));
+          if (exact.length > 1) {
+            warnings.push(
+              `Model ID ${modelId} punya ${exact.length} entry di indeks; memakai ${exact[0].entryName}`,
+            );
+          }
+        } else {
+          resolved.set(modelId, null);
+          unknownModelIds.push(modelId);
+        }
+      } catch (error) {
+        resolved.set(modelId, null);
+        unknownModelIds.push(modelId);
+        warnings.push(
+          `Model ID ${modelId} tidak bisa dicek ke indeks (${error instanceof Error ? error.message : String(error)}); diimpor sebagai tidak dikenal`,
+        );
+      }
+    }
+    if (unknownModelIds.length > 0) {
+      warnings.push(
+        `Model ID tidak dikenal di indeks: ${unknownModelIds.join(", ")} — objek tetap diimpor berlabel "(tidak dikenal)" tanpa preview model`,
+      );
+    }
+    if (lockedRetained > 0) {
+      warnings.push(
+        `${lockedRetained} objek terkunci dipertahankan saat mengganti isi scene (lock tidak bisa dihapus)`,
+      );
+    }
+
+    const taken = new Set(doc.items.map((item) => item.instanceName.toLowerCase()));
+    const uniqueImportedName = (base: string): string => {
+      const stem = base.trim() || "Object";
+      if (!taken.has(stem.toLowerCase())) {
+        taken.add(stem.toLowerCase());
+        return stem;
+      }
+      let n = 2;
+      while (taken.has(`${stem} ${n}`.toLowerCase())) n += 1;
+      const name = `${stem} ${n}`;
+      taken.add(name.toLowerCase());
+      return name;
+    };
+
+    const items: SceneItem[] = result.objects.map((object) => {
+      const entry = resolved.get(object.modelId) ?? null;
+      const modelName = entry
+        ? entry.modelName || entry.entryName.replace(/\.dff$/i, "")
+        : `Model ${object.modelId} (tidak dikenal)`;
+      return {
+        instanceId: newInstanceId(),
+        instanceName: uniqueImportedName(object.instanceName ?? modelName),
+        entryName: entry ? entry.entryName : `unknown-${object.modelId}.dff`,
+        modelId: object.modelId,
+        modelName,
+        x: object.x,
+        y: object.y,
+        z: object.z,
+        rx: object.rx,
+        ry: object.ry,
+        rz: object.rz,
+        sx: 1,
+        sy: 1,
+        sz: 1,
+        visible: true,
+        locked: false,
+        group: object.groupName,
+        materials: cloneMaterials(object.materials),
+      };
+    });
+
+    history.execute(new ImportItemsCommand(doc, items, mode));
+    ensureStudio().frameSelection();
+    return {
+      imported: items.length,
+      ids: items.map((item) => item.instanceId),
+      skipped: result.skipped,
+      warnings,
+      unknownModelIds,
+      lockedRetained,
+      materialCalls: result.materialCalls,
+      suggestedExport: result.suggestedExport,
+    };
+  }
+
+  function openImportDialog(): void {
+    let mode: "append" | "replace" = "append";
+    let parsed: PawnImportResult | null = null;
+    const summary = el("div", { class: "studio-export-summary" });
+    const reportHost = el("div", { class: "studio-export-warnings" });
+    const importButton = el("button", {
+      class: "btn btn--accent",
+      type: "button",
+      text: "Import",
+      disabled: true,
+      "data-pawn-import-confirm": "true",
+    });
+
+    const update = (): void => {
+      parsed = area.value.trim() ? parsePawnImport(area.value) : null;
+      if (!parsed) {
+        summary.textContent = "Tempel kode Pawn atau buka file .pwn untuk melihat pratinjau import.";
+        replace(reportHost);
+        importButton.disabled = true;
+        return;
+      }
+      summary.textContent =
+        `Siap import ${parsed.objects.length} objek · ${parsed.materialCalls} material · ` +
+        `${parsed.skipped.length} baris dilewati · ${parsed.warnings.length} peringatan`;
+      const shownSkipped = parsed.skipped.slice(0, 100);
+      replace(
+        reportHost,
+        ...parsed.warnings.map((w) =>
+          el("div", { class: "studio-warning studio-warning--scale", text: w }),
+        ),
+        ...shownSkipped.map((s) =>
+          el("div", {
+            class: "studio-warning",
+            text: `Baris ${s.line} dilewati: ${s.reason}${s.text ? ` — ${s.text}` : ""}`,
+          }),
+        ),
+        ...(parsed.skipped.length > shownSkipped.length
+          ? [
+              el("div", {
+                class: "studio-warning",
+                text: `…dan ${parsed.skipped.length - shownSkipped.length} baris dilewati lainnya`,
+              }),
+            ]
+          : []),
+      );
+      importButton.disabled = parsed.objects.length === 0;
+    };
+
+    const area = el("textarea", {
+      class: "input studio-import-text",
+      rows: "14",
+      placeholder:
+        "CreateDynamicObject(966, 1500.0, -2593.0, 13.5, 0.0, 0.0, 90.0);\n" +
+        "new obj = CreateObject(...);\nSetObjectMaterial(obj, 0, ...);",
+      "aria-label": "Kode Pawn yang diimpor",
+      spellcheck: "false",
+      "data-pawn-import-text": "true",
+      oninput: update,
+    });
+
+    const fileInput = el("input", {
+      type: "file",
+      accept: ".pwn,.inc,.txt",
+      "aria-label": "Buka file Pawn",
+      "data-pawn-import-file": "true",
+      onchange: () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        void (async () => {
+          try {
+            if (file.size > PAWN_IMPORT_MAX_CHARS) {
+              toast(`File melebihi ${PAWN_IMPORT_MAX_CHARS} byte — import ditolak`, "error");
+              return;
+            }
+            area.value = await file.text();
+            update();
+            toast(`File ${file.name} dimuat ke pratinjau import`, "ok");
+          } catch (error) {
+            toast(error instanceof Error ? error.message : String(error), "error");
+          }
+        })();
+      },
+    });
+
+    const modeSelect = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Mode import",
+        "data-pawn-import-mode": "true",
+        onchange: () => {
+          mode = modeSelect.value === "replace" ? "replace" : "append";
+        },
+      },
+      el("option", { value: "append", text: "Tambah ke scene saat ini" }),
+      el("option", {
+        value: "replace",
+        text: "Ganti isi scene (objek terkunci dipertahankan)",
+      }),
+    );
+
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "Mendukung CreateObject, CreatePlayerObject, CreateDynamicObject, " +
+          "CreateDynamicObjectEx, dan Set…Material/Text yang terhubung handle. " +
+          "Argumen harus literal; baris lain dilaporkan dilewati, tidak ditebak. " +
+          "Model ID yang tidak ada di indeks tetap diimpor berlabel tidak dikenal. " +
+          "Satu import = satu undo.",
+      }),
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("label", { class: "studio-field" }, el("span", { text: "File .pwn" }), fileInput),
+        el("label", { class: "studio-field" }, el("span", { text: "Mode" }), modeSelect),
+      ),
+      area,
+      summary,
+      reportHost,
+    );
+
+    importButton.addEventListener("click", () => {
+      void (async () => {
+        importButton.disabled = true;
+        try {
+          const result = await importPawnText(area.value, mode);
+          if (result.imported === 0) {
+            toast("Tidak ada objek yang bisa diimpor dari kode itu", "error");
+            update();
+            return;
+          }
+          handle.close();
+          toast(
+            `Import Pawn: ${result.imported} objek, ${result.materialCalls} material, ` +
+              `${result.skipped.length} baris dilewati` +
+              (result.unknownModelIds.length
+                ? `, model tidak dikenal: ${result.unknownModelIds.join(", ")}`
+                : ""),
+            "ok",
+          );
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error), "error");
+          update();
+        }
+      })();
+    });
+
+    const actions = [
+      el("button", { class: "btn", type: "button", text: "Batal", onclick: () => handle.close() }),
+      importButton,
+    ];
+    const handle = openModal({ title: "Import Pawn", body, actions, width: 840 });
+    update();
+    window.setTimeout(() => area.focus(), 0);
+  }
+
   // ----------------------------------------------------------- pawn exporter
   function buildExportItems(scope: "all" | "selected"): PawnExportItem[] {
     const source = scope === "selected" ? doc.selectedItems() : doc.items;
@@ -2145,6 +3948,242 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }));
   }
 
+  // ------------------------------------------------- scene validation (P9-9)
+  function buildCheckItems(
+    scope: "all" | "selected",
+    materialCountOverrides?: Record<string, number | null>,
+  ): SceneCheckItem[] {
+    const source = scope === "selected" ? doc.selectedItems() : doc.items;
+    return source.map((item) => {
+      // Material count only when already read (loaded template or
+      // cached details); never fabricated, unknown stays null and the
+      // checker states that honestly for material-carrying items.
+      let materialCount: number | null =
+        studio?.templateMaterialInfo(item.entryName)?.materialCount ??
+        detailCache.get(item.entryName)?.materialCount ??
+        null;
+      if (materialCountOverrides && item.instanceId in materialCountOverrides) {
+        materialCount = materialCountOverrides[item.instanceId];
+      }
+      return {
+        instanceId: item.instanceId,
+        instanceName: item.instanceName,
+        entryName: item.entryName,
+        modelId: item.modelId,
+        modelName: item.modelName,
+        x: item.x,
+        y: item.y,
+        z: item.z,
+        rx: item.rx,
+        ry: item.ry,
+        rz: item.rz,
+        sx: item.sx,
+        sy: item.sy,
+        sz: item.sz,
+        visible: item.visible,
+        locked: item.locked,
+        materials: cloneMaterials(item.materials),
+        materialCount,
+      };
+    });
+  }
+
+  function runSceneCheck(
+    scope: "all" | "selected",
+    target: PawnTarget,
+    skipInvisible: boolean,
+    materialCountOverrides?: Record<string, number | null>,
+  ): SceneCheckResult {
+    return checkScene(buildCheckItems(scope, materialCountOverrides), {
+      target,
+      skipInvisible,
+    });
+  }
+
+  /**
+   * Clicking a scene-check finding goes to its object: unlocked items
+   * are selected (hierarchy reveals a single selection) and framed;
+   * a locked-only finding cannot be selected (P9-1), so the camera
+   * target jumps to it instead and the toast says why.
+   */
+  function gotoSceneIssue(issue: SceneIssue): void {
+    const items = issue.instanceIds
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined);
+    if (items.length === 0) return;
+    const unlocked = items.filter((item) => !item.locked);
+    if (unlocked.length > 0) {
+      selectIds(unlocked.map((item) => item.instanceId));
+      ensureStudio().frameSelection();
+      if (unlocked.length < items.length) {
+        toast(
+          `${items.length - unlocked.length} objek terkunci dalam temuan ini tidak bisa dipilih`,
+          "info",
+        );
+      }
+    } else {
+      const first = items[0];
+      jumpToPoint([first.x, first.y, first.z]);
+      toast(`"${first.instanceName}" terkunci — kamera diarahkan ke posisinya`, "info");
+    }
+  }
+
+  const SCENE_ISSUE_SHOWN_MAX = 100;
+
+  function renderSceneIssues(
+    host: HTMLElement,
+    result: SceneCheckResult,
+    onGoto: (issue: SceneIssue) => void,
+  ): void {
+    const severityLabel = { error: "Error", warning: "Peringatan", info: "Info" } as const;
+    const shown = result.issues.slice(0, SCENE_ISSUE_SHOWN_MAX);
+    replace(
+      host,
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          result.counts.total === 0
+            ? `Pemeriksaan scene: tidak ada masalah (${result.checked} objek dicek, ` +
+              `${result.wouldExport} akan terekspor).`
+            : `Pemeriksaan scene: ${result.counts.error} error · ` +
+              `${result.counts.warning} peringatan · ${result.counts.info} info ` +
+              `(${result.checked} objek dicek, ${result.wouldExport} akan terekspor, ` +
+              `${result.wouldSkip} dilewati). Klik temuan untuk menuju objeknya. ` +
+              "Ekspor tetap boleh dilanjutkan.",
+      }),
+      ...shown.map((issue) =>
+        el("button", {
+          class: `studio-issue studio-issue--${issue.severity}`,
+          type: "button",
+          "data-scene-issue": issue.code,
+          "data-scene-issue-ids": issue.instanceIds.join(","),
+          title:
+            issue.instanceIds.length > 0
+              ? "Klik untuk menuju objek ini"
+              : "Temuan tingkat cakupan ekspor",
+          text: `${severityLabel[issue.severity]}: ${issue.message}`,
+          onclick: () => onGoto(issue),
+        }),
+      ),
+      ...(result.issues.length > shown.length
+        ? [
+            el("div", {
+              class: "studio-warning",
+              text:
+                `…dan ${result.issues.length - shown.length} temuan lain tidak ditampilkan ` +
+                `(batas tampil ${SCENE_ISSUE_SHOWN_MAX}).`,
+            }),
+          ]
+        : []),
+    );
+  }
+
+  function openSceneCheckDialog(): void {
+    if (doc.items.length === 0) {
+      toast("Scene masih kosong — tidak ada yang dicek", "info");
+      return;
+    }
+    const state = {
+      scope: (doc.selection.size > 0 ? "selected" : "all") as "all" | "selected",
+      target: "streamer" as PawnTarget,
+      skipInvisible: true,
+    };
+    const issueHost = el("div", { class: "studio-export-warnings studio-issues" });
+    const update = (): void => {
+      renderSceneIssues(
+        issueHost,
+        runSceneCheck(state.scope, state.target, state.skipInvisible),
+        (issue) => {
+          handle.close();
+          gotoSceneIssue(issue);
+        },
+      );
+    };
+    const select = (
+      label: string,
+      value: string,
+      options: { value: string; label: string }[],
+      onChange: (v: string) => void,
+    ): HTMLElement => {
+      const sel = el(
+        "select",
+        { class: "select select--compact", "aria-label": label },
+        ...options.map((o) =>
+          el("option", { value: o.value, text: o.label, selected: o.value === value }),
+        ),
+      );
+      sel.addEventListener("change", () => {
+        onChange(sel.value);
+        update();
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), sel);
+    };
+    const skipBox = el("input", {
+      type: "checkbox",
+      checked: state.skipInvisible,
+      "aria-label": "Lewati objek tak terlihat (skipInvisible)",
+    });
+    skipBox.addEventListener("change", () => {
+      state.skipInvisible = skipBox.checked;
+      update();
+    });
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el(
+        "div",
+        { class: "studio-grid-2" },
+        select(
+          "Scope",
+          state.scope,
+          [
+            { value: "all", label: "Semua objek scene" },
+            { value: "selected", label: `Objek terpilih (${doc.selection.size})` },
+          ],
+          (v) => {
+            state.scope = v === "selected" ? "selected" : "all";
+          },
+        ),
+        select(
+          "Target fungsi",
+          state.target,
+          (Object.keys(TARGET_LABELS) as PawnTarget[]).map((t) => ({
+            value: t,
+            label: TARGET_LABELS[t],
+          })),
+          (v) => {
+            state.target = v as PawnTarget;
+          },
+        ),
+      ),
+      el(
+        "div",
+        { class: "studio-checks" },
+        el(
+          "label",
+          { class: "studio-check" },
+          skipBox,
+          el("span", { text: "Lewati objek tak terlihat (skipInvisible)" }),
+        ),
+      ),
+      issueHost,
+    );
+    const actions = [
+      el("button", { class: "btn", type: "button", text: "Tutup", onclick: () => handle.close() }),
+      el("button", {
+        class: "btn btn--accent",
+        type: "button",
+        text: "Export Pawn…",
+        onclick: () => {
+          handle.close();
+          openExportDialog();
+        },
+      }),
+    ];
+    const handle = openModal({ title: "Cek Scene", body, actions, width: 840 });
+    update();
+  }
+
   function openExportDialog(): void {
     if (doc.items.length === 0) {
       toast("Scene masih kosong — tidak ada yang diekspor", "info");
@@ -2166,8 +4205,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       streamerDrawDistance: 0,
       areaId: -1,
       priority: 0,
+      // P9-9: skipInvisible exposed in the UI (old open decision);
+      // default true keeps the pre-P9-9 exporter behaviour.
+      skipInvisible: true,
     };
     let lastResult: PawnExportResult | null = null;
+    let lastCheck: SceneCheckResult | null = null;
+    const issueHost = el("div", { class: "studio-export-warnings studio-issues" });
     const preview = el("pre", { class: "pawn-output studio-export-preview" });
     const summary = el("div", { class: "studio-export-summary" });
     const warningHost = el("div", { class: "studio-export-warnings" });
@@ -2188,7 +4232,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         streamerDrawDistance: state.streamerDrawDistance,
         areaId: state.areaId,
         priority: state.priority,
+        skipInvisible: state.skipInvisible,
       };
+      // P9-9 pre-export check: reported, clickable, never blocking.
+      lastCheck = runSceneCheck(state.scope, state.target, state.skipInvisible);
+      renderSceneIssues(issueHost, lastCheck, (issue) => {
+        handle.close();
+        gotoSceneIssue(issue);
+      });
       try {
         lastResult = exportPawn(buildExportItems(state.scope), options);
       } catch (error) {
@@ -2202,7 +4253,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       }
       preview.textContent = lastResult.code;
-      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
+      summary.textContent =
+        `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ` +
+        `${lastResult.warnings.length} peringatan` +
+        (lastCheck && lastCheck.counts.total > 0
+          ? ` · cek scene: ${lastCheck.counts.error} error, ${lastCheck.counts.warning} peringatan, ${lastCheck.counts.info} info (ekspor tetap boleh)`
+          : " · cek scene bersih");
       replace(
         warningHost,
         ...lastResult.skipped.map((s) =>
@@ -2345,6 +4401,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         check("Komentar grup", state.groupComments, (v) => {
           state.groupComments = v;
         }),
+        check("Lewati objek tak terlihat (skipInvisible)", state.skipInvisible, (v) => {
+          state.skipInvisible = v;
+        }),
       ),
       el("div", {
         class: "studio-export-summary",
@@ -2356,6 +4415,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
           "(OnGameModeInit, atau konteks player untuk target player).",
       }),
+      issueHost,
       summary,
       warningHost,
       preview,
@@ -2589,15 +4649,219 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
       el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", title: "Hapus objek terpilih (Delete)", onclick: deleteSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek terpilih (buka dari hierarchy)", onclick: lockSelection }),
       el("span", { class: "studio-toolbar-spacer" }),
       el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", title: "Kelola scene tersimpan", onclick: openSceneManager }),
       el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", title: "Pemeriksaan scene sebelum ekspor (P9-9)", onclick: openSceneCheckDialog }),
       el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
     );
 
-    replace(toolbar, row1, row2, row3);
+    // P9-3 arrangement tools. Align/distribute use item positions
+    // (pivots), not bounding boxes; mirror flips the preview scale sign
+    // on the mirror axis (scale is not exported to Pawn).
+    const axisSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Sumbu penataan",
+        title: "Sumbu GTA untuk align/distribute/mirror",
+        onchange: (event: Event) => {
+          arrangeAxis = (event.target as HTMLSelectElement).value as ArrangeAxis;
+        },
+      },
+      ...(["x", "y", "z"] as ArrangeAxis[]).map((axis) =>
+        el("option", { value: axis, text: axis.toUpperCase(), selected: axis === arrangeAxis }),
+      ),
+    );
+    const alignModeSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Mode align",
+        title: "Target align dari posisi objek tidak terkunci",
+        onchange: (event: Event) => {
+          alignMode = (event.target as HTMLSelectElement).value as AlignMode;
+        },
+      },
+      el("option", { value: "min", text: "Min", selected: alignMode === "min" }),
+      el("option", { value: "center", text: "Tengah", selected: alignMode === "center" }),
+      el("option", { value: "max", text: "Max", selected: alignMode === "max" }),
+    );
+    const row4 = el(
+      "div",
+      { class: "control-row studio-action-row" },
+      el("span", { class: "control-label", text: "Tata" }),
+      axisSel,
+      alignModeSel,
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Align",
+        title: "Ratakan posisi seleksi pada sumbu terpilih (pivot, bukan bounding box)",
+        onclick: alignSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Distribute",
+        title: "Jarak merata di antara dua ujung seleksi pada sumbu terpilih (minimal 3 objek)",
+        onclick: distributeSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Mirror",
+        title:
+          "Cerminkan seleksi terhadap bidang melalui centroid. Skala preview sumbu cermin dibalik tandanya; skala tidak diekspor ke Pawn",
+        onclick: mirrorSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Array…",
+        title: "Salinan linear: jumlah, offset posisi, dan offset rotasi per langkah",
+        onclick: () => void arraySelectionFlow(),
+      }),
+    );
+
+    // P9-6 environment row: camera bookmarks, jump-to-coordinate,
+    // grid follow, autosave draft status. Jump field state lives
+    // outside the DOM so toolbar rebuilds never eat typed values.
+    const bookmarkSel = el(
+      "select",
+      {
+        class: "select select--compact studio-bookmark-select",
+        "aria-label": "Bookmark kamera",
+        title: "Bookmark kamera scene ini",
+        onchange: (event: Event) => {
+          selectedBookmarkName = (event.target as HTMLSelectElement).value;
+        },
+      },
+      ...(bookmarks.length > 0
+        ? bookmarks.map((b) =>
+            el("option", {
+              value: b.name,
+              text: `${b.name} (${fmtVec(b.target, 0)})`,
+              selected: b.name === selectedBookmarkName,
+            }),
+          )
+        : [el("option", { value: "", text: "Belum ada bookmark" })]),
+    );
+    const jumpInput = (label: string, key: "x" | "y" | "z"): HTMLElement => {
+      const input = el("input", {
+        class: "input input--compact studio-snap-num",
+        type: "text",
+        inputmode: "decimal",
+        value: jumpFields[key],
+        placeholder: label,
+        title: `Koordinat GTA ${label} tujuan lompat`,
+        "aria-label": `Koordinat ${label}`,
+        "data-jump-field": key,
+        oninput: (event: Event) => {
+          jumpFields[key] = (event.target as HTMLInputElement).value;
+        },
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") jumpFromFields();
+        },
+      });
+      return el("label", { class: "studio-inline-field" },
+        el("span", { class: "control-label", text: label }), input);
+    };
+    const row5 = el(
+      "div",
+      { class: "control-row studio-action-row" },
+      el("span", { class: "control-label", text: "Area" }),
+      bookmarkSel,
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Ke Bookmark",
+        title: "Pindahkan kamera persis ke bookmark terpilih",
+        disabled: bookmarks.length === 0,
+        onclick: () => {
+          if (!goBookmark(selectedBookmarkName)) {
+            toast("Pilih bookmark dulu", "info");
+          }
+        },
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "+ Bookmark",
+        title: "Simpan posisi + target kamera sekarang sebagai bookmark scene",
+        onclick: () => {
+          void (async () => {
+            const name = await promptText({
+              title: "Bookmark Kamera",
+              label: "Nama area",
+              value: defaultBookmarkName(bookmarks.map((b) => b.name)),
+              confirmLabel: "Simpan Bookmark",
+              validate: (v) => (v.trim() ? null : "Nama tidak boleh kosong"),
+            });
+            if (name !== null) await addBookmark(name);
+          })();
+        },
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Hapus Bookmark",
+        title: "Hapus bookmark terpilih",
+        disabled: bookmarks.length === 0,
+        onclick: () => void deleteBookmark(selectedBookmarkName),
+      }),
+      el("span", { class: "control-label", text: "Lompat" }),
+      jumpInput("X", "x"),
+      jumpInput("Y", "y"),
+      jumpInput("Z", "z"),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Lompat",
+        title: "Pindahkan target kamera ke koordinat GTA X/Y/Z (sudut pandang tetap)",
+        onclick: () => jumpFromFields(),
+      }),
+      segButton(
+        prefs.gridFollow ? "Grid Ikuti Kamera" : "Grid di Origin",
+        prefs.gridFollow,
+        "Grid mengikuti target kamera, ter-snap ke langkah grid",
+        () => {
+          prefs.gridFollow = !prefs.gridFollow;
+          savePrefs(prefs);
+          ensureStudio().setGridFollow(prefs.gridFollow);
+          refreshToolbar();
+        },
+      ),
+      segButton(
+        prefs.autosaveEnabled ? "Autosave On" : "Autosave Off",
+        prefs.autosaveEnabled,
+        "Draft autosave terpisah dari simpan manual; ditawarkan untuk dipulihkan setelah crash",
+        () => {
+          prefs.autosaveEnabled = !prefs.autosaveEnabled;
+          savePrefs(prefs);
+          if (!prefs.autosaveEnabled) {
+            window.clearTimeout(autosaveTimer);
+            autosaveTimer = 0;
+          } else if (dirty) {
+            scheduleAutosave();
+          }
+          refreshToolbar();
+        },
+      ),
+      el("span", {
+        class: "panel-hint",
+        text: lastAutosavedAt
+          ? `draft ${formatTimestamp(lastAutosavedAt)}`
+          : "draft —",
+        title: "Autosave draft terakhir (bukan simpan manual)",
+      }),
+    );
+
+    replace(toolbar, row1, row2, row3, row4, row5);
   }
 
 
@@ -2613,7 +4877,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function refreshStatus(): void {
     const undoPart = history.canUndo() ? ` · undo: ${history.undoLabel()}` : "";
-    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${undoPart}`;
+    const lockedCount = doc.items.filter((item) => item.locked).length;
+    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${lockedCount > 0 ? ` · 🔒 ${formatNumber(lockedCount)}` : ""}${undoPart}`;
 
     const state = dirty
       ? "belum disimpan"
@@ -2629,7 +4894,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         perf += ` · RAM ${formatBytes(memory.usedJSHeapSize)}`;
       }
     }
-    statusCenter.textContent = `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${perf}`;
+    const draftPart =
+      dirty && lastAutosavedAt
+        ? ` · draft autosave ${formatTimestamp(lastAutosavedAt)}`
+        : "";
+    statusCenter.textContent = placementEntry
+      ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
+      : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${draftPart}${perf}`;
     statusRight.textContent = lastExportPath ? `Export: ${lastExportPath}` : "Export: —";
     refreshSceneLabel();
   }
@@ -2658,6 +4929,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     if (isTypingTarget(event.target)) return;
+    if (placementEntry && key === "escape") {
+      event.preventDefault();
+      void cancelPlacement();
+      return;
+    }
+    if (placementEntry && !mod && key === "r") {
+      event.preventDefault();
+      rotatePlacement(event.shiftKey ? -1 : 1);
+      return;
+    }
     if (mod && key === "z" && !event.shiftKey) {
       event.preventDefault();
       history.undo();
@@ -2681,7 +4962,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     if (mod && key === "a") {
       event.preventDefault();
-      selectIds(doc.items.map((item) => item.instanceId));
+      selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
       return;
     }
     if (key === "delete" || key === "backspace") {
@@ -2691,6 +4972,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     if (key === "escape") {
       selectIds([]);
+      return;
+    }
+    // P9-2 nudge. Ctrl/Meta+arrow stays with the OS/browser; Shift and
+    // Alt are the coarse/fine modifiers.
+    if (!mod && isNudgeKey(key)) {
+      if (nudgeSelection(event)) event.preventDefault();
       return;
     }
     if (key === "w") {
@@ -2711,10 +4998,63 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
   window.addEventListener("keydown", onKeyDown);
 
+  // Drag library -> viewport (P9-5): dragover moves the ghost, drop
+  // places once and exits placement. The entry travels in the
+  // DataTransfer so a drop works even without dragstart state.
+  function libraryEntryFromDrag(event: DragEvent): LibraryEntry | null {
+    const raw = event.dataTransfer?.getData("application/x-gtoe-library-entry");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<LibraryEntry>;
+        if (parsed && typeof parsed.entryName === "string" && parsed.entryName) {
+          return {
+            entryName: parsed.entryName,
+            modelId: typeof parsed.modelId === "number" ? parsed.modelId : null,
+            modelName: typeof parsed.modelName === "string" ? parsed.modelName : "",
+            section: typeof parsed.section === "string" ? parsed.section : null,
+            sizeBytes: typeof parsed.sizeBytes === "number" ? parsed.sizeBytes : 0,
+          };
+        }
+      } catch {
+        // fall through to placement state
+      }
+    }
+    return placementEntry;
+  }
+  const onViewportDragOver = (event: DragEvent): void => {
+    if (!placementEntry && !event.dataTransfer?.types.includes("application/x-gtoe-library-entry")) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    ensureStudio().updatePlacementAt(event.clientX, event.clientY);
+  };
+  const onViewportDrop = (event: DragEvent): void => {
+    const entry = libraryEntryFromDrag(event);
+    if (!entry) return;
+    event.preventDefault();
+    // Capture the hit at drop-event time, before any await: starting
+    // placement (drop without a preceding dragstart) re-renders the
+    // library/bar and loads the ghost template, and the camera/layout
+    // may settle meanwhile, so raycasting the stale client coords
+    // afterwards lands offset from where the user actually dropped
+    // (Windows validation: ~0.3 GTA units). Snap is refreshed from
+    // prefs first so a not-yet-started placement cannot use a stale
+    // snap step.
+    const studio = ensureStudio();
+    studio.setPlacementSnap(placementSnapStep());
+    const hit = studio.placementPointAt(event.clientX, event.clientY);
+    void (async () => {
+      if (placementEntry?.entryName !== entry.entryName) await startPlacement(entry);
+      if (hit) await commitPlacement(hit);
+      await cancelPlacement();
+    })();
+  };
+  viewportHost.addEventListener("dragover", onViewportDragOver);
+  viewportHost.addEventListener("drop", onViewportDrop);
+
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
     const item = doc.get(id);
-    if (!item) return false;
+    if (!item || item.locked) return false;
     const before = transformOf(item);
     const after: TransformValues = { ...before, ...patch };
     if (after.sx === 0 || after.sy === 0 || after.sz === 0) return false;
@@ -2737,7 +5077,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       mode: prefs.mode,
       space: prefs.space,
       snap: prefs.snapEnabled,
-      grid: { visible: prefs.gridVisible, size: prefs.gridSize, step: prefs.gridStep },
+      grid: {
+        visible: prefs.gridVisible,
+        size: prefs.gridSize,
+        step: prefs.gridStep,
+        follow: prefs.gridFollow,
+      },
+      bookmarks: bookmarks.map((b) => ({ ...b })),
+      autosave: { enabled: prefs.autosaveEnabled, lastAutosavedAt },
     }),
     items: () => doc.items.map(rowFromItem),
     addObject: async (
@@ -2789,6 +5136,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           sy: 1,
           sz: 1,
           visible: true,
+          locked: false,
           group: "",
           materials: [],
         };
@@ -2799,14 +5147,202 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     },
     select: (ids: string[]) => selectIds(ids),
     transform: (id: string, patch: Partial<TransformValues>) => patchTransform(id, patch, "Debug transform"),
+    // P9-2 advanced transform introspection/control for validation.
+    transformInfo: () => {
+      const selected = doc.selectedItems();
+      const common = commonTransformValues(selected);
+      return {
+        selected: selectedIds(),
+        relativePosMode,
+        uniformScale: prefs.uniformScale,
+        snapTranslate: prefs.snapTranslate,
+        common: Object.fromEntries(
+          Object.entries(common).map(([k, v]) => [k, { mixed: v.mixed, value: v.value }]),
+        ),
+        fields: TRANSFORM_FIELDS.map((field) => {
+          const input = inspectorInputs[field.key];
+          return {
+            key: field.key,
+            value: input ? input.value : null,
+            placeholder: input ? input.placeholder : null,
+            mixed: input ? input.classList.contains("studio-num--mixed") : null,
+          };
+        }),
+      };
+    },
+    setRelativePosMode: (enabled: boolean) => {
+      relativePosMode = enabled && doc.selection.size > 1;
+      refreshInspector();
+      return debugApi.transformInfo();
+    },
+    setUniformScale: (enabled: boolean) => {
+      prefs.uniformScale = enabled;
+      savePrefs(prefs);
+      refreshInspector();
+      return debugApi.transformInfo();
+    },
+    commitTransformField: (key: keyof TransformValues, raw: string) => {
+      const input = inspectorInputs[key];
+      if (!input) return false;
+      input.value = raw;
+      commitTransformField(key, input);
+      return true;
+    },
+    resetTransformPart: (part: TransformPart) => {
+      resetTransformPart(part);
+      return debugApi.transformInfo();
+    },
+    nudge: (key: string, modifiers?: { shiftKey?: boolean; altKey?: boolean }) =>
+      nudgeSelection({
+        key,
+        shiftKey: modifiers?.shiftKey ?? false,
+        altKey: modifiers?.altKey ?? false,
+      } as KeyboardEvent),
     duplicateSelected: () => duplicateSelection(),
+    // P9-5 placement introspection/control for validation.
+    placementInfo: () => ({
+      active: placementEntry !== null,
+      entryName: placementEntry?.entryName ?? null,
+      rotationDeg: placementRotationDeg,
+      placedCount: placementCount,
+      snapStep: placementSnapStep(),
+      hit: placementHit,
+      studio: studio ? studio.placementInfo() : null,
+      barVisible: !placementBar.hidden,
+      barText: placementBar.textContent,
+    }),
+    startPlacement: async (
+      entryName: string,
+      opts?: { modelId?: number | null; modelName?: string },
+    ) => {
+      await startPlacement({
+        entryName,
+        modelId: opts?.modelId ?? null,
+        modelName: opts?.modelName ?? entryName.replace(/\.dff$/i, ""),
+        section: null,
+        sizeBytes: 0,
+      });
+      return debugApi.placementInfo();
+    },
+    cancelPlacement: async () => {
+      await cancelPlacement();
+      return debugApi.placementInfo();
+    },
+    rotatePlacement: (direction: 1 | -1 = 1) => {
+      rotatePlacement(direction);
+      return debugApi.placementInfo();
+    },
+    placementPointAt: (clientX: number, clientY: number) =>
+      studio ? studio.placementPointAt(clientX, clientY) : null,
+    updatePlacementAt: (clientX: number, clientY: number) =>
+      studio ? studio.updatePlacementAt(clientX, clientY) : null,
+    clientPointForGta: (point: [number, number, number]) =>
+      studio ? studio.clientPointForGta(point) : null,
+    setSnap: (enabled: boolean, translate?: number) => {
+      prefs.snapEnabled = enabled;
+      if (translate !== undefined && translate > 0) prefs.snapTranslate = translate;
+      savePrefs(prefs);
+      applySnap();
+      refreshToolbar();
+      return debugApi.placementInfo();
+    },
+    replaceModel: async (
+      ids: string[],
+      entryName: string,
+      opts?: { modelId?: number | null; modelName?: string; materialCount?: number | null },
+    ) =>
+      replaceModelForItems(
+        ids,
+        {
+          entryName,
+          modelId: opts?.modelId ?? null,
+          modelName: opts?.modelName ?? entryName.replace(/\.dff$/i, ""),
+          section: null,
+          sizeBytes: 0,
+        },
+        opts && "materialCount" in opts ? opts.materialCount : undefined,
+      ),
+    openReplaceModelDialog: () => openReplaceModelDialog(),
+    // P9-3 arrangement introspection/control for validation. The
+    // ids-taking variants feed explicit items (including locked ones)
+    // into the pure builders so validation can prove locked items are
+    // excluded from both the changes and the reference values.
+    arrangeInfo: () => ({ axis: arrangeAxis, alignMode, selected: selectedIds() }),
+    setArrangeAxis: (axis: ArrangeAxis) => {
+      arrangeAxis = axis;
+      refreshToolbar();
+      return debugApi.arrangeInfo();
+    },
+    setAlignMode: (mode: AlignMode) => {
+      alignMode = mode;
+      refreshToolbar();
+      return debugApi.arrangeInfo();
+    },
+    alignSelected: () => {
+      alignSelection();
+      return debugApi.arrangeInfo();
+    },
+    distributeSelected: () => {
+      distributeSelection();
+      return debugApi.arrangeInfo();
+    },
+    mirrorSelected: () => {
+      mirrorSelection();
+      return debugApi.arrangeInfo();
+    },
+    arraySelected: (
+      count: number,
+      offset: { x: number; y: number; z: number },
+      rotationOffset?: { rx: number; ry: number; rz: number },
+    ) => arraySelectionWith(count, offset, rotationOffset ?? { rx: 0, ry: 0, rz: 0 }),
+    arrangePreview: (
+      kind: "align" | "distribute" | "mirror" | "array",
+      ids: string[],
+      opts?: {
+        axis?: ArrangeAxis;
+        mode?: AlignMode;
+        count?: number;
+        offset?: { x: number; y: number; z: number };
+        rotationOffset?: { rx: number; ry: number; rz: number };
+      },
+    ) => {
+      const items = ids
+        .map((id) => doc.get(id))
+        .filter((item): item is SceneItem => Boolean(item));
+      const axis = opts?.axis ?? arrangeAxis;
+      if (kind === "array") {
+        const result = buildArrayCopies(items, {
+          count: opts?.count ?? 1,
+          offset: opts?.offset ?? { x: 0, y: 0, z: 0 },
+          rotationOffset: opts?.rotationOffset,
+        });
+        return {
+          copies: result.copies,
+          usedIds: result.usedIds,
+          lockedSkippedIds: result.lockedSkippedIds,
+          error: result.error,
+        };
+      }
+      const result =
+        kind === "align"
+          ? buildAlignChanges(items, axis, opts?.mode ?? alignMode)
+          : kind === "distribute"
+            ? buildDistributeChanges(items, axis)
+            : buildMirrorChanges(items, axis);
+      return {
+        changes: result.changes,
+        usedIds: result.usedIds,
+        lockedSkippedIds: result.lockedSkippedIds,
+        reference: result.reference,
+      };
+    },
     materials: (id: string) => {
       const item = doc.get(id);
       return item ? cloneMaterials(item.materials) : null;
     },
     setMaterials: (id: string, materials: MaterialSlot[]) => {
       const item = doc.get(id);
-      if (!item) return false;
+      if (!item || item.locked) return false;
       const errors = validateMaterials(materials);
       if (errors.length > 0) return false;
       commitMaterials(item, cloneMaterials(materials), `Set material ${item.instanceName}`);
@@ -2817,11 +5353,121 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ungroupSelected: () => ungroupSelection(),
     rename: (id: string, name: string) => {
       const item = doc.get(id);
-      if (!item || !name.trim()) return false;
+      if (!item || item.locked || !name.trim()) return false;
       history.execute(new RenameCommand(doc, id, item.instanceName, name.trim()));
       return true;
     },
     toggleVisible: (id: string) => toggleVisibility(id),
+    toggleLock: (id: string) => toggleLock(id),
+    setLocked: (ids: string[], locked: boolean) => setLocked(ids, locked),
+    lockSelected: () => lockSelection(),
+    toggleGroupLock: (group: string) => toggleGroupLock(group),
+    // P9-4 advanced groups introspection/control for validation.
+    groupInfo: () => ({
+      groups: groupSummaries(doc.items),
+      collapsedGroups: Array.from(collapsedGroups),
+      order: doc.items.map((item) => item.instanceId),
+      selected: selectedIds(),
+    }),
+    renameGroup: (group: string, name: string) => renameGroup(group, name),
+    toggleGroupCollapsed: (group: string) => {
+      toggleGroupCollapsed(group);
+      return debugApi.groupInfo();
+    },
+    setGroupCollapsed: (group: string, collapsed: boolean) => {
+      if (collapsed) collapsedGroups.add(group);
+      else collapsedGroups.delete(group);
+      refreshHierarchy();
+      return debugApi.groupInfo();
+    },
+    selectGroup: (group: string) => {
+      selectGroup(group);
+      return debugApi.groupInfo();
+    },
+    toggleGroupVisibility: (group: string) => toggleGroupVisibility(group),
+    duplicateGroup: (group: string) => duplicateGroup(group),
+    deleteGroup: (group: string) => deleteGroup(group),
+    ungroupGroup: (group: string) => ungroupGroup(group),
+    moveItemInHierarchy: (
+      draggedId: string,
+      target: { itemId: string } | { group: string },
+      position: DropPosition,
+    ) => moveItemInHierarchy(draggedId, target, position),
+    moveGroupInHierarchy: (
+      group: string,
+      target: { group: string } | { itemId: string },
+      position: DropPosition,
+    ) => moveGroupInHierarchy(group, target, position),
+    hierarchyFilter: () => ({ ...hierarchyFilter }),
+    setHierarchyFilter: (patch: Partial<HierarchyFilter>) => {
+      if (patch.query !== undefined) {
+        hierarchyFilter.query = patch.query;
+        hierarchySearch.value = patch.query;
+      }
+      if (patch.visibleOnly !== undefined) hierarchyFilter.visibleOnly = patch.visibleOnly;
+      if (patch.lockedOnly !== undefined) hierarchyFilter.lockedOnly = patch.lockedOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+      return debugApi.hierarchyInfo();
+    },
+    // P9-6 environment introspection/control for validation.
+    environmentInfo: () => ({
+      bookmarks: bookmarks.map((b) => ({ ...b })),
+      selectedBookmarkName,
+      camera: studio ? studio.cameraStateGta() : null,
+      grid: studio ? studio.gridInfo() : null,
+      gridFollow: prefs.gridFollow,
+      autosave: {
+        enabled: prefs.autosaveEnabled,
+        dirty,
+        lastAutosavedAt,
+        draftKey: draftKeyForScene(sceneMeta?.id ?? null),
+      },
+      jumpFields: { ...jumpFields },
+    }),
+    addBookmark: (name?: string) => addBookmark(name),
+    goBookmark: (name: string) => {
+      const ok = goBookmark(name);
+      return { ok, ...debugApi.environmentInfo() };
+    },
+    deleteBookmark: (name: string) => deleteBookmark(name),
+    jumpTo: (x: number, y: number, z: number) => {
+      const point = jumpCoordinateFromFields(String(x), String(y), String(z));
+      if (!point) return { ok: false, ...debugApi.environmentInfo() };
+      jumpToPoint(point);
+      return { ok: true, ...debugApi.environmentInfo() };
+    },
+    jumpToText: (text: string) => {
+      const point = parseJumpCoordinate(text);
+      if (!point) return { ok: false, ...debugApi.environmentInfo() };
+      jumpToPoint(point);
+      return { ok: true, ...debugApi.environmentInfo() };
+    },
+    setGridFollow: (enabled: boolean) => {
+      prefs.gridFollow = enabled;
+      savePrefs(prefs);
+      ensureStudio().setGridFollow(enabled);
+      refreshToolbar();
+      return debugApi.environmentInfo();
+    },
+    setAutosave: (enabled: boolean) => {
+      prefs.autosaveEnabled = enabled;
+      savePrefs(prefs);
+      if (!enabled) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = 0;
+      } else if (dirty) {
+        scheduleAutosave();
+      }
+      refreshToolbar();
+      return debugApi.environmentInfo();
+    },
+    autosaveNow: (force = false) => autosaveNow(force),
+    draftList: () => sceneDraftList(),
+    loadDraft: (draftKey: string) => sceneDraftLoad(draftKey),
+    clearDraft: (draftKey: string) => sceneDraftClear(draftKey),
+    recoverDraft: (draftKey: string) => recoverDraft(draftKey),
+    checkRecovery: (prompt = false) => checkRecovery(prompt),
     undo: () => history.undo(),
     redo: () => history.redo(),
     save: () => saveScene(),
@@ -2832,7 +5478,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         sceneMeta = saved;
         sceneName = saved.name;
         dirty = false;
+        resetAutosaveBookkeeping();
         rememberSceneId(saved.id);
+        await persistBookmarks();
+        await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
         refreshAll();
         return saved;
       } catch (error) {
@@ -2843,7 +5492,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     openScene: (id: number) => loadSceneById(id),
     newScene: () => newSceneFlow(),
     clearScene: () => {
+      void cancelPlacement();
       doc.replaceAll([]);
+      collapsedGroups.clear();
       doc.selection.clear();
       history.clear();
       syncVisuals();
@@ -2889,6 +5540,26 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     listScenes: () => sceneList(),
     deleteScene: (id: number) => sceneDelete(id),
     openExportDialog: () => openExportDialog(),
+    // P9-9 scene validation introspection/control for validation.
+    sceneCheck: (
+      scope: "all" | "selected" = "all",
+      target: PawnTarget = "streamer",
+      skipInvisible = true,
+      materialCountOverrides?: Record<string, number | null>,
+    ) => runSceneCheck(scope, target, skipInvisible, materialCountOverrides),
+    openSceneCheckDialog: () => openSceneCheckDialog(),
+    gotoSceneIssue: (instanceIds: string[]) =>
+      gotoSceneIssue({
+        code: "exact-duplicate",
+        severity: "warning",
+        message: "debug",
+        instanceIds,
+      }),
+    // P9-8 pawn import introspection/control for validation.
+    parsePawnImport: (text: string) => parsePawnImport(text),
+    importPawnText: (text: string, mode: "append" | "replace" = "append") =>
+      importPawnText(text, mode),
+    openImportDialog: () => openImportDialog(),
     frame: () => ensureStudio().frameSelection(),
     templateStats: (entryName: string) => studio?.templateStats(entryName) ?? null,
     templateMaterials: (entryName: string) =>
@@ -2932,6 +5603,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hierarchyInfo: () => ({
       virtualized: hierarchyVirtualized,
       logicalItems: doc.items.length,
+      filteredItems: hierarchyList.filteredCount,
+      filter: { ...hierarchyFilter },
+      lockedCount: doc.items.filter((item) => item.locked).length,
+      collapsedGroups: Array.from(collapsedGroups),
+      groups: groupSummaries(doc.items),
       logicalRows: hierarchyList.rows.length,
       renderedRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
       renderedGroupHeads: hierarchyHost.querySelectorAll(".studio-group-head").length,
@@ -2983,6 +5659,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   void loadLibrary();
   void (async () => {
     await bootstrapScene();
+    // Offer crash-recovery draft explicitly; never applied silently.
+    if (!disposed) await checkRecovery(true);
     // Object handed over from the 3D Explorer ("Tambah ke Mapping Studio").
     const queued = takeQueuedStudioEntry();
     if (queued && !disposed) {
@@ -2995,10 +5673,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     if (disposed) return;
     disposed = true;
     window.removeEventListener("keydown", onKeyDown);
+    viewportHost.removeEventListener("dragover", onViewportDragOver);
+    viewportHost.removeEventListener("drop", onViewportDrop);
     if (hierarchyScrollRaf !== 0) window.cancelAnimationFrame(hierarchyScrollRaf);
     hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);
     window.clearTimeout(libTimer);
+    window.clearTimeout(autosaveTimer);
     if (studio) {
       studio.dispose();
       studio = null;

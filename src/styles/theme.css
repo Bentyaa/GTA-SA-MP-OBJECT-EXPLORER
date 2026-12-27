@@ -1638,6 +1638,10 @@ svg {
   padding: 4px 6px;
   font-size: 11px;
 }
+/* P9-6 environment row: bookmark picker stays compact in the toolbar. */
+.studio-bookmark-select {
+  max-width: 220px;
+}
 .studio-canvas-wrap {
   position: relative;
   flex: 1;
@@ -1686,6 +1690,28 @@ svg {
 }
 
 /* -------------------------------------------------- Mapping Studio: hierarchy */
+/* P9-1 search/filter bar above the virtualized list. */
+.studio-hier-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.studio-hier-search {
+  flex: 1;
+  min-width: 0;
+}
+.studio-hier-filter-btn {
+  flex: none;
+  border: 1px solid var(--line-subtle);
+  padding: 4px 7px;
+}
+.studio-hier-filter-count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
 .studio-hierarchy {
   border-bottom: 1px solid var(--line-subtle);
   max-height: 44%;
@@ -1749,6 +1775,44 @@ svg {
 }
 .studio-eye:hover {
   background: rgba(53, 224, 214, 0.14);
+}
+.studio-eye:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+/* P9-1 lock toggle: always visible so locked state and the unlock
+   path are discoverable without selecting the row. */
+.studio-lock {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.45;
+}
+.studio-lock:hover {
+  background: rgba(255, 196, 64, 0.16);
+  opacity: 1;
+}
+.studio-lock--on {
+  opacity: 1;
+}
+.studio-tree-row--locked {
+  color: var(--text-muted);
+  cursor: default;
+}
+.studio-tree-row--locked .studio-tree-name {
+  opacity: 0.65;
+}
+.studio-mini:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
 }
 .studio-tree-id {
   flex: none;
@@ -1814,6 +1878,56 @@ svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* P9-4 advanced groups: collapse chevron, hover actions, drag marks.
+   Header height stays 26px (HIERARCHY_GROUP_HEIGHT). */
+.studio-group-head {
+  cursor: grab;
+  user-select: none;
+}
+.studio-group-chevron {
+  flex: none;
+  width: 16px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-violet);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0;
+}
+.studio-group-chevron:hover {
+  background: rgba(141, 125, 255, 0.16);
+}
+.studio-group-name[data-hier-action="group-select"] {
+  cursor: pointer;
+}
+.studio-group-name[data-hier-action="group-select"]:hover {
+  text-decoration: underline;
+}
+.studio-group-actions {
+  flex: none;
+  display: none;
+  gap: 2px;
+}
+.studio-group-head:hover .studio-group-actions {
+  display: inline-flex;
+}
+.studio-tree-row[draggable="true"] {
+  cursor: grab;
+}
+.studio-hier-drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent-cyan);
+}
+.studio-hier-drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent-cyan);
+}
+.studio-hier-drop-into {
+  box-shadow: inset 0 0 0 1px var(--accent-cyan);
+  background: rgba(53, 224, 214, 0.12);
+}
 
 /* -------------------------------------------------- Mapping Studio: inspector */
 .studio-inspector {
@@ -1856,6 +1970,15 @@ svg {
   min-width: 0;
   font-family: var(--font-mono);
 }
+/* P9-2 mixed multi-select value ("—" placeholder, empty box). */
+.studio-num--mixed {
+  border-style: dashed;
+}
+.studio-num--mixed::placeholder {
+  text-align: center;
+  opacity: 0.85;
+}
+
 .studio-btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -1981,6 +2104,14 @@ svg {
 .studio-export-preview {
   max-height: 300px;
   margin: 0;
+}
+.studio-import-text {
+  width: 100%;
+  min-height: 220px;
+  margin: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
 }
 
 /* --------------------------------------------------- Mapping Studio: scenes */
@@ -2238,4 +2369,75 @@ svg {
 .collision-toggle input[type="checkbox"] {
   accent-color: var(--accent-cyan);
   margin: 0;
+}
+
+/* P9-5 placement mode */
+.studio-lib-row--placing {
+  outline: 1px solid var(--accent-cyan);
+  outline-offset: -1px;
+}
+.studio-placement-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 7px 12px;
+  border: 1px solid rgba(53, 224, 214, 0.45);
+  border-radius: var(--radius-pill);
+  background: rgba(10, 14, 22, 0.92);
+  color: #d6fffb;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.studio-placement-bar[hidden] {
+  display: none;
+}
+.studio-placement-hint {
+  opacity: 0.75;
+}
+.studio-replace-results {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+/* P9-9 scene-check findings: clickable rows that jump to the object. */
+.studio-issues {
+  max-height: 180px;
+}
+.studio-issue {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 196, 107, 0.3);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 196, 107, 0.08);
+  color: #ffe0b0;
+  font-size: 11px;
+  word-break: break-word;
+  cursor: pointer;
+}
+.studio-issue:hover {
+  filter: brightness(1.25);
+}
+.studio-issue--error {
+  border-color: rgba(255, 107, 107, 0.45);
+  background: rgba(255, 107, 107, 0.1);
+  color: #ffc9c9;
+}
+.studio-issue--info {
+  border-color: rgba(141, 125, 255, 0.32);
+  background: rgba(141, 125, 255, 0.1);
+  color: #d6d0ff;
 }

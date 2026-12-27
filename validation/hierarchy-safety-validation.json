@@ -1,0 +1,53 @@
+{
+  "generatedAt": "2026-12-27T21:30:15.535Z",
+  "entry": "bistrobar.dff",
+  "count": 5000,
+  "modelId": null,
+  "method": "CDP WebView2: lock menolak select/transform/rename/visibility/material/duplicate/delete, undo/redo lock, lock grup, filter hierarchy, simpan-muat locked (scene uji dihapus), filter scene besar tetap virtual. Scene studio dibersihkan, tidak ada scene pengguna disimpan.",
+  "checks": {
+    "lockDeselects": true,
+    "lockedNotSelectable": true,
+    "lockedTransformRefused": true,
+    "lockedRenameRefused": true,
+    "lockedVisibilityRefused": true,
+    "lockedMaterialRefused": true,
+    "lockedDuplicateDeleteRefused": true,
+    "lockedRowRendered": true,
+    "lockedRowClickKeepsSelection": true,
+    "toggleLockLocks": true,
+    "undoLockRestoresSelection": true,
+    "redoLockRelocks": true,
+    "groupCreated": true,
+    "groupLockAll": true,
+    "groupUnlockAll": true,
+    "filterByName": true,
+    "filterLockedOnly": true,
+    "filterVisibleOnly": true,
+    "filterNoMatch": true,
+    "filterCleared": true,
+    "saveAsOk": true,
+    "reloadLockedPreserved": true,
+    "bigLockedOnly": true,
+    "bigQueryVirtual": true,
+    "bigScrollSurvivesMultiSelect": true
+  },
+  "notes": [
+    "grup Group 1: c.locked=true e.locked=true terpilih=0",
+    "cek ekspor dilewati: --model-id tidak diberikan",
+    "scene uji 63 dihapus lagi"
+  ],
+  "measurements": {
+    "count": 5000,
+    "expectedLocked": 50,
+    "filterMs": 9.800000000745058,
+    "renderMs": 3.099999997764826,
+    "renderedRows": 19,
+    "renderedElements": 173
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\hierarchy-safety.png",
+    "bytes": 620850
+  },
+  "failureCount": 0,
+  "failures": []
+}

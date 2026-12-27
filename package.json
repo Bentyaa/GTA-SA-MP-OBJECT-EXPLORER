@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -38,7 +38,21 @@
     "test:rust-linux": "node scripts/cargo-test-linux.mjs",
     "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs",
     "benchmark:windows": "node scripts/benchmark-windows.mjs",
-    "validate:multi-geometry": "node scripts/validate-multi-geometry.mjs"
+    "validate:multi-geometry": "node scripts/validate-multi-geometry.mjs",
+    "validate:hierarchy-safety": "node scripts/validate-hierarchy-safety.mjs",
+    "test:transform": "node scripts/test-transform.mjs",
+    "validate:advanced-transform": "node scripts/validate-advanced-transform.mjs",
+    "test:arrange": "node scripts/test-arrange.mjs",
+    "validate:arrangement": "node scripts/validate-arrangement.mjs",
+    "validate:advanced-groups": "node scripts/validate-advanced-groups.mjs",
+    "test:placement": "node scripts/test-placement.mjs",
+    "validate:placement": "node scripts/validate-placement.mjs",
+    "test:environment": "node scripts/test-environment.mjs",
+    "validate:environment": "node scripts/validate-environment.mjs",
+    "test:pawn-import": "node scripts/test-pawn-import.mjs",
+    "validate:pawn-import": "node scripts/validate-pawn-import.mjs",
+    "test:scene-check": "node scripts/test-scene-check.mjs",
+    "validate:scene-check": "node scripts/validate-scene-check.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

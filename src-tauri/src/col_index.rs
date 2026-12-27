@@ -2088,7 +2088,6 @@ mod tests {
         .unwrap();
 
         let version = crate::db::migrations::apply(&mut conn).expect("upgrade");
-        assert_eq!(version, 13);
         assert_eq!(version, crate::db::migrations::LATEST_VERSION);
         // Old rows intact, new columns default empty, index starts empty
         // (backfill is explicit, never a silent migration side effect).

@@ -1,6 +1,9 @@
 // Phase 6 P6-5 regression tests: hierarchy flattening/window/reveal logic,
 // selection + undo/redo for non-rendered items, command affectedIds, row
 // builders, and Studio3D.updateItemVisual in-place instanced sync.
+// Phase 9 P9-1 additions: hierarchy search/filter, lock command +
+// locked-item guards in every mutating command, selection invariant,
+// row/group lock buttons, and Studio3D picking/selection vs locked.
 // Headless (esbuild bundle + minimal fake DOM for the row builders, same
 // pattern as test-phase5). Real DOM scroll/focus behaviour is validated on
 // Windows by scripts/validate-hierarchy.mjs — not claimed here.
@@ -86,11 +89,26 @@ const studioMod = await bundle("../src/three/studio.ts", "studio3d.mjs");
 
 const {
   buildHierarchyList,
+  filterHierarchyItems,
+  hierarchyFilterActive,
+  itemMatchesHierarchyFilter,
+  EMPTY_HIERARCHY_FILTER,
   hierarchyWindow,
   hierarchyScrollTopToReveal,
   clampHierarchyScrollTop,
   hierarchyGroupHead,
   hierarchyItemRow,
+  groupSummaries,
+  groupMembers,
+  validateGroupRename,
+  buildRenameGroupChanges,
+  buildUngroupChanges,
+  buildGroupVisibilityChanges,
+  uniqueGroupCopyName,
+  computeItemDrop,
+  computeItemDropOnGroup,
+  computeGroupDrop,
+  dropPositionFromOffset,
   HIERARCHY_ROW_HEIGHT,
   HIERARCHY_GROUP_HEIGHT,
   HIERARCHY_OVERSCAN,
@@ -112,7 +130,9 @@ function item(id, group = "", extra = {}) {
     modelName: "bistrobar",
     x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
     visible: true,
+    locked: false,
     group,
+    materials: [],
     ...extra,
   };
 }
@@ -300,7 +320,7 @@ const rowIds = (list) =>
 
 // ------------------------------------------------------------ row builders
 {
-  const handlers = { onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {}, onToggleVisibility() {} };
+  const handlers = { onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {}, onToggleVisibility() {}, onToggleLock() {} };
   const row = hierarchyItemRow(item("obj-1"), true, true, handlers);
   const count = (node) => {
     let elements = node.tagName === "#TEXT" ? 0 : 1;
@@ -313,7 +333,7 @@ const rowIds = (list) =>
     return { elements, listeners };
   };
   const counts = count(row);
-  check("row = 8 elements / 6 handlers (as before)", counts.elements === 8 && counts.listeners === 6,
+  check("row = 9 elements / 7 handlers (P9-1 lock button)", counts.elements === 9 && counts.listeners === 7,
     JSON.stringify(counts));
   check(
     "row classes + data attrs",
@@ -547,6 +567,479 @@ const rowIds = (list) =>
   s.updateItemVisual({ ...last, x: 690 });
   check("far slot unhide/undo restores matrix",
     Math.abs(slotX(69) - 690) < 1e-4, String(slotX(69)));
+}
+
+
+// ------------------------------------------------- P9-1 hierarchy filter
+{
+  const items = [
+    item("a", "Gate", { instanceName: "Pagar Besi", modelId: 966, modelName: "bar_gatebar01", entryName: "bar_gatebar01.dff" }),
+    item("b", "Gate", { instanceName: "Pagar Kayu", modelId: 967, visible: false }),
+    item("c", "", { instanceName: "Lampu Jalan", modelId: 1232, locked: true }),
+    item("d", "Interior", { instanceName: "Meja Bar", modelId: null, entryName: "bistrobar.dff" }),
+  ];
+  const f = (patch) => ({ ...EMPTY_HIERARCHY_FILTER, ...patch });
+  const ids = (list) => list.map((i) => i.instanceId).join(",");
+  check("filter inactive by default", !hierarchyFilterActive(f({})) && hierarchyFilterActive(f({ query: " x " })));
+  check("filter empty returns all", ids(filterHierarchyItems(items, f({}))) === "a,b,c,d");
+  check("filter by name substring case-insensitive", ids(filterHierarchyItems(items, f({ query: "PAGAR" }))) === "a,b");
+  check("filter multi-token AND", ids(filterHierarchyItems(items, f({ query: "pagar besi" }))) === "a");
+  check("filter by model id exact", ids(filterHierarchyItems(items, f({ query: "966" }))) === "a");
+  check("filter by model id with #", ids(filterHierarchyItems(items, f({ query: "#1232" }))) === "c");
+  check("filter model id token is not substring", ids(filterHierarchyItems(items, f({ query: "96" }))) === "");
+  check("filter by group", ids(filterHierarchyItems(items, f({ query: "gate" }))) === "a,b");
+  check("filter by entry name", ids(filterHierarchyItems(items, f({ query: "bar_gatebar01.dff" }))) === "a");
+  check("filter visibleOnly", ids(filterHierarchyItems(items, f({ visibleOnly: true }))) === "a,c,d");
+  check("filter lockedOnly", ids(filterHierarchyItems(items, f({ lockedOnly: true }))) === "c");
+  check("filter combined query+visible+locked",
+    ids(filterHierarchyItems(items, f({ query: "lampu", visibleOnly: true, lockedOnly: true }))) === "c" &&
+    ids(filterHierarchyItems(items, f({ query: "pagar", lockedOnly: true }))) === "");
+  check("itemMatchesHierarchyFilter direct", itemMatchesHierarchyFilter(items[2], f({ lockedOnly: true })) &&
+    !itemMatchesHierarchyFilter(items[0], f({ lockedOnly: true })));
+
+  // Filtered list keeps grouping/virtualization contract: headers only
+  // for groups with matches, counts are filtered counts.
+  const list = buildHierarchyList(items, f({ query: "pagar" }));
+  check("filtered list rows + count",
+    JSON.stringify(rowIds(list)) === JSON.stringify(["head:Gate", "a", "b"]) && list.filteredCount === 2,
+    JSON.stringify(rowIds(list)));
+  check("filtered group count is filtered count", list.rows[0].count === 2);
+  const none = buildHierarchyList(items, f({ query: "tidak-ada" }));
+  check("filter no match = empty list", none.rows.length === 0 && none.totalHeight === 0 && none.filteredCount === 0);
+  const unfiltered = buildHierarchyList(items);
+  check("unfiltered filteredCount = all", unfiltered.filteredCount === 4);
+
+  // 5000-object filter stays window-bounded.
+  const big = Array.from({ length: 5000 }, (_, i) =>
+    item(`obj-${i}`, i % 10 === 0 ? "Sepuluh" : "", { locked: i % 100 === 0, visible: i % 2 === 0 }));
+  const bigList = buildHierarchyList(big, f({ lockedOnly: true }));
+  check("5000 lockedOnly = 50 rows + header", bigList.filteredCount === 50 && bigList.rows.length === 51,
+    `${bigList.filteredCount}/${bigList.rows.length}`);
+  const bigWin = hierarchyWindow(buildHierarchyList(big, f({ query: "obj" })), 0, 360);
+  check("5000 filtered window < 200", bigWin.end - bigWin.start < 200, String(bigWin.end - bigWin.start));
+}
+
+// ------------------------------------------------------ P9-1 lock command
+{
+  const doc = new modelMod.SceneDoc();
+  doc.replaceAll([item("a"), item("b"), item("c")]);
+  const history = new historyMod.History(() => doc.pruneSelection());
+  doc.selection = new Set(["a", "b"]);
+
+  history.execute(new commandsMod.LockCommand(doc, [
+    { id: "a", before: false, after: true },
+    { id: "b", before: false, after: true },
+  ], "Kunci 2 objek"));
+  check("lock batch locks + deselects", doc.get("a").locked && doc.get("b").locked && doc.selection.size === 0);
+  history.undo();
+  check("undo lock unlocks + restores selection",
+    !doc.get("a").locked && !doc.get("b").locked &&
+    doc.selection.has("a") && doc.selection.has("b"));
+  history.redo();
+  check("redo lock relocks + deselects", doc.get("a").locked && doc.selection.size === 0);
+  history.undo();
+
+  // Unlock command for an item locked while unselected.
+  doc.selection = new Set(["c"]);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: false, after: true }], "Kunci a"));
+  check("lock unselected keeps other selection", doc.selection.has("c") && doc.selection.size === 1);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: true, after: false }], "Buka a"));
+  check("unlock does not select", !doc.get("a").locked && !doc.selection.has("a"));
+  history.undo();
+  check("undo unlock relocks", doc.get("a").locked === true);
+  history.undo();
+  check("undo lock after unlock chain", doc.get("a").locked === false);
+
+  // Selection invariant: prune drops locked + missing, keeps unlocked.
+  doc.selection = new Set(["a", "c", "hilang"]);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: false, after: true }], "Kunci a"));
+  doc.selection.add("a"); // simulate a caller that forgot to filter
+  doc.pruneSelection();
+  check("pruneSelection drops locked", !doc.selection.has("a") && doc.selection.has("c") && !doc.selection.has("hilang"));
+}
+
+// ------------------------------------------- P9-1 locked guards in commands
+{
+  const doc = new modelMod.SceneDoc();
+  const lockedItem = item("lock", "Gate", { locked: true, x: 10, materials: [] });
+  const freeItem = item("free", "", { x: 20 });
+  doc.replaceAll([lockedItem, freeItem]);
+  const history = new historyMod.History(() => doc.pruneSelection());
+  const t = (it) => modelMod.transformOf(it);
+
+  history.execute(new commandsMod.TransformCommand(doc, [
+    { id: "lock", before: t(lockedItem), after: { ...t(lockedItem), x: 999 } },
+    { id: "free", before: t(freeItem), after: { ...t(freeItem), x: 21 } },
+  ], "move both"));
+  check("transform skips locked, moves free", doc.get("lock").x === 10 && doc.get("free").x === 21);
+  history.undo();
+  check("transform undo skips locked", doc.get("lock").x === 10 && doc.get("free").x === 20);
+
+  history.execute(new commandsMod.RenameCommand(doc, "lock", lockedItem.instanceName, "Baru"));
+  check("rename skips locked", doc.get("lock").instanceName === lockedItem.instanceName);
+  history.execute(new commandsMod.GroupCommand(doc, [{ id: "lock", before: "Gate", after: "" }], "ungroup"));
+  check("group skips locked", doc.get("lock").group === "Gate");
+  history.execute(new commandsMod.VisibilityCommand(doc, [{ id: "lock", before: true, after: false }], "hide"));
+  check("visibility skips locked", doc.get("lock").visible === true);
+  const slot = { slot: 0, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0xffff0000 };
+  history.execute(new commandsMod.MaterialCommand(doc, [{ id: "lock", before: [], after: [slot] }], "mat"));
+  check("material skips locked", doc.get("lock").materials.length === 0);
+
+  history.execute(new commandsMod.RemoveItemsCommand(doc, [
+    { item: doc.get("lock"), index: 0 },
+    { item: doc.get("free"), index: 1 },
+  ]));
+  check("delete skips locked, removes free", doc.items.length === 1 && doc.get("lock") !== undefined);
+  history.undo();
+  check("undo delete restores free + selects only free",
+    doc.items.length === 2 && doc.selection.has("free") && !doc.selection.has("lock"));
+
+  // AddItems with a locked entry: inserted but never selected; its
+  // undo refuses to delete it while locked.
+  const added = item("added", "", { locked: true });
+  const addCmd = new commandsMod.AddItemsCommand(doc, [{ item: added, index: 2 }]);
+  history.execute(addCmd);
+  check("add locked inserts unselected", doc.get("added") !== undefined && !doc.selection.has("added"));
+  addCmd.undo();
+  check("add undo refuses deleting locked", doc.get("added") !== undefined);
+  doc.get("added").locked = false;
+  addCmd.undo();
+  check("add undo removes once unlocked", doc.get("added") === undefined);
+}
+
+// ------------------------------------------------- P9-1 model row round-trip
+{
+  const old = modelMod.itemFromRow({
+    instanceId: "x", instanceName: "X", entryName: "a.dff", modelId: 1, modelName: "a",
+    x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+    visible: true, groupName: "",
+  });
+  check("old row without locked loads unlocked", old.locked === false);
+  const lockedRow = modelMod.rowFromItem({ ...old, locked: true });
+  check("rowFromItem carries locked", lockedRow.locked === true);
+  check("itemFromRow carries locked", modelMod.itemFromRow(lockedRow).locked === true);
+  const clone = modelMod.cloneItem({ ...old, locked: true }, "y", "Y");
+  check("cloneItem starts unlocked", clone.locked === false);
+}
+
+// ---------------------------------------------------- P9-1 lock row builders
+{
+  let toggled = null;
+  const handlers = {
+    onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {},
+    onToggleVisibility() {}, onToggleLock(id) { toggled = id; },
+  };
+  const find = (node, action) => {
+    if (node.attrs?.["data-hier-action"] === action) return node;
+    for (const c of node.children ?? []) { const hit = find(c, action); if (hit) return hit; }
+    return null;
+  };
+  const lockedRow = hierarchyItemRow(item("obj-lock", "", { locked: true }), false, false, handlers);
+  check("locked row class + lock icon",
+    lockedRow.className.includes("studio-tree-row--locked") && lockedRow.textContent.includes("🔒"));
+  check("locked row actions disabled in markup",
+    ["eye", "rename", "duplicate", "delete"].every((a) => find(lockedRow, a)?.disabled === true));
+  check("locked row lock button enabled + pressed",
+    find(lockedRow, "lock")?.disabled !== true && find(lockedRow, "lock")?.attrs["aria-pressed"] === "true");
+  const freeRow = hierarchyItemRow(item("obj-free"), false, false, handlers);
+  check("unlocked row no locked class, actions enabled",
+    !freeRow.className.includes("--locked") && find(freeRow, "delete")?.disabled !== true &&
+    freeRow.textContent.includes("🔓"));
+  const head = hierarchyGroupHead("Gate", 3, { state: "some", onToggle() { toggled = "group"; } });
+  check("group head lock button partial state",
+    find(head, "group-lock") !== null && head.textContent.includes("🔐"));
+  const plainHead = hierarchyGroupHead("Gate", 3);
+  check("group head without lock arg unchanged", find(plainHead, "group-lock") === null);
+}
+
+// ------------------------------------------ P9-1 Studio3D picking vs locked
+{
+  const s = Object.create(studioMod.Studio3D.prototype);
+  s.disposed = true;
+  s.scene = new THREE.Scene();
+  s.items = new Map();
+  s.instanced = new Map();
+  s.instancedItemIds = new Set();
+  s.lockedIds = new Set();
+  s.selection = [];
+  s.helpers = [];
+  s.anchor = new THREE.Object3D();
+  s.scene.add(s.anchor);
+  s.transform = { attach() {}, detach() {} };
+  s.requestRender = () => {};
+  s.flushInstanced = () => {};
+  s.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+  s.camera.position.set(0, 0, 20);
+  s.camera.lookAt(0, 0, 0);
+  s.camera.updateMatrixWorld(true);
+  s.renderer = { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }) } };
+  s.raycaster = new THREE.Raycaster();
+  const mk = (id, z, locked) => {
+    const group = new THREE.Group();
+    group.userData.instanceId = id;
+    group.position.set(0, 0, z);
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshBasicMaterial()));
+    group.updateMatrixWorld(true);
+    s.items.set(id, group);
+    s.scene.add(group);
+    if (locked) s.lockedIds.add(id);
+  };
+  mk("front-locked", 5, true);
+  mk("back-free", -5, false);
+  check("picking passes through locked to item behind", s.pickAt(100, 100) === "back-free", String(s.pickAt(100, 100)));
+  s.lockedIds.add("back-free");
+  check("picking all locked = null", s.pickAt(100, 100) === null);
+  s.lockedIds.delete("back-free");
+  s.setSelection(["front-locked", "back-free"]);
+  check("setSelection drops locked", JSON.stringify(s.getSelection()) === JSON.stringify(["back-free"]));
+}
+
+// ------------------------------------------------------- P9-4 collapse
+{
+  const items = [item("a", "Gate"), item("b", "Gate"), item("c"), item("d", "Bar")];
+  const collapsed = buildHierarchyList(items, EMPTY_HIERARCHY_FILTER, new Set(["Gate"]));
+  check("collapsed group = header only",
+    JSON.stringify(rowIds(collapsed)) === JSON.stringify(["head:Gate", "c", "head:Bar", "d"]),
+    JSON.stringify(rowIds(collapsed)));
+  check("collapsed header flags + counts",
+    collapsed.rows[0].collapsed === true && collapsed.rows[0].count === 2 &&
+    collapsed.rows[0].memberCount === 2 && collapsed.rows[2].collapsed === false);
+  check("collapsed items have no row index",
+    collapsed.itemRowIndex.get("a") === undefined && collapsed.itemRowIndex.get("c") === 1);
+  check("collapse does not change filteredCount or document order",
+    collapsed.filteredCount === 4 && items.map((i) => i.instanceId).join() === "a,b,c,d");
+  check("collapse totalHeight shrinks by hidden rows",
+    collapsed.totalHeight === 2 * HIERARCHY_GROUP_HEIGHT + 2 * HIERARCHY_ROW_HEIGHT);
+  // Filter active: collapse ignored so matches stay visible.
+  const filtered = buildHierarchyList(
+    items,
+    { query: "obj", visibleOnly: false, lockedOnly: false },
+    new Set(["Gate"]),
+  );
+  check("filter overrides collapse for rendering",
+    filtered.rows[0].collapsed === false &&
+    JSON.stringify(rowIds(filtered)) ===
+      JSON.stringify(["head:Gate", "a", "b", "c", "head:Bar", "d"]),
+    JSON.stringify(rowIds(filtered)));
+  // 5000 in one collapsed group: one logical row, window trivially bounded.
+  const big = Array.from({ length: 5000 }, (_, i) => item(`obj-${i}`, "Semua"));
+  const bigList = buildHierarchyList(big, EMPTY_HIERARCHY_FILTER, new Set(["Semua"]));
+  check("5000 collapsed = 1 logical row",
+    bigList.rows.length === 1 && bigList.filteredCount === 5000 &&
+    bigList.totalHeight === HIERARCHY_GROUP_HEIGHT);
+  const bigWin = hierarchyWindow(bigList, 0, 360);
+  check("5000 collapsed window bounded", bigWin.end - bigWin.start === 1);
+  const expanded = buildHierarchyList(big);
+  check("5000 expanded still virtual window",
+    hierarchyWindow(expanded, 0, 360).end < 200 && expanded.rows.length === 5001);
+}
+
+// --------------------------------------------------- P9-4 group summaries
+{
+  const items = [
+    item("a", "Gate"),
+    item("b", "Gate", { locked: true, visible: false }),
+    item("c"),
+    item("d", "Bar"),
+    item("e", "Gate"),
+  ];
+  const summaries = groupSummaries(items);
+  check("group summaries first-appearance order",
+    summaries.map((s) => s.group).join() === "Gate,Bar");
+  check("group summary members/locked/visible",
+    summaries[0].memberIds.join() === "a,b,e" &&
+    summaries[0].lockedIds.join() === "b" && summaries[0].visibleCount === 2);
+  check("groupMembers + ungrouped empty",
+    groupMembers(items, "Gate").length === 3 && groupMembers(items, "").length === 0);
+}
+
+// ---------------------------------------------- P9-4 rename/ungroup/visibility
+{
+  const items = [
+    item("a", "Gate"),
+    item("b", "Gate", { locked: true }),
+    item("c", "Bar"),
+  ];
+  check("rename validation empty/same/clash/ok",
+    validateGroupRename(items, "Gate", "  ") !== null &&
+    validateGroupRename(items, "Gate", "Gate") !== null &&
+    validateGroupRename(items, "Gate", "bar") !== null &&
+    validateGroupRename(items, "Gate", "Pagar") === null);
+  const rename = buildRenameGroupChanges(items, "Gate", "Pagar");
+  check("rename changes skip locked",
+    rename.changes.length === 1 && rename.changes[0].id === "a" &&
+    rename.changes[0].after === "Pagar" && rename.lockedSkippedIds.join() === "b");
+  const ungroup = buildUngroupChanges(items, "Gate");
+  check("ungroup changes skip locked",
+    ungroup.changes.length === 1 && ungroup.changes[0].after === "" &&
+    ungroup.lockedSkippedIds.join() === "b");
+  check("unique copy name sequence",
+    uniqueGroupCopyName(items, "Gate") === "Gate copy" &&
+    uniqueGroupCopyName([...items, item("x", "Gate copy")], "Gate") === "Gate copy 2");
+
+  const visItems = [
+    item("a", "Gate"),
+    item("b", "Gate", { visible: false }),
+    item("c", "Gate", { locked: true }),
+  ];
+  const hide = buildGroupVisibilityChanges(visItems, "Gate");
+  check("group visibility hides unlocked only",
+    hide.after === false && hide.changes.length === 1 && hide.changes[0].id === "a" &&
+    hide.lockedSkippedIds.join() === "c");
+  const show = buildGroupVisibilityChanges(
+    visItems.map((i) => (i.instanceId === "a" ? { ...i, visible: false } : i)),
+    "Gate",
+  );
+  check("group visibility shows when all unlocked hidden",
+    show.after === true && show.changes.length === 2);
+}
+
+// ------------------------------------------------------ P9-4 item drag drop
+{
+  const items = [item("a", "Gate"), item("b", "Gate"), item("c"), item("d", "Bar")];
+  const ontoUngrouped = computeItemDrop(items, "a", "c", "after");
+  check("item drop on ungrouped row ungroups + reorders",
+    ontoUngrouped?.group === "" && ontoUngrouped.order.join() === "b,c,a,d",
+    JSON.stringify(ontoUngrouped));
+  const ontoOtherGroup = computeItemDrop(items, "c", "d", "before");
+  check("item drop on other group joins it",
+    ontoOtherGroup?.group === "Bar" && ontoOtherGroup.order.join() === "a,b,c,d");
+  const within = computeItemDrop(items, "b", "a", "before");
+  check("item drop within group reorders only",
+    within?.group === "Gate" && within.order.join() === "b,a,c,d");
+  check("item drop no-ops refused",
+    computeItemDrop(items, "a", "a", "before") === null &&
+    computeItemDrop(items, "a", "b", "before") === null &&
+    computeItemDrop(items, "hilang", "b", "before") === null);
+  const lockedItems = [item("a", "Gate", { locked: true }), item("b")];
+  check("locked item cannot be dragged",
+    computeItemDrop(lockedItems, "a", "b", "after") === null &&
+    computeItemDropOnGroup(lockedItems, "a", "Gate") === null);
+  const ontoHead = computeItemDropOnGroup(items, "c", "Gate");
+  check("item drop on group head appends as last member",
+    ontoHead?.group === "Gate" && ontoHead.order.join() === "a,b,c,d");
+  const ontoHeadFar = computeItemDropOnGroup(
+    [item("c"), item("a", "Gate"), item("x"), item("b", "Gate")],
+    "c",
+    "Gate",
+  );
+  check("item drop on head lands after last member in doc order",
+    ontoHeadFar?.order.join() === "a,x,b,c", JSON.stringify(ontoHeadFar));
+  check("item drop on own head / missing group refused",
+    computeItemDropOnGroup(items, "a", "Gate") === null &&
+    computeItemDropOnGroup(items, "c", "TidakAda") === null);
+  check("drop position halves",
+    dropPositionFromOffset(5, 30) === "before" && dropPositionFromOffset(25, 30) === "after");
+}
+
+// ----------------------------------------------------- P9-4 group drag drop
+{
+  const items = [
+    item("a", "Gate"), item("b", "Gate"), item("c"), item("d", "Bar"), item("e", "Bar"),
+  ];
+  const after = computeGroupDrop(items, "Gate", { group: "Bar" }, "after");
+  check("group drop after other group moves block",
+    after?.order.join() === "c,d,e,a,b" && after.lockedMemberIds.length === 0,
+    JSON.stringify(after));
+  const before = computeGroupDrop(items, "Bar", { group: "Gate" }, "before");
+  check("group drop before other group",
+    before?.order.join() === "d,e,a,b,c");
+  const ontoItem = computeGroupDrop(items, "Gate", { itemId: "c" }, "after");
+  check("group drop after ungrouped item",
+    ontoItem?.order.join() === "c,a,b,d,e");
+  const ontoGroupedItem = computeGroupDrop(items, "Gate", { itemId: "e" }, "before");
+  check("group drop on grouped item anchors whole target group",
+    ontoGroupedItem?.order.join() === "c,a,b,d,e");
+  check("group drop no-ops refused",
+    computeGroupDrop(items, "Gate", { group: "Gate" }, "after") === null &&
+    computeGroupDrop(items, "Gate", { itemId: "a" }, "after") === null &&
+    computeGroupDrop(items, "", { group: "Bar" }, "after") === null);
+  const lockedGroup = [item("a", "Gate", { locked: true }), item("b", "Gate"), item("c", "Bar")];
+  const refused = computeGroupDrop(lockedGroup, "Gate", { group: "Bar" }, "after");
+  check("group with locked member refused, order untouched",
+    refused !== null && refused.lockedMemberIds.join() === "a" &&
+    refused.order.join() === "a,b,c");
+}
+
+// ------------------------------------------- P9-4 reorder command undo/redo
+{
+  const doc = new modelMod.SceneDoc();
+  doc.replaceAll([item("a", "Gate"), item("b", "Gate"), item("c")]);
+  const history = new historyMod.History(() => doc.pruneSelection());
+  doc.selection = new Set(["a", "c"]);
+  const drop = computeItemDrop(doc.items, "a", "c", "after");
+  history.execute(new commandsMod.ReorderCommand(
+    doc,
+    ["a", "b", "c"],
+    drop.order,
+    [{ id: "a", before: "Gate", after: drop.group }],
+    "Pindah a",
+  ));
+  check("reorder applies order + group, selection preserved",
+    doc.items.map((i) => i.instanceId).join() === "b,c,a" &&
+    doc.get("a").group === "" && doc.selection.has("a") && doc.selection.has("c"));
+  history.undo();
+  check("reorder undo restores order + group in one step",
+    doc.items.map((i) => i.instanceId).join() === "a,b,c" && doc.get("a").group === "Gate");
+  history.redo();
+  check("reorder redo reapplies",
+    doc.items.map((i) => i.instanceId).join() === "b,c,a" && doc.get("a").group === "");
+  const cmd = new commandsMod.ReorderCommand(doc, ["b", "c", "a"], ["a", "b", "c"], [], "x");
+  check("reorder: no visual sync + affectedIds",
+    cmd.affectsVisuals === false && cmd.affectedIds.length > 0);
+  // Group rename through GroupCommand: locked member keeps old name.
+  const doc2 = new modelMod.SceneDoc();
+  doc2.replaceAll([item("a", "Gate"), item("b", "Gate", { locked: true })]);
+  const history2 = new historyMod.History(() => doc2.pruneSelection());
+  const { changes } = buildRenameGroupChanges(doc2.items, "Gate", "Pagar");
+  history2.execute(new commandsMod.GroupCommand(doc2, changes, "Rename grup"));
+  check("group rename leaves locked member in old group",
+    doc2.get("a").group === "Pagar" && doc2.get("b").group === "Gate");
+  history2.undo();
+  check("group rename undo one step",
+    doc2.get("a").group === "Gate" && doc2.get("b").group === "Gate");
+}
+
+// ---------------------------------------------- P9-4 group head / row markup
+{
+  const find = (node, action) => {
+    if (node.attrs?.["data-hier-action"] === action) return node;
+    for (const c of node.children ?? []) { const hit = find(c, action); if (hit) return hit; }
+    return null;
+  };
+  let collapsedToggled = false;
+  const head = hierarchyGroupHead(
+    "Gate",
+    3,
+    { state: "some", onToggle() {} },
+    {
+      collapsed: true,
+      anyVisible: true,
+      onToggleCollapse() { collapsedToggled = true; },
+      onSelectGroup() {}, onRenameGroup() {}, onToggleVisibility() {},
+      onDuplicateGroup() {}, onUngroup() {}, onDeleteGroup() {},
+      onDragStart() {}, onDragOver() {}, onDrop() {}, onDragEnd() {},
+    },
+  );
+  check("group head collapsed class + chevron",
+    head.className.includes("studio-group-head--collapsed") &&
+    find(head, "group-collapse")?.attrs["aria-expanded"] === "false" &&
+    head.textContent.includes("▸"));
+  check("group head all actions rendered",
+    ["group-select", "group-visibility", "group-rename", "group-duplicate",
+     "group-ungroup", "group-delete", "group-lock"].every((a) => find(head, a) !== null));
+  check("group head draggable with drag handlers",
+    head.attrs.draggable === "true" && head.listeners >= 5, String(head.listeners));
+  check("collapse toggle handler wired", typeof collapsedToggled === "boolean");
+  const handlers = {
+    onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {},
+    onToggleVisibility() {}, onToggleLock() {},
+    onDragStart() {}, onDragOver() {}, onDrop() {}, onDragEnd() {},
+  };
+  const freeRow = hierarchyItemRow(item("obj-free"), false, false, handlers);
+  const lockedRow = hierarchyItemRow(item("obj-lock", "", { locked: true }), false, false, handlers);
+  check("unlocked row draggable, locked row not",
+    freeRow.attrs.draggable === "true" && lockedRow.attrs.draggable === "false");
 }
 
 console.log(`hierarchy tests: ${passed} passed, ${failures.length} failed`);

@@ -1,0 +1,58 @@
+{
+  "generatedAt": "2026-12-27T21:47:42.330Z",
+  "entry": "bistrobar.dff",
+  "count": 5000,
+  "method": "CDP WebView2: rename grup + penolakan clash/kosong, collapse vs filter/ekspor, aksi grup skip locked satu undo, drag HTML5 sintetis objek+grup, grup locked menolak pindah, collapse scene besar 1 baris logis. Scene studio dibersihkan.",
+  "checks": {
+    "renameGroup": true,
+    "renameClashRefused": true,
+    "renameEmptyRefused": true,
+    "selectGroupSkipsLocked": true,
+    "groupVisibilitySkipsLocked": true,
+    "groupVisibilityShowsAgain": true,
+    "renameSkipsLocked": true,
+    "renameUndoOneStep": true,
+    "duplicateGroup": true,
+    "duplicateGroupUndo": true,
+    "deleteGroup": true,
+    "deleteGroupUndo": true,
+    "ungroupSkipsLocked": true,
+    "ungroupUndo": true,
+    "moveItemOntoGroupHead": true,
+    "moveItemUndo": true,
+    "moveItemOntoUngrouped": true,
+    "moveGroupBefore": true,
+    "moveGroupUndo": true,
+    "moveLockedGroupRefused": true,
+    "moveLockedItemRefused": true,
+    "collapseShrinksRows": true,
+    "collapseExportUnchanged": true,
+    "collapseChevronRendered": true,
+    "filterOverridesCollapse": true,
+    "chevronExpands": true,
+    "dragRowsRendered": true,
+    "html5ItemDragReorders": true,
+    "html5ItemDragUndo": true,
+    "dragHeadsRendered": true,
+    "html5GroupDragReorders": true,
+    "html5GroupDragUndo": true,
+    "bigCollapsedOneRow": true,
+    "bigExpandedVirtual": true
+  },
+  "notes": [
+    "urutan akhir sama dengan awal: true"
+  ],
+  "measurements": {
+    "count": 5000,
+    "collapseMs": 15.600000001490116,
+    "renderMs": 7.5,
+    "renderedRows": 0,
+    "renderedElements": 12
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\advanced-groups.png",
+    "bytes": 683617
+  },
+  "failureCount": 0,
+  "failures": []
+}

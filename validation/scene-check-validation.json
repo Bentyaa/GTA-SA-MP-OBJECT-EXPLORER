@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-12-27T22:33:05.348Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: temuan duplikat/luar batas/tak terlihat/terkunci/model tidak dikenal/slot material, prediksi cocok exporter (skipInvisible on/off), batas MAX_OBJECTS samp vs streamer, dialog Cek Scene klik temuan memilih objek, dialog Export menampilkan temuan dan ekspor tidak diblokir.",
+  "checks": {
+    "setup": true,
+    "findsDuplicate": true,
+    "findsOutside": true,
+    "findsInvisible": true,
+    "findsLocked": true,
+    "findsUnknownModel": true,
+    "findsMaterialBeyond": true,
+    "predictionMatchesExporter": true,
+    "skipInvisibleOffExportsHidden": true,
+    "sampLimitReported": true,
+    "streamerNoInventedLimit": true,
+    "checkDialogRendered": true,
+    "clickIssueSelectsObjects": true,
+    "exportDialogShowsIssues": true,
+    "exportNotBlocked": true,
+    "skipInvisibleToggleChangesExport": true
+  },
+  "notes": [
+    "prompt recovery yang sudah tampil dijawab Nanti (draft Bent tidak disentuh)",
+    "cek skipInvisible=on: wouldExport=6 wouldSkip=1 codes=outside-map-boundary,invisible-in-scope,locked-in-scope,material-slot-beyond-model,unknown-model,exact-duplicate",
+    "batas: samp wouldExport=1001 overLimitBy=1 streamer wouldExport=1001",
+    "klik temuan: terpilih=[\"obj-371057f3-1009\",\"obj-6af7f07a-1010\"]",
+    "dialog ekspor: panggilan sebelum=2 sesudah skipInvisible mati=3"
+  ],
+  "measurements": {
+    "issueCodes": [
+      "outside-map-boundary",
+      "invisible-in-scope",
+      "locked-in-scope",
+      "material-slot-beyond-model",
+      "unknown-model",
+      "exact-duplicate"
+    ],
+    "wouldExport": 6,
+    "wouldSkip": 1,
+    "sampOverLimitBy": 1,
+    "finalObjects": 3
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\scene-check.png",
+    "bytes": 176497
+  },
+  "failureCount": 0,
+  "failures": []
+}

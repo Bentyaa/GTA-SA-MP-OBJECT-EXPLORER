@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-27T21:43:16.039Z",
+  "entry": "bistrobar.dff",
+  "modelId": null,
+  "method": "CDP WebView2: align min/center/max, distribute ujung tetap, mirror posisi/rotasi/skala + dua kali pulih, locked bukan acuan lewat arrangePreview eksplisit, array pagar 5 salinan + rotasi komposisi, satu undo per operasi, ekspor streamer bila --model-id diberikan. Scene studio dibersihkan, tidak ada scene pengguna disimpan.",
+  "checks": {
+    "alignMax": true,
+    "alignOneUndo": true,
+    "alignCenter": true,
+    "alignMin": true,
+    "distributeEven": true,
+    "distributeOneUndo": true,
+    "mirrorPosition": true,
+    "mirrorRotationScale": true,
+    "mirrorTwiceRestores": true,
+    "mirrorOneUndoEach": true,
+    "lockedNotAlignReference": true,
+    "lockedNotMirrorCentroid": true,
+    "lockedNotArraySource": true,
+    "lockedUnchanged": true,
+    "arrayCreated": true,
+    "arrayPositions": true,
+    "arrayRotationComposes": true,
+    "arraySelectsCopies": true,
+    "arrayOneUndo": true,
+    "arrayRedo": true
+  },
+  "notes": [
+    "cek ekspor dilewati: --model-id tidak diberikan"
+  ],
+  "measurements": {
+    "fenceCopies": 5
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\arrangement.png",
+    "bytes": 376852
+  },
+  "failureCount": 0,
+  "failures": []
+}

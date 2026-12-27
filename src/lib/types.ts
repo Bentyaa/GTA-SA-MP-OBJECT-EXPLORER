@@ -622,6 +622,11 @@ export interface SceneObjectRow {
   sy: number;
   sz: number;
   visible: boolean;
+  /**
+   * Hierarchy safety lock (P9-1). Optional so payloads/scenes from
+   * before the feature (no locked field) load as unlocked.
+   */
+  locked?: boolean;
   groupName: string;
   /**
    * Material slots (P7-2). Optional so payloads/scenes from before the
@@ -630,8 +635,34 @@ export interface SceneObjectRow {
   materials?: MaterialSlot[];
 }
 
+/** One named camera bookmark per scene (P9-6, GTA coordinates). */
+export interface SceneBookmark {
+  id?: number | null;
+  name: string;
+  camera: [number, number, number];
+  target: [number, number, number];
+}
+
+/** Autosave draft metadata (P9-6), without the object payload. */
+export interface SceneDraftSummary {
+  draftKey: string;
+  sceneId: number | null;
+  sceneName: string;
+  /** Scene updatedAt the draft was based on ("" = unsaved scene). */
+  baseUpdatedAt: string;
+  objectCount: number;
+  updatedAt: string;
+}
+
+/** One autosave draft with objects; separate from the manual save. */
+export interface SceneDraft extends SceneDraftSummary {
+  objects: SceneObjectRow[];
+}
+
 export interface SceneDetail extends SceneSummary {
   objects: SceneObjectRow[];
+  /** Camera bookmarks (P9-6); absent in pre-P9-6 payloads. */
+  bookmarks?: SceneBookmark[];
 }
 
 // -------------------------------------------------- Phase 5 (IDE catalogue)
