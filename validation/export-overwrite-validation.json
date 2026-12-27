@@ -1,0 +1,67 @@
+{
+  "mode": "cdp-dialog-pwn+backend-invoke-resolver",
+  "exportsDir": "C:\\Users\\Pongo\\Documents\\GTA SA-MP Object Explorer\\exports",
+  "checks": [
+    {
+      "name": "ekspor .pwn pertama tertulis tanpa dialog konflik",
+      "ok": true,
+      "detail": "C:\\Users\\Pongo\\Documents\\GTA SA-MP Object Explorer\\exports\\p01-validate-my67yt1z-10776.pwn"
+    },
+    {
+      "name": "ekspor nama sama memunculkan dialog konflik",
+      "ok": true,
+      "detail": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\export-overwrite-dialog.png"
+    },
+    {
+      "name": "Batal tidak mengubah file lama",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nama baru: file lama tetap, file baru ada",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nama baru yang sudah ada memunculkan dialog lagi",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Batal setelah nama bentrok tidak mengubah kedua file",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Timpa mengganti file lama, file nama baru tetap",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resolver ekspor pertama tertulis",
+      "ok": true,
+      "detail": "C:\\Users\\Pongo\\Documents\\GTA SA-MP Object Explorer\\exports\\p01-validate-my67yt1z-10776.json"
+    },
+    {
+      "name": "resolver nama sama konflik, file tidak berubah (setara Batal)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resolver nama baru tertulis, file lama tetap",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resolver nama baru bentrok konflik lagi",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resolver Timpa dengan fingerprint mengganti file",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": 0
+}
