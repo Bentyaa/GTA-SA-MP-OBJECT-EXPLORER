@@ -36,7 +36,8 @@
     "validate:material": "node scripts/validate-material.mjs",
     "test:export": "node scripts/test-export.mjs",
     "test:rust-linux": "node scripts/cargo-test-linux.mjs",
-    "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs"
+    "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs",
+    "benchmark:windows": "node scripts/benchmark-windows.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
