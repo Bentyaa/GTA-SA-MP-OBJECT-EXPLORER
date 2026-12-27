@@ -3984,9 +3984,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const entry = libraryEntryFromDrag(event);
     if (!entry) return;
     event.preventDefault();
+    // Capture the hit at drop-event time, before any await: starting
+    // placement (drop without a preceding dragstart) re-renders the
+    // library/bar and loads the ghost template, and the camera/layout
+    // may settle meanwhile, so raycasting the stale client coords
+    // afterwards lands offset from where the user actually dropped
+    // (Windows validation: ~0.3 GTA units). Snap is refreshed from
+    // prefs first so a not-yet-started placement cannot use a stale
+    // snap step.
+    const studio = ensureStudio();
+    studio.setPlacementSnap(placementSnapStep());
+    const hit = studio.placementPointAt(event.clientX, event.clientY);
     void (async () => {
       if (placementEntry?.entryName !== entry.entryName) await startPlacement(entry);
-      const hit = ensureStudio().placementPointAt(event.clientX, event.clientY);
       if (hit) await commitPlacement(hit);
       await cancelPlacement();
     })();

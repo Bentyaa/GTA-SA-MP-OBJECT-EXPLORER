@@ -331,6 +331,19 @@ function validationExpression(entry, replaceEntry) {
     const dt = new DataTransfer();
     dt.setData("application/x-gtoe-library-entry", JSON.stringify(dragEntry));
     dt.setData("text/plain", dragEntry.entryName);
+    // Alur nyata: dragstart memulai placement sebelum dragover/drop.
+    // Probe titik grid sesudahnya, agar koordinat drop tidak basi
+    // oleh perubahan layout/kamera saat placement dimulai (run
+    // Windows: dropped meleset ~0,3 dari target). Rect canvas
+    // dicatat sebelum/sesudah sebagai bukti geser layout.
+    const rectOf = () => {
+      const r = canvas().getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height];
+    };
+    notes.push("drag rect sebelum start=" + JSON.stringify(rectOf()));
+    await d.startPlacement(${JSON.stringify(entry)});
+    await sleep(300);
+    notes.push("drag rect sesudah start=" + JSON.stringify(rectOf()));
     const dropProbe = findGrid("drag");
     const dropPt = dropProbe?.pt ?? d.clientPointForGta([-9, -9, 0]);
     const dropTarget = dropProbe?.target ?? [-9, -9, 0];
@@ -340,6 +353,9 @@ function validationExpression(entry, replaceEntry) {
       clientX: dropPt.x, clientY: dropPt.y,
     }));
     await sleep(100);
+    notes.push("drag dragover hit=" +
+      JSON.stringify(d.placementInfo().hit) +
+      " rect=" + JSON.stringify(rectOf()));
     host.dispatchEvent(new DragEvent("drop", {
       bubbles: true, cancelable: true, dataTransfer: dt,
       clientX: dropPt.x, clientY: dropPt.y,

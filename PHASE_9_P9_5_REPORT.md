@@ -107,6 +107,24 @@ toleransi tetap 0,05 xy / 0,001 z. Pemeriksaan Linux: syntax,
 `--structural-only` exit 0, `test:placement` 35 passed, tanpa CDP
 exit 2 tanpa laporan. Run ulang Windows menunggu Bent.
 
+## Koreksi run Windows kedua (2026-12-28)
+
+Run kedua Bent: semua cek ok kecuali `dragDropPlacesOnce`; target
+drag `[-5.176,19.319,0]` hit grid persis, tetapi dropped
+`[-5.407696,19.510786,0]` (meleset sekitar −0,23/+0,19). Diagnosis:
+script melewati dragstart, sehingga drop handler menjalankan
+`await startPlacement(entry)` dulu — render library/bar dan muat
+ghost — baru raycast memakai koordinat client drop yang sudah basi
+terhadap layout/kamera yang bergeser selama await. Alur nyata tidak
+begitu: dragstart memulai placement sebelum dragover. Perbaikan
+produk: hit ditangkap pada saat event drop, sebelum await apa pun
+(snap disegarkan dari prefs dulu agar tidak memakai snap basi),
+lalu placement dimulai dan hit itu yang di-commit. Perbaikan
+script: meniru alur nyata (startPlacement sebelum probe titik drag)
+dan mencatat rect canvas sebelum/sesudah start serta hit dragover
+di notes sebagai bukti. Toleransi tidak dilonggarkan (tetap
+0,05 xy / 0,001 z). Run ulang Windows menunggu Bent.
+
 ## Belum terbukti
 
 - Run ulang WebView2/Windows P9-5 setelah koreksi script di atas.
