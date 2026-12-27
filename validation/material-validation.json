@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T17:03:05.339Z",
+  "generatedAt": "2026-12-27T17:16:59.093Z",
   "mode": "cdp+compile+runtime",
   "provenance": "ekspor nyata debug hook exportPawn lewat CDP (scene Studio dibersihkan script)",
   "fixture": false,
@@ -19,7 +19,7 @@
   },
   "getterNote": "getter di atas ditemukan di include Bent dan dipanggil untuk baca-balik",
   "preview": {
-    "status": "failed",
+    "status": "passed",
     "evidence": "cdp-studio",
     "templateMaterials": {
       "basis": "dff-single-geometry",
@@ -48,9 +48,66 @@
         }
       ]
     },
+    "materialCount": 2,
+    "previewScene": [
+      {
+        "note": "acuan polos tanpa material",
+        "slots": [],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "slot 0 tekstur pengganti dari TXD model ini sendiri",
+        "slots": [
+          0
+        ],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "slot 0 warna saja merah (modelId -1)",
+        "slots": [
+          0
+        ],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "slot 0 alpha (modelId 0, transparan)",
+        "slots": [
+          0
+        ],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "slot 0 material-text",
+        "slots": [
+          0
+        ],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "gabungan preview 2 slot di dalam daftar material model (2 material)",
+        "slots": [
+          0,
+          1
+        ],
+        "expectedUnmappedSlot": null
+      },
+      {
+        "note": "probe slot 2 tak terpetakan (model 2 material): preview berlabel tidak menerapkan, ekspor tetap menulis apa adanya",
+        "slots": [
+          2
+        ],
+        "expectedUnmappedSlot": 2
+      }
+    ],
+    "expectedUnmapped": {
+      "object": 6,
+      "slot": 2,
+      "applied": false,
+      "note": "slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya"
+    },
     "statuses": [
       {
-        "itemId": "obj-bea25f07-2",
+        "itemId": "obj-a9c09bfd-1033",
         "entryName": "bar_gatebar01.dff",
         "signature": "[]",
         "templateLoaded": true,
@@ -60,7 +117,7 @@
         "slots": []
       },
       {
-        "itemId": "obj-8b9209ab-3",
+        "itemId": "obj-c4e95e48-1034",
         "entryName": "bar_gatebar01.dff",
         "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":966,\"txdName\":\"cj_barr_set_1\",\"textureName\":\"redband_64Ha\",\"colorARGB\":0}]",
         "templateLoaded": true,
@@ -79,7 +136,7 @@
         ]
       },
       {
-        "itemId": "obj-11ae4677-4",
+        "itemId": "obj-1c0c1db0-1035",
         "entryName": "bar_gatebar01.dff",
         "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4294901760}]",
         "templateLoaded": true,
@@ -98,7 +155,7 @@
         ]
       },
       {
-        "itemId": "obj-36f177ca-5",
+        "itemId": "obj-6449b9b8-1036",
         "entryName": "bar_gatebar01.dff",
         "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":0,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0}]",
         "templateLoaded": true,
@@ -117,7 +174,7 @@
         ]
       },
       {
-        "itemId": "obj-b33064bc-6",
+        "itemId": "obj-35b674cf-1037",
         "entryName": "bar_gatebar01.dff",
         "signature": "[{\"slot\":0,\"kind\":\"text\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0,\"text\":\"EVOSTATE P7-4\",\"materialSize\":90,\"fontFace\":\"Arial\",\"fontSize\":48,\"bold\":true,\"fontColorARGB\":4294967295,\"backColorARGB\":4278190080,\"textAlignment\":1}]",
         "templateLoaded": true,
@@ -136,9 +193,9 @@
         ]
       },
       {
-        "itemId": "obj-4b2e194b-7",
+        "itemId": "obj-413e37b7-1038",
         "entryName": "bar_gatebar01.dff",
-        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":966,\"txdName\":\"cj_barr_set_1\",\"textureName\":\"redband_64Ha\",\"colorARGB\":4279312947},{\"slot\":1,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":2164195328},{\"slot\":2,\"kind\":\"texture\",\"modelId\":0,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0},{\"slot\":3,\"kind\":\"text\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0,\"text\":\"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\",\"materialSize\":90,\"fontFace\":\"Arial\",\"fontSize\":24,\"bold\":true,\"fontColorARGB\":4294967295,\"backColorARGB\":0,\"textAlignment\":0}]",
+        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":966,\"txdName\":\"cj_barr_set_1\",\"textureName\":\"redband_64Ha\",\"colorARGB\":4279312947},{\"slot\":1,\"kind\":\"text\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0,\"text\":\"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\",\"materialSize\":90,\"fontFace\":\"Arial\",\"fontSize\":24,\"bold\":true,\"fontColorARGB\":4294967295,\"backColorARGB\":0,\"textAlignment\":0}]",
         "templateLoaded": true,
         "mappingBasis": "dff-single-geometry",
         "geometryCount": 1,
@@ -154,43 +211,46 @@
           },
           {
             "slot": 1,
-            "kind": "color-only",
+            "kind": "text",
             "basis": "dff-single-geometry",
             "note": "slot 1 = material DFF #1 geometry 0 (provenance GLB)",
-            "status": "slot 1 warna saja: tint ARGB di atas tekstur asli",
+            "status": "slot 1 teks: canvas 256×128 (aproksimasi font/wrap; hasil game bisa beda)",
             "applied": true
-          },
+          }
+        ]
+      },
+      {
+        "itemId": "obj-9d25f837-1039",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":2,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4294902015}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
           {
             "slot": 2,
-            "kind": "alpha",
+            "kind": "color-only",
             "basis": "unmapped",
             "note": "slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
-            "status": "slot 2 alpha (modelId 0): material transparan di preview",
-            "applied": false
-          },
-          {
-            "slot": 3,
-            "kind": "text",
-            "basis": "unmapped",
-            "note": "slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
-            "status": "slot 3 teks: canvas 256×128 (aproksimasi font/wrap; hasil game bisa beda)",
+            "status": "slot 2 warna saja: tint ARGB di atas tekstur asli",
             "applied": false
           }
         ]
       }
     ],
     "info": {
-      "itemsWithMaterials": 5,
-      "overrideMaterials": 6,
-      "previewTextures": 2,
+      "itemsWithMaterials": 6,
+      "overrideMaterials": 8,
+      "previewTextures": 3,
       "texturesLoaded": 1,
       "texturesMissing": 0,
       "texturesPending": 0
     },
     "undoRedo": {
       "afterUndoSlots": 0,
-      "afterRedoSlots": 4,
-      "selectionAfter": 6
+      "afterRedoSlots": 1,
+      "selectionAfter": 7
     },
     "screenshot": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material-preview-studio.png",
     "scale": {
@@ -202,20 +262,17 @@
       },
       "drawCalls": 18,
       "measure": {
-        "fps": 127.51487673615759,
-        "frameMs": 7.8422222221891085,
-        "worstMs": 52.899999998509884,
-        "renderMs": 0.6155555553734302
+        "fps": 147.83180026353577,
+        "frameMs": 6.764444444411331,
+        "worstMs": 8.100000001490116,
+        "renderMs": 0.4777777776122093
       },
       "hierarchy": {
         "logicalItems": 1000,
         "renderedRows": 20
       }
     },
-    "failures": [
-      "preview objek 5 slot 2 tidak diterapkan: slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
-      "preview objek 5 slot 3 tidak diterapkan: slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya"
-    ]
+    "failures": []
   },
   "compile": {
     "samp": {
@@ -268,7 +325,7 @@
     }
   },
   "runtime": {
-    "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816",
+    "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200",
     "copied": [
       "msvcp100.dll",
       "msvcp100d.dll",
@@ -1126,45 +1183,42 @@
       "errors": [],
       "warnings": [
         "16 Warnings.",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(142) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(158) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(174) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(194) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(213) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(221) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(229) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(241) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(265) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(281) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(297) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(317) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(336) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(344) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(352) : warning 217: loose indentation",
-        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(364) : warning 217: loose indentation"
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(142) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(158) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(174) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(194) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(213) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(221) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(229) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(241) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(265) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(281) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(297) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(317) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(336) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(344) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(352) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(364) : warning 217: loose indentation"
       ],
       "amxBytes": 13586,
-      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n16 Warnings.\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(142) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(158) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(174) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(194) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(213) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(221) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(229) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(241) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(265) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(281) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(297) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(317) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(336) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(344) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(352) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(364) : warning 217: loose indentation"
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n16 Warnings.\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(142) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(158) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(174) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(194) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(213) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(221) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(229) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(241) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(265) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(281) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(297) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(317) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(336) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(344) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(352) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-10200\\material_validation.pwn(364) : warning 217: loose indentation"
     },
     "run": {
-      "pid": 21516,
+      "pid": 30004,
       "exited": true,
       "exitCode": 0,
       "timedOut": false,
       "forceKilled": false,
-      "logTail": "\r\n----------\r\nLoaded log file: \"server_log.txt\".\r\n----------\r\n\r\nSA-MP Dedicated Server\r\n----------------------\r\nv0.3.7-R2, (C)2005-2015 SA-MP Team\r\n\r\n[00:03:04] \r\n[00:03:04] Server Plugins\r\n[00:03:04] --------------\r\n[00:03:04]  Loading plugin: streamer\r\n[00:03:04] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito loaded ***\r\n\r\n[00:03:04]   Loaded.\r\n[00:03:04]  Loaded 1 plugins.\r\n\r\n[00:03:04] \r\n[00:03:04] Filterscripts\r\n[00:03:04] ---------------\r\n[00:03:04]   Loaded 0 filterscripts.\r\n\r\n[00:03:04] RUNTIME_OBJ samp 0 1 1 1500.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 1 2 1 1510.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 2 3 1 1520.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 3 4 1 1530.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 4 5 1 1540.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 5 6 1 1550.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_PLAYER_CONNECTED 0\r\n[00:03:04] RUNTIME_OBJ player 0 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 1 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 2 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 3 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 4 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 5 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer 0 1 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer 1 2 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer 2 3 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:03:04] RUNTIME_OBJ streamer 3 4 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer 4 5 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:03:04] RUNTIME_OBJ streamer 5 6 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:03:04] MATERIAL_GET streamer 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:03:04] MATERIAL_GET streamer 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] MATERIAL_GET streamer 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 0 7 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer-ex 1 8 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 2 9 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:03:04] RUNTIME_OBJ streamer-ex 3 10 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 4 11 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:03:04] RUNTIME_OBJ streamer-ex 5 12 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:03:04] MATERIAL_GET streamer-ex 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:03:04] MATERIAL_GET streamer-ex 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] MATERIAL_GET streamer-ex 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:03:04] MATERIAL_DONE\r\n[00:03:04] Number of vehicle models: 0\r\n[00:03:05] --- Server Shutting Down.\r\n[00:03:05] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito unloaded ***\r\n\r\n"
+      "logTail": "\r\n----------\r\nLoaded log file: \"server_log.txt\".\r\n----------\r\n\r\nSA-MP Dedicated Server\r\n----------------------\r\nv0.3.7-R2, (C)2005-2015 SA-MP Team\r\n\r\n[00:16:57] \r\n[00:16:57] Server Plugins\r\n[00:16:57] --------------\r\n[00:16:57]  Loading plugin: streamer\r\n[00:16:57] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito loaded ***\r\n\r\n[00:16:57]   Loaded.\r\n[00:16:57]  Loaded 1 plugins.\r\n\r\n[00:16:57] \r\n[00:16:57] Filterscripts\r\n[00:16:57] ---------------\r\n[00:16:57]   Loaded 0 filterscripts.\r\n\r\n[00:16:57] RUNTIME_OBJ samp 0 1 1 1500.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ samp 1 2 1 1510.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ samp 2 3 1 1520.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ samp 3 4 1 1530.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ samp 4 5 1 1540.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ samp 5 6 1 1550.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_PLAYER_CONNECTED 0\r\n[00:16:57] RUNTIME_OBJ player 0 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ player 1 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ player 2 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ player 3 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ player 4 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ player 5 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ streamer 0 1 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ streamer 1 2 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:16:57] RUNTIME_OBJ streamer 2 3 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:16:57] RUNTIME_OBJ streamer 3 4 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:16:57] RUNTIME_OBJ streamer 4 5 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:16:57] RUNTIME_OBJ streamer 5 6 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:16:57] MATERIAL_GET streamer 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:16:57] MATERIAL_GET streamer 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:16:57] MATERIAL_GET streamer 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:16:57] RUNTIME_OBJ streamer-ex 0 7 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] RUNTIME_OBJ streamer-ex 1 8 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer-ex 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:16:57] RUNTIME_OBJ streamer-ex 2 9 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer-ex 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:16:57] RUNTIME_OBJ streamer-ex 3 10 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer-ex 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:16:57] RUNTIME_OBJ streamer-ex 4 11 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer-ex 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:16:57] RUNTIME_OBJ streamer-ex 5 12 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:16:57] MATERIAL_GET streamer-ex 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:16:57] MATERIAL_GET streamer-ex 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:16:57] MATERIAL_GET streamer-ex 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:16:57] MATERIAL_GET streamer-ex 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:16:57] MATERIAL_DONE\r\n[00:16:57] Number of vehicle models: 0\r\n[00:16:58] --- Server Shutting Down.\r\n[00:16:59] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito unloaded ***\r\n\r\n"
     },
     "materialDoneSeen": true,
     "playerConnected": false,
-    "tempKept": true
+    "tempKept": false
   },
   "prerequisiteMissing": [],
-  "failures": [
-    "preview objek 5 slot 2 tidak diterapkan: slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
-    "preview objek 5 slot 3 tidak diterapkan: slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya"
-  ],
+  "failures": [],
   "evidence": {
-    "preview": "failed",
+    "preview": "passed",
     "compile": "compiled",
     "runtime": {
       "samp": "passed-objects-only-material-observed-no-getter",
