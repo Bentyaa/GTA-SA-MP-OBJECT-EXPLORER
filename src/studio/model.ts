@@ -25,6 +25,13 @@ export interface SceneItem {
   sy: number;
   sz: number;
   visible: boolean;
+  /**
+   * Hierarchy safety lock (P9-1). A locked item cannot be selected,
+   * transformed, renamed, regrouped, hidden/shown, material-edited,
+   * duplicated, or deleted through any editor path; it still exports.
+   * Only the lock toggle itself (and undo/redo of it) changes it.
+   */
+  locked: boolean;
   group: string;
   /** Material slots texture+color (P7-2) / text (P7-3), unique slot 0-15, sorted. */
   materials: MaterialSlot[];
@@ -90,8 +97,16 @@ export function applyTransform(item: SceneItem, t: TransformValues): void {
 
 export function cloneItem(item: SceneItem, id: string, name: string): SceneItem {
   // Materials are deep-copied: a clone must never share slot objects with
-  // the original (editing one would silently edit the other).
-  return { ...item, instanceId: id, instanceName: name, materials: cloneMaterials(item.materials) };
+  // the original (editing one would silently edit the other). The clone
+  // starts unlocked: lock protects the original instance, and duplicating
+  // a locked item is refused by the editor paths before this is reached.
+  return {
+    ...item,
+    instanceId: id,
+    instanceName: name,
+    locked: false,
+    materials: cloneMaterials(item.materials),
+  };
 }
 
 export function itemFromRow(row: SceneObjectRow): SceneItem {
@@ -111,6 +126,8 @@ export function itemFromRow(row: SceneObjectRow): SceneItem {
     sy: row.sy,
     sz: row.sz,
     visible: row.visible,
+    // Scenes saved before P9-1 have no locked field: load unlocked.
+    locked: row.locked === true,
     group: row.groupName ?? "",
     // Scenes saved before P7-2 have no materials field: load as none.
     materials: cloneMaterials(row.materials),
@@ -134,6 +151,7 @@ export function rowFromItem(item: SceneItem): SceneObjectRow {
     sy: item.sy,
     sz: item.sz,
     visible: item.visible,
+    locked: item.locked === true,
     groupName: item.group,
     materials: cloneMaterials(item.materials),
   };
@@ -197,16 +215,20 @@ export class SceneDoc {
 
   replaceAll(items: SceneItem[]): void {
     this.items = items;
-    const ids = new Set(items.map((item) => item.instanceId));
-    for (const id of Array.from(this.selection)) {
-      if (!ids.has(id)) this.selection.delete(id);
-    }
+    this.pruneSelection();
   }
 
+  /**
+   * Selection invariant (P9-1): only existing, unlocked items may stay
+   * selected. Called by the history listener after every command, so
+   * locking a selected item deselects it even if a caller forgot.
+   */
   pruneSelection(): void {
-    const ids = new Set(this.items.map((item) => item.instanceId));
+    const selectable = new Set(
+      this.items.filter((item) => !item.locked).map((item) => item.instanceId),
+    );
     for (const id of Array.from(this.selection)) {
-      if (!ids.has(id)) this.selection.delete(id);
+      if (!selectable.has(id)) this.selection.delete(id);
     }
   }
 

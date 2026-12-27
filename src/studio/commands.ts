@@ -1,5 +1,13 @@
 // Undo/redo commands for the Mapping Studio. Each command mutates the SceneDoc
 // with a minimal delta; visuals and UI are re-synced by the history listener.
+//
+// P9-1 lock enforcement lives here as a second line of defence behind the
+// UI paths: every mutating command skips locked items in execute() and
+// undo(), so a locked item cannot be transformed, renamed, regrouped,
+// hidden/shown, material-edited, or deleted even if a caller forgets to
+// filter. Legit history is unaffected: undo is LIFO, so a lock is always
+// undone before the mutation that preceded it. LockCommand itself is the
+// only command that changes `locked`.
 
 import type { Command } from "./history";
 import { cloneMaterials, type MaterialSlot } from "./material";
@@ -33,12 +41,16 @@ export class AddItemsCommand implements Command {
     const sorted = [...this.entries].sort((a, b) => a.index - b.index);
     for (const e of sorted) {
       this.doc.insert(cloneForInsert(e.item), e.index);
-      this.doc.selection.add(e.item.instanceId);
+      // Locked items are never selected (P9-1 invariant).
+      if (!e.item.locked) this.doc.selection.add(e.item.instanceId);
     }
   }
 
   undo(): void {
     for (const e of this.entries) {
+      // A locked item is never deleted; in real history the lock command
+      // sits above this one and is undone first.
+      if (this.doc.get(e.item.instanceId)?.locked) continue;
       this.doc.remove(e.item.instanceId);
     }
   }
@@ -61,14 +73,18 @@ export class RemoveItemsCommand implements Command {
 
   execute(): void {
     for (const e of this.entries) {
+      // Locked items survive delete through every path (P9-1).
+      if (this.doc.get(e.item.instanceId)?.locked) continue;
       this.doc.remove(e.item.instanceId);
     }
   }
 
   undo(): void {
     for (const e of this.entries) {
-      this.doc.insert(cloneForInsert(e.item), e.index);
-      this.doc.selection.add(e.item.instanceId);
+      if (!this.doc.get(e.item.instanceId)) {
+        this.doc.insert(cloneForInsert(e.item), e.index);
+      }
+      if (!e.item.locked) this.doc.selection.add(e.item.instanceId);
     }
   }
 }
@@ -99,14 +115,14 @@ export class TransformCommand implements Command {
   execute(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) applyTransform(item, c.after);
+      if (item && !item.locked) applyTransform(item, c.after);
     }
   }
 
   undo(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) applyTransform(item, c.before);
+      if (item && !item.locked) applyTransform(item, c.before);
     }
   }
 
@@ -144,12 +160,12 @@ export class RenameCommand implements Command {
 
   execute(): void {
     const item = this.doc.get(this.id);
-    if (item) item.instanceName = this.after;
+    if (item && !item.locked) item.instanceName = this.after;
   }
 
   undo(): void {
     const item = this.doc.get(this.id);
-    if (item) item.instanceName = this.before;
+    if (item && !item.locked) item.instanceName = this.before;
   }
 }
 
@@ -178,14 +194,14 @@ export class GroupCommand implements Command {
   execute(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.group = c.after;
+      if (item && !item.locked) item.group = c.after;
     }
   }
 
   undo(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.group = c.before;
+      if (item && !item.locked) item.group = c.before;
     }
   }
 }
@@ -206,14 +222,14 @@ export class VisibilityCommand implements Command {
   execute(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.visible = c.after;
+      if (item && !item.locked) item.visible = c.after;
     }
   }
 
   undo(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.visible = c.before;
+      if (item && !item.locked) item.visible = c.before;
     }
   }
 }
@@ -255,14 +271,14 @@ export class MaterialCommand implements Command {
   execute(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.materials = cloneMaterials(c.after);
+      if (item && !item.locked) item.materials = cloneMaterials(c.after);
     }
   }
 
   undo(): void {
     for (const c of this.changes) {
       const item = this.doc.get(c.id);
-      if (item) item.materials = cloneMaterials(c.before);
+      if (item && !item.locked) item.materials = cloneMaterials(c.before);
     }
   }
 
@@ -278,5 +294,57 @@ export class MaterialCommand implements Command {
       if (n) c.after = cloneMaterials(n.after);
     }
     return true;
+  }
+}
+
+export interface LockChange {
+  id: string;
+  before: boolean;
+  after: boolean;
+}
+
+/**
+ * Lock/unlock one or more objects (P9-1) as a single undo step.
+ * Locking deselects the item (locked items are never selected);
+ * undoing a lock restores the selection the item had when it was
+ * locked, redoing removes it again. Visuals are affected because the
+ * Three.js layer must learn the new lock state for picking/gizmo.
+ */
+export class LockCommand implements Command {
+  label: string;
+  affectedIds: readonly string[];
+  private wasSelected: Set<string>;
+
+  constructor(
+    private doc: SceneDoc,
+    public changes: LockChange[],
+    label: string,
+  ) {
+    this.label = label;
+    this.changes = changes.map((c) => ({ ...c }));
+    this.affectedIds = this.changes.map((c) => c.id);
+    this.wasSelected = new Set(
+      this.changes.filter((c) => doc.selection.has(c.id)).map((c) => c.id),
+    );
+  }
+
+  execute(): void {
+    for (const c of this.changes) {
+      const item = this.doc.get(c.id);
+      if (!item) continue;
+      item.locked = c.after;
+      if (c.after) this.doc.selection.delete(c.id);
+      else if (this.wasSelected.has(c.id)) this.doc.selection.add(c.id);
+    }
+  }
+
+  undo(): void {
+    for (const c of this.changes) {
+      const item = this.doc.get(c.id);
+      if (!item) continue;
+      item.locked = c.before;
+      if (c.before) this.doc.selection.delete(c.id);
+      else if (this.wasSelected.has(c.id)) this.doc.selection.add(c.id);
+    }
   }
 }

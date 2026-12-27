@@ -10,6 +10,10 @@
 //! slots mirroring SetObjectMaterial and text slots mirroring
 //! SetObjectMaterialText. Scenes saved before P7-2 have no material
 //! rows and load with an empty slot list; P7-2 rows load as texture.
+//!
+//! Phase 9 P9-1: each object carries a hierarchy safety `locked` flag
+//! (migration 0014, default 0). Scenes saved before P9-1 load
+//! unlocked; the flag round-trips through save/load/duplicate.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -133,6 +137,10 @@ pub struct SceneObjectRow {
     pub sz: f64,
     #[serde(default = "yes")]
     pub visible: bool,
+    /// Hierarchy safety lock (P9-1). Defaulted so pre-P9-1 payloads
+    /// without the field deserialize as unlocked.
+    #[serde(default)]
+    pub locked: bool,
     #[serde(default)]
     pub group_name: String,
     /// Material slots (P7-2). Defaulted so pre-P7-2 payloads without the
@@ -237,7 +245,7 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
     let summary = summary_for(conn, id)?;
     let mut stmt = conn.prepare(
         "SELECT id, instance_id, instance_name, entry_name, model_id, model_name,
-                x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name
+                x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, locked
          FROM scene_objects
          WHERE scene_id = ?1
          ORDER BY sort_order ASC, id ASC",
@@ -262,6 +270,7 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
                 sz: r.get(14)?,
                 visible: r.get::<_, i64>(15)? != 0,
                 group_name: r.get(16)?,
+                locked: r.get::<_, i64>(17)? != 0,
                 materials: Vec::new(),
             },
         ))
@@ -519,8 +528,8 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
         let mut stmt = tx.prepare(
             "INSERT INTO scene_objects
                 (scene_id, instance_id, instance_name, entry_name, model_id, model_name,
-                 x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                 x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order, locked)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         )?;
         let mut material_stmt = tx.prepare(
             "INSERT INTO scene_object_materials
@@ -548,7 +557,8 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
                 o.sz,
                 if o.visible { 1 } else { 0 },
                 o.group_name,
-                i as i64
+                i as i64,
+                if o.locked { 1 } else { 0 }
             ])?;
             let object_id = tx.last_insert_rowid();
             for m in &o.materials {
@@ -624,9 +634,9 @@ pub fn duplicate(conn: &Connection, id: i64) -> AppResult<SceneSummary> {
     tx.execute(
         "INSERT INTO scene_objects
             (scene_id, instance_id, instance_name, entry_name, model_id, model_name,
-             x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order)
+             x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order, locked)
          SELECT ?1, instance_id, instance_name, entry_name, model_id, model_name,
-                x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order
+                x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order, locked
          FROM scene_objects WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
         params![new_id, id],
     )?;
@@ -687,6 +697,7 @@ mod tests {
             sy: 1.0,
             sz: 1.0,
             visible: n % 3 != 0,
+            locked: n % 2 == 0,
             group_name: if n < 3 { "gate".to_string() } else { String::new() },
             materials: Vec::new(),
         }
@@ -1005,6 +1016,8 @@ mod tests {
         .expect("old payload");
         assert_eq!(row.materials, Vec::new());
         assert!(row.visible);
+        // Pre-P9-1 payload: no `locked` key loads unlocked.
+        assert!(!row.locked);
         assert_eq!(row.sx, 1.0);
     }
 }

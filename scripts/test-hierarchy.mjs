@@ -1,6 +1,9 @@
 // Phase 6 P6-5 regression tests: hierarchy flattening/window/reveal logic,
 // selection + undo/redo for non-rendered items, command affectedIds, row
 // builders, and Studio3D.updateItemVisual in-place instanced sync.
+// Phase 9 P9-1 additions: hierarchy search/filter, lock command +
+// locked-item guards in every mutating command, selection invariant,
+// row/group lock buttons, and Studio3D picking/selection vs locked.
 // Headless (esbuild bundle + minimal fake DOM for the row builders, same
 // pattern as test-phase5). Real DOM scroll/focus behaviour is validated on
 // Windows by scripts/validate-hierarchy.mjs — not claimed here.
@@ -86,6 +89,10 @@ const studioMod = await bundle("../src/three/studio.ts", "studio3d.mjs");
 
 const {
   buildHierarchyList,
+  filterHierarchyItems,
+  hierarchyFilterActive,
+  itemMatchesHierarchyFilter,
+  EMPTY_HIERARCHY_FILTER,
   hierarchyWindow,
   hierarchyScrollTopToReveal,
   clampHierarchyScrollTop,
@@ -112,7 +119,9 @@ function item(id, group = "", extra = {}) {
     modelName: "bistrobar",
     x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
     visible: true,
+    locked: false,
     group,
+    materials: [],
     ...extra,
   };
 }
@@ -300,7 +309,7 @@ const rowIds = (list) =>
 
 // ------------------------------------------------------------ row builders
 {
-  const handlers = { onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {}, onToggleVisibility() {} };
+  const handlers = { onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {}, onToggleVisibility() {}, onToggleLock() {} };
   const row = hierarchyItemRow(item("obj-1"), true, true, handlers);
   const count = (node) => {
     let elements = node.tagName === "#TEXT" ? 0 : 1;
@@ -313,7 +322,7 @@ const rowIds = (list) =>
     return { elements, listeners };
   };
   const counts = count(row);
-  check("row = 8 elements / 6 handlers (as before)", counts.elements === 8 && counts.listeners === 6,
+  check("row = 9 elements / 7 handlers (P9-1 lock button)", counts.elements === 9 && counts.listeners === 7,
     JSON.stringify(counts));
   check(
     "row classes + data attrs",
@@ -547,6 +556,231 @@ const rowIds = (list) =>
   s.updateItemVisual({ ...last, x: 690 });
   check("far slot unhide/undo restores matrix",
     Math.abs(slotX(69) - 690) < 1e-4, String(slotX(69)));
+}
+
+
+// ------------------------------------------------- P9-1 hierarchy filter
+{
+  const items = [
+    item("a", "Gate", { instanceName: "Pagar Besi", modelId: 966, modelName: "bar_gatebar01", entryName: "bar_gatebar01.dff" }),
+    item("b", "Gate", { instanceName: "Pagar Kayu", modelId: 967, visible: false }),
+    item("c", "", { instanceName: "Lampu Jalan", modelId: 1232, locked: true }),
+    item("d", "Interior", { instanceName: "Meja Bar", modelId: null, entryName: "bistrobar.dff" }),
+  ];
+  const f = (patch) => ({ ...EMPTY_HIERARCHY_FILTER, ...patch });
+  const ids = (list) => list.map((i) => i.instanceId).join(",");
+  check("filter inactive by default", !hierarchyFilterActive(f({})) && hierarchyFilterActive(f({ query: " x " })));
+  check("filter empty returns all", ids(filterHierarchyItems(items, f({}))) === "a,b,c,d");
+  check("filter by name substring case-insensitive", ids(filterHierarchyItems(items, f({ query: "PAGAR" }))) === "a,b");
+  check("filter multi-token AND", ids(filterHierarchyItems(items, f({ query: "pagar besi" }))) === "a");
+  check("filter by model id exact", ids(filterHierarchyItems(items, f({ query: "966" }))) === "a");
+  check("filter by model id with #", ids(filterHierarchyItems(items, f({ query: "#1232" }))) === "c");
+  check("filter model id token is not substring", ids(filterHierarchyItems(items, f({ query: "96" }))) === "");
+  check("filter by group", ids(filterHierarchyItems(items, f({ query: "gate" }))) === "a,b");
+  check("filter by entry name", ids(filterHierarchyItems(items, f({ query: "bar_gatebar01.dff" }))) === "a");
+  check("filter visibleOnly", ids(filterHierarchyItems(items, f({ visibleOnly: true }))) === "a,c,d");
+  check("filter lockedOnly", ids(filterHierarchyItems(items, f({ lockedOnly: true }))) === "c");
+  check("filter combined query+visible+locked",
+    ids(filterHierarchyItems(items, f({ query: "lampu", visibleOnly: true, lockedOnly: true }))) === "c" &&
+    ids(filterHierarchyItems(items, f({ query: "pagar", lockedOnly: true }))) === "");
+  check("itemMatchesHierarchyFilter direct", itemMatchesHierarchyFilter(items[2], f({ lockedOnly: true })) &&
+    !itemMatchesHierarchyFilter(items[0], f({ lockedOnly: true })));
+
+  // Filtered list keeps grouping/virtualization contract: headers only
+  // for groups with matches, counts are filtered counts.
+  const list = buildHierarchyList(items, f({ query: "pagar" }));
+  check("filtered list rows + count",
+    JSON.stringify(rowIds(list)) === JSON.stringify(["head:Gate", "a", "b"]) && list.filteredCount === 2,
+    JSON.stringify(rowIds(list)));
+  check("filtered group count is filtered count", list.rows[0].count === 2);
+  const none = buildHierarchyList(items, f({ query: "tidak-ada" }));
+  check("filter no match = empty list", none.rows.length === 0 && none.totalHeight === 0 && none.filteredCount === 0);
+  const unfiltered = buildHierarchyList(items);
+  check("unfiltered filteredCount = all", unfiltered.filteredCount === 4);
+
+  // 5000-object filter stays window-bounded.
+  const big = Array.from({ length: 5000 }, (_, i) =>
+    item(`obj-${i}`, i % 10 === 0 ? "Sepuluh" : "", { locked: i % 100 === 0, visible: i % 2 === 0 }));
+  const bigList = buildHierarchyList(big, f({ lockedOnly: true }));
+  check("5000 lockedOnly = 50 rows + header", bigList.filteredCount === 50 && bigList.rows.length === 51,
+    `${bigList.filteredCount}/${bigList.rows.length}`);
+  const bigWin = hierarchyWindow(buildHierarchyList(big, f({ query: "obj" })), 0, 360);
+  check("5000 filtered window < 200", bigWin.end - bigWin.start < 200, String(bigWin.end - bigWin.start));
+}
+
+// ------------------------------------------------------ P9-1 lock command
+{
+  const doc = new modelMod.SceneDoc();
+  doc.replaceAll([item("a"), item("b"), item("c")]);
+  const history = new historyMod.History(() => doc.pruneSelection());
+  doc.selection = new Set(["a", "b"]);
+
+  history.execute(new commandsMod.LockCommand(doc, [
+    { id: "a", before: false, after: true },
+    { id: "b", before: false, after: true },
+  ], "Kunci 2 objek"));
+  check("lock batch locks + deselects", doc.get("a").locked && doc.get("b").locked && doc.selection.size === 0);
+  history.undo();
+  check("undo lock unlocks + restores selection",
+    !doc.get("a").locked && !doc.get("b").locked &&
+    doc.selection.has("a") && doc.selection.has("b"));
+  history.redo();
+  check("redo lock relocks + deselects", doc.get("a").locked && doc.selection.size === 0);
+  history.undo();
+
+  // Unlock command for an item locked while unselected.
+  doc.selection = new Set(["c"]);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: false, after: true }], "Kunci a"));
+  check("lock unselected keeps other selection", doc.selection.has("c") && doc.selection.size === 1);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: true, after: false }], "Buka a"));
+  check("unlock does not select", !doc.get("a").locked && !doc.selection.has("a"));
+  history.undo();
+  check("undo unlock relocks", doc.get("a").locked === true);
+  history.undo();
+  check("undo lock after unlock chain", doc.get("a").locked === false);
+
+  // Selection invariant: prune drops locked + missing, keeps unlocked.
+  doc.selection = new Set(["a", "c", "hilang"]);
+  history.execute(new commandsMod.LockCommand(doc, [{ id: "a", before: false, after: true }], "Kunci a"));
+  doc.selection.add("a"); // simulate a caller that forgot to filter
+  doc.pruneSelection();
+  check("pruneSelection drops locked", !doc.selection.has("a") && doc.selection.has("c") && !doc.selection.has("hilang"));
+}
+
+// ------------------------------------------- P9-1 locked guards in commands
+{
+  const doc = new modelMod.SceneDoc();
+  const lockedItem = item("lock", "Gate", { locked: true, x: 10, materials: [] });
+  const freeItem = item("free", "", { x: 20 });
+  doc.replaceAll([lockedItem, freeItem]);
+  const history = new historyMod.History(() => doc.pruneSelection());
+  const t = (it) => modelMod.transformOf(it);
+
+  history.execute(new commandsMod.TransformCommand(doc, [
+    { id: "lock", before: t(lockedItem), after: { ...t(lockedItem), x: 999 } },
+    { id: "free", before: t(freeItem), after: { ...t(freeItem), x: 21 } },
+  ], "move both"));
+  check("transform skips locked, moves free", doc.get("lock").x === 10 && doc.get("free").x === 21);
+  history.undo();
+  check("transform undo skips locked", doc.get("lock").x === 10 && doc.get("free").x === 20);
+
+  history.execute(new commandsMod.RenameCommand(doc, "lock", lockedItem.instanceName, "Baru"));
+  check("rename skips locked", doc.get("lock").instanceName === lockedItem.instanceName);
+  history.execute(new commandsMod.GroupCommand(doc, [{ id: "lock", before: "Gate", after: "" }], "ungroup"));
+  check("group skips locked", doc.get("lock").group === "Gate");
+  history.execute(new commandsMod.VisibilityCommand(doc, [{ id: "lock", before: true, after: false }], "hide"));
+  check("visibility skips locked", doc.get("lock").visible === true);
+  const slot = { slot: 0, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0xffff0000 };
+  history.execute(new commandsMod.MaterialCommand(doc, [{ id: "lock", before: [], after: [slot] }], "mat"));
+  check("material skips locked", doc.get("lock").materials.length === 0);
+
+  history.execute(new commandsMod.RemoveItemsCommand(doc, [
+    { item: doc.get("lock"), index: 0 },
+    { item: doc.get("free"), index: 1 },
+  ]));
+  check("delete skips locked, removes free", doc.items.length === 1 && doc.get("lock") !== undefined);
+  history.undo();
+  check("undo delete restores free + selects only free",
+    doc.items.length === 2 && doc.selection.has("free") && !doc.selection.has("lock"));
+
+  // AddItems with a locked entry: inserted but never selected; its
+  // undo refuses to delete it while locked.
+  const added = item("added", "", { locked: true });
+  const addCmd = new commandsMod.AddItemsCommand(doc, [{ item: added, index: 2 }]);
+  history.execute(addCmd);
+  check("add locked inserts unselected", doc.get("added") !== undefined && !doc.selection.has("added"));
+  addCmd.undo();
+  check("add undo refuses deleting locked", doc.get("added") !== undefined);
+  doc.get("added").locked = false;
+  addCmd.undo();
+  check("add undo removes once unlocked", doc.get("added") === undefined);
+}
+
+// ------------------------------------------------- P9-1 model row round-trip
+{
+  const old = modelMod.itemFromRow({
+    instanceId: "x", instanceName: "X", entryName: "a.dff", modelId: 1, modelName: "a",
+    x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+    visible: true, groupName: "",
+  });
+  check("old row without locked loads unlocked", old.locked === false);
+  const lockedRow = modelMod.rowFromItem({ ...old, locked: true });
+  check("rowFromItem carries locked", lockedRow.locked === true);
+  check("itemFromRow carries locked", modelMod.itemFromRow(lockedRow).locked === true);
+  const clone = modelMod.cloneItem({ ...old, locked: true }, "y", "Y");
+  check("cloneItem starts unlocked", clone.locked === false);
+}
+
+// ---------------------------------------------------- P9-1 lock row builders
+{
+  let toggled = null;
+  const handlers = {
+    onSelect() {}, onRename() {}, onDuplicate() {}, onDelete() {},
+    onToggleVisibility() {}, onToggleLock(id) { toggled = id; },
+  };
+  const find = (node, action) => {
+    if (node.attrs?.["data-hier-action"] === action) return node;
+    for (const c of node.children ?? []) { const hit = find(c, action); if (hit) return hit; }
+    return null;
+  };
+  const lockedRow = hierarchyItemRow(item("obj-lock", "", { locked: true }), false, false, handlers);
+  check("locked row class + lock icon",
+    lockedRow.className.includes("studio-tree-row--locked") && lockedRow.textContent.includes("🔒"));
+  check("locked row actions disabled in markup",
+    ["eye", "rename", "duplicate", "delete"].every((a) => find(lockedRow, a)?.disabled === true));
+  check("locked row lock button enabled + pressed",
+    find(lockedRow, "lock")?.disabled !== true && find(lockedRow, "lock")?.attrs["aria-pressed"] === "true");
+  const freeRow = hierarchyItemRow(item("obj-free"), false, false, handlers);
+  check("unlocked row no locked class, actions enabled",
+    !freeRow.className.includes("--locked") && find(freeRow, "delete")?.disabled !== true &&
+    freeRow.textContent.includes("🔓"));
+  const head = hierarchyGroupHead("Gate", 3, { state: "some", onToggle() { toggled = "group"; } });
+  check("group head lock button partial state",
+    find(head, "group-lock") !== null && head.textContent.includes("🔐"));
+  const plainHead = hierarchyGroupHead("Gate", 3);
+  check("group head without lock arg unchanged", find(plainHead, "group-lock") === null);
+}
+
+// ------------------------------------------ P9-1 Studio3D picking vs locked
+{
+  const s = Object.create(studioMod.Studio3D.prototype);
+  s.disposed = true;
+  s.scene = new THREE.Scene();
+  s.items = new Map();
+  s.instanced = new Map();
+  s.instancedItemIds = new Set();
+  s.lockedIds = new Set();
+  s.selection = [];
+  s.helpers = [];
+  s.anchor = new THREE.Object3D();
+  s.scene.add(s.anchor);
+  s.transform = { attach() {}, detach() {} };
+  s.requestRender = () => {};
+  s.flushInstanced = () => {};
+  s.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+  s.camera.position.set(0, 0, 20);
+  s.camera.lookAt(0, 0, 0);
+  s.camera.updateMatrixWorld(true);
+  s.renderer = { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }) } };
+  s.raycaster = new THREE.Raycaster();
+  const mk = (id, z, locked) => {
+    const group = new THREE.Group();
+    group.userData.instanceId = id;
+    group.position.set(0, 0, z);
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshBasicMaterial()));
+    group.updateMatrixWorld(true);
+    s.items.set(id, group);
+    s.scene.add(group);
+    if (locked) s.lockedIds.add(id);
+  };
+  mk("front-locked", 5, true);
+  mk("back-free", -5, false);
+  check("picking passes through locked to item behind", s.pickAt(100, 100) === "back-free", String(s.pickAt(100, 100)));
+  s.lockedIds.add("back-free");
+  check("picking all locked = null", s.pickAt(100, 100) === null);
+  s.lockedIds.delete("back-free");
+  s.setSelection(["front-locked", "back-free"]);
+  check("setSelection drops locked", JSON.stringify(s.getSelection()) === JSON.stringify(["back-free"]));
 }
 
 console.log(`hierarchy tests: ${passed} passed, ${failures.length} failed`);

@@ -622,6 +622,11 @@ export interface SceneObjectRow {
   sy: number;
   sz: number;
   visible: boolean;
+  /**
+   * Hierarchy safety lock (P9-1). Optional so payloads/scenes from
+   * before the feature (no locked field) load as unlocked.
+   */
+  locked?: boolean;
   groupName: string;
   /**
    * Material slots (P7-2). Optional so payloads/scenes from before the

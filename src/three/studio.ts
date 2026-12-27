@@ -295,6 +295,20 @@ export class Studio3D {
   private instancedFlushQueued = false;
   private helpers: THREE.BoxHelper[] = [];
   private selection: string[] = [];
+  /** P9-1 locked item ids: unpickable, unselectable, gizmo-proof. */
+  private lockedIds = new Set<string>();
+
+  private isLocked(id: string): boolean {
+    return this.lockedIds?.has(id) ?? false;
+  }
+
+  private recordLocked(item: SceneItem): void {
+    // ??= keeps headless harnesses that build Studio3D via
+    // Object.create (no field initializers) working.
+    this.lockedIds ??= new Set<string>();
+    if (item.locked) this.lockedIds.add(item.instanceId);
+    else this.lockedIds.delete(item.instanceId);
+  }
 
   private raycaster = new THREE.Raycaster();
   private pointerDown: { x: number; y: number } | null = null;
@@ -527,7 +541,9 @@ export class Studio3D {
 
   /** Applies a selection coming from the UI (hierarchy list, debug hook…). */
   setSelection(ids: string[]): void {
-    this.selection = ids.filter((id) => this.items.has(id));
+    // Locked items can never enter the selection (P9-1), whatever the
+    // caller passes; the gizmo anchor therefore never covers them.
+    this.selection = ids.filter((id) => this.items.has(id) && !this.isLocked(id));
     this.clearHelpers();
 
     if (this.selection.length === 0) {
@@ -659,7 +675,8 @@ export class Studio3D {
       const entry = hit.object.userData?.instancedEntry as string | undefined;
       if (entry && typeof hit.instanceId === "number") {
         const id = this.instanced.get(entry)?.slotToId[hit.instanceId];
-        if (id && this.items.get(id)?.visible) return id;
+        // Locked: picking passes through to the next hit behind it.
+        if (id && this.items.get(id)?.visible && !this.isLocked(id)) return id;
         continue;
       }
       let node: THREE.Object3D | null = hit.object;
@@ -672,7 +689,7 @@ export class Studio3D {
         }
         node = node.parent;
       }
-      if (candidate && this.items.get(candidate)?.visible) return candidate;
+      if (candidate && this.items.get(candidate)?.visible && !this.isLocked(candidate)) return candidate;
     }
     return null;
   }
@@ -1017,6 +1034,7 @@ export class Studio3D {
     }
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     this.attachTemplate(group, item);
     this.markInstancedDirty(item.entryName);
     this.requestRender();
@@ -1085,6 +1103,7 @@ export class Studio3D {
       );
     }
     this.itemMaterials.delete(id);
+    this.lockedIds?.delete(id);
     this.itemPreviewStatuses.delete(id);
     this.instancedItemIds.delete(id);
     this.entryCounts.set(entry, Math.max(0, (this.entryCounts.get(entry) ?? 1) - 1));
@@ -1109,6 +1128,7 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     this.recordItemMaterials(item);
     // Material items need their clone back if instancing cleared it;
     // the instanced rebuild restores it, and the preview applies then.
@@ -1140,6 +1160,7 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordLocked(item);
     const flipped = this.recordItemMaterials(item);
     if (flipped) {
       // Plain <-> material changes instancing membership (P7-4).
@@ -1603,7 +1624,7 @@ export class Studio3D {
   // ------------------------------------------------------------- gizmo drag
 
   private beginDrag(): void {
-    const ids = this.selection.filter((id) => this.items.has(id));
+    const ids = this.selection.filter((id) => this.items.has(id) && !this.isLocked(id));
     if (ids.length === 0) return;
     this.dragIds = ids;
     this.dragBefore = new Map();

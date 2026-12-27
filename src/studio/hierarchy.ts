@@ -34,6 +34,61 @@ export interface HierarchyList {
   totalHeight: number;
   /** instanceId -> index into rows (item rows only). */
   itemRowIndex: Map<string, number>;
+  /** Items passing the active filter (== items.length when unfiltered). */
+  filteredCount: number;
+}
+
+// ------------------------------------------------------------ P9-1 filter
+// Pure hierarchy search/filter. Filtering only narrows which items are
+// flattened into rows; document order, grouping, selection, and scroll
+// geometry follow the same virtualization contract as the unfiltered
+// list, so a 5.000-object scene stays DOM-bounded while searching.
+
+export interface HierarchyFilter {
+  /** Free text: every whitespace token must match (AND). */
+  query: string;
+  visibleOnly: boolean;
+  lockedOnly: boolean;
+}
+
+export const EMPTY_HIERARCHY_FILTER: HierarchyFilter = {
+  query: "",
+  visibleOnly: false,
+  lockedOnly: false,
+};
+
+export function hierarchyFilterActive(filter: HierarchyFilter): boolean {
+  return filter.query.trim() !== "" || filter.visibleOnly || filter.lockedOnly;
+}
+
+/**
+ * One token matches when it appears (case-insensitive substring) in the
+ * instance name, model name, DFF entry, or group, or equals the Model
+ * ID (with or without a leading '#').
+ */
+function tokenMatches(item: SceneItem, token: string): boolean {
+  if (item.modelId !== null) {
+    const id = String(item.modelId);
+    if (token === id || token === `#${id}`) return true;
+  }
+  return (
+    item.instanceName.toLowerCase().includes(token) ||
+    item.modelName.toLowerCase().includes(token) ||
+    item.entryName.toLowerCase().includes(token) ||
+    (item.group || "").toLowerCase().includes(token)
+  );
+}
+
+export function itemMatchesHierarchyFilter(item: SceneItem, filter: HierarchyFilter): boolean {
+  if (filter.visibleOnly && !item.visible) return false;
+  if (filter.lockedOnly && !item.locked) return false;
+  const tokens = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.every((token) => tokenMatches(item, token));
+}
+
+export function filterHierarchyItems(items: SceneItem[], filter: HierarchyFilter): SceneItem[] {
+  if (!hierarchyFilterActive(filter)) return items;
+  return items.filter((item) => itemMatchesHierarchyFilter(item, filter));
 }
 
 /**
@@ -42,9 +97,13 @@ export interface HierarchyList {
  * ("" = ungrouped) in first-appearance order, document order within a group,
  * one header per non-empty group.
  */
-export function buildHierarchyList(items: SceneItem[]): HierarchyList {
+export function buildHierarchyList(
+  items: SceneItem[],
+  filter: HierarchyFilter = EMPTY_HIERARCHY_FILTER,
+): HierarchyList {
+  const shown = filterHierarchyItems(items, filter);
   const groups = new Map<string, SceneItem[]>();
-  for (const item of items) {
+  for (const item of shown) {
     const key = item.group || "";
     const bucket = groups.get(key);
     if (bucket) bucket.push(item);
@@ -64,7 +123,7 @@ export function buildHierarchyList(items: SceneItem[]): HierarchyList {
       top += HIERARCHY_ROW_HEIGHT;
     }
   }
-  return { rows, totalHeight: top, itemRowIndex };
+  return { rows, totalHeight: top, itemRowIndex, filteredCount: shown.length };
 }
 
 export interface HierarchyWindow {
@@ -166,14 +225,43 @@ export interface HierarchyRowHandlers {
   onDuplicate(id: string): void;
   onDelete(id: string): void;
   onToggleVisibility(id: string): void;
+  onToggleLock(id: string): void;
 }
 
-export function hierarchyGroupHead(group: string, count: number): HTMLElement {
+export interface HierarchyGroupLock {
+  /** Lock state across the whole group (not just filtered rows). */
+  state: "all" | "some" | "none";
+  onToggle(): void;
+}
+
+export function hierarchyGroupHead(
+  group: string,
+  count: number,
+  lock?: HierarchyGroupLock,
+): HTMLElement {
   return el(
     "div",
     { class: "studio-group-head", "data-hier-group": group },
     el("span", { class: "studio-group-name", text: truncate(group, 28) }),
     el("span", { class: "panel-hint", text: `${count}` }),
+    lock
+      ? el("button", {
+          class: `studio-lock${lock.state !== "none" ? " studio-lock--on" : ""}`,
+          type: "button",
+          title:
+            lock.state === "all"
+              ? `Buka kunci semua objek grup ${group}`
+              : `Kunci semua objek grup ${group}`,
+          text: lock.state === "all" ? "🔒" : lock.state === "some" ? "🔐" : "🔓",
+          "aria-pressed": lock.state === "all" ? "true" : "false",
+          "data-hier-group": group,
+          "data-hier-action": "group-lock",
+          onclick: (event: MouseEvent) => {
+            event.stopPropagation();
+            lock.onToggle();
+          },
+        })
+      : null,
   );
 }
 
@@ -183,13 +271,16 @@ export function hierarchyItemRow(
   active: boolean,
   handlers: HierarchyRowHandlers,
 ): HTMLElement {
+  const locked = item.locked === true;
   return el(
     "div",
     {
-      class: `studio-tree-row${active ? " studio-tree-row--active" : ""}${grouped ? " studio-tree-row--grouped" : ""}`,
+      class: `studio-tree-row${active ? " studio-tree-row--active" : ""}${grouped ? " studio-tree-row--grouped" : ""}${locked ? " studio-tree-row--locked" : ""}`,
       role: "button",
       tabindex: 0,
-      title: `${item.instanceName} · ${item.entryName}`,
+      title: locked
+        ? `${item.instanceName} · ${item.entryName} · terkunci (klik 🔒 untuk membuka)`
+        : `${item.instanceName} · ${item.entryName}`,
       "data-hier-id": item.instanceId,
       "data-hier-action": "row",
       onclick: (event: MouseEvent) =>
@@ -199,13 +290,31 @@ export function hierarchyItemRow(
     el("button", {
       class: "studio-eye",
       type: "button",
-      title: item.visible ? "Sembunyikan di viewport" : "Tampilkan di viewport",
+      disabled: locked,
+      title: locked
+        ? "Terkunci — buka kunci dulu untuk mengubah visibility"
+        : item.visible
+          ? "Sembunyikan di viewport"
+          : "Tampilkan di viewport",
       text: item.visible ? "◉" : "○",
       "data-hier-id": item.instanceId,
       "data-hier-action": "eye",
       onclick: (event: MouseEvent) => {
         event.stopPropagation();
         handlers.onToggleVisibility(item.instanceId);
+      },
+    }),
+    el("button", {
+      class: `studio-lock${locked ? " studio-lock--on" : ""}`,
+      type: "button",
+      title: locked ? "Buka kunci objek" : "Kunci objek (tidak bisa dipilih/diubah/dihapus)",
+      text: locked ? "🔒" : "🔓",
+      "aria-pressed": locked ? "true" : "false",
+      "data-hier-id": item.instanceId,
+      "data-hier-action": "lock",
+      onclick: (event: MouseEvent) => {
+        event.stopPropagation();
+        handlers.onToggleLock(item.instanceId);
       },
     }),
     el("span", { class: "studio-tree-id", text: item.modelId !== null ? `#${item.modelId}` : "#—" }),
@@ -216,7 +325,8 @@ export function hierarchyItemRow(
       el("button", {
         class: "studio-mini",
         type: "button",
-        title: "Rename",
+        disabled: locked,
+        title: locked ? "Terkunci — buka kunci dulu" : "Rename",
         text: "✎",
         "data-hier-id": item.instanceId,
         "data-hier-action": "rename",
@@ -228,7 +338,8 @@ export function hierarchyItemRow(
       el("button", {
         class: "studio-mini",
         type: "button",
-        title: "Duplicate",
+        disabled: locked,
+        title: locked ? "Terkunci — buka kunci dulu" : "Duplicate",
         text: "⧉",
         "data-hier-id": item.instanceId,
         "data-hier-action": "duplicate",
@@ -240,7 +351,8 @@ export function hierarchyItemRow(
       el("button", {
         class: "studio-mini",
         type: "button",
-        title: "Hapus",
+        disabled: locked,
+        title: locked ? "Terkunci — buka kunci dulu" : "Hapus",
         text: "✕",
         "data-hier-id": item.instanceId,
         "data-hier-action": "delete",

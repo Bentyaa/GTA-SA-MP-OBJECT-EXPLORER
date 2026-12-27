@@ -33,6 +33,7 @@ import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset,
 import {
   AddItemsCommand,
   GroupCommand,
+  LockCommand,
   MaterialCommand,
   RemoveItemsCommand,
   RenameCommand,
@@ -57,12 +58,15 @@ import {
   type MaterialSlot,
 } from "../studio/material";
 import {
+  EMPTY_HIERARCHY_FILTER,
   buildHierarchyList,
   clampHierarchyScrollTop,
+  hierarchyFilterActive,
   hierarchyGroupHead,
   hierarchyItemRow,
   hierarchyScrollTopToReveal,
   hierarchyWindow,
+  type HierarchyFilter,
   type HierarchyList,
   type HierarchyRowHandlers,
   type HierarchyWindow,
@@ -312,11 +316,69 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     tabindex: -1,
     "aria-label": "Scene hierarchy",
   });
+  // P9-1 hierarchy search/filter. View state only: filtering never
+  // touches the document, selection, or undo history.
+  const hierarchyFilter: HierarchyFilter = { ...EMPTY_HIERARCHY_FILTER };
+  const hierarchyFilterCount = el("span", { class: "panel-hint studio-hier-filter-count", text: "" });
+  const hierarchySearch = el("input", {
+    class: "input input--compact studio-hier-search",
+    type: "search",
+    placeholder: "Cari nama / Model ID / grup…",
+    "aria-label": "Cari di hierarchy",
+    autocomplete: "off",
+    spellcheck: "false",
+    "data-hier-filter": "query",
+    oninput: (event: Event) => {
+      hierarchyFilter.query = (event.target as HTMLInputElement).value;
+      refreshHierarchy();
+    },
+  });
+  const hierarchyVisibleOnlyBtn = el("button", {
+    class: "seg studio-hier-filter-btn",
+    type: "button",
+    text: "Visible",
+    title: "Hanya objek visible di viewport",
+    "aria-pressed": "false",
+    "data-hier-filter": "visible-only",
+    onclick: () => {
+      hierarchyFilter.visibleOnly = !hierarchyFilter.visibleOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+    },
+  });
+  const hierarchyLockedOnlyBtn = el("button", {
+    class: "seg studio-hier-filter-btn",
+    type: "button",
+    text: "🔒",
+    title: "Hanya objek terkunci",
+    "aria-pressed": "false",
+    "data-hier-filter": "locked-only",
+    onclick: () => {
+      hierarchyFilter.lockedOnly = !hierarchyFilter.lockedOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+    },
+  });
+  function syncHierarchyFilterButtons(): void {
+    hierarchyVisibleOnlyBtn.classList.toggle("seg--active", hierarchyFilter.visibleOnly);
+    hierarchyVisibleOnlyBtn.setAttribute("aria-pressed", String(hierarchyFilter.visibleOnly));
+    hierarchyLockedOnlyBtn.classList.toggle("seg--active", hierarchyFilter.lockedOnly);
+    hierarchyLockedOnlyBtn.setAttribute("aria-pressed", String(hierarchyFilter.lockedOnly));
+  }
+  const hierarchyFilterBar = el(
+    "div",
+    { class: "studio-hier-filter" },
+    hierarchySearch,
+    hierarchyVisibleOnlyBtn,
+    hierarchyLockedOnlyBtn,
+    hierarchyFilterCount,
+  );
   const inspectorHost = el("div", { class: "studio-inspector" });
   const rightPane = el(
     "aside",
     { class: "studio-pane studio-pane--right" },
     el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Scene Hierarchy" }), sceneLabelEl),
+    hierarchyFilterBar,
     hierarchyHost,
     inspectorHost,
   );
@@ -387,9 +449,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       {
         onSelectionChange(ids: string[]) {
           // Picking in the viewport: keep the doc, the Three selection (gizmo /
-          // outline helpers) and the panels in sync.
-          doc.selection = new Set(ids);
-          studio?.setSelection(ids);
+          // outline helpers) and the panels in sync. Locked items are
+          // unpickable in Studio3D; filter again here so the doc
+          // selection invariant holds whatever the caller sends (P9-1).
+          const selectable = ids.filter((id) => !doc.get(id)?.locked);
+          doc.selection = new Set(selectable);
+          studio?.setSelection(selectable);
+          ids = selectable;
           // Picking in the viewport scrolls the (single) target row into view.
           refreshHierarchy(ids.length === 1 ? ids[0] : null);
           refreshInspector();
@@ -402,7 +468,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           for (const id of ids) {
             const item = doc.get(id);
             const t = studio?.readItemTransform(id);
-            if (item && t) applyTransform(item, t);
+            if (item && t && !item.locked) applyTransform(item, t);
           }
           dirty = true;
           updateInspectorValues();
@@ -414,7 +480,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           for (const id of ids) {
             const item = doc.get(id);
             const prev = before.get(id);
-            if (!item || !prev) continue;
+            if (!item || !prev || item.locked) continue;
             const after = transformOf(item);
             if (!transformEquals(prev, after)) changes.push({ id, before: prev, after });
           }
@@ -663,6 +729,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sy: 1,
       sz: 1,
       visible: true,
+      locked: false,
       group: "",
       materials: [],
     };
@@ -703,16 +770,22 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function selectIds(ids: string[], additive = false): void {
+    // P9-1: locked items can never be selected, through any path.
+    const selectable = ids.filter((id) => {
+      const item = doc.get(id);
+      return item !== undefined && !item.locked;
+    });
     if (additive) {
       const next = new Set(doc.selection);
-      for (const id of ids) {
+      for (const id of selectable) {
         if (next.has(id)) next.delete(id);
         else next.add(id);
       }
       doc.selection = next;
     } else {
-      doc.selection = new Set(ids);
+      doc.selection = new Set(selectable);
     }
+    doc.pruneSelection();
     ensureStudio().setSelection(Array.from(doc.selection));
     // A single selection is revealed in the hierarchy (no-op when the row
     // is already visible, e.g. clicked there); multi-selection keeps the
@@ -725,8 +798,65 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   // ------------------------------------------------------ selection actions
+  /** Toast + true when the item exists and is locked (P9-1 guard). */
+  function lockedToast(item: SceneItem | undefined, action: string): boolean {
+    if (!item?.locked) return false;
+    toast(`"${item.instanceName}" terkunci — buka kunci (🔒) dulu untuk ${action}`, "info");
+    return true;
+  }
+
+  function setLocked(ids: string[], locked: boolean, label?: string): void {
+    const changes = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined && item.locked !== locked)
+      .map((item) => ({ id: item.instanceId, before: item.locked, after: locked }));
+    if (changes.length === 0) return;
+    history.execute(
+      new LockCommand(
+        doc,
+        changes,
+        label ??
+          (changes.length === 1
+            ? `${locked ? "Kunci" : "Buka kunci"} ${doc.get(changes[0].id)?.instanceName ?? ""}`
+            : `${locked ? "Kunci" : "Buka kunci"} ${changes.length} objek`),
+      ),
+    );
+  }
+
+  function toggleLock(id: string): void {
+    const item = doc.get(id);
+    if (!item) return;
+    setLocked([id], !item.locked);
+  }
+
+  function lockSelection(): void {
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast("Tidak ada objek terpilih yang bisa dikunci", "info");
+      return;
+    }
+    setLocked(
+      items.map((item) => item.instanceId),
+      true,
+    );
+    toast(`${items.length} objek dikunci`, "ok");
+  }
+
+  function toggleGroupLock(group: string): void {
+    const members = doc.items.filter((item) => item.group === group);
+    if (members.length === 0) return;
+    const lockAll = members.some((item) => !item.locked);
+    setLocked(
+      members.map((item) => item.instanceId),
+      lockAll,
+      `${lockAll ? "Kunci" : "Buka kunci"} grup ${group} (${members.length} objek)`,
+    );
+  }
+
   function duplicateSelection(): void {
-    const items = doc.selectedItems();
+    // Locked items cannot be duplicated (P9-1); selection already
+    // excludes them, the filter is defence in depth.
+    const items = doc.selectedItems().filter((item) => !item.locked);
     if (items.length === 0) return;
     const base = doc.items.length;
     const cloneIds: string[] = [];
@@ -735,6 +865,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ...item,
         instanceId: newInstanceId(),
         instanceName: doc.uniqueName(item.instanceName),
+        locked: false,
         x: item.x + 2,
         y: item.y + 2,
         // Deep copy: editing the duplicate's slots must not edit the original.
@@ -754,7 +885,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function deleteSelection(): void {
-    const ids = selectedIds();
+    const ids = selectedIds().filter((id) => !doc.get(id)?.locked);
     if (ids.length === 0) return;
     const entries: IndexedItem[] = ids
       .map((id) => ({ item: doc.get(id) as SceneItem, index: doc.indexOf(id) }))
@@ -764,7 +895,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function groupSelection(): void {
-    const items = doc.selectedItems();
+    const items = doc.selectedItems().filter((item) => !item.locked);
     if (items.length < 2) {
       toast("Pilih minimal 2 objek untuk grup", "info");
       return;
@@ -779,7 +910,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function ungroupSelection(): void {
-    const items = doc.selectedItems().filter((item) => item.group !== "");
+    const items = doc.selectedItems().filter((item) => item.group !== "" && !item.locked);
     if (items.length === 0) {
       toast("Tidak ada objek bergrup yang dipilih", "info");
       return;
@@ -790,7 +921,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function toggleVisibility(id: string): void {
     const item = doc.get(id);
-    if (!item) return;
+    if (!item || lockedToast(item, "mengubah visibility")) return;
     history.execute(
       new VisibilityCommand(
         doc,
@@ -803,7 +934,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // --------------------------------------------------------------- hierarchy
   async function renameItem(id: string): Promise<void> {
     const item = doc.get(id);
-    if (!item) return;
+    if (!item || lockedToast(item, "rename")) return;
     const value = await promptText({
       title: "Rename Instance",
       label: "Nama instance",
@@ -832,17 +963,25 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let hierarchyLastClientHeight = 0;
 
   const hierarchyHandlers: HierarchyRowHandlers = {
-    onSelect: (id, additive) => selectIds([id], additive),
+    onSelect: (id, additive) => {
+      // Clicking a locked row changes nothing (and keeps the current
+      // selection); the 🔒 button is the way to unlock it.
+      if (lockedToast(doc.get(id), "memilihnya")) return;
+      selectIds([id], additive);
+    },
     onRename: (id) => void renameItem(id),
     onDuplicate: (id) => {
+      if (lockedToast(doc.get(id), "duplikat")) return;
       selectIds([id]);
       duplicateSelection();
     },
     onDelete: (id) => {
+      if (lockedToast(doc.get(id), "menghapus")) return;
       selectIds([id]);
       deleteSelection();
     },
     onToggleVisibility: (id) => toggleVisibility(id),
+    onToggleLock: (id) => toggleLock(id),
   };
 
   function hierarchyViewportHeight(): number {
@@ -900,11 +1039,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     for (let i = win.start; i < win.end; i += 1) {
       const row = hierarchyList.rows[i];
-      blocks.push(
-        row.kind === "group"
-          ? hierarchyGroupHead(row.group, row.count)
-          : hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
-      );
+      if (row.kind === "group") {
+        const members = doc.items.filter((item) => item.group === row.group);
+        const lockedCount = members.filter((item) => item.locked).length;
+        blocks.push(
+          hierarchyGroupHead(row.group, row.count, {
+            state: lockedCount === 0 ? "none" : lockedCount === members.length ? "all" : "some",
+            onToggle: () => toggleGroupLock(row.group),
+          }),
+        );
+      } else {
+        blocks.push(
+          hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
+        );
+      }
     }
     if (win.bottomSpacer > 0) {
       blocks.push(el("div", { class: "studio-tree-spacer", style: `height:${win.bottomSpacer}px` }));
@@ -925,15 +1073,24 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
    * item's row into view (viewport picking / single selection).
    */
   function refreshHierarchy(revealId: string | null = null): void {
-    hierarchyList = buildHierarchyList(doc.items);
-    if (doc.items.length === 0) {
+    hierarchyList = buildHierarchyList(doc.items, hierarchyFilter);
+    hierarchyFilterCount.textContent = hierarchyFilterActive(hierarchyFilter)
+      ? `${hierarchyList.filteredCount}/${doc.items.length}`
+      : "";
+    if (doc.items.length === 0 || hierarchyList.rows.length === 0) {
       hierarchyWindowState = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
       replace(
         hierarchyHost,
         el(
           "div",
           { class: "studio-tree-empty" },
-          el("div", { class: "empty-text", text: "Scene kosong. Klik objek di Object Library untuk menambahkan." }),
+          el("div", {
+            class: "empty-text",
+            text:
+              doc.items.length === 0
+                ? "Scene kosong. Klik objek di Object Library untuk menambahkan."
+                : "Tidak ada objek yang cocok dengan filter hierarchy.",
+          }),
         ),
       );
       hierarchyHost.scrollTop = 0;
@@ -986,7 +1143,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function commitField(id: string, key: keyof TransformValues, input: HTMLInputElement): void {
     const item = doc.get(id);
-    if (!item) return;
+    if (!item || item.locked) return;
     const raw = Number(input.value);
     let value = Number.isFinite(raw) ? raw : item[key];
     if ((key === "sx" || key === "sy" || key === "sz") && Math.abs(value) < 0.001) {
@@ -1004,6 +1161,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function resetFields(item: SceneItem, keys: (keyof TransformValues)[]): void {
+    if (item.locked) return;
     const before = transformOf(item);
     const after: TransformValues = { ...before };
     for (const key of keys) {
@@ -1033,6 +1191,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // ------------------------------------------ material editor (P7-2/P7-3)
   /** Validates then records a material edit as one undoable command. */
   function commitMaterials(item: SceneItem, next: MaterialSlot[], label: string): void {
+    if (lockedToast(item, "mengubah material")) {
+      refreshInspector();
+      return;
+    }
     const errors = validateMaterials(next);
     if (errors.length > 0) {
       toast(`Material tidak valid: ${errors[0]}`, "error");
@@ -1609,7 +1771,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const source = selected[0];
     const changes = selected
       .slice(1)
-      .filter((item) => !materialsEqual(item.materials, source.materials))
+      .filter((item) => !item.locked && !materialsEqual(item.materials, source.materials))
       .map((item) => ({
         id: item.instanceId,
         before: item.materials,
@@ -1673,6 +1835,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
               title: "Salin slot material objek terpilih pertama ke semua objek terpilih (satu undo)",
               onclick: applyMaterialsToSelection,
             }),
+            el("button", { class: "btn btn--compact", type: "button", text: "🔒 Kunci semua", title: "Kunci semua objek terpilih (tidak bisa dipilih/diubah/dihapus sampai dibuka)", onclick: lockSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Group", onclick: groupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Ungroup", onclick: ungroupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
@@ -1717,6 +1880,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "aria-label": "Nama instance",
           onchange: (event: Event) => {
             const input = event.target as HTMLInputElement;
+            if (item.locked) {
+              input.value = item.instanceName;
+              return;
+            }
             const next = input.value.trim();
             if (!next) {
               input.value = item.instanceName;
@@ -1731,6 +1898,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el(
         "div",
         { class: "studio-btn-row" },
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek (tidak bisa dipilih/diubah/dihapus sampai dibuka dari hierarchy)", onclick: () => toggleLock(item.instanceId) }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", onclick: groupSelection }),
         el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
@@ -1802,6 +1970,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         kv("Dimensions", details?.dimensions ? fmtVec(details.dimensions) : "Unknown"),
         kv("Group", item.group || "—"),
         kv("Visible", item.visible ? "ya" : "tidak"),
+        kv("Locked", item.locked ? "ya 🔒" : "tidak"),
         kv("Original transform", "0.00, 0.00, 0.00 · rot 0.00, 0.00, 0.00 (asset frame, Z-up)"),
         el("div", { class: "inspector-row" }, el("dt", { text: "Current transform" }), currentLine),
       ),
@@ -2589,6 +2758,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
       el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", title: "Hapus objek terpilih (Delete)", onclick: deleteSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek terpilih (buka dari hierarchy)", onclick: lockSelection }),
       el("span", { class: "studio-toolbar-spacer" }),
       el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", title: "Kelola scene tersimpan", onclick: openSceneManager }),
       el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
@@ -2613,7 +2783,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function refreshStatus(): void {
     const undoPart = history.canUndo() ? ` · undo: ${history.undoLabel()}` : "";
-    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${undoPart}`;
+    const lockedCount = doc.items.filter((item) => item.locked).length;
+    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${lockedCount > 0 ? ` · 🔒 ${formatNumber(lockedCount)}` : ""}${undoPart}`;
 
     const state = dirty
       ? "belum disimpan"
@@ -2681,7 +2852,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     if (mod && key === "a") {
       event.preventDefault();
-      selectIds(doc.items.map((item) => item.instanceId));
+      selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
       return;
     }
     if (key === "delete" || key === "backspace") {
@@ -2714,7 +2885,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
     const item = doc.get(id);
-    if (!item) return false;
+    if (!item || item.locked) return false;
     const before = transformOf(item);
     const after: TransformValues = { ...before, ...patch };
     if (after.sx === 0 || after.sy === 0 || after.sz === 0) return false;
@@ -2789,6 +2960,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           sy: 1,
           sz: 1,
           visible: true,
+          locked: false,
           group: "",
           materials: [],
         };
@@ -2806,7 +2978,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     },
     setMaterials: (id: string, materials: MaterialSlot[]) => {
       const item = doc.get(id);
-      if (!item) return false;
+      if (!item || item.locked) return false;
       const errors = validateMaterials(materials);
       if (errors.length > 0) return false;
       commitMaterials(item, cloneMaterials(materials), `Set material ${item.instanceName}`);
@@ -2817,11 +2989,27 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ungroupSelected: () => ungroupSelection(),
     rename: (id: string, name: string) => {
       const item = doc.get(id);
-      if (!item || !name.trim()) return false;
+      if (!item || item.locked || !name.trim()) return false;
       history.execute(new RenameCommand(doc, id, item.instanceName, name.trim()));
       return true;
     },
     toggleVisible: (id: string) => toggleVisibility(id),
+    toggleLock: (id: string) => toggleLock(id),
+    setLocked: (ids: string[], locked: boolean) => setLocked(ids, locked),
+    lockSelected: () => lockSelection(),
+    toggleGroupLock: (group: string) => toggleGroupLock(group),
+    hierarchyFilter: () => ({ ...hierarchyFilter }),
+    setHierarchyFilter: (patch: Partial<HierarchyFilter>) => {
+      if (patch.query !== undefined) {
+        hierarchyFilter.query = patch.query;
+        hierarchySearch.value = patch.query;
+      }
+      if (patch.visibleOnly !== undefined) hierarchyFilter.visibleOnly = patch.visibleOnly;
+      if (patch.lockedOnly !== undefined) hierarchyFilter.lockedOnly = patch.lockedOnly;
+      syncHierarchyFilterButtons();
+      refreshHierarchy();
+      return debugApi.hierarchyInfo();
+    },
     undo: () => history.undo(),
     redo: () => history.redo(),
     save: () => saveScene(),
@@ -2932,6 +3120,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hierarchyInfo: () => ({
       virtualized: hierarchyVirtualized,
       logicalItems: doc.items.length,
+      filteredItems: hierarchyList.filteredCount,
+      filter: { ...hierarchyFilter },
+      lockedCount: doc.items.filter((item) => item.locked).length,
       logicalRows: hierarchyList.rows.length,
       renderedRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
       renderedGroupHeads: hierarchyHost.querySelectorAll(".studio-group-head").length,
