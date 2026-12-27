@@ -161,6 +161,12 @@ import {
   type PawnTarget,
 } from "../studio/pawn";
 import {
+  checkScene,
+  type SceneCheckItem,
+  type SceneCheckResult,
+  type SceneIssue,
+} from "../studio/scene-check";
+import {
   PAWN_IMPORT_MAX_CHARS,
   parsePawnImport,
   type PawnImportResult,
@@ -3942,6 +3948,242 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }));
   }
 
+  // ------------------------------------------------- scene validation (P9-9)
+  function buildCheckItems(
+    scope: "all" | "selected",
+    materialCountOverrides?: Record<string, number | null>,
+  ): SceneCheckItem[] {
+    const source = scope === "selected" ? doc.selectedItems() : doc.items;
+    return source.map((item) => {
+      // Material count only when already read (loaded template or
+      // cached details); never fabricated, unknown stays null and the
+      // checker states that honestly for material-carrying items.
+      let materialCount: number | null =
+        studio?.templateMaterialInfo(item.entryName)?.materialCount ??
+        detailCache.get(item.entryName)?.materialCount ??
+        null;
+      if (materialCountOverrides && item.instanceId in materialCountOverrides) {
+        materialCount = materialCountOverrides[item.instanceId];
+      }
+      return {
+        instanceId: item.instanceId,
+        instanceName: item.instanceName,
+        entryName: item.entryName,
+        modelId: item.modelId,
+        modelName: item.modelName,
+        x: item.x,
+        y: item.y,
+        z: item.z,
+        rx: item.rx,
+        ry: item.ry,
+        rz: item.rz,
+        sx: item.sx,
+        sy: item.sy,
+        sz: item.sz,
+        visible: item.visible,
+        locked: item.locked,
+        materials: cloneMaterials(item.materials),
+        materialCount,
+      };
+    });
+  }
+
+  function runSceneCheck(
+    scope: "all" | "selected",
+    target: PawnTarget,
+    skipInvisible: boolean,
+    materialCountOverrides?: Record<string, number | null>,
+  ): SceneCheckResult {
+    return checkScene(buildCheckItems(scope, materialCountOverrides), {
+      target,
+      skipInvisible,
+    });
+  }
+
+  /**
+   * Clicking a scene-check finding goes to its object: unlocked items
+   * are selected (hierarchy reveals a single selection) and framed;
+   * a locked-only finding cannot be selected (P9-1), so the camera
+   * target jumps to it instead and the toast says why.
+   */
+  function gotoSceneIssue(issue: SceneIssue): void {
+    const items = issue.instanceIds
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined);
+    if (items.length === 0) return;
+    const unlocked = items.filter((item) => !item.locked);
+    if (unlocked.length > 0) {
+      selectIds(unlocked.map((item) => item.instanceId));
+      ensureStudio().frameSelection();
+      if (unlocked.length < items.length) {
+        toast(
+          `${items.length - unlocked.length} objek terkunci dalam temuan ini tidak bisa dipilih`,
+          "info",
+        );
+      }
+    } else {
+      const first = items[0];
+      jumpToPoint([first.x, first.y, first.z]);
+      toast(`"${first.instanceName}" terkunci — kamera diarahkan ke posisinya`, "info");
+    }
+  }
+
+  const SCENE_ISSUE_SHOWN_MAX = 100;
+
+  function renderSceneIssues(
+    host: HTMLElement,
+    result: SceneCheckResult,
+    onGoto: (issue: SceneIssue) => void,
+  ): void {
+    const severityLabel = { error: "Error", warning: "Peringatan", info: "Info" } as const;
+    const shown = result.issues.slice(0, SCENE_ISSUE_SHOWN_MAX);
+    replace(
+      host,
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          result.counts.total === 0
+            ? `Pemeriksaan scene: tidak ada masalah (${result.checked} objek dicek, ` +
+              `${result.wouldExport} akan terekspor).`
+            : `Pemeriksaan scene: ${result.counts.error} error · ` +
+              `${result.counts.warning} peringatan · ${result.counts.info} info ` +
+              `(${result.checked} objek dicek, ${result.wouldExport} akan terekspor, ` +
+              `${result.wouldSkip} dilewati). Klik temuan untuk menuju objeknya. ` +
+              "Ekspor tetap boleh dilanjutkan.",
+      }),
+      ...shown.map((issue) =>
+        el("button", {
+          class: `studio-issue studio-issue--${issue.severity}`,
+          type: "button",
+          "data-scene-issue": issue.code,
+          "data-scene-issue-ids": issue.instanceIds.join(","),
+          title:
+            issue.instanceIds.length > 0
+              ? "Klik untuk menuju objek ini"
+              : "Temuan tingkat cakupan ekspor",
+          text: `${severityLabel[issue.severity]}: ${issue.message}`,
+          onclick: () => onGoto(issue),
+        }),
+      ),
+      ...(result.issues.length > shown.length
+        ? [
+            el("div", {
+              class: "studio-warning",
+              text:
+                `…dan ${result.issues.length - shown.length} temuan lain tidak ditampilkan ` +
+                `(batas tampil ${SCENE_ISSUE_SHOWN_MAX}).`,
+            }),
+          ]
+        : []),
+    );
+  }
+
+  function openSceneCheckDialog(): void {
+    if (doc.items.length === 0) {
+      toast("Scene masih kosong — tidak ada yang dicek", "info");
+      return;
+    }
+    const state = {
+      scope: (doc.selection.size > 0 ? "selected" : "all") as "all" | "selected",
+      target: "streamer" as PawnTarget,
+      skipInvisible: true,
+    };
+    const issueHost = el("div", { class: "studio-export-warnings studio-issues" });
+    const update = (): void => {
+      renderSceneIssues(
+        issueHost,
+        runSceneCheck(state.scope, state.target, state.skipInvisible),
+        (issue) => {
+          handle.close();
+          gotoSceneIssue(issue);
+        },
+      );
+    };
+    const select = (
+      label: string,
+      value: string,
+      options: { value: string; label: string }[],
+      onChange: (v: string) => void,
+    ): HTMLElement => {
+      const sel = el(
+        "select",
+        { class: "select select--compact", "aria-label": label },
+        ...options.map((o) =>
+          el("option", { value: o.value, text: o.label, selected: o.value === value }),
+        ),
+      );
+      sel.addEventListener("change", () => {
+        onChange(sel.value);
+        update();
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), sel);
+    };
+    const skipBox = el("input", {
+      type: "checkbox",
+      checked: state.skipInvisible,
+      "aria-label": "Lewati objek tak terlihat (skipInvisible)",
+    });
+    skipBox.addEventListener("change", () => {
+      state.skipInvisible = skipBox.checked;
+      update();
+    });
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el(
+        "div",
+        { class: "studio-grid-2" },
+        select(
+          "Scope",
+          state.scope,
+          [
+            { value: "all", label: "Semua objek scene" },
+            { value: "selected", label: `Objek terpilih (${doc.selection.size})` },
+          ],
+          (v) => {
+            state.scope = v === "selected" ? "selected" : "all";
+          },
+        ),
+        select(
+          "Target fungsi",
+          state.target,
+          (Object.keys(TARGET_LABELS) as PawnTarget[]).map((t) => ({
+            value: t,
+            label: TARGET_LABELS[t],
+          })),
+          (v) => {
+            state.target = v as PawnTarget;
+          },
+        ),
+      ),
+      el(
+        "div",
+        { class: "studio-checks" },
+        el(
+          "label",
+          { class: "studio-check" },
+          skipBox,
+          el("span", { text: "Lewati objek tak terlihat (skipInvisible)" }),
+        ),
+      ),
+      issueHost,
+    );
+    const actions = [
+      el("button", { class: "btn", type: "button", text: "Tutup", onclick: () => handle.close() }),
+      el("button", {
+        class: "btn btn--accent",
+        type: "button",
+        text: "Export Pawn…",
+        onclick: () => {
+          handle.close();
+          openExportDialog();
+        },
+      }),
+    ];
+    const handle = openModal({ title: "Cek Scene", body, actions, width: 840 });
+    update();
+  }
+
   function openExportDialog(): void {
     if (doc.items.length === 0) {
       toast("Scene masih kosong — tidak ada yang diekspor", "info");
@@ -3963,8 +4205,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       streamerDrawDistance: 0,
       areaId: -1,
       priority: 0,
+      // P9-9: skipInvisible exposed in the UI (old open decision);
+      // default true keeps the pre-P9-9 exporter behaviour.
+      skipInvisible: true,
     };
     let lastResult: PawnExportResult | null = null;
+    let lastCheck: SceneCheckResult | null = null;
+    const issueHost = el("div", { class: "studio-export-warnings studio-issues" });
     const preview = el("pre", { class: "pawn-output studio-export-preview" });
     const summary = el("div", { class: "studio-export-summary" });
     const warningHost = el("div", { class: "studio-export-warnings" });
@@ -3985,7 +4232,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         streamerDrawDistance: state.streamerDrawDistance,
         areaId: state.areaId,
         priority: state.priority,
+        skipInvisible: state.skipInvisible,
       };
+      // P9-9 pre-export check: reported, clickable, never blocking.
+      lastCheck = runSceneCheck(state.scope, state.target, state.skipInvisible);
+      renderSceneIssues(issueHost, lastCheck, (issue) => {
+        handle.close();
+        gotoSceneIssue(issue);
+      });
       try {
         lastResult = exportPawn(buildExportItems(state.scope), options);
       } catch (error) {
@@ -3999,7 +4253,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       }
       preview.textContent = lastResult.code;
-      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
+      summary.textContent =
+        `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ` +
+        `${lastResult.warnings.length} peringatan` +
+        (lastCheck && lastCheck.counts.total > 0
+          ? ` · cek scene: ${lastCheck.counts.error} error, ${lastCheck.counts.warning} peringatan, ${lastCheck.counts.info} info (ekspor tetap boleh)`
+          : " · cek scene bersih");
       replace(
         warningHost,
         ...lastResult.skipped.map((s) =>
@@ -4142,6 +4401,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         check("Komentar grup", state.groupComments, (v) => {
           state.groupComments = v;
         }),
+        check("Lewati objek tak terlihat (skipInvisible)", state.skipInvisible, (v) => {
+          state.skipInvisible = v;
+        }),
       ),
       el("div", {
         class: "studio-export-summary",
@@ -4153,6 +4415,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
           "(OnGameModeInit, atau konteks player untuk target player).",
       }),
+      issueHost,
       summary,
       warningHost,
       preview,
@@ -4393,6 +4656,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", title: "Pemeriksaan scene sebelum ekspor (P9-9)", onclick: openSceneCheckDialog }),
       el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
     );
 
@@ -5276,6 +5540,21 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     listScenes: () => sceneList(),
     deleteScene: (id: number) => sceneDelete(id),
     openExportDialog: () => openExportDialog(),
+    // P9-9 scene validation introspection/control for validation.
+    sceneCheck: (
+      scope: "all" | "selected" = "all",
+      target: PawnTarget = "streamer",
+      skipInvisible = true,
+      materialCountOverrides?: Record<string, number | null>,
+    ) => runSceneCheck(scope, target, skipInvisible, materialCountOverrides),
+    openSceneCheckDialog: () => openSceneCheckDialog(),
+    gotoSceneIssue: (instanceIds: string[]) =>
+      gotoSceneIssue({
+        code: "exact-duplicate",
+        severity: "warning",
+        message: "debug",
+        instanceIds,
+      }),
     // P9-8 pawn import introspection/control for validation.
     parsePawnImport: (text: string) => parsePawnImport(text),
     importPawnText: (text: string, mode: "append" | "replace" = "append") =>

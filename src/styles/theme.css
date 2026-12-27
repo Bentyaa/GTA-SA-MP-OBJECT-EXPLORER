@@ -2410,3 +2410,34 @@ svg {
   overflow-y: auto;
   margin-top: 8px;
 }
+
+/* P9-9 scene-check findings: clickable rows that jump to the object. */
+.studio-issues {
+  max-height: 180px;
+}
+.studio-issue {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 196, 107, 0.3);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 196, 107, 0.08);
+  color: #ffe0b0;
+  font-size: 11px;
+  word-break: break-word;
+  cursor: pointer;
+}
+.studio-issue:hover {
+  filter: brightness(1.25);
+}
+.studio-issue--error {
+  border-color: rgba(255, 107, 107, 0.45);
+  background: rgba(255, 107, 107, 0.1);
+  color: #ffc9c9;
+}
+.studio-issue--info {
+  border-color: rgba(141, 125, 255, 0.32);
+  background: rgba(141, 125, 255, 0.1);
+  color: #d6d0ff;
+}
