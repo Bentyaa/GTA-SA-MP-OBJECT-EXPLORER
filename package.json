@@ -52,7 +52,8 @@
     "test:pawn-import": "node scripts/test-pawn-import.mjs",
     "validate:pawn-import": "node scripts/validate-pawn-import.mjs",
     "test:scene-check": "node scripts/test-scene-check.mjs",
-    "validate:scene-check": "node scripts/validate-scene-check.mjs"
+    "validate:scene-check": "node scripts/validate-scene-check.mjs",
+    "validate:post-merge": "node scripts/validate-post-merge.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
