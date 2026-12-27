@@ -136,3 +136,19 @@ reload, lalu dibandingkan dengan hasil reload; keduanya dicatat
 di notes. Asersi tidak dilonggarkan. Pemeriksaan Linux:
 syntax lulus, `--structural-only` exit 0, `test:environment`
 54 passed.
+
+Run Windows kedua: `bookmarkSurvivesReload` lulus (id 12 sama
+sebelum/sesudah reload), tetapi `bookmarkDuplicateNumbered`
+gagal dan catatan akhir menunjukkan bookmark pertama yang
+dibuat bernama "Area Uji 2". Penyebabnya sisa bookmark run
+sebelumnya: hook debug `clearScene` tidak membersihkan
+bookmark di memori dan Save As membawanya ke scene uji baru,
+jadi tambah pertama sudah ternomor 2 dan duplikatnya 3.
+Perilaku produk untuk alur nyata benar (scene baru
+membersihkan bookmark; Save As membawa bookmark seperti
+duplikat scene). Perbaikan script: nama bookmark unik per
+run (`Area Uji <timestamp>`), duplikat diharapkan
+`<nama> 2`, dan `bookmarkPersisted` kini juga menuntut nama
+persis itu, sehingga script idempoten antar-run tanpa
+melonggarkan asersi. Pemeriksaan Linux: syntax lulus,
+`--structural-only` exit 0, `test:environment` 54 passed.

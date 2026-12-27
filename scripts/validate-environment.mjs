@@ -169,35 +169,44 @@ function validationExpression(entry) {
       d.setGridFollow(true);
 
       // --- bookmark persisten, kamera kembali persis
+      // Nama unik per run: bookmark sisa run sebelumnya bisa masih
+      // di memori (clearScene debug tidak membersihkannya dan Save
+      // As membawanya), jadi nama tetap membuat penomoran duplikat
+      // bergantung sisa itu. Nama unik membuat script idempoten.
+      const bookmarkName = "Area Uji " + Date.now();
+      const dupName = bookmarkName + " 2";
+      notes.push("nama bookmark uji=" + bookmarkName);
       d.jumpTo(100, 200, 10);
       await sleep(60);
-      const bookmark = await d.addBookmark("Area Uji");
+      const bookmark = await d.addBookmark(bookmarkName);
       checks.bookmarkPersisted = bookmark !== null &&
+        bookmark.name === bookmarkName &&
         bookmark.id !== null && bookmark.id !== undefined &&
         vecNear(bookmark.target, [100, 200, 10], 0.001);
       d.jumpTo(0, 0, 0);
-      const went = d.goBookmark("Area Uji");
+      const went = d.goBookmark(bookmarkName);
       checks.bookmarkRestoresCamera = went.ok === true &&
         vecNear(went.camera.camera, bookmark.camera, 0.001) &&
         vecNear(went.camera.target, bookmark.target, 0.001);
 
       // Nama duplikat diberi nomor, lalu dihapus lagi.
-      const dup = await d.addBookmark("Area Uji");
-      checks.bookmarkDuplicateNumbered = dup !== null && dup.name === "Area Uji 2";
-      checks.bookmarkDelete = (await d.deleteBookmark("Area Uji 2")) === true &&
-        !d.environmentInfo().bookmarks.some((b) => b.name === "Area Uji 2");
+      const dup = await d.addBookmark(bookmarkName);
+      notes.push("bookmark duplikat=" + JSON.stringify(dup));
+      checks.bookmarkDuplicateNumbered = dup !== null && dup.name === dupName;
+      checks.bookmarkDelete = (await d.deleteBookmark(dupName)) === true &&
+        !d.environmentInfo().bookmarks.some((b) => b.name === dupName);
 
       // Bookmark bertahan setelah scene dibuka ulang dari database.
       // Id ditangkap ulang tepat sebelum reload: save_bookmarks
       // mengganti seluruh baris (DELETE+INSERT), jadi id berubah
       // setiap tambah/hapus bookmark dan id awal sudah basi.
       const beforeReload = d.environmentInfo().bookmarks
-        .find((b) => b.name === "Area Uji");
+        .find((b) => b.name === bookmarkName);
       notes.push("bookmark sebelum reload=" + JSON.stringify(beforeReload));
       await d.openScene(sceneId);
       await sleep(300);
       const reloaded = d.environmentInfo().bookmarks
-        .find((b) => b.name === "Area Uji");
+        .find((b) => b.name === bookmarkName);
       notes.push("bookmark sesudah reload=" + JSON.stringify(reloaded));
       checks.bookmarkSurvivesReload = Boolean(beforeReload) &&
         Boolean(reloaded) &&
@@ -242,7 +251,7 @@ function validationExpression(entry) {
         !candidates.some((dr) => dr.draftKey === draftKey);
 
       // Screenshot akhir di bookmark.
-      d.goBookmark("Area Uji");
+      d.goBookmark(bookmarkName);
       await sleep(200);
       checks.finalBookmarkView =
         vecNear(d.environmentInfo().camera.target, [100, 200, 10], 0.001);
