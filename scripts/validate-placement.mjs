@@ -153,52 +153,73 @@ function validationExpression(entry, replaceEntry) {
     await sleep(400);
     checks.ghostTemplateLoaded = d.placementInfo().studio.ghostLoaded === true;
 
-    // --- ghost mengikuti grid, klik menaruh persis, mode berulang
-    const gridPt = d.clientPointForGta([9, 9, 0]);
-    pointer("pointermove", gridPt);
-    await sleep(100);
-    let info = d.placementInfo();
-    checks.ghostOnGrid = info.hit?.surface === "grid" &&
-      near(info.hit.point[0], 9, 0.05) && near(info.hit.point[1], 9, 0.05) &&
-      near(info.hit.point[2], 0, 0.001);
-    const count0 = d.state().objectCount;
-    await clickAt(gridPt);
-    const first = d.items().find((it) => it.instanceId !== baseId);
-    checks.clickPlacesExact = d.state().objectCount === count0 + 1 && first &&
-      near(first.x, 9, 0.05) && near(first.y, 9, 0.05) && near(first.z, 0, 0.001) &&
-      first.rz === 0;
-    checks.placeModeRepeats = d.placementInfo().active === true &&
-      d.placementInfo().placedCount === 1;
-    const gridPt2 = d.clientPointForGta([-9, 6, 0]);
-    await clickAt(gridPt2);
-    checks.secondPlacement = d.state().objectCount === count0 + 2 &&
-      d.placementInfo().placedCount === 2;
-    d.undo();
-    checks.oneUndoPerPlacement = d.state().objectCount === count0 + 1;
-    d.redo();
-    checks.redoPlacement = d.state().objectCount === count0 + 2;
+    // Titik uji dipilih dari probe raycast nyata, bukan asumsi ukuran
+    // model: run Windows pertama membuktikan titik tetap [9,9]/[-9,-9]
+    // menembus permukaan bistrobar/duplikatnya (hit object, bukan grid),
+    // dan permukaan base tertutup duplikat yang terpasang lebih dulu.
+    const insideCanvas = (pt) => {
+      if (!pt) return false;
+      const r = canvas().getBoundingClientRect();
+      return pt.x >= r.left + 4 && pt.x <= r.right - 4 &&
+        pt.y >= r.top + 4 && pt.y <= r.bottom - 4;
+    };
+    const probeGta = (target) => {
+      const pt = d.clientPointForGta(target);
+      if (!insideCanvas(pt)) return null;
+      const hit = d.placementPointAt(pt.x, pt.y);
+      return hit ? { target, pt, hit } : null;
+    };
+    const farFromItems = (target, min = 8) => d.items().every(
+      (it) => Math.hypot(it.x - target[0], it.y - target[1]) >= min);
+    const findGrid = (label) => {
+      for (const radius of [13, 16, 20, 25, 32, 42, 55]) {
+        for (let k = 0; k < 24; k += 1) {
+          const a = (-45 + k * 15) * Math.PI / 180;
+          const target = [
+            Math.round(radius * Math.cos(a) * 1000) / 1000,
+            Math.round(radius * Math.sin(a) * 1000) / 1000, 0];
+          if (!farFromItems(target)) continue;
+          const p = probeGta(target);
+          if (p && p.hit.surface === "grid" &&
+              near(p.hit.rawPoint[0], target[0], 0.05) &&
+              near(p.hit.rawPoint[1], target[1], 0.05)) {
+            notes.push(label + " target=" + JSON.stringify(target) +
+              " hit=" + JSON.stringify(p.hit));
+            return p;
+          }
+        }
+      }
+      notes.push(label + ": tidak ada titik grid bebas di dalam canvas");
+      return null;
+    };
 
-    // --- R rotasi 15 derajat
-    key("r");
-    await sleep(60);
-    checks.rRotatesGhost15 = d.placementInfo().rotationDeg === 15;
-    const gridPt3 = d.clientPointForGta([9, -9, 0]);
-    await clickAt(gridPt3);
-    const rotated = d.items().at(-1);
-    checks.rotatedPlacementRz15 = rotated && rotated.rz === 15 &&
-      near(rotated.x, 9, 0.05) && near(rotated.y, -9, 0.05);
-    key("R", true);
-    await sleep(60);
-    checks.shiftRRotatesBack = d.placementInfo().rotationDeg === 0;
-
-    // --- permukaan objek: pivot persis titik hit
-    const surfPt = d.clientPointForGta([0, 0, 0]);
+    // --- permukaan objek dulu, sebelum duplikat menutup base
+    let surfProbe = probeGta([0, 0, 0]);
+    if (!surfProbe || surfProbe.hit.surface !== "object" ||
+        surfProbe.hit.hitId !== baseId) {
+      const center = d.clientPointForGta([0, 0, 0]);
+      outer: for (let ring = 8; ring <= 200; ring += 8) {
+        for (let k = 0; k < 16; k += 1) {
+          const a = k * Math.PI / 8;
+          const pt = { x: center.x + ring * Math.cos(a),
+                       y: center.y + ring * Math.sin(a) };
+          if (!insideCanvas(pt)) continue;
+          const hit = d.placementPointAt(pt.x, pt.y);
+          if (hit?.surface === "object" && hit.hitId === baseId) {
+            surfProbe = { target: [0, 0, 0], pt, hit };
+            break outer;
+          }
+        }
+      }
+    }
+    const surfPt = surfProbe?.pt ?? d.clientPointForGta([0, 0, 0]);
     pointer("pointermove", surfPt);
     await sleep(100);
-    info = d.placementInfo();
+    let info = d.placementInfo();
     checks.ghostOnObjectSurface = info.hit?.surface === "object" &&
       info.hit?.hitId === baseId;
     const surfPoint = info.hit ? [...info.hit.point] : null;
+    notes.push("permukaan hit=" + JSON.stringify(info.hit));
     const countBeforeSurf = d.state().objectCount;
     await clickAt(surfPt);
     const onSurface = d.items().at(-1);
@@ -209,16 +230,81 @@ function validationExpression(entry, replaceEntry) {
       near(onSurface.z, surfPoint[2], 0.001);
     notes.push("titik permukaan: " + JSON.stringify(surfPoint));
 
+    // --- ghost mengikuti grid, klik menaruh persis, mode berulang
+    const gridProbe = findGrid("grid1");
+    const gridPt = gridProbe?.pt ?? d.clientPointForGta([9, -9, 0]);
+    const gridTarget = gridProbe?.target ?? [9, -9, 0];
+    pointer("pointermove", gridPt);
+    await sleep(100);
+    info = d.placementInfo();
+    checks.ghostOnGrid = info.hit?.surface === "grid" &&
+      near(info.hit.point[0], gridTarget[0], 0.05) &&
+      near(info.hit.point[1], gridTarget[1], 0.05) &&
+      near(info.hit.point[2], 0, 0.001);
+    const count0 = d.state().objectCount;
+    const ids0 = new Set(d.items().map((it) => it.instanceId));
+    await clickAt(gridPt);
+    const first = d.items().find((it) => !ids0.has(it.instanceId));
+    checks.clickPlacesExact = d.state().objectCount === count0 + 1 && first &&
+      near(first.x, gridTarget[0], 0.05) && near(first.y, gridTarget[1], 0.05) &&
+      near(first.z, 0, 0.001) && first.rz === 0;
+    checks.placeModeRepeats = d.placementInfo().active === true &&
+      d.placementInfo().placedCount === 2;
+    const gridProbe2 = findGrid("grid2");
+    await clickAt(gridProbe2?.pt ?? d.clientPointForGta([-9, 6, 0]));
+    checks.secondPlacement = d.state().objectCount === count0 + 2 &&
+      d.placementInfo().placedCount === 3;
+    d.undo();
+    checks.oneUndoPerPlacement = d.state().objectCount === count0 + 1;
+    d.redo();
+    checks.redoPlacement = d.state().objectCount === count0 + 2;
+
+    // --- R rotasi 15 derajat
+    key("r");
+    await sleep(60);
+    checks.rRotatesGhost15 = d.placementInfo().rotationDeg === 15;
+    const gridProbe3 = findGrid("grid3");
+    const gridTarget3 = gridProbe3?.target ?? [9, -9, 0];
+    await clickAt(gridProbe3?.pt ?? d.clientPointForGta([9, -9, 0]));
+    const rotated = d.items().at(-1);
+    checks.rotatedPlacementRz15 = rotated && rotated.rz === 15 &&
+      near(rotated.x, gridTarget3[0], 0.05) && near(rotated.y, gridTarget3[1], 0.05);
+    key("R", true);
+    await sleep(60);
+    checks.shiftRRotatesBack = d.placementInfo().rotationDeg === 0;
+
     // --- snap x/y, z permukaan tetap persis
     d.setSnap(true, 2);
     await sleep(60);
-    const snapPt = d.clientPointForGta([5.3, -7.7, 0]);
-    pointer("pointermove", snapPt);
+    let snapProbe = null;
+    snapSearch: for (const radius of [14, 18, 22, 28, 36, 46]) {
+      for (let k = 0; k < 24; k += 1) {
+        const a = (-45 + k * 15) * Math.PI / 180;
+        const target = [
+          Math.round((radius * Math.cos(a) + 0.3) * 10) / 10,
+          Math.round((radius * Math.sin(a) - 0.7) * 10) / 10, 0];
+        if (!farFromItems(target)) continue;
+        const p = probeGta(target);
+        if (p && p.hit.surface === "grid" &&
+            near(p.hit.rawPoint[0], target[0], 0.05) &&
+            near(p.hit.rawPoint[1], target[1], 0.05)) {
+          snapProbe = p;
+          break snapSearch;
+        }
+      }
+    }
+    const snapTarget = snapProbe?.target ?? [5.3, -7.7, 0];
+    const snapExpected = [Math.round(snapTarget[0] / 2) * 2,
+                          Math.round(snapTarget[1] / 2) * 2];
+    pointer("pointermove", snapProbe?.pt ?? d.clientPointForGta([5.3, -7.7, 0]));
     await sleep(100);
     info = d.placementInfo();
-    checks.snapGridXY = info.hit !== null &&
-      info.hit.point[0] % 2 === 0 && info.hit.point[1] % 2 === 0 &&
-      near(info.hit.point[0], 6, 0.001) && near(info.hit.point[1], -8, 0.001);
+    notes.push("snap target=" + JSON.stringify(snapTarget) +
+      " hit=" + JSON.stringify(info.hit));
+    checks.snapGridXY = snapProbe !== null && info.hit !== null &&
+      info.hit.surface === "grid" &&
+      near(info.hit.point[0], snapExpected[0], 0.001) &&
+      near(info.hit.point[1], snapExpected[1], 0.001);
     pointer("pointermove", surfPt);
     await sleep(100);
     info = d.placementInfo();
@@ -245,7 +331,9 @@ function validationExpression(entry, replaceEntry) {
     const dt = new DataTransfer();
     dt.setData("application/x-gtoe-library-entry", JSON.stringify(dragEntry));
     dt.setData("text/plain", dragEntry.entryName);
-    const dropPt = d.clientPointForGta([-9, -9, 0]);
+    const dropProbe = findGrid("drag");
+    const dropPt = dropProbe?.pt ?? d.clientPointForGta([-9, -9, 0]);
+    const dropTarget = dropProbe?.target ?? [-9, -9, 0];
     const host = document.querySelector(".studio-canvas-host");
     host.dispatchEvent(new DragEvent("dragover", {
       bubbles: true, cancelable: true, dataTransfer: dt,
@@ -258,8 +346,12 @@ function validationExpression(entry, replaceEntry) {
     }));
     await sleep(400);
     const dropped = d.items().at(-1);
-    checks.dragDropPlacesOnce = d.state().objectCount === countBeforeEsc + 1 &&
-      dropped && near(dropped.x, -9, 0.05) && near(dropped.y, -9, 0.05);
+    notes.push("drag target=" + JSON.stringify(dropTarget) +
+      " dropped=" + JSON.stringify(dropped && [dropped.x, dropped.y, dropped.z]));
+    checks.dragDropPlacesOnce = dropProbe !== null &&
+      d.state().objectCount === countBeforeEsc + 1 &&
+      dropped && near(dropped.x, dropTarget[0], 0.05) &&
+      near(dropped.y, dropTarget[1], 0.05) && near(dropped.z, 0, 0.001);
     checks.dragDropExitsPlacement = d.placementInfo().active === false;
 
     // --- replace model mempertahankan transform, slot dilaporkan

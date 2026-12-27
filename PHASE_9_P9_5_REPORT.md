@@ -88,9 +88,28 @@ slot 5 dibuang dilaporkan + satu undo, objek terkunci menolak
 diganti. Hasil `validation\placement-validation.json` + screenshot
 ghost `validation\placement.png`.
 
+## Koreksi run Windows pertama (2026-12-28)
+
+Run pertama Bent: 21 cek ok, 5 FAIL (`ghostOnGrid`,
+`clickPlacesExact`, `ghostOnObjectSurface`, `snapGridXY`,
+`dragDropPlacesOnce`), exit 1; `surfacePlacementExact` dan
+`snapKeepsSurfaceZ` ok dengan titik permukaan
+`[1.576139,-1.575703,1.261048]`. Diagnosis: bug desain scene
+script, bukan produk — titik tetap `[9,9]`, `[5.3,-7.7]`, dan
+`[-9,-9]` sinar kameranya menembus permukaan bistrobar/duplikatnya
+sehingga hit-nya `object`, bukan `grid`, dan permukaan base diuji
+setelah duplikat terpasang di depannya sehingga `hitId` bukan base.
+Perbaikan script: permukaan diuji sebelum duplikat terpasang, dan
+titik grid/snap/drag dipilih dari probe `placementPointAt` nyata
+(di dalam canvas, jauh dari item, hit `grid` persis di target)
+dengan target/hit dicatat di notes. Asersi tidak dilonggarkan:
+toleransi tetap 0,05 xy / 0,001 z. Pemeriksaan Linux: syntax,
+`--structural-only` exit 0, `test:placement` 35 passed, tanpa CDP
+exit 2 tanpa laporan. Run ulang Windows menunggu Bent.
+
 ## Belum terbukti
 
-- Bukti WebView2/Windows apa pun untuk P9-5 (menunggu run di atas).
+- Run ulang WebView2/Windows P9-5 setelah koreksi script di atas.
 - Klik/drag mouse fisik dan rasa ghost saat orbit manual Bent
   (script memakai PointerEvent/DragEvent sintetis lewat handler
   yang sama).
