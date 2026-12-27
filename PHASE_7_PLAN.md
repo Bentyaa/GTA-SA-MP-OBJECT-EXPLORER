@@ -118,8 +118,17 @@ per entry tanpa menahan payload penuh satu arsip di memori.
   asal arsipnya, dan satu rescan parsial dibuktikan tidak
   membersihkan stale. Bukti JSON + Markdown masuk repo.
 - **Estimasi:** 3–5 hari efektif (1a dan 1b bagian terbesar).
-- **Status 27 Desember 2026: terimplementasi, menunggu validasi
-  Windows.** Urutan Bent: korektnes dulu. 1a+1d `280df34`
+- **Status 27 Desember 2026: terimplementasi; validasi Windows pertama
+  (bukti `fcad307`) membuktikan pasangan COL (10.662, 0), enam winner,
+  dan stale batch subset, lalu gagal pada tiga hal yang sudah
+  diperbaiki: ekspektasi nama GLB script (`coach.dff.<32 hex>.glb`
+  memang desain cache), pemulihan yang mengimpor IDE opt-in belum
+  terimpor (definisi DB Bent kini 16.161, bukan 14.706; pemulihan
+  sekarang hanya source yang sebelumnya terimpor completed), dan
+  kategori core yang tidak pernah bersih karena duplikat sumber
+  `default.ide` ejaan path berbeda (pembersihan stale kini memakai
+  kesetaraan path ternormalisasi). Menunggu run ulang Windows.**
+  Urutan Bent: korektnes dulu. 1a+1d `280df34`
   (`PHASE_7_P7_1A_1D_REPORT.md`), 1b `8420bcf`
   (`PHASE_7_P7_1B_REPORT.md`), 1c `801cc6c`
   (`PHASE_7_P7_1C_REPORT.md`) — semua angka sintetis/fixture
@@ -131,8 +140,9 @@ per entry tanpa menahan payload penuh satu arsip di memori.
   membaca arsip winner (hash tiap salinan, fingerprint decode,
   provenance coach, cache GLB berkunci winner); (3) rescan arsip
   terkecil + re-impor IDE satu kategori (batch subset) tidak
-  membersihkan stale kategori lain, lalu batch pemulihan semua
-  kategori mengembalikan stale sedekat mungkin (unknown tetap stale
+  membersihkan stale kategori lain, lalu batch pemulihan source yang
+  sebelumnya terimpor completed mengembalikan stale sedekat mungkin
+  (unknown tetap stale
   jujur bila berdefinisi). Hasil `validation/p7-1-validation.json` +
   `PHASE_7_P7_1_VALIDATION_REPORT.md`, exit 0/1/2. P7-1 baru
   **selesai** bila run Bent itu lulus dan buktinya masuk repo;

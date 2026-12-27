@@ -21,9 +21,33 @@ fn file_label(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().to_string())
 }
 
+/// Collapses repeated path separators so the same file imported through
+/// differently-spelled paths reuses one source row instead of creating a
+/// duplicate that no later import ever touches (observed: `D:\\GTA\\...`
+/// next to `D:\GTA\...` for default.ide). A leading UNC `\\` is kept.
+fn collapse_separators(path: &str) -> String {
+    let (prefix, rest) = if let Some(rest) = path.strip_prefix("\\\\") {
+        ("\\\\", rest)
+    } else {
+        ("", path)
+    };
+    let mut out = String::with_capacity(path.len());
+    out.push_str(prefix);
+    let mut prev_sep = false;
+    for c in rest.chars() {
+        let sep = c == '\\' || c == '/';
+        if sep && prev_sep {
+            continue;
+        }
+        out.push(c);
+        prev_sep = sep;
+    }
+    out
+}
+
 /// Inserts or reuses an `asset_sources` row for the given path + kind.
 pub fn ensure_source(conn: &Connection, path: &Path, kind: &str, label: &str) -> AppResult<i64> {
-    let path_text = path.to_string_lossy().to_string();
+    let path_text = collapse_separators(&path.to_string_lossy());
     conn.execute(
         "INSERT INTO asset_sources (path, kind, label) VALUES (?1, ?2, ?3)
          ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, label = excluded.label",

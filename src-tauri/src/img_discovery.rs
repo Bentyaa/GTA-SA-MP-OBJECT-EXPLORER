@@ -511,8 +511,34 @@ fn definition_categories(conn: &Connection) -> AppResult<HashMap<i64, String>> {
     Ok(out)
 }
 
-/// category -> IDE source ids that currently hold definitions in it.
-fn ide_sources_by_category(conn: &Connection) -> AppResult<BTreeMap<String, Vec<i64>>> {
+/// Path identity for source equivalence: Windows installs have recorded
+/// the same IDE file under different spellings (observed on Bent's DB:
+/// `D:\GTA\...\data\default.ide` and the double-separator
+/// `D:\\GTA\\...\\data\\default.ide`, each holding 86 definitions).
+/// Case, separator direction, and repeated separators do not make a
+/// different file, so staleness clearing compares normalized paths.
+fn normalize_source_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let mut prev_sep = false;
+    for c in path.chars() {
+        if c == '\\' || c == '/' {
+            if !prev_sep {
+                out.push('/');
+            }
+            prev_sep = true;
+        } else {
+            out.extend(c.to_lowercase());
+            prev_sep = false;
+        }
+    }
+    out
+}
+
+/// category -> (IDE source id, normalized path) pairs that currently
+/// hold definitions in it.
+fn ide_sources_by_category(
+    conn: &Connection,
+) -> AppResult<BTreeMap<String, Vec<(i64, String)>>> {
     let ctx = crate::resolver::ResolverContext::load(conn)?;
     let mut stmt = conn.prepare(
         "SELECT DISTINCT m.source_id, s.path, m.category
@@ -525,13 +551,13 @@ fn ide_sources_by_category(conn: &Connection) -> AppResult<BTreeMap<String, Vec<
             r.get::<_, String>(2)?,
         ))
     })?;
-    let mut out: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    let mut out: BTreeMap<String, Vec<(i64, String)>> = BTreeMap::new();
     for row in rows {
         let (source_id, path, stored) = row?;
         let (category, _source, _order) = ctx.ide_evidence(&path, &stored, None);
         let sources = out.entry(category).or_default();
-        if !sources.contains(&source_id) {
-            sources.push(source_id);
+        if !sources.iter().any(|(id, _)| *id == source_id) {
+            sources.push((source_id, normalize_source_path(&path)));
         }
     }
     Ok(out)
@@ -541,7 +567,11 @@ fn ide_sources_by_category(conn: &Connection) -> AppResult<BTreeMap<String, Vec<
 /// the category holds no definitions anymore, or every IDE source holding
 /// definitions in it has a completed IDE import run newer than the
 /// watermark recorded when it was marked stale (really re-imported after
-/// the archive set changed). A subset batch therefore clears only the
+/// the archive set changed). A completed run on an equivalent source row
+/// (same normalized path, different recorded spelling) counts: the file
+/// really was re-imported, and requiring the duplicate row itself to be
+/// re-imported would leave the category stale forever, because imports
+/// resolve to one spelling. A subset batch therefore clears only the
 /// categories it fully re-imported; every other category stays stale.
 /// Returns the resulting per-category state.
 pub fn refresh_stale_clearing(conn: &Connection) -> Vec<CategoryStale> {
@@ -567,17 +597,26 @@ pub fn refresh_stale_clearing(conn: &Connection) -> Vec<CategoryStale> {
             .get(&category)
             .cloned()
             .unwrap_or_default();
-        let recovered = sources.iter().all(|source_id| {
-            conn.query_row(
-                "SELECT COUNT(*) FROM scan_runs
-                 WHERE source_id = ?1 AND kind = 'ide' AND status = 'completed'
-                   AND id > ?2",
-                params![source_id, watermark],
-                |r| r.get::<_, i64>(0),
+        // Normalized paths with a completed IDE import after the
+        // watermark, across every source row spelling of the file.
+        let reimported: HashSet<String> = conn
+            .prepare(
+                "SELECT DISTINCT s.path FROM scan_runs r
+                 JOIN asset_sources s ON s.id = r.source_id
+                 WHERE r.kind = 'ide' AND r.status = 'completed' AND r.id > ?1",
             )
-            .unwrap_or(0)
-                > 0
-        });
+            .and_then(|mut stmt| {
+                stmt.query_map(params![watermark], |r| r.get::<_, String>(0))
+                    .map(|rows| {
+                        rows.flatten()
+                            .map(|p| normalize_source_path(&p))
+                            .collect()
+                    })
+            })
+            .unwrap_or_default();
+        let recovered = sources
+            .iter()
+            .all(|(_, normalized)| reimported.contains(normalized));
         if recovered {
             set_category_stale(conn, &category, false, "", None);
         }
@@ -1574,6 +1613,50 @@ mod tests {
         let (_, reason) = coverage_stale(&conn);
         assert!(reason.contains("unreferenced") && reason.contains("unknown"), "{reason}");
         assert!(!reason.contains("map:"), "{reason}");
+    }
+
+    #[test]
+    fn duplicate_source_spelling_does_not_block_stale_clearing() {
+        // Bent's Windows DB (P7-1 validation fcad307): default.ide exists
+        // twice, `D:\GTA\...\data\default.ide` and the double-separator
+        // spelling, each holding definitions. Imports resolve to one
+        // spelling, so requiring the duplicate row itself to be
+        // re-imported left core stale forever.
+        let conn = open_in_memory().unwrap();
+        let seed = |source: i64, path: &str, run: i64, model: i64| {
+            conn.execute(
+                "INSERT INTO asset_sources (id, path, kind, label) VALUES (?1, ?2, 'ide', 'default.ide')",
+                params![source, path],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (?1, ?2, 'ide', 'completed')",
+                params![run, source],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO ide_models (scan_id, source_id, section, line_no, model_id, model_name, category)
+                 VALUES (?1, ?2, 'objs', 1, ?3, 'core1', 'core')",
+                params![run, source, model],
+            )
+            .unwrap();
+        };
+        seed(1, "D:\\GTA\\data\\default.ide", 1, 200);
+        seed(2, "D:\\\\GTA\\\\data\\\\default.ide", 2, 200);
+
+        // Archive set changed after run 2: core goes stale.
+        mark_coverage_stale(&conn, "uji");
+        assert_eq!(stale_names(&conn), vec!["core"]);
+
+        // Re-import through the normal spelling only (run 3 on source 1):
+        // the duplicate row never gets a new run, yet core must clear.
+        conn.execute(
+            "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (3, 1, 'ide', 'completed')",
+            [],
+        )
+        .unwrap();
+        refresh_stale_clearing(&conn);
+        assert!(stale_names(&conn).is_empty(), "core clears via equivalent source");
     }
 
     #[test]

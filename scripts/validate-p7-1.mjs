@@ -30,9 +30,15 @@
 //   backfill + relink (COL index/relations recomputed), coach.dff GLB
 //   cache conversion (cache directory only), one archive rescan + one
 //   category's IDE re-import (same files, same content), then a restore
-//   batch re-importing every existing IDE file from discovery (all
-//   categories incl. samp/unreferenced opt-in) so stale flags return as
-//   close to the pre-run state as the rules allow. "unknown" can never
+//   batch re-importing only the IDE sources that were already imported
+//   completed in the initial snapshot, so stale flags return as close
+//   to the pre-run state as the rules allow without importing opt-in
+//   samp/unreferenced files that were never imported. The initial
+//   snapshot is whatever the database holds when the run starts: after
+//   the first Windows run (fcad307) Bent's DB already contains the
+//   opt-in definitions that run's restore imported (16,161 definitions,
+//   not the earlier 14,706), and this script neither hides that nor
+//   claims to restore the older count. "unknown" can never
 //   be selected by a batch flag, so if it holds definitions it honestly
 //   stays stale after the restore — that is reported, not hidden, and
 //   no data is lost: relations are recomputed from the same files.
@@ -108,9 +114,15 @@ aplikasi yang berjalan — bukti (3) tidak bisa read-only karena stale
 hanya berubah saat scan/impor nyata berjalan. Urutan mutasi: backfill
 + relink COL, konversi cache GLB coach.dff (hanya direktori cache),
 rescan 1 arsip + re-impor IDE 1 kategori (file sama, isi sama), lalu
-batch pemulihan me-re-impor semua file IDE yang ada dari discovery
-(semua kategori termasuk samp/unreferenced) agar stale kembali sedekat
-mungkin ke keadaan awal. Kategori unknown tidak bisa dipilih flag
+batch pemulihan me-re-impor hanya source IDE yang pada snapshot awal
+sudah terimpor completed, agar stale kembali sedekat mungkin ke
+keadaan awal tanpa mengimpor file opt-in samp/unreferenced yang belum
+pernah terimpor. Snapshot awal adalah isi database saat run dimulai:
+sesudah run Windows pertama (fcad307) database Bent sudah memuat
+definisi opt-in yang terimpor pemulihan run itu (16.161 definisi,
+bukan 14.706 sebelumnya), dan script ini tidak menyembunyikan itu
+maupun mengklaim memulihkan hitungan lama. Kategori unknown tidak
+bisa dipilih flag
 batch mana pun, jadi bila ia memegang definisi ia tetap stale sesudah
 pemulihan — dilaporkan apa adanya, tidak ada data hilang (relasi
 dihitung ulang dari file yang sama). Baris run scan/impor bertambah
@@ -480,10 +492,10 @@ async function proveConflicts(cdp, snap, problems) {
     );
   }
   const glbBase = baseName(ensure?.glbPath ?? detailsAfter?.glbPath ?? "");
-  const glbKeyed = /^coach\.[0-9a-f]{32}\.glb$/.test(glbBase);
+  const glbKeyed = /^coach\.dff\.[0-9a-f]{32}\.glb$/.test(glbBase);
   if (ensure && !glbKeyed) {
     problems.push(
-      `cache GLB coach bukan nama berkunci winner coach.<32 hex>.glb: ${ensure.glbPath}`,
+      `cache GLB coach bukan nama berkunci winner coach.dff.<32 hex>.glb: ${ensure.glbPath}`,
     );
   }
   console.log(
@@ -552,23 +564,24 @@ async function proveSubset(cdp, plan, problems) {
 async function restore(cdp, plan, before, afterSubset, problems) {
   const batch = await cdp.invoke("img_scan_batch", {
     imgPaths: [],
-    idePaths: plan.allIdePaths,
-    includeSamp: true,
-    includeUnreferenced: true,
+    idePaths: plan.restoreIdePaths,
+    includeSamp: plan.restoreCategories.includes("samp"),
+    includeUnreferenced: plan.restoreCategories.includes("unreferenced"),
   });
   const failed = (batch.ideImports ?? []).filter((i) => !i.ok);
   console.log(
-    `batch pemulihan: re-impor ${plan.allIdePaths.length} IDE semua kategori, ` +
+    `batch pemulihan: re-impor ${plan.restoreIdePaths.length} IDE yang sebelumnya terimpor completed, ` +
       `${batch.ideImports.length - failed.length} ok, ${failed.length} gagal`,
   );
   for (const f of failed) problems.push(`pemulihan: impor IDE gagal ${f.path}: ${f.error}`);
   const after = await snapshot(cdp, "sesudah pemulihan");
-  // Categories whose every discovered IDE file re-imported ok must be clean.
+  // Categories whose every previously-imported IDE file re-imported ok
+  // must be clean.
   const okPaths = new Set(
     (batch.ideImports ?? []).filter((i) => i.ok).map((i) => normPath(i.path)),
   );
   const fullyReimported = CATEGORIES.filter((cat) => {
-    const files = plan.ideFilesByCategory[cat] ?? [];
+    const files = plan.importedIdeByCategory[cat] ?? [];
     return files.length > 0 && files.every((p) => okPaths.has(normPath(p)));
   });
   for (const cat of fullyReimported) {
@@ -609,7 +622,8 @@ function buildMarkdown(report) {
       `terhadap \`${report.gtaDat}\`. Hasil: **${report.passed ? "LULUS" : "GAGAL"}**. ` +
       "Aset GTA hanya dibaca; database aplikasi berubah sesuai urutan yang " +
       "dinyatakan di kepala script (backfill+relink, cache GLB coach, rescan " +
-      "1 arsip + re-impor IDE 1 kategori, lalu batch pemulihan semua kategori" +
+      "1 arsip + re-impor IDE 1 kategori, lalu batch pemulihan source " +
+      "yang sebelumnya terimpor completed" +
       (report.flags.skipRestore ? " — DILEWATI lewat --skip-restore" : "") +
       "). Scene tidak disentuh, tidak ada yang dihapus/diunduh.",
     "",
@@ -702,7 +716,7 @@ function buildMarkdown(report) {
   );
   if (report.restore) {
     lines.push(
-      `- Pemulihan: re-impor ${report.restore.batch.ideImports.length} IDE semua kategori; ` +
+      `- Pemulihan: re-impor ${report.restore.batch.ideImports.length} IDE yang sebelumnya terimpor completed; ` +
         `kategori terimpor penuh ${report.restore.fullyReimported.join(", ") || "-"}; stale sesudah ` +
         `pemulihan: ${report.snapshots.afterRestore.staleCategories.join(", ") || "tidak ada"}; ` +
         `yang baru stale vs sebelum run (unknown tidak bisa dipilih flag batch): ` +
@@ -771,10 +785,34 @@ await runMain("validate-p7-1", async () => {
           .map((f) => f.path),
       ]),
     );
+    // Only sources already imported completed in the initial snapshot may
+    // be re-imported by subset/restore: importing a never-imported opt-in
+    // file would change definition counts (first Windows run: 14,706 ->
+    // 16,161) instead of restoring the pre-run state.
+    const importedIdeByCategory = Object.fromEntries(
+      CATEGORIES.map((cat) => [
+        cat,
+        (ideDiscovery.files ?? [])
+          .filter(
+            (f) =>
+              f.exists &&
+              f.category === cat &&
+              f.imported &&
+              f.lastScanStatus === "completed",
+          )
+          .map((f) => f.path),
+      ]),
+    );
+    const restoreIdePaths = CATEGORIES.flatMap((cat) => importedIdeByCategory[cat]);
+    const restoreCategories = CATEGORIES.filter(
+      (cat) => importedIdeByCategory[cat].length > 0,
+    );
     const definitionsByCategory = before.resolver.evidence.definitionsByCategory ?? {};
     const subsetCandidates = ["map", "core", "gameplay"]
-      .filter((cat) => (definitionsByCategory[cat] ?? 0) > 0 && ideFilesByCategory[cat].length > 0)
-      .sort((a, b) => ideFilesByCategory[a].length - ideFilesByCategory[b].length);
+      .filter(
+        (cat) => (definitionsByCategory[cat] ?? 0) > 0 && importedIdeByCategory[cat].length > 0,
+      )
+      .sort((a, b) => importedIdeByCategory[a].length - importedIdeByCategory[b].length);
     const subsetCategory = subsetCandidates[0];
     const otherCategories = CATEGORIES.filter(
       (cat) => cat !== subsetCategory && (definitionsByCategory[cat] ?? 0) > 0,
@@ -790,15 +828,17 @@ await runMain("validate-p7-1", async () => {
     const plan = {
       archive: scanned[0],
       subsetCategory,
-      subsetIdePaths: ideFilesByCategory[subsetCategory],
+      subsetIdePaths: importedIdeByCategory[subsetCategory],
       otherCategories,
       ideFilesByCategory,
-      allIdePaths: CATEGORIES.flatMap((cat) => ideFilesByCategory[cat]),
+      importedIdeByCategory,
+      restoreIdePaths,
+      restoreCategories,
     };
     console.log(
       `rencana subset: rescan ${plan.archive.relativePath} (${plan.archive.sizeBytes} byte, terkecil ter-scan), ` +
         `re-impor ${plan.subsetIdePaths.length} IDE kategori ${subsetCategory}; ` +
-        `wajib tetap stale: ${otherCategories.join(", ")}; pemulihan ${plan.allIdePaths.length} IDE` +
+        `wajib tetap stale: ${otherCategories.join(", ")}; pemulihan ${plan.restoreIdePaths.length} IDE terimpor sebelumnya` +
         (flags["skip-restore"] ? " (dilewati)" : ""),
     );
 
