@@ -12,6 +12,7 @@
 import type { Command } from "./history";
 import { cloneMaterials, type MaterialSlot } from "./material";
 import { applyTransform, type SceneDoc, type SceneItem, type TransformValues } from "./model";
+import type { ReplaceModelChange } from "./placement";
 
 export interface IndexedItem {
   item: SceneItem;
@@ -407,5 +408,51 @@ export class LockCommand implements Command {
       if (c.before) this.doc.selection.delete(c.id);
       else if (this.wasSelected.has(c.id)) this.doc.selection.add(c.id);
     }
+  }
+}
+
+
+/**
+ * Replace model (P9-5): entry/modelId/modelName/materials for one or
+ * more objects as a single undo step. Transform, name, group,
+ * visibility, and lock are untouched. Locked items are skipped in
+ * execute() and undo() (P9-1 second line of defence).
+ */
+export class ReplaceModelCommand implements Command {
+  label: string;
+  affectedIds: readonly string[];
+
+  constructor(
+    private doc: SceneDoc,
+    public changes: ReplaceModelChange[],
+    label: string,
+  ) {
+    this.label = label;
+    this.changes = changes.map((c) => ({
+      id: c.id,
+      before: { ...c.before, materials: cloneMaterials(c.before.materials) },
+      after: { ...c.after, materials: cloneMaterials(c.after.materials) },
+    }));
+    this.affectedIds = this.changes.map((c) => c.id);
+  }
+
+  private apply(side: "before" | "after"): void {
+    for (const c of this.changes) {
+      const item = this.doc.get(c.id);
+      if (!item || item.locked) continue;
+      const target = c[side];
+      item.entryName = target.entryName;
+      item.modelId = target.modelId;
+      item.modelName = target.modelName;
+      item.materials = cloneMaterials(target.materials);
+    }
+  }
+
+  execute(): void {
+    this.apply("after");
+  }
+
+  undo(): void {
+    this.apply("before");
   }
 }

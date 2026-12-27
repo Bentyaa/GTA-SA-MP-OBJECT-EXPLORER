@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -44,7 +44,9 @@
     "validate:advanced-transform": "node scripts/validate-advanced-transform.mjs",
     "test:arrange": "node scripts/test-arrange.mjs",
     "validate:arrangement": "node scripts/validate-arrangement.mjs",
-    "validate:advanced-groups": "node scripts/validate-advanced-groups.mjs"
+    "validate:advanced-groups": "node scripts/validate-advanced-groups.mjs",
+    "test:placement": "node scripts/test-placement.mjs",
+    "validate:placement": "node scripts/validate-placement.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

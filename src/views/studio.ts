@@ -37,6 +37,7 @@ import {
   MaterialCommand,
   RemoveItemsCommand,
   RenameCommand,
+  ReplaceModelCommand,
   ReorderCommand,
   TransformCommand,
   VisibilityCommand,
@@ -122,6 +123,11 @@ import {
   type ArrangeAxis,
   type ArrangeResult,
 } from "../studio/arrange";
+import {
+  buildReplaceModelPlan,
+  stepPlacementRotation,
+  type PlacementHit,
+} from "../studio/placement";
 import {
   exportPawn,
   TARGET_LABELS,
@@ -255,6 +261,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // P9-3 arrangement toolbar state (view only, not persisted).
   let arrangeAxis: ArrangeAxis = "x";
   let alignMode: AlignMode = "center";
+  // P9-5 placement mode (view state): entry being placed, rz step
+  // rotation, and how many objects this session has placed. Each
+  // click is its own AddItemsCommand = one undo per placement.
+  let placementEntry: LibraryEntry | null = null;
+  let placementRotationDeg = 0;
+  let placementCount = 0;
+  let placementHit: PlacementHit | null = null;
 
   const detailCache = new Map<string, ModelDetails>();
   const detailPromises = new Map<string, Promise<ModelDetails | null>>();
@@ -344,11 +357,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     libPager,
   );
 
+  const placementBar = el("div", {
+    class: "studio-placement-bar",
+    hidden: true,
+    "data-placement-bar": "true",
+  });
   const stage = el(
     "section",
     { class: "studio-stage" },
     toolbar,
-    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay),
+    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar),
   );
 
   const hierarchyHost = el("div", {
@@ -477,6 +495,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ? { translate: prefs.snapTranslate, rotate: prefs.snapRotate, scale: prefs.snapScale }
       : { translate: null, rotate: null, scale: null };
     studio.setSnap(snap);
+    if (placementEntry) {
+      studio.setPlacementSnap(prefs.snapEnabled && prefs.snapTranslate > 0 ? prefs.snapTranslate : null);
+      refreshPlacementBar();
+    }
   }
 
   function ensureStudio(): Studio3D {
@@ -533,6 +555,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         },
         onError(message: string) {
           toast(message, "error");
+        },
+        onPlacementMove(hit: PlacementHit | null) {
+          placementHit = hit;
+          refreshPlacementBar();
+        },
+        onPlacementCommit(hit: PlacementHit) {
+          void commitPlacement(hit);
         },
         onMaterialPreviewChange(id: string) {
           // Texture arrival / mapping change: refresh the preview
@@ -631,13 +660,38 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function libraryRow(entry: LibraryEntry): HTMLElement {
+    const active = placementEntry?.entryName === entry.entryName;
     return el(
       "button",
       {
-        class: "model-row studio-lib-row",
+        class: `model-row studio-lib-row${active ? " studio-lib-row--placing" : ""}`,
         type: "button",
-        title: `Tambah ${entry.entryName} ke scene`,
-        onclick: () => void addEntryToScene(entry),
+        draggable: true,
+        "data-lib-entry": entry.entryName,
+        title:
+          `Klik: mode letak ${entry.entryName} (klik grid/permukaan, R rotasi 15°, Esc batal). ` +
+          "Shift+klik: tambah spiral lama. Seret ke viewport: letak sekali.",
+        onclick: (event: MouseEvent) => {
+          if (event.shiftKey) void addEntryToScene(entry);
+          else if (placementEntry?.entryName === entry.entryName) void cancelPlacement();
+          else void startPlacement(entry);
+        },
+        ondragstart: (event: DragEvent) => {
+          event.dataTransfer?.setData(
+            "application/x-gtoe-library-entry",
+            JSON.stringify(entry),
+          );
+          event.dataTransfer?.setData("text/plain", entry.entryName);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+          void startPlacement(entry);
+        },
+        ondragend: () => {
+          // A cancelled drag (no drop) exits placement; a drop has
+          // already committed and exited in the drop handler.
+          if (placementEntry?.entryName === entry.entryName && placementCount === 0) {
+            void cancelPlacement();
+          }
+        },
       },
       el("span", { class: "model-row-id", text: entry.modelId !== null ? `#${entry.modelId}` : "—" }),
       el(
@@ -755,7 +809,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ];
   }
 
-  function createItemFromEntry(entry: LibraryEntry, position?: [number, number, number]): SceneItem {
+  function createItemFromEntry(
+    entry: LibraryEntry,
+    position?: [number, number, number],
+    rotationZ = 0,
+  ): SceneItem {
     const [x, y, z] = position ?? nextSpawn();
     return {
       instanceId: newInstanceId(),
@@ -768,7 +826,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       z,
       rx: 0,
       ry: 0,
-      rz: 0,
+      rz: rotationZ,
       sx: 1,
       sy: 1,
       sz: 1,
@@ -789,6 +847,254 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       if (doc.selection.has(item.instanceId)) refreshInspector();
     });
     return item.instanceId;
+  }
+
+  // ------------------------------------------------------ placement (P9-5)
+  function placementSnapStep(): number | null {
+    return prefs.snapEnabled && prefs.snapTranslate > 0 ? prefs.snapTranslate : null;
+  }
+
+  let placementBarText: HTMLElement | null = null;
+  function refreshPlacementBar(): void {
+    if (!placementEntry) {
+      placementBar.hidden = true;
+      placementBarText = null;
+      replace(placementBar);
+      return;
+    }
+    placementBar.hidden = false;
+    const hitText = placementHit
+      ? `${fmtVec(placementHit.point)} · ${placementHit.surface === "object" ? "permukaan objek" : "grid"}` +
+        (placementSnapStep() !== null ? ` · snap ${placementSnapStep()}` : "")
+      : "arahkan kursor ke viewport";
+    const text =
+      `Mode letak: ${placementEntry.entryName} · ${hitText} · rotasi ${placementRotationDeg}°` +
+      (placementCount > 0 ? ` · terletak ${placementCount}` : "");
+    // Pointermove fires constantly: update the text node in place
+    // instead of rebuilding the bar (and its button) every move.
+    if (placementBarText && placementBar.contains(placementBarText)) {
+      placementBarText.textContent = text;
+      return;
+    }
+    placementBarText = el("span", { class: "studio-placement-text", text });
+    replace(
+      placementBar,
+      placementBarText,
+      el("span", {
+        class: "studio-placement-hint",
+        text: "Klik letak (berulang) · R/Shift+R rotasi 15° · Esc selesai",
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Selesai",
+        onclick: () => void cancelPlacement(),
+      }),
+    );
+  }
+
+  async function startPlacement(entry: LibraryEntry): Promise<void> {
+    placementEntry = entry;
+    placementRotationDeg = 0;
+    placementCount = 0;
+    placementHit = null;
+    refreshPlacementBar();
+    renderLibrary();
+    await ensureStudio().setPlacement(entry.entryName, {
+      rotationDeg: 0,
+      snapStep: placementSnapStep(),
+    });
+    if (!disposed && placementEntry?.entryName === entry.entryName) {
+      refreshPlacementBar();
+      refreshStatus();
+    }
+  }
+
+  async function cancelPlacement(): Promise<void> {
+    if (!placementEntry) return;
+    const placed = placementCount;
+    placementEntry = null;
+    placementHit = null;
+    placementCount = 0;
+    refreshPlacementBar();
+    renderLibrary();
+    await ensureStudio().setPlacement(null);
+    // Restore gizmo/selection helpers for the current selection.
+    ensureStudio().setSelection(Array.from(doc.selection));
+    if (placed > 0) toast(`Mode letak selesai: ${placed} objek`, "ok");
+    refreshStatus();
+  }
+
+  async function commitPlacement(hit: PlacementHit): Promise<string | null> {
+    const entry = placementEntry;
+    if (!entry) return null;
+    const item = createItemFromEntry(entry, hit.point, placementRotationDeg);
+    history.execute(new AddItemsCommand(doc, [{ item, index: doc.items.length }]));
+    placementCount += 1;
+    libState.recent = pushRecent(entry);
+    if (libState.tab === "recent") renderLibrary();
+    refreshPlacementBar();
+    void ensureDetails(entry.entryName);
+    return item.instanceId;
+  }
+
+  function rotatePlacement(direction: 1 | -1): void {
+    if (!placementEntry) return;
+    placementRotationDeg = stepPlacementRotation(placementRotationDeg, direction);
+    ensureStudio().setPlacementRotation(placementRotationDeg);
+    refreshPlacementBar();
+  }
+
+  /** Material count of the target model, template first, DB fallback. */
+  async function targetMaterialCount(entryName: string): Promise<number | null> {
+    const s = ensureStudio();
+    await s.ensureTemplate(entryName);
+    const info = s.templateMaterialInfo(entryName);
+    if (info) return info.materialCount;
+    const details = await ensureDetails(entryName);
+    return details?.materialCount ?? null;
+  }
+
+  /**
+   * Replace model for the given items (P9-5): transform/name/group/
+   * visibility preserved, material slots kept only when valid on the
+   * new model (dropped slots reported), locked items refused, one
+   * undo for the whole batch.
+   */
+  async function replaceModelForItems(
+    ids: string[],
+    entry: LibraryEntry,
+    materialCountOverride?: number | null,
+  ): Promise<{ replaced: string[]; droppedSlots: number[]; errors: string[] }> {
+    const items = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined);
+    const materialCount =
+      materialCountOverride !== undefined
+        ? materialCountOverride
+        : await targetMaterialCount(entry.entryName);
+    const changes = [];
+    const droppedSlots: number[] = [];
+    const errors: string[] = [];
+    for (const item of items) {
+      const plan = buildReplaceModelPlan(
+        item,
+        { entryName: entry.entryName, modelId: entry.modelId, modelName: entry.modelName },
+        materialCount,
+      );
+      if (plan.change) {
+        changes.push(plan.change);
+        droppedSlots.push(...plan.droppedSlots);
+      } else if (plan.error) {
+        errors.push(plan.error);
+      }
+    }
+    if (changes.length === 0) {
+      if (errors.length > 0) toast(errors[0], "info");
+      return { replaced: [], droppedSlots, errors };
+    }
+    history.execute(
+      new ReplaceModelCommand(
+        doc,
+        changes,
+        changes.length === 1
+          ? `Ganti model ${items[0]?.instanceName ?? ""} → ${entry.entryName}`
+          : `Ganti model ${changes.length} objek → ${entry.entryName}`,
+      ),
+    );
+    libState.recent = pushRecent(entry);
+    if (libState.tab === "recent") renderLibrary();
+    void ensureDetails(entry.entryName).then(() => refreshInspector());
+    const droppedText =
+      droppedSlots.length > 0
+        ? ` Slot material ${Array.from(new Set(droppedSlots)).sort((a, b) => a - b).join(", ")} dibuang (tidak ada di model baru).`
+        : "";
+    toast(`Model diganti ke ${entry.entryName}.${droppedText}`, droppedSlots.length ? "info" : "ok");
+    return { replaced: changes.map((c) => c.id), droppedSlots, errors };
+  }
+
+  /** Search-and-pick modal for replace model (selection-wide). */
+  function openReplaceModelDialog(): void {
+    const ids = selectedIds();
+    if (ids.length === 0) {
+      toast("Pilih objek dulu untuk ganti model", "info");
+      return;
+    }
+    const resultsHost = el("div", { class: "studio-replace-results" });
+    let timer = 0;
+    const runSearch = async (query: string): Promise<void> => {
+      replace(resultsHost, el("div", { class: "inspector-empty", text: "Mencari katalog…" }));
+      try {
+        const page = await searchLibrary(query, 0, 30);
+        const entries = page.items.map(toLibraryEntry);
+        if (entries.length === 0) {
+          replace(resultsHost, el("div", { class: "inspector-empty", text: "Tidak ada model yang cocok." }));
+          return;
+        }
+        replace(
+          resultsHost,
+          ...entries.map((entry) =>
+            el(
+              "button",
+              {
+                class: "model-row studio-lib-row",
+                type: "button",
+                "data-replace-entry": entry.entryName,
+                title: `Ganti model ${ids.length} objek terpilih menjadi ${entry.entryName}`,
+                onclick: () => {
+                  handle.close();
+                  void replaceModelForItems(ids, entry);
+                },
+              },
+              el("span", { class: "model-row-id", text: entry.modelId !== null ? `#${entry.modelId}` : "—" }),
+              el(
+                "span",
+                { class: "model-row-main" },
+                el("span", { class: "model-row-name", text: entry.modelName || entry.entryName }),
+                el("span", { class: "model-row-sub" }, el("span", { text: truncate(entry.entryName, 30) })),
+              ),
+            ),
+          ),
+        );
+      } catch (error) {
+        replace(
+          resultsHost,
+          el("div", {
+            class: "inspector-empty",
+            text: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    };
+    const search = el("input", {
+      class: "input input--compact",
+      type: "search",
+      placeholder: "Cari Model ID / nama / DFF…",
+      "aria-label": "Cari model pengganti",
+      autocomplete: "off",
+      spellcheck: "false",
+      oninput: (event: Event) => {
+        const query = (event.target as HTMLInputElement).value;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => void runSearch(query), 180);
+      },
+    });
+    const body = el(
+      "div",
+      { class: "studio-replace-dialog" },
+      el("p", {
+        class: "panel-hint",
+        text:
+          `Transform, nama, grup, dan visibility ${ids.length} objek dipertahankan. ` +
+          "Slot material hanya dipertahankan bila ada di model baru; sisanya dilaporkan. " +
+          "Objek terkunci tidak diganti.",
+      }),
+      search,
+      resultsHost,
+    );
+    const handle = openModal({ title: "Ganti Model", body, width: 560 });
+    void runSearch("");
+    window.setTimeout(() => search.focus(), 0);
   }
 
   function ensureDetails(entryName: string): Promise<ModelDetails | null> {
@@ -2552,6 +2858,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             el("button", { class: "btn btn--compact", type: "button", text: "Group", onclick: groupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Ungroup", onclick: ungroupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
+            el("button", { class: "btn btn--compact", type: "button", text: "Ganti model…", title: "Ganti model semua objek terpilih, transform dipertahankan", onclick: openReplaceModelDialog }),
             el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
           ),
         ),
@@ -2597,6 +2904,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek (tidak bisa dipilih/diubah/dihapus sampai dibuka dari hierarchy)", onclick: () => toggleLock(item.instanceId) }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
         el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", onclick: groupSelection }),
+        el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ganti model…", title: "Ganti model, transform dipertahankan; slot material tidak valid dilaporkan", onclick: openReplaceModelDialog }),
         el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
       ),
     );
@@ -2660,6 +2968,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   // -------------------------------------------------------------- persistence
   function applySceneDetail(detail: SceneDetail): void {
+    void cancelPlacement();
     doc.replaceAll(detail.objects.map(itemFromRow));
     collapsedGroups.clear();
     doc.selection.clear();
@@ -2735,6 +3044,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
       if (!ok) return;
     }
+    void cancelPlacement();
     doc.replaceAll([]);
     collapsedGroups.clear();
     doc.selection.clear();
@@ -3541,7 +3851,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         perf += ` · RAM ${formatBytes(memory.usedJSHeapSize)}`;
       }
     }
-    statusCenter.textContent = `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${perf}`;
+    statusCenter.textContent = placementEntry
+      ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
+      : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${perf}`;
     statusRight.textContent = lastExportPath ? `Export: ${lastExportPath}` : "Export: —";
     refreshSceneLabel();
   }
@@ -3570,6 +3882,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     if (isTypingTarget(event.target)) return;
+    if (placementEntry && key === "escape") {
+      event.preventDefault();
+      void cancelPlacement();
+      return;
+    }
+    if (placementEntry && !mod && key === "r") {
+      event.preventDefault();
+      rotatePlacement(event.shiftKey ? -1 : 1);
+      return;
+    }
     if (mod && key === "z" && !event.shiftKey) {
       event.preventDefault();
       history.undo();
@@ -3628,6 +3950,49 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
   }
   window.addEventListener("keydown", onKeyDown);
+
+  // Drag library -> viewport (P9-5): dragover moves the ghost, drop
+  // places once and exits placement. The entry travels in the
+  // DataTransfer so a drop works even without dragstart state.
+  function libraryEntryFromDrag(event: DragEvent): LibraryEntry | null {
+    const raw = event.dataTransfer?.getData("application/x-gtoe-library-entry");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<LibraryEntry>;
+        if (parsed && typeof parsed.entryName === "string" && parsed.entryName) {
+          return {
+            entryName: parsed.entryName,
+            modelId: typeof parsed.modelId === "number" ? parsed.modelId : null,
+            modelName: typeof parsed.modelName === "string" ? parsed.modelName : "",
+            section: typeof parsed.section === "string" ? parsed.section : null,
+            sizeBytes: typeof parsed.sizeBytes === "number" ? parsed.sizeBytes : 0,
+          };
+        }
+      } catch {
+        // fall through to placement state
+      }
+    }
+    return placementEntry;
+  }
+  const onViewportDragOver = (event: DragEvent): void => {
+    if (!placementEntry && !event.dataTransfer?.types.includes("application/x-gtoe-library-entry")) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    ensureStudio().updatePlacementAt(event.clientX, event.clientY);
+  };
+  const onViewportDrop = (event: DragEvent): void => {
+    const entry = libraryEntryFromDrag(event);
+    if (!entry) return;
+    event.preventDefault();
+    void (async () => {
+      if (placementEntry?.entryName !== entry.entryName) await startPlacement(entry);
+      const hit = ensureStudio().placementPointAt(event.clientX, event.clientY);
+      if (hit) await commitPlacement(hit);
+      await cancelPlacement();
+    })();
+  };
+  viewportHost.addEventListener("dragover", onViewportDragOver);
+  viewportHost.addEventListener("drop", onViewportDrop);
 
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
@@ -3770,6 +4135,70 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         altKey: modifiers?.altKey ?? false,
       } as KeyboardEvent),
     duplicateSelected: () => duplicateSelection(),
+    // P9-5 placement introspection/control for validation.
+    placementInfo: () => ({
+      active: placementEntry !== null,
+      entryName: placementEntry?.entryName ?? null,
+      rotationDeg: placementRotationDeg,
+      placedCount: placementCount,
+      snapStep: placementSnapStep(),
+      hit: placementHit,
+      studio: studio ? studio.placementInfo() : null,
+      barVisible: !placementBar.hidden,
+      barText: placementBar.textContent,
+    }),
+    startPlacement: async (
+      entryName: string,
+      opts?: { modelId?: number | null; modelName?: string },
+    ) => {
+      await startPlacement({
+        entryName,
+        modelId: opts?.modelId ?? null,
+        modelName: opts?.modelName ?? entryName.replace(/\.dff$/i, ""),
+        section: null,
+        sizeBytes: 0,
+      });
+      return debugApi.placementInfo();
+    },
+    cancelPlacement: async () => {
+      await cancelPlacement();
+      return debugApi.placementInfo();
+    },
+    rotatePlacement: (direction: 1 | -1 = 1) => {
+      rotatePlacement(direction);
+      return debugApi.placementInfo();
+    },
+    placementPointAt: (clientX: number, clientY: number) =>
+      studio ? studio.placementPointAt(clientX, clientY) : null,
+    updatePlacementAt: (clientX: number, clientY: number) =>
+      studio ? studio.updatePlacementAt(clientX, clientY) : null,
+    clientPointForGta: (point: [number, number, number]) =>
+      studio ? studio.clientPointForGta(point) : null,
+    setSnap: (enabled: boolean, translate?: number) => {
+      prefs.snapEnabled = enabled;
+      if (translate !== undefined && translate > 0) prefs.snapTranslate = translate;
+      savePrefs(prefs);
+      applySnap();
+      refreshToolbar();
+      return debugApi.placementInfo();
+    },
+    replaceModel: async (
+      ids: string[],
+      entryName: string,
+      opts?: { modelId?: number | null; modelName?: string; materialCount?: number | null },
+    ) =>
+      replaceModelForItems(
+        ids,
+        {
+          entryName,
+          modelId: opts?.modelId ?? null,
+          modelName: opts?.modelName ?? entryName.replace(/\.dff$/i, ""),
+          section: null,
+          sizeBytes: 0,
+        },
+        opts && "materialCount" in opts ? opts.materialCount : undefined,
+      ),
+    openReplaceModelDialog: () => openReplaceModelDialog(),
     // P9-3 arrangement introspection/control for validation. The
     // ids-taking variants feed explicit items (including locked ones)
     // into the pure builders so validation can prove locked items are
@@ -3938,6 +4367,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     openScene: (id: number) => loadSceneById(id),
     newScene: () => newSceneFlow(),
     clearScene: () => {
+      void cancelPlacement();
       doc.replaceAll([]);
       collapsedGroups.clear();
       doc.selection.clear();
@@ -4096,6 +4526,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     if (disposed) return;
     disposed = true;
     window.removeEventListener("keydown", onKeyDown);
+    viewportHost.removeEventListener("dragover", onViewportDragOver);
+    viewportHost.removeEventListener("drop", onViewportDrop);
     if (hierarchyScrollRaf !== 0) window.cancelAnimationFrame(hierarchyScrollRaf);
     hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);

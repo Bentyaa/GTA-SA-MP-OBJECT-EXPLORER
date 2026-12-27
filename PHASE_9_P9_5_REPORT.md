@@ -1,0 +1,99 @@
+# Phase 9 — P9-5 Placement Tools
+
+Status: implementasi selesai di workspace, **belum di-commit/push**,
+menunggu validasi Windows Bent. Urutan Bent: P9-1 → P9-2 → P9-3 →
+P9-4 → **P9-5** → P9-6 → P9-8 → P9-9 (P9-7 dilewati).
+
+## Yang dibuat
+
+- **Click-to-place dari library** (`src/views/studio.ts`,
+  `src/three/studio.ts`): klik baris Object Library masuk mode letak
+  (klik baris yang sama lagi = batal; **Shift+klik** tetap spawn
+  spiral lama). Banner mode letak tampil di atas viewport berisi
+  entry, titik ghost, permukaan/grid, snap, rotasi, dan jumlah
+  terletak, plus tombol Selesai. Baris library aktif ditandai.
+- **Ghost preview**: clone template tembus pandang (opacity 0,55,
+  depthWrite mati) mengikuti raycast; placeholder wireframe selama
+  template dimuat. Ghost bukan item scene: tidak bisa dipilih, tidak
+  ikut raycast permukaan, tidak terekspor, dan memegang ref template
+  agar tidak ter-dispose eviction LRU. Selama mode letak, orbit
+  klik-kiri dan gizmo dimatikan (pan klik-kanan dan zoom tetap
+  jalan) agar klik tidak pernah memutar kamera/menarik handle.
+- **Permukaan/grid**: raycast ke permukaan objek scene yang visible
+  (termasuk instanced dan terkunci — permukaan fisik), pivot objek
+  baru persis di titik hit; tanpa hit, jatuh ke bidang grid z = 0.
+  Objek invisible tidak jadi permukaan.
+- **Place mode berulang**: klik menaruh satu objek dan mode tetap
+  aktif; tiap klik `AddItemsCommand` sendiri = **satu undo per
+  penempatan**. **Esc**/Selesai keluar tanpa menambah apa pun.
+- **Rotasi saat menempatkan**: **R** +15°, **Shift+R** −15° (rz,
+  wrap 0–360), sesuai rencana.
+- **Snap**: bila snap translate aktif, x/y titik letak ter-snap ke
+  langkah konfigurasi; **z tidak pernah di-snap** sehingga tinggi
+  permukaan tetap persis. Mengubah snap di tengah mode langsung
+  berlaku ke ghost.
+- **Drag library → viewport**: baris library draggable; dragover
+  menggerakkan ghost, drop menaruh sekali lalu keluar mode, drag
+  batal (tanpa drop) keluar mode tanpa menambah.
+- **Replace model** (inspector tunggal/multi + modal cari katalog):
+  transform, nama instance, grup, visibility, dan lock dipertahankan
+  persis; slot material hanya dipertahankan bila indeks slot ada di
+  model baru (`slot < materialCount` dari template, fallback data
+  DB), slot yang dibuang **dilaporkan** di toast; bila jumlah
+  material model baru tidak terbaca, semua slot dibuang dan
+  dilaporkan (validitas tidak bisa dibuktikan). Batch multi-select
+  satu `ReplaceModelCommand` = satu undo. Objek terkunci ditolak di
+  perencana murni dan lagi di command (P9-1).
+- Modul murni baru `src/studio/placement.ts` (snap, rotasi,
+  perencana replace) dipakai view, lapisan Three, dan test.
+- Debug hook: `placementInfo`, `startPlacement`, `cancelPlacement`,
+  `rotatePlacement`, `placementPointAt`, `updatePlacementAt`,
+  `clientPointForGta`, `setSnap`, `replaceModel`,
+  `openReplaceModelDialog`.
+
+Tanpa migrasi, tanpa dependensi baru, Rust tidak berubah. Scene
+dibuka/dibuat/dibersihkan membatalkan mode letak.
+
+## Angka (Linux headless/sintetis, bukan bukti Windows)
+
+- `test:placement` **35 passed, 0 failed** (baru): snap x/y z persis,
+  rotasi wrap, rencana replace (slot valid dibuang dilaporkan,
+  count tak dikenal, terkunci/sama/kosong ditolak), command batch
+  transform tetap + satu undo/redo + guard locked.
+- Seluruh JS **1.047 passed, 0 failed**
+  (21+253+74+42+154+170+96+79+5+57+61+35).
+- Build lulus (peringatan chunk lama).
+- Script validasi: syntax/`--help`/`--structural-only` exit 0,
+  tanpa CDP exit 2 tanpa laporan.
+
+## Validasi Windows Bent
+
+Aplikasi berjalan port 9222, scene sekali pakai (script membersihkan
+scene terbuka; preferensi snap dipulihkan):
+
+```powershell
+cd D:\New-Project\GTA-SA-MP-OBJECT-EXPLORER
+git checkout phase9
+git pull
+npm run validate:placement
+```
+
+Script membuktikan: klik baris library masuk mode letak + banner,
+ghost template termuat mengikuti grid, klik menaruh persis di titik
+ghost dan mode berulang, satu undo per penempatan, R/Shift+R
+rotasi 15° terpasang di objek, permukaan objek persis titik hit,
+snap x/y dengan z permukaan persis, Esc tanpa menambah, drag
+library sekali letak lalu keluar, replace model transform tetap +
+slot 5 dibuang dilaporkan + satu undo, objek terkunci menolak
+diganti. Hasil `validation\placement-validation.json` + screenshot
+ghost `validation\placement.png`.
+
+## Belum terbukti
+
+- Bukti WebView2/Windows apa pun untuk P9-5 (menunggu run di atas).
+- Klik/drag mouse fisik dan rasa ghost saat orbit manual Bent
+  (script memakai PointerEvent/DragEvent sintetis lewat handler
+  yang sama).
+- Pivot objek baru berada di titik klik; model yang origin-nya
+  bukan di dasar akan menembus permukaan sebagian — perilaku pivot
+  standar, bukan snap-to-ground (itu wilayah P9-6 bila diinginkan).
