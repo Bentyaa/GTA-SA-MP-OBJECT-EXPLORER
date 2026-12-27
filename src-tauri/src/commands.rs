@@ -786,6 +786,133 @@ pub fn scene_delete(state: DbState<'_>, scene_id: i64) -> AppResult<i64> {
     crate::scenes::delete(&conn, scene_id)
 }
 
+
+// ------------------------------------------------- Phase 8 P0-1 export safety
+
+/// Result of a guarded export write. `conflict` means nothing was written:
+/// the target already exists and the UI must ask (Timpa / nama baru / Batal).
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFileResult {
+    pub status: String,
+    pub path: String,
+    pub file_name: String,
+    pub existing_size: Option<u64>,
+    pub existing_modified_ms: Option<i64>,
+}
+
+const EXPORT_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+fn sanitize_export_name(file_name: &str, extension: &str, fallback: &str) -> String {
+    let raw = file_name.trim().trim_matches(|c| c == '"' || c == '\'');
+    let leaf: String = raw.chars().map(|c| match c {
+        '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+        c if c.is_control() => '_',
+        c => c,
+    }).collect();
+    let mut name = leaf.trim().trim_matches('.').to_string();
+    if name.is_empty() { name = fallback.to_string(); }
+    if !name.to_ascii_lowercase().ends_with(extension) { name.push_str(extension); }
+    if name.chars().count() > 120 {
+        name = name.chars().take(120 - extension.len()).collect::<String>() + extension;
+    }
+    name
+}
+
+fn guard_export_dir(dir: &std::path::Path) -> AppResult<()> {
+    // Library guard: never write into a production server tree, even if the
+    // Documents folder were redirected inside one.
+    for part in dir.components() {
+        if part.as_os_str().to_string_lossy().eq_ignore_ascii_case("SERVER_SAMP_CEF") {
+            return Err(AppError::InvalidInput(
+                "path ekspor ditolak library guard (SERVER_SAMP_CEF)".to_string()));
+        }
+    }
+    Ok(())
+}
+
+fn file_fingerprint(path: &std::path::Path) -> (Option<u64>, Option<i64>) {
+    match std::fs::metadata(path) {
+        Ok(m) => {
+            let ms = m.modified().ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64);
+            (Some(m.len()), ms)
+        }
+        Err(_) => (None, None),
+    }
+}
+
+fn export_conflict(path: &std::path::Path, name: &str) -> ExportFileResult {
+    let (size, modified) = file_fingerprint(path);
+    ExportFileResult { status: "conflict".to_string(),
+        path: path.to_string_lossy().to_string(), file_name: name.to_string(),
+        existing_size: size, existing_modified_ms: modified }
+}
+
+/// Guarded export write (P0-1). Without `overwrite`, creation is atomic
+/// (`create_new`): an existing target yields `conflict` and is untouched, so
+/// there is no check-then-write race. With `overwrite` (only after explicit
+/// UI confirmation) the existing file must still match the fingerprint the
+/// user saw; a changed file yields a fresh `conflict`. The replacement is
+/// written to a temp file in the same directory and renamed over the target.
+fn write_export_file(dir: &std::path::Path, name: &str, content: &[u8],
+    overwrite: bool, expected_size: Option<u64>,
+    expected_modified_ms: Option<i64>) -> AppResult<ExportFileResult> {
+    use std::io::Write;
+    if content.len() > EXPORT_MAX_BYTES {
+        return Err(AppError::InvalidInput("konten export melebihi 8 MB".to_string()));
+    }
+    guard_export_dir(dir)?;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    if !overwrite {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(content)?;
+                return Ok(ExportFileResult { status: "written".to_string(),
+                    path: path.to_string_lossy().to_string(), file_name: name.to_string(),
+                    existing_size: None, existing_modified_ms: None });
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Ok(export_conflict(&path, name));
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    // Overwrite path: the file the user confirmed must be the file present.
+    let (size, modified) = file_fingerprint(&path);
+    if size.is_none() || size != expected_size || modified != expected_modified_ms {
+        return Ok(export_conflict(&path, name));
+    }
+    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+    {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        if let Err(err) = file.write_all(content) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err.into());
+        }
+    }
+    // Re-check immediately before the atomic rename.
+    let (size2, modified2) = file_fingerprint(&path);
+    if size2 != expected_size || modified2 != expected_modified_ms {
+        let _ = std::fs::remove_file(&tmp);
+        return Ok(export_conflict(&path, name));
+    }
+    std::fs::rename(&tmp, &path)?;
+    Ok(ExportFileResult { status: "written".to_string(),
+        path: path.to_string_lossy().to_string(), file_name: name.to_string(),
+        existing_size: None, existing_modified_ms: None })
+}
+
+fn exports_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    use tauri::Manager;
+    let base = app.path().document_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|err| AppError::AppData(err.to_string()))?;
+    Ok(base.join("GTA SA-MP Object Explorer").join("exports"))
+}
+
 /// Writes Pawn export text into `Documents/GTA SA-MP Object Explorer/exports`.
 /// No filesystem plugin is involved; the path is resolved on the Rust side and
 /// returned to the UI so the status bar can show where the file landed.
@@ -794,48 +921,14 @@ pub fn export_pawn_file(
     app: tauri::AppHandle,
     file_name: String,
     content: String,
-) -> AppResult<String> {
-    use tauri::Manager;
-
-    if content.len() > 8 * 1024 * 1024 {
-        return Err(AppError::InvalidInput(
-            "konten export melebihi 8 MB".to_string(),
-        ));
-    }
-
-    // Keep only a safe leaf name: no path separators, no parent traversal.
-    let raw = file_name.trim().trim_matches(|c| c == '"' || c == '\'');
-    let leaf: String = raw
-        .chars()
-        .map(|c| match c {
-            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            c if c.is_control() => '_',
-            c => c,
-        })
-        .collect();
-    let mut name = leaf.trim().trim_matches('.').to_string();
-    if name.is_empty() {
-        name = "mapping".to_string();
-    }
-    if !name.to_ascii_lowercase().ends_with(".pwn") {
-        name.push_str(".pwn");
-    }
-    if name.chars().count() > 120 {
-        name = name.chars().take(116).collect::<String>() + ".pwn";
-    }
-
-    let base = app
-        .path()
-        .document_dir()
-        .or_else(|_| app.path().app_data_dir())
-        .map_err(|err| AppError::AppData(err.to_string()))?;
-    let dir = base
-        .join("GTA SA-MP Object Explorer")
-        .join("exports");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(&name);
-    std::fs::write(&path, content.as_bytes())?;
-    Ok(path.to_string_lossy().to_string())
+    overwrite: Option<bool>,
+    expected_size: Option<u64>,
+    expected_modified_ms: Option<i64>,
+) -> AppResult<ExportFileResult> {
+    let name = sanitize_export_name(&file_name, ".pwn", "mapping");
+    let dir = exports_dir(&app)?;
+    write_export_file(&dir, &name, content.as_bytes(),
+        overwrite.unwrap_or(false), expected_size, expected_modified_ms)
 }
 
 // ------------------------------------------------- Phase 5 IPC (IDE catalogue)
@@ -1004,8 +1097,11 @@ pub fn resolver_report(state: DbState<'_>) -> AppResult<crate::resolver::Resolve
 pub fn export_resolver_report(
     app: tauri::AppHandle,
     state: DbState<'_>,
-) -> AppResult<String> {
-    use tauri::Manager;
+    file_name: Option<String>,
+    overwrite: Option<bool>,
+    expected_size: Option<u64>,
+    expected_modified_ms: Option<i64>,
+) -> AppResult<ExportFileResult> {
     let report = {
         let db = database(&state)?;
         let conn = db.lock()?;
@@ -1013,16 +1109,63 @@ pub fn export_resolver_report(
     };
     let json = serde_json::to_string_pretty(&report)
         .map_err(|err| AppError::State(format!("resolver report json: {err}")))?;
-    let base = app
-        .path()
-        .document_dir()
-        .or_else(|_| app.path().app_data_dir())
-        .map_err(|err| AppError::AppData(err.to_string()))?;
-    let dir = base.join("GTA SA-MP Object Explorer").join("exports");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("resolver-report.json");
-    std::fs::write(&path, json.as_bytes())?;
-    Ok(path.to_string_lossy().to_string())
+    let name = sanitize_export_name(
+        file_name.as_deref().unwrap_or("resolver-report.json"), ".json", "resolver-report");
+    let dir = exports_dir(&app)?;
+    write_export_file(&dir, &name, json.as_bytes(),
+        overwrite.unwrap_or(false), expected_size, expected_modified_ms)
+}
+
+
+#[cfg(test)]
+mod export_overwrite_tests {
+    use super::*;
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gtoe-p01-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+    #[test]
+    fn ten_spec_cases() {
+        let dir = temp_dir("cases");
+        // 1 first export, no conflict
+        let r = write_export_file(&dir, "a.pwn", b"one", false, None, None).unwrap();
+        assert_eq!(r.status, "written");
+        // 2 second same name: conflict, untouched
+        let r = write_export_file(&dir, "a.pwn", b"two", false, None, None).unwrap();
+        assert_eq!(r.status, "conflict");
+        assert_eq!(std::fs::read(dir.join("a.pwn")).unwrap(), b"one");
+        let (size, modified) = (r.existing_size, r.existing_modified_ms);
+        // stale fingerprint overwrite refused
+        let r = write_export_file(&dir, "a.pwn", b"two", true, Some(999), modified).unwrap();
+        assert_eq!(r.status, "conflict");
+        assert_eq!(std::fs::read(dir.join("a.pwn")).unwrap(), b"one");
+        // 3 Timpa with matching fingerprint
+        let r = write_export_file(&dir, "a.pwn", b"two", true, size, modified).unwrap();
+        assert_eq!(r.status, "written");
+        assert_eq!(std::fs::read(dir.join("a.pwn")).unwrap(), b"two");
+        // 4 save with new name; 5 cancel = no call, nothing changes (asserted by 2)
+        let r = write_export_file(&dir, "b.pwn", b"bee", false, None, None).unwrap();
+        assert_eq!(r.status, "written");
+        // 6 new name also exists: conflict again
+        let r = write_export_file(&dir, "b.pwn", b"x", false, None, None).unwrap();
+        assert_eq!(r.status, "conflict");
+        assert_eq!(std::fs::read(dir.join("b.pwn")).unwrap(), b"bee");
+        // 7 invalid name sanitized, no traversal
+        assert_eq!(sanitize_export_name("../evil", ".pwn", "mapping"), "_evil.pwn");
+        assert_eq!(sanitize_export_name("a/b\\c:d", ".pwn", "mapping"), "a_b_c_d.pwn");
+        assert_eq!(sanitize_export_name("", ".json", "resolver-report"), "resolver-report.json");
+        // 8 guard rejects production segment
+        let bad = dir.join("SERVER_SAMP_CEF").join("exports");
+        assert!(write_export_file(&bad, "a.pwn", b"x", false, None, None).is_err());
+        assert!(!bad.exists());
+        // 9 over 8 MB rejected, nothing written
+        let big = vec![b'x'; EXPORT_MAX_BYTES + 1];
+        assert!(write_export_file(&dir, "big.pwn", &big, false, None, None).is_err());
+        assert!(!dir.join("big.pwn").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

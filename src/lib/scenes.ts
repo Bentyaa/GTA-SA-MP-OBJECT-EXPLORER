@@ -1,6 +1,7 @@
 // IPC wrappers for Mapping Studio scenes (SQLite persistence, Phase 4).
 
 import { call } from "./api";
+import type { ExportFileResult } from "./export-file";
 import type { SceneDetail, SceneObjectRow, SceneSummary } from "./types";
 
 export function sceneList(): Promise<SceneSummary[]> {
@@ -31,7 +32,15 @@ export function sceneDelete(sceneId: number): Promise<number> {
   return call<number>("scene_delete", { sceneId });
 }
 
-/** Writes a `.pwn` file to Documents/GTA SA-MP Object Explorer/exports. */
-export function exportPawnFile(fileName: string, content: string): Promise<string> {
-  return call<string>("export_pawn_file", { fileName, content });
+/** Guarded `.pwn` export (P0-1): conflict unless overwrite is confirmed. */
+export function exportPawnFile(
+  fileName: string,
+  content: string,
+  overwrite = false,
+  expectedSize: number | null = null,
+  expectedModifiedMs: number | null = null,
+): Promise<ExportFileResult> {
+  return call<ExportFileResult>("export_pawn_file", {
+    fileName, content, overwrite, expectedSize, expectedModifiedMs,
+  });
 }

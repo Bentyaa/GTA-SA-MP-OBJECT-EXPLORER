@@ -19,6 +19,7 @@ import {
   sceneSave,
 } from "../lib/scenes";
 import type { ModelDetails, SceneDetail, SceneSummary } from "../lib/types";
+import { exportWithOverwriteDialog } from "../lib/export-file";
 import { el, icon, replace } from "../ui/dom";
 import {
   confirmAction,
@@ -2377,7 +2378,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             if (!lastResult) return;
             const fileName = `${safeFileName(sceneMeta?.name ?? sceneName)}.pwn`;
             try {
-              const path = await exportPawnFile(fileName, lastResult.code);
+              const code = lastResult.code;
+              const path = await exportWithOverwriteDialog(fileName, (name, ow, sz, ms) =>
+                exportPawnFile(name, code, ow, sz, ms));
+              if (path === null) {
+                toast("Export dibatalkan, file lama tidak diubah.", "info");
+                return;
+              }
               lastExportPath = path;
               refreshStatus();
               toast(`Export tersimpan: ${path}`, "ok");
