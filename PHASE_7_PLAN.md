@@ -2,12 +2,13 @@
 
 > Rencana, 27 Desember 2026. Basis: `main` = `e92fe4a` (Phase 6
 > ter-merge lewat PR #3 setelah cancel-safety tervalidasi Windows).
-> Status 28 Desember 2026: **P7-1, P7-2, P7-3, dan P7-4
-> terimplementasi di branch `phase7-planning` dan tervalidasi
-> Windows Bent** (termasuk visual material yang dinyatakan cocok);
-> P7-5 open.mp belum terbukti, dan P7-6 terimplementasi
-> (guard/temp, Pawn ekstrem, hierarchy, dokumentasi; laporan
-> PHASE_7_P7_6_REPORT.md) menunggu validasi Windows Bent. Keputusan urutan Bent tercatat:
+> Status 28 Desember 2026: **Phase 7 ditutup dengan
+> `PHASE_7_REPORT.md` atas keputusan Bent (laporan lalu merge).
+> P7-1, P7-2, P7-3, P7-4, dan P7-6 terimplementasi di branch
+> `phase7-planning` dan tervalidasi Windows Bent** (termasuk
+> visual material yang dinyatakan cocok dan bukti P7-6 `e4fa773`);
+> P7-5 open.mp tetap belum terbukti karena qawno tidak ada,
+> dinyatakan apa adanya. Keputusan urutan Bent tercatat:
 > **korektnes indeks dulu (urutan rekomendasi audit), material
 > sesudahnya** — alternatif material-didahulukan tidak diambil.
 > Sumber: `PHASE_6_FINAL_AUDIT.md` (risiko sedang 2–7, rendah 8–11,
@@ -129,7 +130,7 @@ per entry tanpa menahan payload penuh satu arsip di memori.
   sekarang hanya source yang sebelumnya terimpor completed), dan
   kategori core yang tidak pernah bersih karena duplikat sumber
   `default.ide` ejaan path berbeda (pembersihan stale kini memakai
-  kesetaraan path ternormalisasi). Menunggu run ulang Windows.**
+  kesetaraan path ternormalisasi). Run ulang Windows lulus exit 0, bukti `7c8e404`.**
   Urutan Bent: korektnes dulu. 1a+1d `280df34`
   (`PHASE_7_P7_1A_1D_REPORT.md`), 1b `8420bcf`
   (`PHASE_7_P7_1B_REPORT.md`), 1c `801cc6c`
@@ -147,8 +148,9 @@ per entry tanpa menahan payload penuh satu arsip di memori.
   (unknown tetap stale
   jujur bila berdefinisi). Hasil `validation/p7-1-validation.json` +
   `PHASE_7_P7_1_VALIDATION_REPORT.md`, exit 0/1/2. P7-1 baru
-  **selesai** bila run Bent itu lulus dan buktinya masuk repo;
-  merge ke `main` tetap keputusan Bent.
+  **selesai**: run Bent lulus dan buktinya masuk repo
+  (`7c8e404`); merge ke `main` keputusan Bent, diambil
+  28 Desember 2026 sesudah laporan Phase 7.
 
 ### P7-2. Material tekstur + warna (fitur utama)
 
@@ -187,14 +189,15 @@ preview viewport dulu:
   repo sebagai bukti, bukan hanya chat.
 - **Estimasi:** 3–5 hari efektif (estimasi audit P6-4).
 - **Status 27 Desember 2026: terimplementasi** di branch
-  `phase7-planning` (belum push/merge): model slot 0–15 + modelId
+  `phase7-planning` (ter-push ke branch, belum merge): model slot 0–15 + modelId
   0 alpha/-1 warna saja, migrasi aditif `0012`
   (`scene_object_materials`; scene lama termuat tanpa material),
   inspector editor slot + katalog TXD, handle capture hanya objek
   bermaterial di keempat target, objek tanpa material byte-identik
   kecuali satu baris header yang diganti benar. Detail + angka test di
-  `PHASE_7_P7_2_REPORT.md`. Validasi Windows (pawncc + visual in-game)
-  menunggu Bent.
+  `PHASE_7_P7_2_REPORT.md`. **Tervalidasi Windows** lewat validasi
+  material gabungan (compile 4 target, getter readback streamer,
+  visual cocok; bukti `889044a`).
 
 ### P7-3. Material-text (gerbang keputusan)
 
@@ -210,7 +213,7 @@ bawaan. Editor inspector diperluas; escaping teks Pawn diuji.
   tampil in-game.
 - **Estimasi:** +2–3 hari efektif di atas P7-2.
 - **Status 27 Desember 2026: terimplementasi** di branch
-  `phase7-planning` di atas P7-2 (belum push/merge): slot jenis
+  `phase7-planning` di atas P7-2 (ter-push ke branch, belum merge): slot jenis
   `text` (teks ≤2048 karakter dan byte UTF-8, `materialSize`
   OBJECT_MATERIAL_SIZE_*, font, `fontSize` 0–255, bold, warna
   font/latar ARGB, alignment 0/1/2; batas dilanggar ditolak
@@ -221,8 +224,9 @@ bawaan. Editor inspector diperluas; escaping teks Pawn diuji.
   berbeda (`materialindex` sebelum teks), escaping Pawn teruji,
   objek tanpa material byte-identik (kecuali baris header yang
   diganti benar), `validate-pawn-compile` varian `material-text`.
-  Detail + angka test di `PHASE_7_P7_3_REPORT.md`. Validasi Windows
-  (pawncc + visual teks in-game) menunggu Bent.
+  Detail + angka test di `PHASE_7_P7_3_REPORT.md`. **Tervalidasi
+  Windows** lewat validasi material gabungan (bukti `889044a`,
+  visual teks cocok).
 
 ### P7-4. Preview material di viewport (gerbang keputusan)
 
@@ -237,7 +241,7 @@ tekstur dari TXD sumber lain, dan performa scene besar.
   validation tetap lulus.
 - **Estimasi:** +2–4 hari efektif.
 - **Status 27 Desember 2026: terimplementasi** di branch
-  `phase7-planning` di atas P7-3 (belum push/merge): provenance slot
+  `phase7-planning` di atas P7-3 (ter-push ke branch, belum merge): provenance slot
   DFF eksplisit di GLB `extras.gtoe` (geometry + indeks material yang
   ter-dedup; cache GLB format `|glb:p7-4-v1` memaksa konversi ulang),
   pemetaan slot dinyatakan per basis (single-geometry terbukti dari
@@ -256,7 +260,8 @@ tekstur dari TXD sumber lain, dan performa scene besar.
   baca-balik getter hanya bila deklarasinya ada di include Bent
   (tanpa getter = observasi, bukan lulus), dan lane visual
   `--prepare-visual` (protokol §6). Detail + angka test di
-  `PHASE_7_P7_4_REPORT.md`. Validasi Windows menunggu Bent.
+  `PHASE_7_P7_4_REPORT.md`. **Tervalidasi Windows**: preview Studio
+  ok (probe slot tak terpetakan berlabel), bukti `889044a`.
 
 ### P7-5. open.mp terbukti (bersyarat perkakas)
 
@@ -274,6 +279,10 @@ target open.mp bila memang berbeda.
   repo.
 - **Estimasi:** 1–3 hari efektif bila perkakas ada; nol bila
   tidak ada (item ditunda tercatat).
+- **Status 28 Desember 2026: belum terbukti, ditunda tercatat.**
+  qawno tidak ditemukan; hasil tetap skipped/prerequisite-missing,
+  bukan lulus. Dikerjakan begitu perkakas tersedia atau Bent
+  menyetujui unduhan.
 
 ### P7-6. Pagar, validasi, dan dokumentasi
 
@@ -303,19 +312,15 @@ Kecil-kecil tetapi menutup temuan audit yang tersisa:
   ulang Bent (runtime terisolasi + pawn-compile) dengan hasil
   sama seperti sebelumnya.
 - **Estimasi:** 1–2 hari efektif.
-- **Status 28 Desember 2026: berjalan — bagian dokumentasi selesai,
-  menunggu guard + pawn + validasi Windows.** README diperbarui ke
-  keadaan Phase 7 sebenarnya (korektnes indeks P7-1, material lengkap,
-  angka terbukti Windows, Known Limitations jujur termasuk open.mp
-  belum terbukti dan preview aproksimasi); `esbuild` dideklarasikan di
-  `devDependencies` dari versi yang sudah terkunci (0.25.12, tanpa
-  unduhan/`npm install`); komentar migrasi `0008` yang drift
-  **tidak** diubah di file migrasi (runner tanpa checksum diperiksa,
-  tetapi konvensi migrasi lama tidak diubah — drift dan usulan teks
-  koreksi dicatat di laporan); ekspor resolver yang menimpa
-  `resolver-report.json` senama dilaporkan saja, kode Rust belum
-  diubah. Detail + placeholder bagian guard/pawn/validasi di
-  `PHASE_7_P7_6_REPORT.md`. Belum commit/push/merge.
+- **Status 28 Desember 2026: selesai, tervalidasi Windows**
+  (bukti `e4fa773`): guard kanonik semua script (`test:guard` 96
+  lulus), temp `mkdtempSync`, Pawn ekstrem (`test:pawn` 253
+  lulus, 20 file terkompilasi pawncc), hierarchy/studio/runtime/
+  coll-col4 lulus ulang, README keadaan Phase 7, `esbuild`
+  dideklarasikan dari lockfile. Sisa terbuka dinyatakan: komentar
+  migrasi `0008` (keputusan Bent) dan ekspor resolver menimpa file
+  senama (rekomendasi di laporan). Detail di
+  `PHASE_7_P7_6_REPORT.md`.
 
 ## Estimasi total
 
@@ -398,8 +403,8 @@ Satu per satu, tidak diasumsikan rencana ini:
    indeks dulu** (rekomendasi audit); P7-1 dikerjakan dan
    terimplementasi sebelum material, alternatif material-didahulukan
    tidak diambil.
-2. **Lingkup material**: tekstur+warna saja (P7-2), sekalian
-   material-text (P7-3), atau sekalian preview viewport (P7-4)?
+2. ~~**Lingkup material**~~ **Diputuskan Bent: penuh** — tekstur,
+   warna, teks, dan preview (P7-2+P7-3+P7-4), tervalidasi Windows.
 3. **Target player**: Studio tetap literal, beralih ke variabel
    `playerid`, atau pilihan di dialog ekspor? (Menentukan bentuk
    handle capture P7-2.)
@@ -409,5 +414,5 @@ Satu per satu, tidak diasumsikan rencana ini:
    persetujuan, atau P7-5 ditunda tercatat?
 6. **Camera-collision**: sekalian saat handle capture ada, atau
    tidak sama sekali?
-7. **README**: diperbarui di awal Phase 7 (P7-6 ditarik maju
-   sebagian) atau di akhir bersama laporan phase?
+7. ~~**README**~~ **Selesai di P7-6**, diperbarui ke keadaan
+   Phase 7 sebenarnya dan tervalidasi bersama item itu.
