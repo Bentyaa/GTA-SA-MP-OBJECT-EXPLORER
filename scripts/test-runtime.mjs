@@ -488,6 +488,48 @@ function check(name, condition, detail = "") {
     visual.code.includes("SetPlayerObjectMaterialText(playerid, obj_") &&
     !visual.code.includes("SetPlayerObjectMaterial(0,"));
   check("visual adaptasi terhitung", visual.playerAdaptations >= 6, String(visual.playerAdaptations));
+
+  // Regression (Windows --prepare-visual, pawncc error 021): every
+  // export numbers material handles from obj_1, and the samp +
+  // streamer lanes share OnGameModeInit, so the combined gamemode
+  // redeclared obj_1..obj_5. Handles are renamed per lane; the
+  // single-scene export itself keeps obj_<n> (test-pawn covers it).
+  const sampLines = fixtureMaterialCallLines("samp", scene)
+    .map((l) => l.replace('"EVOSTATE P7-4"', '"obj_1"'));
+  const combined = buildVisualGamemode({
+    sections: [
+      { target: "samp", callLines: sampLines },
+      { target: "streamer", callLines: fixtureMaterialCallLines("streamer", laneObjects(scene, "streamer")) },
+      { target: "player", callLines: fixtureMaterialCallLines("player", laneObjects(scene, "player")) },
+    ],
+    provenance: "test",
+    spawn: { x: 1515, y: -2601, z: 15, angle: 0 },
+    viewpoints: [{ name: "m1", x: 1515, y: -2601, z: 15, angle: 0 }],
+    title: "gtoe-material-visual",
+    commandsText: "/m1 /m2 /m3 /pos",
+  });
+  const declarations = [...combined.code.matchAll(/new (obj_\w+) =/g)].map((m) => m[1]);
+  check("visual gabungan: deklarasi handle unik per lane (tanpa error 021)",
+    declarations.length === 15 && new Set(declarations).size === 15,
+    declarations.join(" "));
+  check("visual gabungan: handle berprefix target lane",
+    declarations.every((d) => /^obj_(samp|streamer|player)_\d+$/.test(d)) &&
+    combined.code.includes("new obj_samp_1 = CreateObject(") &&
+    combined.code.includes("new obj_streamer_1 = CreateDynamicObject(") &&
+    combined.code.includes("new obj_player_1 = CreatePlayerObject(playerid,"));
+  check("visual gabungan: referensi material memakai handle lane-nya",
+    combined.code.includes("SetObjectMaterial(obj_samp_1, 0, 966") &&
+    combined.code.includes("SetDynamicObjectMaterial(obj_streamer_1, 0, 966") &&
+    combined.code.includes("SetPlayerObjectMaterial(playerid, obj_player_1, 0, 966") &&
+    !/Material(?:Text)?\((?:playerid, )?obj_\d+,/.test(combined.code));
+  check("visual gabungan: teks material berisi obj_1 tidak ikut ter-rename",
+    combined.code.includes('SetObjectMaterialText(obj_samp_4, "obj_1", 0,'));
+  check("visual gabungan: create material player ikut playerid variabel",
+    combined.code.includes("new obj_player_1 = CreatePlayerObject(playerid,") &&
+    !combined.code.includes("CreatePlayerObject(0,"));
+  check("visual gabungan: objek polos tetap tanpa handle",
+    combined.code.split("\n").filter((l) => /Create(?:Dynamic|Player)?Object\(/.test(l)).length === 18 &&
+    declarations.length === 15);
 }
 
 console.log(`runtime tests: ${passed} passed, ${failures.length} failed`);

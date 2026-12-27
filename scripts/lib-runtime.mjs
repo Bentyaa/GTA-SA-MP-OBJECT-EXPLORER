@@ -614,10 +614,35 @@ export function overrideOmpConfig(sourceConfig, { port, rconPassword, gamemode =
 }
 
 /**
+ * Rename one lane's material handles for the combined visual
+ * gamemode. Each single-target export numbers its handles from
+ * obj_1, so merging lanes into one function (samp + streamer share
+ * OnGameModeInit) redeclared obj_1..obj_N — pawncc error 021 on
+ * Bent's Windows run. Handles become obj_<target>_<n> per lane.
+ * Only the declaration and the handle argument of material calls
+ * are rewritten (anchored patterns), so material text that happens
+ * to contain "obj_1" is never touched. The exporter itself is
+ * unchanged: a single-scene export keeps obj_<n> byte-identical.
+ */
+function renameLaneHandles(callLines, target) {
+  const prefix = `obj_${String(target).replace(/[^\w]/g, "_")}_`;
+  return callLines.map((call) =>
+    call
+      .replace(/^new\s+obj_(\d+)\s*=/, `new ${prefix}$1 =`)
+      .replace(
+        /^(Set(?:Player|Dynamic)?ObjectMaterial(?:Text)?\(\s*(?:-?\d+\s*,\s*)?)obj_(\d+)\s*,/,
+        `$1${prefix}$2,`,
+      ),
+  );
+}
+
+/**
  * Visual-protocol gamemode (--prepare-visual): the same exported call
  * lines, one lane per target, player objects created in OnPlayerConnect
  * with the `playerid` variable (the literal-0 export is adapted to the
  * connect context and the adaptation is counted/recorded — audit A3).
+ * Material handles are renamed per lane (renameLaneHandles) because
+ * every export numbers them from obj_1 and lanes share a function.
  * Viewpoint commands /v1../v5, /far, /near, /pos only teleport the
  * connected player inside the isolated copy; no client automation.
  */
@@ -640,17 +665,23 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints, t
   for (const section of sections) {
     if (section.target === "player") continue;
     lines.push(`\t// --- lane ${section.target} (y offset ${VISUAL_LANES[section.target] ?? 0}) ---`);
-    for (const call of section.callLines) lines.push(`\t${call}`);
+    for (const call of renameLaneHandles(section.callLines, section.target)) {
+      lines.push(`\t${call}`);
+    }
   }
   lines.push("\treturn 1;", "}", "", "public OnPlayerConnect(playerid)", "{");
   const playerSection = sections.find((s) => s.target === "player");
   let playerAdaptations = 0;
   if (playerSection) {
     lines.push("\t// --- lane player (y offset 40): literal playerid ekspor diganti variabel playerid ---");
-    for (const call of playerSection.callLines) {
+    for (const call of renameLaneHandles(playerSection.callLines, playerSection.target)) {
       // Create + material lines alike: literal playerid -> connect var.
+      // Material creates carry a handle declaration prefix
+      // (`new obj_player_1 = CreatePlayerObject(0, …)`); without
+      // allowing it the adaptation missed exactly the material
+      // objects and they were created for literal player 0.
       const adapted = call.replace(
-        /^(CreatePlayerObject|SetPlayerObjectMaterialText|SetPlayerObjectMaterial)\(\s*-?\d+\s*,/,
+        /^((?:new\s+obj_\w+\s*=\s*)?(?:CreatePlayerObject|SetPlayerObjectMaterialText|SetPlayerObjectMaterial))\(\s*-?\d+\s*,/,
         "$1(playerid,",
       );
       if (adapted !== call) playerAdaptations += 1;
