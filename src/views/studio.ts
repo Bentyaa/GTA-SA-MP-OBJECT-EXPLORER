@@ -44,6 +44,7 @@ import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset,
 import {
   AddItemsCommand,
   GroupCommand,
+  ImportItemsCommand,
   LockCommand,
   MaterialCommand,
   RemoveItemsCommand,
@@ -159,6 +160,11 @@ import {
   type PawnExportItem,
   type PawnTarget,
 } from "../studio/pawn";
+import {
+  PAWN_IMPORT_MAX_CHARS,
+  parsePawnImport,
+  type PawnImportResult,
+} from "../studio/pawn-import";
 
 interface StudioPrefs {
   snapEnabled: boolean;
@@ -3625,6 +3631,293 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
 
+  // ------------------------------------------------------------ pawn import
+  interface PawnImportSummary {
+    imported: number;
+    ids: string[];
+    skipped: PawnImportResult["skipped"];
+    warnings: string[];
+    unknownModelIds: number[];
+    lockedRetained: number;
+    materialCalls: number;
+    suggestedExport: PawnImportResult["suggestedExport"];
+  }
+
+  async function importPawnText(
+    text: string,
+    mode: "append" | "replace",
+  ): Promise<PawnImportSummary> {
+    const result = parsePawnImport(text);
+    const warnings = [...result.warnings];
+    const lockedRetained =
+      mode === "replace" ? doc.items.filter((item) => item.locked).length : 0;
+    if (result.objects.length === 0) {
+      return {
+        imported: 0,
+        ids: [],
+        skipped: result.skipped,
+        warnings,
+        unknownModelIds: [],
+        lockedRetained,
+        materialCalls: result.materialCalls,
+        suggestedExport: result.suggestedExport,
+      };
+    }
+
+    // Resolve each distinct Model ID against the local index. A model
+    // that is not in the index is still imported, clearly labelled as
+    // unknown with a placeholder entry, so mapping data is never lost
+    // silently; it can be replaced later with Replace Model (P9-5).
+    const resolved = new Map<number, LibraryEntry | null>();
+    const unknownModelIds: number[] = [];
+    for (const modelId of Array.from(new Set(result.objects.map((o) => o.modelId)))) {
+      try {
+        const page = await searchLibrary(String(modelId), 0, 200);
+        const exact = page.items.filter((item) => item.modelId === modelId);
+        if (exact.length > 0) {
+          resolved.set(modelId, toLibraryEntry(exact[0]));
+          if (exact.length > 1) {
+            warnings.push(
+              `Model ID ${modelId} punya ${exact.length} entry di indeks; memakai ${exact[0].entryName}`,
+            );
+          }
+        } else {
+          resolved.set(modelId, null);
+          unknownModelIds.push(modelId);
+        }
+      } catch (error) {
+        resolved.set(modelId, null);
+        unknownModelIds.push(modelId);
+        warnings.push(
+          `Model ID ${modelId} tidak bisa dicek ke indeks (${error instanceof Error ? error.message : String(error)}); diimpor sebagai tidak dikenal`,
+        );
+      }
+    }
+    if (unknownModelIds.length > 0) {
+      warnings.push(
+        `Model ID tidak dikenal di indeks: ${unknownModelIds.join(", ")} — objek tetap diimpor berlabel "(tidak dikenal)" tanpa preview model`,
+      );
+    }
+    if (lockedRetained > 0) {
+      warnings.push(
+        `${lockedRetained} objek terkunci dipertahankan saat mengganti isi scene (lock tidak bisa dihapus)`,
+      );
+    }
+
+    const taken = new Set(doc.items.map((item) => item.instanceName.toLowerCase()));
+    const uniqueImportedName = (base: string): string => {
+      const stem = base.trim() || "Object";
+      if (!taken.has(stem.toLowerCase())) {
+        taken.add(stem.toLowerCase());
+        return stem;
+      }
+      let n = 2;
+      while (taken.has(`${stem} ${n}`.toLowerCase())) n += 1;
+      const name = `${stem} ${n}`;
+      taken.add(name.toLowerCase());
+      return name;
+    };
+
+    const items: SceneItem[] = result.objects.map((object) => {
+      const entry = resolved.get(object.modelId) ?? null;
+      const modelName = entry
+        ? entry.modelName || entry.entryName.replace(/\.dff$/i, "")
+        : `Model ${object.modelId} (tidak dikenal)`;
+      return {
+        instanceId: newInstanceId(),
+        instanceName: uniqueImportedName(object.instanceName ?? modelName),
+        entryName: entry ? entry.entryName : `unknown-${object.modelId}.dff`,
+        modelId: object.modelId,
+        modelName,
+        x: object.x,
+        y: object.y,
+        z: object.z,
+        rx: object.rx,
+        ry: object.ry,
+        rz: object.rz,
+        sx: 1,
+        sy: 1,
+        sz: 1,
+        visible: true,
+        locked: false,
+        group: object.groupName,
+        materials: cloneMaterials(object.materials),
+      };
+    });
+
+    history.execute(new ImportItemsCommand(doc, items, mode));
+    ensureStudio().frameSelection();
+    return {
+      imported: items.length,
+      ids: items.map((item) => item.instanceId),
+      skipped: result.skipped,
+      warnings,
+      unknownModelIds,
+      lockedRetained,
+      materialCalls: result.materialCalls,
+      suggestedExport: result.suggestedExport,
+    };
+  }
+
+  function openImportDialog(): void {
+    let mode: "append" | "replace" = "append";
+    let parsed: PawnImportResult | null = null;
+    const summary = el("div", { class: "studio-export-summary" });
+    const reportHost = el("div", { class: "studio-export-warnings" });
+    const importButton = el("button", {
+      class: "btn btn--accent",
+      type: "button",
+      text: "Import",
+      disabled: true,
+      "data-pawn-import-confirm": "true",
+    });
+
+    const update = (): void => {
+      parsed = area.value.trim() ? parsePawnImport(area.value) : null;
+      if (!parsed) {
+        summary.textContent = "Tempel kode Pawn atau buka file .pwn untuk melihat pratinjau import.";
+        replace(reportHost);
+        importButton.disabled = true;
+        return;
+      }
+      summary.textContent =
+        `Siap import ${parsed.objects.length} objek · ${parsed.materialCalls} material · ` +
+        `${parsed.skipped.length} baris dilewati · ${parsed.warnings.length} peringatan`;
+      const shownSkipped = parsed.skipped.slice(0, 100);
+      replace(
+        reportHost,
+        ...parsed.warnings.map((w) =>
+          el("div", { class: "studio-warning studio-warning--scale", text: w }),
+        ),
+        ...shownSkipped.map((s) =>
+          el("div", {
+            class: "studio-warning",
+            text: `Baris ${s.line} dilewati: ${s.reason}${s.text ? ` — ${s.text}` : ""}`,
+          }),
+        ),
+        ...(parsed.skipped.length > shownSkipped.length
+          ? [
+              el("div", {
+                class: "studio-warning",
+                text: `…dan ${parsed.skipped.length - shownSkipped.length} baris dilewati lainnya`,
+              }),
+            ]
+          : []),
+      );
+      importButton.disabled = parsed.objects.length === 0;
+    };
+
+    const area = el("textarea", {
+      class: "input studio-import-text",
+      rows: "14",
+      placeholder:
+        "CreateDynamicObject(966, 1500.0, -2593.0, 13.5, 0.0, 0.0, 90.0);\n" +
+        "new obj = CreateObject(...);\nSetObjectMaterial(obj, 0, ...);",
+      "aria-label": "Kode Pawn yang diimpor",
+      spellcheck: "false",
+      "data-pawn-import-text": "true",
+      oninput: update,
+    });
+
+    const fileInput = el("input", {
+      type: "file",
+      accept: ".pwn,.inc,.txt",
+      "aria-label": "Buka file Pawn",
+      "data-pawn-import-file": "true",
+      onchange: () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        void (async () => {
+          try {
+            if (file.size > PAWN_IMPORT_MAX_CHARS) {
+              toast(`File melebihi ${PAWN_IMPORT_MAX_CHARS} byte — import ditolak`, "error");
+              return;
+            }
+            area.value = await file.text();
+            update();
+            toast(`File ${file.name} dimuat ke pratinjau import`, "ok");
+          } catch (error) {
+            toast(error instanceof Error ? error.message : String(error), "error");
+          }
+        })();
+      },
+    });
+
+    const modeSelect = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Mode import",
+        "data-pawn-import-mode": "true",
+        onchange: () => {
+          mode = modeSelect.value === "replace" ? "replace" : "append";
+        },
+      },
+      el("option", { value: "append", text: "Tambah ke scene saat ini" }),
+      el("option", {
+        value: "replace",
+        text: "Ganti isi scene (objek terkunci dipertahankan)",
+      }),
+    );
+
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "Mendukung CreateObject, CreatePlayerObject, CreateDynamicObject, " +
+          "CreateDynamicObjectEx, dan Set…Material/Text yang terhubung handle. " +
+          "Argumen harus literal; baris lain dilaporkan dilewati, tidak ditebak. " +
+          "Model ID yang tidak ada di indeks tetap diimpor berlabel tidak dikenal. " +
+          "Satu import = satu undo.",
+      }),
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("label", { class: "studio-field" }, el("span", { text: "File .pwn" }), fileInput),
+        el("label", { class: "studio-field" }, el("span", { text: "Mode" }), modeSelect),
+      ),
+      area,
+      summary,
+      reportHost,
+    );
+
+    importButton.addEventListener("click", () => {
+      void (async () => {
+        importButton.disabled = true;
+        try {
+          const result = await importPawnText(area.value, mode);
+          if (result.imported === 0) {
+            toast("Tidak ada objek yang bisa diimpor dari kode itu", "error");
+            update();
+            return;
+          }
+          handle.close();
+          toast(
+            `Import Pawn: ${result.imported} objek, ${result.materialCalls} material, ` +
+              `${result.skipped.length} baris dilewati` +
+              (result.unknownModelIds.length
+                ? `, model tidak dikenal: ${result.unknownModelIds.join(", ")}`
+                : ""),
+            "ok",
+          );
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error), "error");
+          update();
+        }
+      })();
+    });
+
+    const actions = [
+      el("button", { class: "btn", type: "button", text: "Batal", onclick: () => handle.close() }),
+      importButton,
+    ];
+    const handle = openModal({ title: "Import Pawn", body, actions, width: 840 });
+    update();
+    window.setTimeout(() => area.focus(), 0);
+  }
+
   // ----------------------------------------------------------- pawn exporter
   function buildExportItems(scope: "all" | "selected"): PawnExportItem[] {
     const source = scope === "selected" ? doc.selectedItems() : doc.items;
@@ -4099,6 +4392,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
+      el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
       el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
     );
 
@@ -4982,6 +5276,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     listScenes: () => sceneList(),
     deleteScene: (id: number) => sceneDelete(id),
     openExportDialog: () => openExportDialog(),
+    // P9-8 pawn import introspection/control for validation.
+    parsePawnImport: (text: string) => parsePawnImport(text),
+    importPawnText: (text: string, mode: "append" | "replace" = "append") =>
+      importPawnText(text, mode),
+    openImportDialog: () => openImportDialog(),
     frame: () => ensureStudio().frameSelection(),
     templateStats: (entryName: string) => studio?.templateStats(entryName) ?? null,
     templateMaterials: (entryName: string) =>

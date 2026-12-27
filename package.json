@@ -48,7 +48,9 @@
     "test:placement": "node scripts/test-placement.mjs",
     "validate:placement": "node scripts/validate-placement.mjs",
     "test:environment": "node scripts/test-environment.mjs",
-    "validate:environment": "node scripts/validate-environment.mjs"
+    "validate:environment": "node scripts/validate-environment.mjs",
+    "test:pawn-import": "node scripts/test-pawn-import.mjs",
+    "validate:pawn-import": "node scripts/validate-pawn-import.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

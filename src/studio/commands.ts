@@ -456,3 +456,64 @@ export class ReplaceModelCommand implements Command {
     this.apply("before");
   }
 }
+
+/**
+ * Pawn import (P9-8): append imported items, or replace the scene
+ * contents with them, as a single undo step either way. In replace
+ * mode locked items are retained in place (P9-1: they cannot be
+ * deleted through any path) and the caller reports how many stayed.
+ * Undo restores the exact previous item list and selection.
+ */
+export class ImportItemsCommand implements Command {
+  label: string;
+  affectedIds: readonly string[];
+  private beforeItems: SceneItem[];
+  private beforeSelection: string[];
+  private afterItems: SceneItem[];
+
+  constructor(
+    private doc: SceneDoc,
+    imported: SceneItem[],
+    private mode: "append" | "replace",
+  ) {
+    this.beforeItems = doc.items.map(cloneForInsert);
+    this.beforeSelection = Array.from(doc.selection);
+    const incoming = imported.map(cloneForInsert);
+    this.afterItems =
+      mode === "append"
+        ? [...this.beforeItems.map(cloneForInsert), ...incoming]
+        : [
+            ...this.beforeItems.filter((item) => item.locked).map(cloneForInsert),
+            ...incoming,
+          ];
+    this.affectedIds = Array.from(
+      new Set([
+        ...this.beforeItems.map((item) => item.instanceId),
+        ...incoming.map((item) => item.instanceId),
+      ]),
+    );
+    this.label =
+      mode === "append"
+        ? `Import Pawn: tambah ${incoming.length} objek`
+        : `Import Pawn: ganti isi scene (${incoming.length} objek)`;
+  }
+
+  execute(): void {
+    this.doc.items = this.afterItems.map(cloneForInsert);
+    this.doc.selection = new Set(
+      this.afterItems
+        .filter((item) => !item.locked && !this.beforeItems.some((b) => b.instanceId === item.instanceId))
+        .map((item) => item.instanceId),
+    );
+    if (this.mode === "append" && this.doc.selection.size === 0) {
+      this.doc.selection = new Set(this.beforeSelection);
+    }
+    this.doc.pruneSelection();
+  }
+
+  undo(): void {
+    this.doc.items = this.beforeItems.map(cloneForInsert);
+    this.doc.selection = new Set(this.beforeSelection);
+    this.doc.pruneSelection();
+  }
+}

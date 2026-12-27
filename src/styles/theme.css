@@ -2105,6 +2105,14 @@ svg {
   max-height: 300px;
   margin: 0;
 }
+.studio-import-text {
+  width: 100%;
+  min-height: 220px;
+  margin: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
 
 /* --------------------------------------------------- Mapping Studio: scenes */
 .studio-scene-list {
