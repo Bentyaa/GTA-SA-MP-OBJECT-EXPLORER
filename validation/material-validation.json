@@ -1,0 +1,1177 @@
+{
+  "generatedAt": "2026-12-27T17:03:05.339Z",
+  "mode": "cdp+compile+runtime",
+  "provenance": "ekspor nyata debug hook exportPawn lewat CDP (scene Studio dibersihkan script)",
+  "fixture": false,
+  "entry": "bar_gatebar01.dff",
+  "modelId": 966,
+  "textureSource": {
+    "txdName": "cj_barr_set_1",
+    "textureName": "redband_64Ha",
+    "provenance": "nama tekstur dari provenance DFF template bar_gatebar01.dff (aplikasi), TXD cj_barr_set_1 dari flag"
+  },
+  "pawncc": "D:\\Projects\\GM_MAPPING\\pawno\\pawncc.exe",
+  "includeDir": "D:\\Projects\\GM_MAPPING\\pawno\\include",
+  "serverDir": "D:\\Projects\\GM_MAPPING",
+  "gettersFound": {
+    "GetDynamicObjectMaterial": "native GetDynamicObjectMaterial(STREAMER_TAG_OBJECT:objectid, materialindex, &modelid, txdname[], texturename[], &materialcolor, maxtxdname = sizeof txdname, maxtexturename = sizeof texturename);",
+    "GetDynamicObjectMaterialText": "native GetDynamicObjectMaterialText(STREAMER_TAG_OBJECT:objectid, materialindex, text[], &materialsize, fontface[], &fontsize, &bold, &fontcolor, &backcolor, &textalignment, maxtext = sizeof text, maxfontface = sizeof fontface);"
+  },
+  "getterNote": "getter di atas ditemukan di include Bent dan dipanggil untuk baca-balik",
+  "preview": {
+    "status": "failed",
+    "evidence": "cdp-studio",
+    "templateMaterials": {
+      "basis": "dff-single-geometry",
+      "geometryCount": 1,
+      "materialCount": 2,
+      "materials": [
+        {
+          "name": "redband_64Ha_0",
+          "provenance": {
+            "dffGeometry": 0,
+            "dffMaterialIndices": [
+              0
+            ],
+            "dffTextureName": "redband_64Ha"
+          }
+        },
+        {
+          "name": "banding8_64HV_0",
+          "provenance": {
+            "dffGeometry": 0,
+            "dffMaterialIndices": [
+              1
+            ],
+            "dffTextureName": "banding8_64HV"
+          }
+        }
+      ]
+    },
+    "statuses": [
+      {
+        "itemId": "obj-bea25f07-2",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": []
+      },
+      {
+        "itemId": "obj-8b9209ab-3",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":966,\"txdName\":\"cj_barr_set_1\",\"textureName\":\"redband_64Ha\",\"colorARGB\":0}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
+          {
+            "slot": 0,
+            "kind": "texture",
+            "basis": "dff-single-geometry",
+            "note": "slot 0 = material DFF #0 geometry 0 (provenance GLB)",
+            "status": "slot 0 tekstur redband_64Ha dari cj_barr_set_1.txd",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "itemId": "obj-11ae4677-4",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4294901760}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
+          {
+            "slot": 0,
+            "kind": "color-only",
+            "basis": "dff-single-geometry",
+            "note": "slot 0 = material DFF #0 geometry 0 (provenance GLB)",
+            "status": "slot 0 warna saja: tint ARGB di atas tekstur asli",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "itemId": "obj-36f177ca-5",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":0,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
+          {
+            "slot": 0,
+            "kind": "alpha",
+            "basis": "dff-single-geometry",
+            "note": "slot 0 = material DFF #0 geometry 0 (provenance GLB)",
+            "status": "slot 0 alpha (modelId 0): material transparan di preview",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "itemId": "obj-b33064bc-6",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":0,\"kind\":\"text\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0,\"text\":\"EVOSTATE P7-4\",\"materialSize\":90,\"fontFace\":\"Arial\",\"fontSize\":48,\"bold\":true,\"fontColorARGB\":4294967295,\"backColorARGB\":4278190080,\"textAlignment\":1}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
+          {
+            "slot": 0,
+            "kind": "text",
+            "basis": "dff-single-geometry",
+            "note": "slot 0 = material DFF #0 geometry 0 (provenance GLB)",
+            "status": "slot 0 teks: canvas 256×128 (aproksimasi font/wrap; hasil game bisa beda)",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "itemId": "obj-4b2e194b-7",
+        "entryName": "bar_gatebar01.dff",
+        "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":966,\"txdName\":\"cj_barr_set_1\",\"textureName\":\"redband_64Ha\",\"colorARGB\":4279312947},{\"slot\":1,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":2164195328},{\"slot\":2,\"kind\":\"texture\",\"modelId\":0,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0},{\"slot\":3,\"kind\":\"text\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":0,\"text\":\"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\",\"materialSize\":90,\"fontFace\":\"Arial\",\"fontSize\":24,\"bold\":true,\"fontColorARGB\":4294967295,\"backColorARGB\":0,\"textAlignment\":0}]",
+        "templateLoaded": true,
+        "mappingBasis": "dff-single-geometry",
+        "geometryCount": 1,
+        "materialCount": 2,
+        "slots": [
+          {
+            "slot": 0,
+            "kind": "texture",
+            "basis": "dff-single-geometry",
+            "note": "slot 0 = material DFF #0 geometry 0 (provenance GLB)",
+            "status": "slot 0 tekstur redband_64Ha dari cj_barr_set_1.txd + tint ARGB",
+            "applied": true
+          },
+          {
+            "slot": 1,
+            "kind": "color-only",
+            "basis": "dff-single-geometry",
+            "note": "slot 1 = material DFF #1 geometry 0 (provenance GLB)",
+            "status": "slot 1 warna saja: tint ARGB di atas tekstur asli",
+            "applied": true
+          },
+          {
+            "slot": 2,
+            "kind": "alpha",
+            "basis": "unmapped",
+            "note": "slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
+            "status": "slot 2 alpha (modelId 0): material transparan di preview",
+            "applied": false
+          },
+          {
+            "slot": 3,
+            "kind": "text",
+            "basis": "unmapped",
+            "note": "slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
+            "status": "slot 3 teks: canvas 256×128 (aproksimasi font/wrap; hasil game bisa beda)",
+            "applied": false
+          }
+        ]
+      }
+    ],
+    "info": {
+      "itemsWithMaterials": 5,
+      "overrideMaterials": 6,
+      "previewTextures": 2,
+      "texturesLoaded": 1,
+      "texturesMissing": 0,
+      "texturesPending": 0
+    },
+    "undoRedo": {
+      "afterUndoSlots": 0,
+      "afterRedoSlots": 4,
+      "selectionAfter": 6
+    },
+    "screenshot": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material-preview-studio.png",
+    "scale": {
+      "instanced": {
+        "activeEntries": 1,
+        "instancedItems": 1000,
+        "instancedMeshes": 2,
+        "threshold": 64
+      },
+      "drawCalls": 18,
+      "measure": {
+        "fps": 127.51487673615759,
+        "frameMs": 7.8422222221891085,
+        "worstMs": 52.899999998509884,
+        "renderMs": 0.6155555553734302
+      },
+      "hierarchy": {
+        "logicalItems": 1000,
+        "renderedRows": 20
+      }
+    },
+    "failures": [
+      "preview objek 5 slot 2 tidak diterapkan: slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
+      "preview objek 5 slot 3 tidak diterapkan: slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya"
+    ]
+  },
+  "compile": {
+    "samp": {
+      "file": "validation/material/material-samp.pwn",
+      "exitCode": 0,
+      "spawnError": null,
+      "errors": [],
+      "warnings": [
+        "1 Warning.",
+        "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-samp.pwn(38) : warning 217: loose indentation"
+      ],
+      "amxBytes": 890,
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-samp.pwn(38) : warning 217: loose indentation"
+    },
+    "player": {
+      "file": "validation/material/material-player.pwn",
+      "exitCode": 0,
+      "spawnError": null,
+      "errors": [],
+      "warnings": [
+        "1 Warning.",
+        "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-player.pwn(39) : warning 217: loose indentation"
+      ],
+      "amxBytes": 934,
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-player.pwn(39) : warning 217: loose indentation"
+    },
+    "streamer": {
+      "file": "validation/material/material-streamer.pwn",
+      "exitCode": 0,
+      "spawnError": null,
+      "errors": [],
+      "warnings": [
+        "1 Warning.",
+        "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-streamer.pwn(40) : warning 217: loose indentation"
+      ],
+      "amxBytes": 1028,
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-streamer.pwn(40) : warning 217: loose indentation"
+    },
+    "streamer-ex": {
+      "file": "validation/material/material-streamer-ex.pwn",
+      "exitCode": 0,
+      "spawnError": null,
+      "errors": [],
+      "warnings": [
+        "1 Warning.",
+        "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-streamer-ex.pwn(40) : warning 217: loose indentation"
+      ],
+      "amxBytes": 1133,
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\material\\material-streamer-ex.pwn(40) : warning 217: loose indentation"
+    }
+  },
+  "runtime": {
+    "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816",
+    "copied": [
+      "msvcp100.dll",
+      "msvcp100d.dll",
+      "msvcp110.dll",
+      "msvcp120.dll",
+      "msvcp140.dll",
+      "msvcr100.dll",
+      "msvcr100d.dll",
+      "msvcr110.dll",
+      "msvcr120.dll",
+      "samp-server.exe",
+      "vcruntime140.dll",
+      "pawno/",
+      "plugins/streamer.dll"
+    ],
+    "targets": {
+      "samp": {
+        "target": "samp",
+        "status": "passed-objects-only-material-observed-no-getter",
+        "evidence": "server-side-automatic",
+        "comparisons": [
+          {
+            "index": 0,
+            "handle": null,
+            "reported": {
+              "target": "samp",
+              "index": 0,
+              "returnedId": 1,
+              "valid": true,
+              "x": 1500,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [],
+            "ok": true
+          },
+          {
+            "index": 1,
+            "handle": "obj_1",
+            "reported": {
+              "target": "samp",
+              "index": 1,
+              "returnedId": 2,
+              "valid": true,
+              "x": 1510,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 2,
+            "handle": "obj_2",
+            "reported": {
+              "target": "samp",
+              "index": 2,
+              "returnedId": 3,
+              "valid": true,
+              "x": 1520,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 3,
+            "handle": "obj_3",
+            "reported": {
+              "target": "samp",
+              "index": 3,
+              "returnedId": 4,
+              "valid": true,
+              "x": 1530,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 4,
+            "handle": "obj_4",
+            "reported": {
+              "target": "samp",
+              "index": 4,
+              "returnedId": 5,
+              "valid": true,
+              "x": 1540,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "text",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 5,
+            "handle": "obj_5",
+            "reported": {
+              "target": "samp",
+              "index": 5,
+              "returnedId": 6,
+              "valid": true,
+              "x": 1550,
+              "y": -2593,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 1,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 2,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 3,
+                "kind": "text",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": true
+          }
+        ],
+        "failures": [],
+        "observations": [
+          "samp objek 1 slot 0: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 2 slot 0: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 3 slot 0: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 4 slot 0: getter GetObjectMaterialText tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 5 slot 0: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 5 slot 1: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 5 slot 2: getter GetObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "samp objek 5 slot 3: getter GetObjectMaterialText tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)"
+        ],
+        "anyGetter": false
+      },
+      "player": {
+        "target": "player",
+        "status": "observed-player-without-client",
+        "evidence": "observed",
+        "comparisons": [
+          {
+            "index": 0,
+            "handle": null,
+            "reported": {
+              "target": "player",
+              "index": 0,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [],
+            "ok": false
+          },
+          {
+            "index": 1,
+            "handle": "obj_1",
+            "reported": {
+              "target": "player",
+              "index": 1,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": false
+          },
+          {
+            "index": 2,
+            "handle": "obj_2",
+            "reported": {
+              "target": "player",
+              "index": 2,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": false
+          },
+          {
+            "index": 3,
+            "handle": "obj_3",
+            "reported": {
+              "target": "player",
+              "index": 3,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": false
+          },
+          {
+            "index": 4,
+            "handle": "obj_4",
+            "reported": {
+              "target": "player",
+              "index": 4,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "text",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": false
+          },
+          {
+            "index": 5,
+            "handle": "obj_5",
+            "reported": {
+              "target": "player",
+              "index": 5,
+              "returnedId": 0,
+              "valid": false,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 1,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 2,
+                "kind": "texture",
+                "getter": null,
+                "values": null,
+                "ok": null
+              },
+              {
+                "slot": 3,
+                "kind": "text",
+                "getter": null,
+                "values": null,
+                "ok": null
+              }
+            ],
+            "ok": false
+          }
+        ],
+        "failures": [],
+        "observations": [
+          "player objek 1 slot 0: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 2 slot 0: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 3 slot 0: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 4 slot 0: getter GetPlayerObjectMaterialText tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 5 slot 0: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 5 slot 1: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 5 slot 2: getter GetPlayerObjectMaterial tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)",
+          "player objek 5 slot 3: getter GetPlayerObjectMaterialText tidak ada di include — material tidak dibaca balik (observasi, bukan lulus)"
+        ],
+        "anyGetter": false
+      },
+      "streamer": {
+        "target": "streamer",
+        "status": "passed-with-getter-readback",
+        "evidence": "server-side-automatic",
+        "comparisons": [
+          {
+            "index": 0,
+            "handle": null,
+            "reported": {
+              "target": "streamer",
+              "index": 0,
+              "returnedId": 1,
+              "valid": true,
+              "x": 1500,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [],
+            "ok": true
+          },
+          {
+            "index": 1,
+            "handle": "obj_1",
+            "reported": {
+              "target": "streamer",
+              "index": 1,
+              "returnedId": 2,
+              "valid": true,
+              "x": 1510,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "966",
+                  "txdname": "cj_barr_set_1",
+                  "texturename": "redband_64Ha",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 2,
+            "handle": "obj_2",
+            "reported": {
+              "target": "streamer",
+              "index": 2,
+              "returnedId": 3,
+              "valid": true,
+              "x": 1520,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "-1",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "-65536"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 3,
+            "handle": "obj_3",
+            "reported": {
+              "target": "streamer",
+              "index": 3,
+              "returnedId": 4,
+              "valid": true,
+              "x": 1530,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "0",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 4,
+            "handle": "obj_4",
+            "reported": {
+              "target": "streamer",
+              "index": 4,
+              "returnedId": 5,
+              "valid": true,
+              "x": 1540,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "text",
+                "getter": "GetDynamicObjectMaterialText",
+                "values": {
+                  "text": "EVOSTATE",
+                  "materialsize": "90",
+                  "fontface": "Arial",
+                  "fontsize": "48",
+                  "bold": "1",
+                  "fontcolor": "-1",
+                  "backcolor": "-16777216",
+                  "textalignment": "1"
+                },
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 5,
+            "handle": "obj_5",
+            "reported": {
+              "target": "streamer",
+              "index": 5,
+              "returnedId": 6,
+              "valid": true,
+              "x": 1550,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "966",
+                  "txdname": "cj_barr_set_1",
+                  "texturename": "redband_64Ha",
+                  "materialcolor": "-15654349"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 1,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "-1",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "-2130771968"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 2,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "0",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 3,
+                "kind": "text",
+                "getter": "GetDynamicObjectMaterialText",
+                "values": {
+                  "text": "Validasi"
+                },
+                "ok": null
+              }
+            ],
+            "ok": true
+          }
+        ],
+        "failures": [],
+        "observations": [
+          "streamer objek 4 slot 0: nilai getter teks dicatat apa adanya {\"text\":\"EVOSTATE\",\"materialsize\":\"90\",\"fontface\":\"Arial\",\"fontsize\":\"48\",\"bold\":\"1\",\"fontcolor\":\"-1\",\"backcolor\":\"-16777216\",\"textalignment\":\"1\"} (semantik encoding/pemotongan belum terbukti)",
+          "streamer objek 5 slot 3: nilai getter teks dicatat apa adanya {\"text\":\"Validasi\"} (semantik encoding/pemotongan belum terbukti)"
+        ],
+        "anyGetter": true
+      },
+      "streamer-ex": {
+        "target": "streamer-ex",
+        "status": "passed-with-getter-readback",
+        "evidence": "server-side-automatic",
+        "comparisons": [
+          {
+            "index": 0,
+            "handle": null,
+            "reported": {
+              "target": "streamer-ex",
+              "index": 0,
+              "returnedId": 7,
+              "valid": true,
+              "x": 1500,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [],
+            "ok": true
+          },
+          {
+            "index": 1,
+            "handle": "obj_1",
+            "reported": {
+              "target": "streamer-ex",
+              "index": 1,
+              "returnedId": 8,
+              "valid": true,
+              "x": 1510,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "966",
+                  "txdname": "cj_barr_set_1",
+                  "texturename": "redband_64Ha",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 2,
+            "handle": "obj_2",
+            "reported": {
+              "target": "streamer-ex",
+              "index": 2,
+              "returnedId": 9,
+              "valid": true,
+              "x": 1520,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "-1",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "-65536"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 3,
+            "handle": "obj_3",
+            "reported": {
+              "target": "streamer-ex",
+              "index": 3,
+              "returnedId": 10,
+              "valid": true,
+              "x": 1530,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "0",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 4,
+            "handle": "obj_4",
+            "reported": {
+              "target": "streamer-ex",
+              "index": 4,
+              "returnedId": 11,
+              "valid": true,
+              "x": 1540,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "text",
+                "getter": "GetDynamicObjectMaterialText",
+                "values": {
+                  "text": "EVOSTATE",
+                  "materialsize": "90",
+                  "fontface": "Arial",
+                  "fontsize": "48",
+                  "bold": "1",
+                  "fontcolor": "-1",
+                  "backcolor": "-16777216",
+                  "textalignment": "1"
+                },
+                "ok": null
+              }
+            ],
+            "ok": true
+          },
+          {
+            "index": 5,
+            "handle": "obj_5",
+            "reported": {
+              "target": "streamer-ex",
+              "index": 5,
+              "returnedId": 12,
+              "valid": true,
+              "x": 1550,
+              "y": -2573,
+              "z": 14,
+              "rx": 0,
+              "ry": 0,
+              "rz": 0
+            },
+            "slots": [
+              {
+                "slot": 0,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "966",
+                  "txdname": "cj_barr_set_1",
+                  "texturename": "redband_64Ha",
+                  "materialcolor": "-15654349"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 1,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "-1",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "-2130771968"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 2,
+                "kind": "texture",
+                "getter": "GetDynamicObjectMaterial",
+                "values": {
+                  "modelid": "0",
+                  "txdname": "",
+                  "texturename": "",
+                  "materialcolor": "0"
+                },
+                "ok": true,
+                "checks": 4
+              },
+              {
+                "slot": 3,
+                "kind": "text",
+                "getter": "GetDynamicObjectMaterialText",
+                "values": {
+                  "text": "Validasi"
+                },
+                "ok": null
+              }
+            ],
+            "ok": true
+          }
+        ],
+        "failures": [],
+        "observations": [
+          "streamer-ex objek 4 slot 0: nilai getter teks dicatat apa adanya {\"text\":\"EVOSTATE\",\"materialsize\":\"90\",\"fontface\":\"Arial\",\"fontsize\":\"48\",\"bold\":\"1\",\"fontcolor\":\"-1\",\"backcolor\":\"-16777216\",\"textalignment\":\"1\"} (semantik encoding/pemotongan belum terbukti)",
+          "streamer-ex objek 5 slot 3: nilai getter teks dicatat apa adanya {\"text\":\"Validasi\"} (semantik encoding/pemotongan belum terbukti)"
+        ],
+        "anyGetter": true
+      }
+    },
+    "compile": {
+      "exitCode": 0,
+      "spawnError": null,
+      "errors": [],
+      "warnings": [
+        "16 Warnings.",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(142) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(158) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(174) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(194) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(213) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(221) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(229) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(241) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(265) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(281) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(297) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(317) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(336) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(344) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(352) : warning 217: loose indentation",
+        "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(364) : warning 217: loose indentation"
+      ],
+      "amxBytes": 13586,
+      "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n16 Warnings.\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(142) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(158) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(174) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(194) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(213) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(221) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(229) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(241) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(265) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(281) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(297) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(317) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(336) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(344) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(352) : warning 217: loose indentation\r\nC:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-2816\\material_validation.pwn(364) : warning 217: loose indentation"
+    },
+    "run": {
+      "pid": 21516,
+      "exited": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "forceKilled": false,
+      "logTail": "\r\n----------\r\nLoaded log file: \"server_log.txt\".\r\n----------\r\n\r\nSA-MP Dedicated Server\r\n----------------------\r\nv0.3.7-R2, (C)2005-2015 SA-MP Team\r\n\r\n[00:03:04] \r\n[00:03:04] Server Plugins\r\n[00:03:04] --------------\r\n[00:03:04]  Loading plugin: streamer\r\n[00:03:04] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito loaded ***\r\n\r\n[00:03:04]   Loaded.\r\n[00:03:04]  Loaded 1 plugins.\r\n\r\n[00:03:04] \r\n[00:03:04] Filterscripts\r\n[00:03:04] ---------------\r\n[00:03:04]   Loaded 0 filterscripts.\r\n\r\n[00:03:04] RUNTIME_OBJ samp 0 1 1 1500.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 1 2 1 1510.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 2 3 1 1520.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 3 4 1 1530.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 4 5 1 1540.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ samp 5 6 1 1550.0000 -2593.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_PLAYER_CONNECTED 0\r\n[00:03:04] RUNTIME_OBJ player 0 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 1 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 2 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 3 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 4 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ player 5 0 0 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer 0 1 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer 1 2 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer 2 3 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:03:04] RUNTIME_OBJ streamer 3 4 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer 4 5 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:03:04] RUNTIME_OBJ streamer 5 6 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:03:04] MATERIAL_GET streamer 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:03:04] MATERIAL_GET streamer 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] MATERIAL_GET streamer 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 0 7 1 1500.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] RUNTIME_OBJ streamer-ex 1 8 1 1510.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 2 9 1 1520.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 2 0 texture modelid=-1 txdname= texturename= materialcolor=-65536\r\n[00:03:04] RUNTIME_OBJ streamer-ex 3 10 1 1530.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 3 0 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] RUNTIME_OBJ streamer-ex 4 11 1 1540.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 4 0 text text=EVOSTATE P7-4 materialsize=90 fontface=Arial fontsize=48 bold=1 fontcolor=-1 backcolor=-16777216 textalignment=1\r\n[00:03:04] RUNTIME_OBJ streamer-ex 5 12 1 1550.0000 -2573.0000 14.0000 0.0000 0.0000 0.0000\r\n[00:03:04] MATERIAL_GET streamer-ex 5 0 texture modelid=966 txdname=cj_barr_set_1 texturename=redband_64Ha materialcolor=-15654349\r\n[00:03:04] MATERIAL_GET streamer-ex 5 1 texture modelid=-1 txdname= texturename= materialcolor=-2130771968\r\n[00:03:04] MATERIAL_GET streamer-ex 5 2 texture modelid=0 txdname= texturename= materialcolor=0\r\n[00:03:04] MATERIAL_GET streamer-ex 5 3 text text=Validasi \"teks\" 100% \\ baris\r\nkedua materialsize=90 fontface=Arial fontsize=24 bold=1 fontcolor=-1 backcolor=0 textalignment=0\r\n[00:03:04] MATERIAL_DONE\r\n[00:03:04] Number of vehicle models: 0\r\n[00:03:05] --- Server Shutting Down.\r\n[00:03:05] \r\n\r\n*** Streamer Plugin v2.9.4 by Incognito unloaded ***\r\n\r\n"
+    },
+    "materialDoneSeen": true,
+    "playerConnected": false,
+    "tempKept": true
+  },
+  "prerequisiteMissing": [],
+  "failures": [
+    "preview objek 5 slot 2 tidak diterapkan: slot 2 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya",
+    "preview objek 5 slot 3 tidak diterapkan: slot 3 di luar daftar material model ini (2 material) — preview tidak mengubah apa pun untuk slot ini; ekspor tetap menulisnya apa adanya"
+  ],
+  "evidence": {
+    "preview": "failed",
+    "compile": "compiled",
+    "runtime": {
+      "samp": "passed-objects-only-material-observed-no-getter",
+      "player": "observed-player-without-client",
+      "streamer": "passed-with-getter-readback",
+      "streamer-ex": "passed-with-getter-readback"
+    },
+    "visualManual": "belum dijalankan oleh script ini — lane visual --prepare-visual + protokol §6 (screenshot Bent)"
+  }
+}
