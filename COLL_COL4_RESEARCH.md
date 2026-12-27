@@ -213,7 +213,24 @@ berhenti, dan melaporkan event resync-nya. Entry korup itu sendiri
 tetap malformed tanpa geometri; tidak ada byte yang disisipkan atau
 diperbaiki diam-diam di data Bent.
 
-### 6.4 Kriteria lulus yang direvisi
+### 6.4 Run ulang kedua (27 Desember 2026, bukti commit `fb4700f`)
+
+Dengan koreksi di atas, run ulang Bent membaca populasi penuh:
+**36 entry COLL, 30 tiling exact, 5 known-corrupt, 1 malformed lain,
+3 resync, COL4 0 di 6/6 arsip** (sphere/box/vertex/face
+460/0/352/263), exit 1. Satu-satunya malformed lain adalah
+`fatmale02` missing-byte yang namanya terbaca rusak
+(`fatmale02\x02xÿÿÿÿ\x80\x070`, bounding non-finite) sehingga
+pencocokan nama persis tidak kena. Klasifikasi known-corrupt untuk
+tiga entry missing-byte (male01/fatmale02/b_wom1) kini mencocokkan
+**prefix nama terdokumentasi + sumber `peds.col` + pola masalah
+bounding**; entry sehat tidak pernah kena karena tiling exact
+dikembalikan "ok" sebelum klasifikasi, dan tiling/asersi lain tidak
+dilonggarkan. Fixture sintetis meniru nama rusak persis pola itu
+(known-corrupt) dan entry sehat berprefix sama (ok). Klaim final
+tetap menunggu run ulang terakhir Bent.
+
+### 6.5 Kriteria lulus yang direvisi
 
 Karena file asli memang berisi entry korup, "seluruh populasi tiling
 exact" bukan kriteria yang bisa dipenuhi parser yang jujur. Kriteria

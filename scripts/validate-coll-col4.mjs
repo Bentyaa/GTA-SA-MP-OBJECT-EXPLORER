@@ -301,16 +301,21 @@ const KNOWN_CORRUPT_PEDS = [
   { name: "cop", pattern: /array box COLL/, note: "box count 133 korup (0x85) + indeks face korup di file asli" },
   { name: "playert", pattern: /mereferensikan vertex/, note: "indeks face korup di file asli" },
   { name: "mwat", pattern: /mereferensikan vertex/, note: "indeks face + material korup di file asli" },
-  { name: "male01", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
-  { name: "fatmale02", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
-  { name: "b_wom1", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+  // Entry missing-byte: nama terbaca bergeser dan bisa berimbuhan byte
+  // sampah sesudah prefix terdokumentasi (korpus Bent 27 Des 2026:
+  // 'fatmale02\x02xÿÿÿÿ\x80\x070' bounding non-finite), jadi cocokkan
+  // prefix nama + sumber peds.col + pola masalah bounding. Entry sehat
+  // tidak pernah kena: tilingOk dikembalikan "ok" sebelum klasifikasi ini.
+  { name: "male01", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+  { name: "fatmale02", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+  { name: "b_wom1", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
 ];
 
 function classifyCollEntry(row) {
   if (row.tilingOk) return { classification: "ok", classificationNote: "" };
   const known = KNOWN_CORRUPT_PEDS.find(
     (k) =>
-      row.name === k.name &&
+      (k.namePrefix ? row.name.startsWith(k.name) : row.name === k.name) &&
       row.source.toLowerCase().endsWith("peds.col") &&
       row.problems.some((msg) => k.pattern.test(msg)),
   );

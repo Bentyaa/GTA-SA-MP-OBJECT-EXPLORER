@@ -791,6 +791,16 @@ tiling exact + tidak ada malformed di luar pola korup terdokumentasi +
 walk mencapai akhir file + COL4 0. Klaim final menunggu run ulang
 Bent dengan koreksi ini.
 
+**Status run ulang kedua (27 Desember 2026):** populasi penuh terbaca
+**36 entry COLL, 30 tiling exact, 5 known-corrupt, 1 malformed lain,
+3 resync, COL4 0 di 6/6 arsip**, exit 1 (bukti commit `fb4700f`).
+Malformed lain itu `fatmale02` missing-byte yang namanya terbaca
+rusak sehingga pencocokan nama persis tidak kena; klasifikasi
+known-corrupt untuk entry missing-byte kini memakai prefix nama
+terdokumentasi + sumber `peds.col` + pola masalah bounding, tanpa
+melonggarkan tiling/asersi lain dan tanpa mengklasifikasi entry
+sehat. Klaim final menunggu run ulang terakhir Bent.
+
 ## Yang sengaja tidak dikerjakan di Phase 6
 
 - Menghapus/menggabungkan definisi IDE duplikat atau entry IMG duplikat.
