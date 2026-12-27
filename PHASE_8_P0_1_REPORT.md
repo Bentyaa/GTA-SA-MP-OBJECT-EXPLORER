@@ -47,17 +47,33 @@ nama tidak valid tersanitasi tanpa traversal, path guard ditolak, konten
   runtime 170, guard 96, material-preview 75, export 5 — **795 lulus**.
 - `npm run build`: lulus (45 modul, peringatan chunk lama).
 
-## Validasi Windows (menunggu Bent, setelah push disetujui)
+## Validasi Windows (otomatis, menunggu run Bent)
+
+Script `scripts/validate-export-overwrite.mjs`
+(`npm run validate:export-overwrite`) menggerakkan dialog konflik `.pwn`
+yang sebenarnya lewat CDP: scene sekali pakai bernama unik dibuat lalu
+dihapus, ekspor pertama tanpa dialog, ekspor nama sama memunculkan dialog,
+lalu Batal, Simpan dengan nama baru, nama baru yang bentrok, dan Timpa
+diklik dengan mouse sungguhan dan diasertakan dari isi file nyata di
+folder ekspor aplikasi. File uji bernama unik dibersihkan script sendiri;
+ekspor pengguna tidak disentuh. Resolver JSON diuji lewat invoke backend
+dengan nama unik dan berlabel demikian, karena tombol UI-nya selalu
+memakai nama tetap `resolver-report.json` yang tidak boleh ditimpa script.
+Exit 0 lulus, 1 gagal (laporan ditulis), 2 CDP tidak terjangkau (tanpa
+laporan). Pemeriksaan Linux: `node --check` lulus, `--help` exit 0,
+`--structural-only` exit 0, tanpa CDP exit 2.
+
+Satu langkah untuk Bent (aplikasi berjalan dengan
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222'`,
+scene sekali pakai terbuka — script membersihkannya tanpa menyimpan):
 
 ```powershell
 cd D:\New-Project\GTA-SA-MP-OBJECT-EXPLORER
+git checkout phase8
 git pull
-npm run test:export
-npm run tauri dev
+npm run validate:export-overwrite
 ```
 
-Di aplikasi: ekspor `.pwn` dua kali dengan nama scene sama — ekspor kedua
-wajib memunculkan dialog; uji Timpa, nama baru (termasuk nama yang sudah
-ada), dan Batal sambil memeriksa isi file lama tidak berubah saat Batal.
-Ulangi untuk tombol ekspor resolver JSON. Kirim screenshot dialog dan
-penilaian cocok/tidak.
+Bukti kirim balik: output lengkap + exit code,
+`validation\export-overwrite-validation.json`, dan screenshot dialog
+`validation\export-overwrite-dialog.png`.
