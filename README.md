@@ -56,11 +56,12 @@ Tidak ada aset GTA yang disertakan di repository ini, dan aplikasi tidak mengund
 runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 
 > [!NOTE]
-> Phase 1–7 sudah selesai, divalidasi di Windows, dan di-merge ke `main`
-> (merge Phase 7: `978a847`). Phase 8 selesai di branch `phase8` dan
-> merge-nya ke `main` menyusul: perlindungan overwrite ekspor, verifikasi
-> Rust, README, benchmark Windows, dan validasi material multi-geometry
-> selesai; open.mp dan COL4 tetap menunggu prasyarat — lihat
+> Phase 1–8 sudah selesai, divalidasi di Windows, dan di-merge ke `main`
+> (merge Phase 8: `5be9593`). Phase 9 Mapping Studio Advanced selesai di
+> branch `phase9` dan merge-nya ke `main` menyusul: lock + pencarian
+> hierarchy, transform multi-edit, arrangement, grup lanjutan, placement,
+> bookmark/autosave, import Pawn, dan validasi scene semuanya tervalidasi
+> Windows; open.mp dan COL4 tetap menunggu prasyarat — lihat
 > [Roadmap](#roadmap) dan [Known Limitations](#known-limitations).
 
 ---
@@ -150,6 +151,12 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
   font/latar, alignment; batas 2048 karakter/byte dan fontSize 255 ditolak tercatat,
   tidak terpotong diam-diam). Editor slot ada di inspector, material ikut tersimpan
   di scene, duplikasi, dan undo/redo; scene lama tanpa material tetap termuat.
+- **Alat editor lanjutan (Phase 9)**: lock objek/grup, pencarian hierarchy,
+  inspector multi-select + nudge + reset + uniform scale, align/distribute/
+  mirror/array, rename/collapse/drag grup, click-to-place dengan ghost
+  preview dan replace model, bookmark kamera + jump-to-coordinate + grid
+  mengikuti kamera, autosave draft dengan recovery, import script Pawn
+  menjadi scene, dan pemeriksaan scene sebelum ekspor.
 - **Preview material di viewport Studio**: tekstur pengganti (exact-match dari TXD
   winner resolver), tint warna/alpha, dan teks canvas langsung terlihat, dengan
   status per slot di inspector. Preview adalah aproksimasi — batasnya dinyatakan di
@@ -186,14 +193,16 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 | Phase 5 | Advanced Mapping & Asset Completion | ✅ Complete — Windows validated, merged |
 | Phase 6 | Asset Intelligence & Mapping Compatibility | ✅ Complete — Windows validated, merged |
 | Phase 7 | Index Correctness, Material & Guards | ✅ Complete — Windows validated, merged ke `main` (`978a847`); P7-5 open.mp tetap belum terbukti |
-| Phase 8 | Post-Phase 7 Audit & Development | ✅ Complete di branch `phase8`, merge ke `main` menyusul — P0-1/P1-1/P1-3/P2-2 Windows validated; open.mp dan COL4 menunggu prasyarat |
+| Phase 8 | Post-Phase 7 Audit & Development | ✅ Complete — Windows validated, merged ke `main` (`5be9593`); open.mp dan COL4 menunggu prasyarat |
+| Phase 9 | Mapping Studio Advanced | ✅ Complete di branch `phase9`, merge ke `main` menyusul — P9-1…P9-6, P9-8, P9-9 Windows validated (P9-7 dilewati keputusan Bent) |
 
 Angka validasi dapat dilihat di [Validation Results](#validation-results), dan rincian
 lengkapnya di [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md),
 [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
 [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
-[`PHASE_8_REPORT.md`](PHASE_8_REPORT.md). Rencana dan status akhir Phase 8
-ada di [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md).
+[`PHASE_8_REPORT.md`](PHASE_8_REPORT.md), dan
+[`PHASE_9_REPORT.md`](PHASE_9_REPORT.md). Rencana Phase 9 ada di
+[`PHASE_9_PLAN.md`](PHASE_9_PLAN.md).
 
 ---
 
@@ -379,7 +388,7 @@ headless Linux di laporan per item tidak dihitung sebagai bukti aset nyata (liha
 [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
 [`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) untuk rincian dan metode).
 
-Phase 6–8 (keadaan terbaru yang terbukti):
+Phase 6–9 (keadaan terbaru yang terbukti):
 
 | Area | Hasil |
 |---|---|
@@ -395,6 +404,7 @@ Phase 6–8 (keadaan terbaru yang terbukti):
 | Backend Rust (Phase 8 P1-1) | `cargo test --lib` di Windows: **165 passed, 0 failed, 26 ignored**; jalur Linux dengan stub yang dibangun ulang juga lulus |
 | Benchmark (Phase 8 P1-3) | Windows exit 0; 5.000 objek hierarchy **2,0 ms**, DOM **154**, draw calls **13**, **28 fps** |
 | Material multi-geometry (Phase 8 P2-2) | `a51_radar_scan.dff` (2 geometry, 3 material): preview flatten lulus dan lane visual in-game dinyatakan **cocok**; bukan klaim universal semua model |
+| Mapping Studio Advanced (Phase 9) | Delapan item (P9-1…P9-6, P9-8, P9-9) lulus script validasi Windows exit 0; JS headless **1.191 passed**, Rust Windows **172 passed**; round-trip import Pawn identik. P9-7 dilewati |
 
 Phase 5 (basis awal, tetap berlaku sebagai riwayat pengukuran):
 
@@ -467,10 +477,10 @@ viewport (P7-4), dan pagar/validasi/dokumentasi (P7-6), semuanya tervalidasi
 di Windows. P7-5 open.mp tetap belum terbukti dan dilanjutkan sebagai item
 Phase 8 yang bersyarat perkakas.
 
-**Phase 8** selesai di branch `phase8` berdasarkan
+**Phase 8** selesai dan ter-merge ke `main` (`5be9593`) berdasarkan
 [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) dan
-[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md);
-merge ke `main` menyusul. Item yang disetujui selesai:
+[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md).
+Item yang disetujui selesai:
 
 - **P0-1 — perlindungan overwrite ekspor** dengan dialog konfirmasi.
 - **P1-2 — README** selaras status Phase 7/8.
@@ -478,7 +488,16 @@ merge ke `main` menyusul. Item yang disetujui selesai:
 - **P1-3 — benchmark Windows pasca-merge.**
 - **P2-2 — validasi material multi-geometry** dengan model asli.
 
-Berikutnya bersyarat: **P2-1 open.mp** dan **P2-3 COL4** menunggu
+**Phase 9** Mapping Studio Advanced selesai di branch `phase9`,
+merge ke `main` menyusul, berdasarkan
+[`PHASE_9_PLAN.md`](PHASE_9_PLAN.md) dan
+[`PHASE_9_REPORT.md`](PHASE_9_REPORT.md): lock + pencarian hierarchy,
+transform multi-edit, arrangement, grup lanjutan, placement,
+bookmark/autosave/recovery, import Pawn, dan validasi scene —
+semuanya tervalidasi Windows. P9-7 thumbnail/koleksi dilewati atas
+keputusan Bent.
+
+Berikutnya bersyarat: **open.mp** dan **COL4** menunggu
 prasyarat perkakas qawno/include/server open.mp dan sampel COL4 nyata.
 Tanpa itu statusnya tetap belum terbukti / *unsupported*, dinyatakan apa
 adanya.
@@ -492,6 +511,8 @@ Dokumen perencanaannya:
 
 - [`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) — laporan hasil Phase 8
 - [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) — rencana dan status akhir P0–P3 Phase 8
+- [`PHASE_9_PLAN.md`](PHASE_9_PLAN.md) — rencana dan status akhir Phase 9
+- [`PHASE_9_REPORT.md`](PHASE_9_REPORT.md) — laporan hasil dan validasi Windows Phase 9
 - [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) — audit pasca-merge Phase 7
 - [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) — rencana dan status per item Phase 7 (selesai)
 - [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) — rencana implementasi Phase 6 (selesai)
@@ -533,6 +554,8 @@ Dokumen perencanaannya:
 | [`PHASE_8_P1_3_REPORT.md`](PHASE_8_P1_3_REPORT.md) | P1-3 — benchmark Windows pasca-merge |
 | [`PHASE_8_P2_2_REPORT.md`](PHASE_8_P2_2_REPORT.md) | P2-2 — validasi material multi-geometry |
 | [`PHASE_8_REPORT.md`](PHASE_8_REPORT.md) | Laporan hasil Phase 8 |
+| [`PHASE_9_PLAN.md`](PHASE_9_PLAN.md) | Rencana dan status akhir Phase 9 |
+| [`PHASE_9_REPORT.md`](PHASE_9_REPORT.md) | Laporan hasil dan validasi Windows Phase 9 |
 
 ---
 

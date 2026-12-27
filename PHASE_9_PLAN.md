@@ -1,6 +1,10 @@
 # PHASE 9 — Mapping Studio Advanced
 
-Status: **disetujui Bent 2026-12-28, implementasi berjalan per item**.
+Status: **selesai 2026-12-28, semua item tervalidasi Windows, merge ke
+`main` menyusul** — lihat [`PHASE_9_REPORT.md`](PHASE_9_REPORT.md).
+P9-1 lock + pencarian, P9-2 transform, P9-3 arrangement, P9-4 grup,
+P9-5 placement, P9-6 environment, P9-8 import Pawn, dan P9-9 validasi
+scene semuanya lulus script validasi Windows exit 0; P9-7 dilewati.
 Urutan final Bent: P9-1 Hierarchy Safety → P9-2 Advanced Transform →
 P9-3 Arrangement Tools → P9-4 Advanced Groups → P9-5 Placement Tools →
 P9-6 Environment → P9-8 Pawn Import → P9-9 Scene Validation.
