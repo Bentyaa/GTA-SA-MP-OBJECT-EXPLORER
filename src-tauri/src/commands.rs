@@ -84,7 +84,9 @@ pub fn list_categories(state: DbState<'_>) -> AppResult<Vec<CategoryCount>> {
 
 // ----------------------------------------------------------------- Phase 2 IPC
 
-#[tauri::command]
+// async: runs off the main thread so cancel_import can land mid-run;
+// synchronous Tauri commands block the main thread (cancel-safety).
+#[tauri::command(async)]
 pub fn scan_img_archive(
     state: DbState<'_>,
     cancel: CancelState<'_>,
@@ -97,7 +99,9 @@ pub fn scan_img_archive(
     store::import_img(&mut conn, &resolved, &cancel)
 }
 
-#[tauri::command]
+// async: runs off the main thread so cancel_import can land mid-run;
+// synchronous Tauri commands block the main thread (cancel-safety).
+#[tauri::command(async)]
 pub fn import_ide_file(
     state: DbState<'_>,
     cancel: CancelState<'_>,
@@ -879,7 +883,9 @@ pub fn img_discover(
 
 /// Ordered batch: scan selected IMG archives first, then (re-)import IDE
 /// files. A scan failure stops before IDE import and marks coverage stale.
-#[tauri::command]
+// async: runs off the main thread so cancel_import can land mid-run;
+// synchronous Tauri commands block the main thread (cancel-safety).
+#[tauri::command(async)]
 pub fn img_scan_batch(
     state: DbState<'_>,
     cancel: CancelState<'_>,

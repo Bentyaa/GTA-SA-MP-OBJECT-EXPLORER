@@ -27,7 +27,8 @@
     "test:hierarchy": "node scripts/test-hierarchy.mjs",
     "bench:hierarchy": "node scripts/bench-hierarchy.mjs",
     "validate:hierarchy": "node scripts/validate-hierarchy.mjs",
-    "test:runtime": "node scripts/test-runtime.mjs"
+    "test:runtime": "node scripts/test-runtime.mjs",
+    "validate:cancel-safety": "node scripts/validate-cancel-safety.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
