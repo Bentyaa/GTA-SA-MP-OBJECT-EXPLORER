@@ -213,7 +213,24 @@ async function main() {
     const selectedId = d.items()[0].instanceId;
     d.select([selectedId]);
     const rowNodes = Array.from(document.querySelectorAll(".studio-tree-row"));
-    const inspector = document.querySelector(".studio-inspector")?.textContent ?? "";
+    const inspectorEl = document.querySelector(".studio-inspector");
+    const inspector = inspectorEl?.textContent ?? "";
+    // Structured inspector facts, not a text prefix: since P7-2 the
+    // material section sits between Transform and Model Information, so
+    // any fixed-length slice of textContent cuts off before the Model ID
+    // row. Read the actual headings, kv rows and field labels instead.
+    const headings = Array.from(inspectorEl?.querySelectorAll(".inspector-title") ?? []).map((n) =>
+      (n.textContent ?? "").trim(),
+    );
+    const kvRows = {};
+    for (const row of inspectorEl?.querySelectorAll(".inspector-row") ?? []) {
+      const label = row.querySelector("dt")?.textContent?.trim();
+      const value = row.querySelector("dd")?.textContent?.trim();
+      if (label) kvRows[label] = value ?? null;
+    }
+    const fieldLabels = Array.from(inspectorEl?.querySelectorAll(".studio-field > span") ?? []).map((n) =>
+      (n.textContent ?? "").trim(),
+    );
     const status = document.querySelector(".studio-status")?.textContent ?? "";
     const info = typeof d.hierarchyInfo === "function" ? d.hierarchyInfo() : null;
     return {
@@ -221,7 +238,11 @@ async function main() {
       rowIds: rowNodes.map((n) => n.dataset.hierId ?? null),
       itemIds: d.items().map((i) => i.instanceId),
       selectedId,
+      selectedModelId: d.items()[0].modelId,
       inspector: inspector.slice(0, 500),
+      headings,
+      kvRows,
+      fieldLabels,
       status,
       objectCount: d.state().objectCount,
       info,
@@ -248,10 +269,20 @@ async function main() {
   );
   expect(
     "inspector shows Model ID + GTA transform section",
-    /Model ID/.test(dom.inspector) && /Transform \(GTA \/ SA-MP\)/.test(dom.inspector),
-    dom.inspector,
+    dom.headings.includes("Transform (GTA / SA-MP)") &&
+      dom.headings.includes("Model Information") &&
+      Object.prototype.hasOwnProperty.call(dom.kvRows, "Model ID") &&
+      ["X", "Y", "Z", "RX", "RY", "RZ", "SX", "SY", "SZ"].every((label) => dom.fieldLabels.includes(label)),
+    { headings: dom.headings, kvRows: dom.kvRows, fieldLabels: dom.fieldLabels },
   );
-  expect("inspector marks unknown model id honestly", /Unknown/.test(dom.inspector), dom.inspector.slice(0, 140));
+  // Selected item is bistrobar with modelId null (asserted at placement):
+  // the Model ID row itself must say Unknown, not merely contain the word
+  // somewhere else in the inspector.
+  expect(
+    "inspector marks unknown model id honestly",
+    dom.selectedModelId === null && dom.kvRows["Model ID"] === "Unknown",
+    { selectedModelId: dom.selectedModelId, modelIdRow: dom.kvRows["Model ID"] ?? null },
+  );
   expect("status bar reports object count", /\d+ objek/.test(dom.status), dom.status);
   report.checks.push({ step: "dom", rows: dom.rows, hierarchy: dom.info, status: dom.status });
 
@@ -343,23 +374,41 @@ async function main() {
   report.screenshots.push(await cdp.screenshot("studio-03-selected-gizmo.png"));
 
   // F2: drag the real Translate gizmo X handle with CDP mouse input.
+  // Use the spec-form probe (same contract as validate-gizmo.mjs): press
+  // ON the handle shaft (pressX/pressY), drag along the axis' screen
+  // direction to dragX/dragY. The legacy gizmoProbe("x", px) form returns
+  // tx/ty = the drag TARGET beyond the handle, so pressing there misses
+  // the picker, and moving horizontally ignores the axis screen direction
+  // — that combination dragged nothing on Windows (x stayed 0).
   const beforeDrag = await cdp.eval(`(() => {
     const d = window.__objectExplorerStudio;
     d.setMode("translate", "world");
-    return { item: d.items()[0], probe: d.gizmoProbe("x", 46) };
+    return { item: d.items()[0], probe: d.gizmoProbe({ mode: "translate", axis: "x", pixels: 56 }) };
   })()`);
   let drag = { moved: false };
-  if (beforeDrag.probe) {
-    const p = beforeDrag.probe;
-    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.tx, y: p.ty, button: "none" });
+  const probe = beforeDrag.probe;
+  const probeOk =
+    probe &&
+    probe.mode === "translate" &&
+    probe.axis === "x" &&
+    [probe.pressX, probe.pressY, probe.dragX, probe.dragY].every((v) => Number.isFinite(v));
+  if (probeOk) {
+    const p = probe;
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.pressX, y: p.pressY, button: "none" });
     await sleep(150);
-    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.tx, y: p.ty, button: "left", buttons: 1, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.pressX, y: p.pressY, button: "left", buttons: 1, clickCount: 1 });
     await sleep(100);
     for (let i = 1; i <= 8; i += 1) {
-      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.tx + i * 7, y: p.ty, button: "left", buttons: 1 });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: p.pressX + ((p.dragX - p.pressX) * i) / 8,
+        y: p.pressY + ((p.dragY - p.pressY) * i) / 8,
+        button: "left",
+        buttons: 1,
+      });
       await sleep(35);
     }
-    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.tx + 56, y: p.ty, button: "left", buttons: 0, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.dragX, y: p.dragY, button: "left", buttons: 0, clickCount: 1 });
     await sleep(350);
     drag = await cdp.eval(`(() => {
       const d = window.__objectExplorerStudio;
@@ -370,7 +419,14 @@ async function main() {
       return { x: item.x, y: item.y, z: item.z, undo, restoredX: restored.x, finalX: d.items()[0].x };
     })()`);
   }
-  expect("gizmo X-axis drag moves the object", Boolean(beforeDrag.probe) && Math.abs(drag.x - beforeDrag.item.x) > 0.05, { before: beforeDrag.item.x, drag });
+  expect(
+    "gizmo X-axis drag moves the object",
+    Boolean(probeOk) &&
+      Math.abs(drag.x - beforeDrag.item.x) > 0.05 &&
+      near(drag.y, beforeDrag.item.y, 0.02) &&
+      near(drag.z, beforeDrag.item.z, 0.02),
+    { before: beforeDrag.item, probe, drag },
+  );
   expect(
     "gizmo drag is one undo step and redo restores it",
     Boolean(drag.undo) && near(drag.restoredX, beforeDrag.item.x, 1e-3) && near(drag.finalX, drag.x, 1e-3),

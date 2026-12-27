@@ -71,6 +71,19 @@ function near(a, b, eps = 1e-4) {
   // Legacy form still returns centre + target along the axis.
   const legacy = s.gizmoProbe("x", 45);
   check("probe legacy form", Boolean(legacy && legacy.tx !== legacy.cx));
+  // Regression (validate-studio Windows failure): the legacy tx/ty is the
+  // drag TARGET, 45px beyond the handle-shaft press point — pressing there
+  // misses the picker. Scripts must press at spec pressX/pressY, which sits
+  // on the shaft between centre and drag target.
+  const specX = s.gizmoProbe({ mode: "translate", axis: "x", pixels: 45 });
+  check(
+    "probe legacy tx/ty is drag target beyond the shaft press point",
+    near(legacy.tx, specX.dragX, 0.01) &&
+      near(legacy.ty, specX.dragY, 0.01) &&
+      Math.hypot(specX.pressX - specX.cx, specX.pressY - specX.cy) <
+        Math.hypot(specX.dragX - specX.cx, specX.dragY - specX.cy),
+    JSON.stringify({ legacy, specX }),
+  );
 
   for (const axis of ["x", "y", "z"]) {
     const p = s.gizmoProbe({ mode: "rotate", axis, angleDeg: 35 });
