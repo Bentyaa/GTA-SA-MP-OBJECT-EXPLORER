@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-27T04:33:07.824Z",
+  "generatedAt": "2026-12-27T04:37:42.604Z",
   "gtaDir": "D:\\GTA\\GTA SAMP ORI",
-  "passed": false,
+  "passed": true,
   "summary": {
     "collFiles": 3,
     "collEntriesLegacy": 36,
     "collEntriesInImg": 0,
     "collEntriesTotal": 36,
     "collTilingOk": 30,
-    "collKnownCorrupt": 5,
-    "collMalformed": 1,
+    "collKnownCorrupt": 6,
+    "collMalformed": 0,
     "resyncEvents": 3,
     "totalSpheres": 460,
     "totalBoxes": 0,
@@ -619,8 +619,8 @@
       "problems": [
         "bounding COLL non-finite atau radius negatif"
       ],
-      "classification": "malformed",
-      "classificationNote": ""
+      "classification": "known-corrupt",
+      "classificationNote": "header kehilangan satu byte di file asli"
     },
     {
       "source": "models/coll/peds.col",
@@ -1904,7 +1904,5 @@
       "fileBytes": 66738176
     }
   ],
-  "problems": [
-    "COLL models/coll/peds.col model 'fatmale02\u0002xÿÿÿÿ\u00070': bounding COLL non-finite atau radius negatif"
-  ]
+  "problems": []
 }

@@ -1,6 +1,6 @@
 # COLL_COL4_VALIDATION_REPORT.md — Validasi korpus COLL v1 + pencarian COL4 (P6-7)
 
-> Dijalankan 2026-12-27T04:33:07.824Z terhadap `D:\GTA\GTA SAMP ORI` (file langsung, aset read-only, database aplikasi tidak disentuh). Hasil: **GAGAL** (exit 1).
+> Dijalankan 2026-12-27T04:37:42.604Z terhadap `D:\GTA\GTA SAMP ORI` (file langsung, aset read-only, database aplikasi tidak disentuh). Hasil: **LULUS** (exit 0).
 
 ## Ringkasan
 
@@ -10,8 +10,8 @@
 | Entry COLL (models/coll) | 36 |
 | Entry COLL (di dalam IMG) | 0 |
 | COLL tiling exact | 30 / 36 |
-| COLL known-corrupt (korup asli peds.col, terdokumentasi) | 5 |
-| COLL malformed di luar pola korup terdokumentasi | 1 |
+| COLL known-corrupt (korup asli peds.col, terdokumentasi) | 6 |
+| COLL malformed di luar pola korup terdokumentasi | 0 |
 | Resync walk (desync entry korup) | 3 |
 | Total sphere / box / vertex / face (COLL) | 460 / 0 / 352 / 263 |
 | Vertex di luar bbox header (sampel sumbu) | 0 |
@@ -33,7 +33,7 @@
 | models/coll/peds.col | male02 | 64 | 16 | 0 | 13 | 10 | ok |  |
 | models/coll/peds.col | male03 | 64 | 16 | 0 | 14 | 10 | ok |  |
 | models/coll/peds.col | fatmale01 | 64 | 16 | 0 | 10 | 8 | ok |  |
-| models/coll/peds.col | fatmale02xÿÿÿÿ0 | 62464 | ? | ? | ? | ? | malformed | bounding COLL non-finite atau radius negatif |
+| models/coll/peds.col | fatmale02xÿÿÿÿ0 | 62464 | ? | ? | ? | ? | known-corrupt | header kehilangan satu byte di file asli — bounding COLL non-finite atau radius negatif |
 | models/coll/peds.col | female01 | 64 | 16 | 0 | 12 | 8 | ok |  |
 | models/coll/peds.col | female02 | 64 | 16 | 0 | 12 | 8 | ok |  |
 | models/coll/peds.col | p_man1 | 64 | 16 | 0 | 8 | 6 | ok |  |
@@ -86,12 +86,9 @@ Entry berikut korup di `peds.col` asli dan terdokumentasi (COLL_COL4_RESEARCH.md
 - models/coll/peds.col 'playert': indeks face korup di file asli
 - models/coll/peds.col 'mwat': indeks face + material korup di file asli
 - models/coll/peds.col 'male01': header kehilangan satu byte di file asli
+- models/coll/peds.col 'fatmale02xÿÿÿÿ0': header kehilangan satu byte di file asli
 - models/coll/peds.col 'b_wom1': header kehilangan satu byte di file asli
-
-## Masalah
-
-- COLL models/coll/peds.col model 'fatmale02xÿÿÿÿ0': bounding COLL non-finite atau radius negatif
 
 ## Arti hasil
 
-Validasi belum lulus — lihat masalah di atas. Klaim dukungan COLL v1 belum terbukti dan/atau pencarian COL4 belum lengkap; kirim laporan ini apa adanya untuk ditindaklanjuti.
+Seluruh populasi COLL yang tidak korup lulus tiling exact dengan layout terkoreksi, entry korup asli peds.col terklasifikasi known-corrupt dengan pola yang cocok, walk mencapai akhir file, dan COL4 tidak ditemukan di 6 arsip ter-discovery: klaim dukungan COLL v1 terbukti korpus untuk entry yang tidak korup, COL4 tetap unsupported (tidak ada sampel di instalasi ini).
