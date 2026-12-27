@@ -167,11 +167,18 @@ function validationExpression(entry, count, modelId) {
     // --- lock grup
     d.select([c, e]);
     d.groupSelected();
-    const groupName = item(c).group;
-    checks.groupCreated = groupName !== "" && item(e).group === groupName;
+    // d.items() memetakan lewat rowFromItem: field grupnya groupName,
+    // bukan group (group hanya ada di SceneItem internal). Memakai
+    // .group menghasilkan undefined dan toggleGroupLock(undefined)
+    // tidak menemukan anggota — penyebab FAIL groupLockAll run pertama.
+    const groupName = item(c).groupName;
+    checks.groupCreated = typeof groupName === "string" && groupName !== "" &&
+      item(e).groupName === groupName;
     d.toggleGroupLock(groupName);
     checks.groupLockAll = item(c).locked === true && item(e).locked === true &&
       d.state().selected.length === 0;
+    notes.push("grup " + groupName + ": c.locked=" + item(c).locked +
+      " e.locked=" + item(e).locked + " terpilih=" + d.state().selected.length);
     d.toggleGroupLock(groupName);
     checks.groupUnlockAll = item(c).locked === false && item(e).locked === false;
 

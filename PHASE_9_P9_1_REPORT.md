@@ -161,3 +161,19 @@ cargo test --lib
 - Downgrade ke build pra-P9-1 mengabaikan kolom `locked`; menyimpan
   ulang dari build lama menghilangkan status lock (pola yang sama
   seperti material P7-2).
+
+## Koreksi run Windows pertama (2026-12-28)
+
+Run pertama Bent: semua cek ok kecuali `FAIL groupLockAll`
+(`groupUnlockAll` ok), exit 1; `cargo test --lib` Windows 167 passed.
+Penyebabnya bug script, bukan produk: script membaca `item(c).group`,
+padahal `d.items()` memetakan lewat `rowFromItem` yang menamai field
+grup `groupName` (`group` hanya ada di SceneItem internal). Hasilnya
+`groupName` undefined, `groupCreated` lulus semu (undefined !== "" dan
+kedua sisi sama-sama undefined), dan `toggleGroupLock(undefined)` tidak
+menemukan anggota sehingga tidak mengunci apa pun; `groupUnlockAll`
+lulus semu karena keduanya memang tidak pernah terkunci. Script
+diperbaiki membaca `groupName`, `groupCreated` kini menuntut string
+non-kosong yang sama di kedua anggota, dan keadaan grup dicatat di
+notes laporan. Asersi `groupLockAll` tidak dilonggarkan. Menunggu run
+ulang Windows Bent.
