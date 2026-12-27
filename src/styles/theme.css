@@ -1916,6 +1916,15 @@ svg {
   min-width: 0;
   font-family: var(--font-mono);
 }
+/* P9-2 mixed multi-select value ("—" placeholder, empty box). */
+.studio-num--mixed {
+  border-style: dashed;
+}
+.studio-num--mixed::placeholder {
+  text-align: center;
+  opacity: 0.85;
+}
+
 .studio-btn-row {
   display: flex;
   flex-wrap: wrap;

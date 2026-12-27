@@ -92,6 +92,15 @@ import {
   type TransformValues,
 } from "../studio/model";
 import {
+  buildBatchTransformChanges,
+  buildNudgeChanges,
+  buildResetChanges,
+  commonTransformValues,
+  isNudgeKey,
+  parseTransformInput,
+  type TransformPart,
+} from "../studio/transform-edit";
+import {
   exportPawn,
   TARGET_LABELS,
   type PawnExportOptions,
@@ -111,6 +120,8 @@ interface StudioPrefs {
   axesVisible: boolean;
   space: TransformSpaceMode;
   mode: GizmoMode;
+  /** P9-2 uniform-scale lock in the inspector (proportional axes). */
+  uniformScale: boolean;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -128,6 +139,7 @@ const DEFAULT_PREFS: StudioPrefs = {
   axesVisible: true,
   space: "world",
   mode: "translate",
+  uniformScale: false,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -215,6 +227,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let spawnCounter = 0;
   let liveDragging = false;
   let inspectorInputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+  // P9-2: relative Δ position mode for the multi-select inspector.
+  // View state only; reset whenever the selection becomes single/empty.
+  let relativePosMode = false;
 
   const detailCache = new Map<string, ModelDetails>();
   const detailPromises = new Map<string, Promise<ModelDetails | null>>();
@@ -1141,50 +1156,119 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     return String(rounded === 0 ? 0 : rounded);
   }
 
-  function commitField(id: string, key: keyof TransformValues, input: HTMLInputElement): void {
-    const item = doc.get(id);
-    if (!item || item.locked) return;
-    const raw = Number(input.value);
-    let value = Number.isFinite(raw) ? raw : item[key];
-    if ((key === "sx" || key === "sy" || key === "sz") && Math.abs(value) < 0.001) {
-      value = 0.001;
-    }
-    const before = transformOf(item);
-    if (almostEqual(before[key], value)) {
-      input.value = roundDisplay(item[key]);
+  /**
+   * P9-2: one inspector field edit across the whole selection (single
+   * selection is the one-item case). Only the edited field is applied;
+   * mixed values in other fields keep each item's own value. Empty or
+   * invalid input is no edit at all, so a mixed "—" field left alone
+   * never overwrites anything. Locked items never change (they cannot
+   * be selected, and the batch builder + TransformCommand skip them
+   * again). The whole batch is one TransformCommand = one undo step.
+   */
+  function commitTransformField(
+    key: keyof TransformValues,
+    input: HTMLInputElement,
+  ): void {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const value = parseTransformInput(input.value);
+    if (selected.length === 0 || value === null) {
+      refreshInspector();
       return;
     }
-    const after: TransformValues = { ...before, [key]: value };
-    history.execute(
-      new TransformCommand(doc, [{ id, before, after }], `Ubah ${key.toUpperCase()} ${item.instanceName}`),
+    const relative = relativePosMode && selected.length > 1 &&
+      (key === "x" || key === "y" || key === "z");
+    const changes = buildBatchTransformChanges(
+      selected,
+      { [key]: value },
+      {
+        relativeKeys: relative ? new Set([key]) : undefined,
+        uniformScale: prefs.uniformScale,
+      },
     );
+    if (changes.length === 0) {
+      refreshInspector();
+      return;
+    }
+    const label =
+      selected.length === 1
+        ? `Ubah ${key.toUpperCase()} ${selected[0].instanceName}`
+        : `${relative ? "Geser Δ" : "Ubah"} ${key.toUpperCase()} ${changes.length} objek`;
+    history.execute(new TransformCommand(doc, changes, label));
   }
 
-  function resetFields(item: SceneItem, keys: (keyof TransformValues)[]): void {
-    if (item.locked) return;
-    const before = transformOf(item);
-    const after: TransformValues = { ...before };
-    for (const key of keys) {
-      after[key] = key.startsWith("s") ? 1 : 0;
-    }
-    if (transformEquals(before, after)) return;
+  /** P9-2 reset one transform part for the selection, one undo step. */
+  function resetTransformPart(part: TransformPart): void {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const changes = buildResetChanges(selected, part);
+    if (changes.length === 0) return;
+    const partLabel = part === "pos" ? "posisi" : part === "rot" ? "rotasi" : "skala";
+    const label =
+      selected.length === 1
+        ? `Reset ${partLabel} ${selected[0].instanceName}`
+        : `Reset ${partLabel} ${changes.length} objek`;
+    history.execute(new TransformCommand(doc, changes, label));
+  }
+
+  /**
+   * P9-2 keyboard nudge: arrows move X/Y, PageUp/PageDown move Z, by
+   * the configured snap translate step (Shift ×10, Alt ×0.1). One
+   * command per press; holding the key merges into one undo step via
+   * mergeKey while the selection is unchanged.
+   */
+  function nudgeSelection(event: KeyboardEvent): boolean {
+    const key = event.key.toLowerCase();
+    if (!isNudgeKey(key)) return false;
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    if (selected.length === 0) return false;
+    const changes = buildNudgeChanges(selected, key, prefs.snapTranslate, {
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+    });
+    if (changes.length === 0) return false;
+    const mergeKey = `nudge:${selected.map((item) => item.instanceId).join(",")}`;
     history.execute(
-      new TransformCommand(doc, [{ id: item.instanceId, before, after }], `Reset ${keys.join("/")} ${item.instanceName}`),
+      new TransformCommand(
+        doc,
+        changes,
+        selected.length === 1
+          ? `Geser ${selected[0].instanceName}`
+          : `Geser ${changes.length} objek`,
+        mergeKey,
+      ),
     );
+    return true;
   }
 
   function updateInspectorValues(): void {
     const selected = doc.selectedItems();
-    if (selected.length !== 1) return;
-    const item = selected[0];
+    if (selected.length === 0) return;
+    if (selected.length === 1) {
+      const item = selected[0];
+      for (const field of TRANSFORM_FIELDS) {
+        const input = inspectorInputs[field.key];
+        if (input && document.activeElement !== input) {
+          input.value = roundDisplay(item[field.key]);
+        }
+      }
+      if (inspectorCurrentLine) {
+        inspectorCurrentLine.textContent = `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`;
+      }
+      return;
+    }
+    // Multi-select: shared fields show the common value, mixed fields
+    // show "—" as placeholder with an empty box (P9-2).
+    const common = commonTransformValues(selected);
     for (const field of TRANSFORM_FIELDS) {
       const input = inspectorInputs[field.key];
-      if (input && document.activeElement !== input) {
-        input.value = roundDisplay(item[field.key]);
-      }
-    }
-    if (inspectorCurrentLine) {
-      inspectorCurrentLine.textContent = `${fmtVec([item.x, item.y, item.z])} · rot ${fmtVec([item.rx, item.ry, item.rz])} · scale ${fmtVec([item.sx, item.sy, item.sz])}`;
+      if (!input || document.activeElement === input) continue;
+      const entry = common[field.key];
+      const relativeField =
+        relativePosMode && field.group === "pos";
+      input.value = relativeField || entry.mixed || entry.value === null
+        ? ""
+        : roundDisplay(entry.value);
+      input.placeholder = relativeField ? "Δ" : entry.mixed ? "—" : "";
+      input.classList.toggle("studio-num--mixed", entry.mixed && !relativeField);
     }
   }
 
@@ -1791,11 +1875,128 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     toast(`Material ${source.instanceName} diterapkan ke ${changes.length} objek`, "ok");
   }
 
+  /**
+   * P9-2 transform inspector section, shared by single and multi
+   * selection. Multi: common values show, mixed fields show "—" with
+   * an empty box; editing one field applies only that field to every
+   * selected (unlocked) object as one undo step. Relative Δ mode
+   * (multi only) adds the typed delta to each item's own position.
+   * Uniform-scale lock scales the other axes proportionally.
+   */
+  function buildTransformSection(selected: SceneItem[]): HTMLElement {
+    const multi = selected.length > 1;
+    const common = commonTransformValues(selected);
+    const inputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
+    const fieldRows = TRANSFORM_FIELDS.map((field) => {
+      const entry = common[field.key];
+      const relativeField = multi && relativePosMode && field.group === "pos";
+      const mixed = multi && entry.mixed;
+      const input = el("input", {
+        class: `input input--compact studio-num${mixed && !relativeField ? " studio-num--mixed" : ""}`,
+        type: "number",
+        step: field.group === "rot" ? "1" : "0.01",
+        value:
+          relativeField || entry.value === null ? "" : roundDisplay(entry.value),
+        placeholder: relativeField ? "Δ" : mixed ? "—" : "",
+        "aria-label": multi
+          ? `${field.label} ${selected.length} objek${mixed ? " (nilai campuran)" : ""}`
+          : `${field.label} ${selected[0].instanceName}`,
+        "data-transform-field": field.key,
+        title: mixed
+          ? "Nilai campuran — ketik nilai untuk menerapkan ke semua, kosongkan untuk membiarkan"
+          : relativeField
+            ? "Delta relatif: ditambahkan ke posisi masing-masing objek"
+            : "",
+        onchange: () => commitTransformField(field.key, input),
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") input.blur();
+        },
+      });
+      inputs[field.key] = input;
+      return el("label", { class: "studio-field" }, el("span", { text: field.label }), input);
+    });
+    inspectorInputs = inputs;
+
+    const toggleRow = el(
+      "div",
+      { class: "studio-btn-row" },
+      multi
+        ? segButton(
+            relativePosMode ? "Δ Relatif: On" : "Δ Relatif: Off",
+            relativePosMode,
+            "Mode relatif posisi: nilai X/Y/Z ditambahkan sebagai delta ke tiap objek",
+            () => {
+              relativePosMode = !relativePosMode;
+              refreshInspector();
+            },
+          )
+        : null,
+      segButton(
+        prefs.uniformScale ? "Uniform scale: On" : "Uniform scale: Off",
+        prefs.uniformScale,
+        "Kunci proporsi skala: mengubah satu sumbu skala mengubah sumbu lain secara proporsional",
+        () => {
+          prefs.uniformScale = !prefs.uniformScale;
+          savePrefs(prefs);
+          refreshInspector();
+        },
+      ),
+    );
+
+    return el(
+      "section",
+      { class: "inspector-block" },
+      el("h3", {
+        class: "inspector-title",
+        text: multi
+          ? `Transform bersama (${selected.length} objek)`
+          : "Transform (GTA / SA-MP)",
+      }),
+      el("div", { class: "studio-grid-3" }, ...fieldRows),
+      toggleRow,
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset posisi",
+          title: "Posisi ke 0, 0, 0 (satu undo)",
+          onclick: () => resetTransformPart("pos"),
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset rotasi",
+          title: "Rotasi ke 0, 0, 0 (satu undo)",
+          onclick: () => resetTransformPart("rot"),
+        }),
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Reset skala",
+          title: "Skala ke 1, 1, 1 (satu undo)",
+          onclick: () => resetTransformPart("scale"),
+        }),
+      ),
+      el("div", {
+        class: "inspector-empty",
+        text:
+          (multi
+            ? "Field “—” = nilai campuran; hanya field yang diubah yang diterapkan ke semua. "
+            : "") +
+          "Rotasi derajat urutan ZXY (SA-MP). Skala hanya preview — tidak diekspor ke Pawn. " +
+          "Nudge: panah = X/Y, PageUp/PageDown = Z, langkah snap (Shift ×10, Alt ×0,1).",
+      }),
+    );
+  }
+
   function refreshInspector(): void {
     inspectorInputs = {};
     inspectorCurrentLine = null;
     const selected = doc.selectedItems();
 
+    if (selected.length <= 1) relativePosMode = false;
     if (selected.length === 0) {
       replace(
         inspectorHost,
@@ -1842,29 +2043,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", onclick: deleteSelection }),
           ),
         ),
+        buildTransformSection(selected),
       );
       return;
     }
 
     const item = selected[0];
-    const inputs: Partial<Record<keyof TransformValues, HTMLInputElement>> = {};
-    const fieldRows = TRANSFORM_FIELDS.map((field) => {
-      const input = el("input", {
-        class: "input input--compact studio-num",
-        type: "number",
-        step: field.group === "rot" ? "1" : "0.01",
-        value: roundDisplay(item[field.key]),
-        "aria-label": `${field.label} ${item.instanceName}`,
-        onchange: () => commitField(item.instanceId, field.key, input),
-        onkeydown: (event: KeyboardEvent) => {
-          if (event.key === "Enter") input.blur();
-        },
-      });
-      inputs[field.key] = input;
-      return el("label", { class: "studio-field" }, el("span", { text: field.label }), input);
-    });
-    inspectorInputs = inputs;
-
     const headerSection = el(
       "section",
       { class: "inspector-block studio-inspector-head" },
@@ -1905,32 +2089,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ),
     );
 
-    const transformSection = el(
-      "section",
-      { class: "inspector-block" },
-      el("h3", { class: "inspector-title", text: "Transform (GTA / SA-MP)" }),
-      el("div", { class: "studio-grid-3" }, ...fieldRows),
-      el(
-        "div",
-        { class: "studio-btn-row" },
-        el("button", {
-          class: "btn btn--ghost btn--compact",
-          type: "button",
-          text: "Reset rotasi",
-          onclick: () => resetFields(item, ["rx", "ry", "rz"]),
-        }),
-        el("button", {
-          class: "btn btn--ghost btn--compact",
-          type: "button",
-          text: "Reset skala",
-          onclick: () => resetFields(item, ["sx", "sy", "sz"]),
-        }),
-      ),
-      el("div", {
-        class: "inspector-empty",
-        text: "Rotasi derajat urutan ZXY (SA-MP). Skala hanya preview — tidak ada padanannya di Pawn.",
-      }),
-    );
+    const transformSection = buildTransformSection(selected);
 
     // Model information: DB metadata first, GLB template stats as fallback.
     const details = detailCache.get(item.entryName);
@@ -2864,6 +3023,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       selectIds([]);
       return;
     }
+    // P9-2 nudge. Ctrl/Meta+arrow stays with the OS/browser; Shift and
+    // Alt are the coarse/fine modifiers.
+    if (!mod && isNudgeKey(key)) {
+      if (nudgeSelection(event)) event.preventDefault();
+      return;
+    }
     if (key === "w") {
       setMode("translate");
       return;
@@ -2971,6 +3136,57 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     },
     select: (ids: string[]) => selectIds(ids),
     transform: (id: string, patch: Partial<TransformValues>) => patchTransform(id, patch, "Debug transform"),
+    // P9-2 advanced transform introspection/control for validation.
+    transformInfo: () => {
+      const selected = doc.selectedItems();
+      const common = commonTransformValues(selected);
+      return {
+        selected: selectedIds(),
+        relativePosMode,
+        uniformScale: prefs.uniformScale,
+        snapTranslate: prefs.snapTranslate,
+        common: Object.fromEntries(
+          Object.entries(common).map(([k, v]) => [k, { mixed: v.mixed, value: v.value }]),
+        ),
+        fields: TRANSFORM_FIELDS.map((field) => {
+          const input = inspectorInputs[field.key];
+          return {
+            key: field.key,
+            value: input ? input.value : null,
+            placeholder: input ? input.placeholder : null,
+            mixed: input ? input.classList.contains("studio-num--mixed") : null,
+          };
+        }),
+      };
+    },
+    setRelativePosMode: (enabled: boolean) => {
+      relativePosMode = enabled && doc.selection.size > 1;
+      refreshInspector();
+      return debugApi.transformInfo();
+    },
+    setUniformScale: (enabled: boolean) => {
+      prefs.uniformScale = enabled;
+      savePrefs(prefs);
+      refreshInspector();
+      return debugApi.transformInfo();
+    },
+    commitTransformField: (key: keyof TransformValues, raw: string) => {
+      const input = inspectorInputs[key];
+      if (!input) return false;
+      input.value = raw;
+      commitTransformField(key, input);
+      return true;
+    },
+    resetTransformPart: (part: TransformPart) => {
+      resetTransformPart(part);
+      return debugApi.transformInfo();
+    },
+    nudge: (key: string, modifiers?: { shiftKey?: boolean; altKey?: boolean }) =>
+      nudgeSelection({
+        key,
+        shiftKey: modifiers?.shiftKey ?? false,
+        altKey: modifiers?.altKey ?? false,
+      } as KeyboardEvent),
     duplicateSelected: () => duplicateSelection(),
     materials: (id: string) => {
       const item = doc.get(id);
