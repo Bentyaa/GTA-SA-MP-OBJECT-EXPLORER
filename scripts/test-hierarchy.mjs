@@ -342,6 +342,18 @@ const rowIds = (list) =>
   s.templates = new Map();
   s.instanced = new Map();
   s.entryCounts = new Map([["bistrobar.dff", 70]]);
+  // P7-4 material preview fields (all items plain in this harness).
+  s.plainEntryCounts = new Map([["bistrobar.dff", 70]]);
+  s.instancedItemIds = new Set();
+  s.itemMaterials = new Map();
+  s.itemPreviewStatuses = new Map();
+  s.overrideMaterials = new Map();
+  s.previewTextures = new Map();
+  s.textureStates = new Map();
+  s.texturePromises = new Map();
+  s.textureWaiters = new Map();
+  s.loadTexture = null;
+  s.events = { onError() {} };
   s.dirtyInstanced = new Set();
   s.instancedFlushQueued = false;
   s.selection = [];
@@ -358,6 +370,13 @@ const rowIds = (list) =>
     primitives: [{ geometry, material, localMatrix: new THREE.Matrix4() }],
     localBox: new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
     hasMaterialArray: false,
+    materials: [material],
+    slotMap: {
+      basis: "dff-single-geometry",
+      geometryCount: 1,
+      materialCount: 1,
+      bySlot: new Map([[0, [0]]]),
+    },
   });
   const items = Array.from({ length: 70 }, (_, i) => item(`item-${i}`, "", { x: i * 10 }));
   for (const it of items) {

@@ -2,10 +2,12 @@
 
 > Rencana, 27 Desember 2026. Basis: `main` = `e92fe4a` (Phase 6
 > ter-merge lewat PR #3 setelah cancel-safety tervalidasi Windows).
-> Status 27 Desember 2026: **P7-1 terimplementasi di branch
-> `phase7-planning`, menunggu validasi Windows Bent** (lihat status
-> P7-1 di bawah); P7-2 dan seterusnya masih rencana dan menunggu
-> keputusan Bent di bagian akhir. Keputusan urutan Bent tercatat:
+> Status 27 Desember 2026: **P7-1, P7-2, P7-3, dan P7-4
+> terimplementasi di branch `phase7-planning`, menunggu validasi
+> Windows Bent** (lihat status per item di bawah; P7-2..P7-4 satu
+> perintah `npm run validate:material` + lane visual protokol §6);
+> P7-5 dan seterusnya masih rencana dan menunggu keputusan Bent di
+> bagian akhir. Keputusan urutan Bent tercatat:
 > **korektnes indeks dulu (urutan rekomendasi audit), material
 > sesudahnya** — alternatif material-didahulukan tidak diambil.
 > Sumber: `PHASE_6_FINAL_AUDIT.md` (risiko sedang 2–7, rendah 8–11,
@@ -157,7 +159,7 @@ preview viewport dulu:
    slot 0–15 unik, `modelId` sumber tekstur, `txdName`,
    `textureName`, `colorARGB`. Clone/duplicate/undo/redo/
    multi-select ikut membawa material.
-2. **Persistence**: migrasi aditif `0010` (tabel
+2. **Persistence**: migrasi aditif `0012` (0010/0011 terpakai P7-1; tabel
    `scene_object_materials` atau kolom JSON — diputuskan saat
    implementasi dengan alasan tercatat); scene lama terbaca
    tanpa material, tidak ada yang hilang.
@@ -184,6 +186,15 @@ preview viewport dulu:
   pada objek samp, streamer, dan player. Screenshot Bent masuk
   repo sebagai bukti, bukan hanya chat.
 - **Estimasi:** 3–5 hari efektif (estimasi audit P6-4).
+- **Status 27 Desember 2026: terimplementasi** di branch
+  `phase7-planning` (belum push/merge): model slot 0–15 + modelId
+  0 alpha/-1 warna saja, migrasi aditif `0012`
+  (`scene_object_materials`; scene lama termuat tanpa material),
+  inspector editor slot + katalog TXD, handle capture hanya objek
+  bermaterial di keempat target, objek tanpa material byte-identik
+  kecuali satu baris header yang diganti benar. Detail + angka test di
+  `PHASE_7_P7_2_REPORT.md`. Validasi Windows (pawncc + visual in-game)
+  menunggu Bent.
 
 ### P7-3. Material-text (gerbang keputusan)
 
@@ -198,6 +209,20 @@ bawaan. Editor inspector diperluas; escaping teks Pawn diuji.
 - **Validasi Windows:** kompilasi pawncc + lane visual teks
   tampil in-game.
 - **Estimasi:** +2–3 hari efektif di atas P7-2.
+- **Status 27 Desember 2026: terimplementasi** di branch
+  `phase7-planning` di atas P7-2 (belum push/merge): slot jenis
+  `text` (teks ≤2048 karakter dan byte UTF-8, `materialSize`
+  OBJECT_MATERIAL_SIZE_*, font, `fontSize` 0–255, bold, warna
+  font/latar ARGB, alignment 0/1/2; batas dilanggar ditolak
+  tercatat, tidak terpotong), migrasi aditif `0013` (kolom baru di
+  `scene_object_materials`; scene P7-2 termuat sebagai slot
+  tekstur), inspector editor slot teks + ganti jenis slot,
+  exporter keempat target dengan urutan parameter dynamic yang
+  berbeda (`materialindex` sebelum teks), escaping Pawn teruji,
+  objek tanpa material byte-identik (kecuali baris header yang
+  diganti benar), `validate-pawn-compile` varian `material-text`.
+  Detail + angka test di `PHASE_7_P7_3_REPORT.md`. Validasi Windows
+  (pawncc + visual teks in-game) menunggu Bent.
 
 ### P7-4. Preview material di viewport (gerbang keputusan)
 
@@ -211,6 +236,27 @@ tekstur dari TXD sumber lain, dan performa scene besar.
 - **Validasi Windows:** screenshot Studio Bent + scale/hierarchy
   validation tetap lulus.
 - **Estimasi:** +2–4 hari efektif.
+- **Status 27 Desember 2026: terimplementasi** di branch
+  `phase7-planning` di atas P7-3 (belum push/merge): provenance slot
+  DFF eksplisit di GLB `extras.gtoe` (geometry + indeks material yang
+  ter-dedup; cache GLB format `|glb:p7-4-v1` memaksa konversi ulang),
+  pemetaan slot dinyatakan per basis (single-geometry terbukti dari
+  provenance; multi-geometry asumsi flatten berlabel belum terbukti;
+  GLB tanpa provenance urutan material berlabel; slot di luar daftar
+  tidak terpetakan dan tidak diubah), preview tekstur TXD full-res
+  (exact-match, winner resolver), warna/alpha, dan material-text
+  canvas di viewport, override material berbagi per signature, item
+  bermaterial keluar dari InstancedMesh (item polos tetap instanced,
+  profil draw call scene polos tidak berubah), undo/redo/seleksi
+  lewat partial sync yang sama, status preview per slot di inspector.
+  Script satu perintah `scripts/validate-material.mjs` menutup
+  validasi Windows P7-2+P7-3+P7-4 sekaligus: preview CDP +
+  screenshot Studio + scale 1000, kompilasi ekspor material+teks
+  keempat target dengan pawncc Bent, runtime terisolasi dengan
+  baca-balik getter hanya bila deklarasinya ada di include Bent
+  (tanpa getter = observasi, bukan lulus), dan lane visual
+  `--prepare-visual` (protokol §6). Detail + angka test di
+  `PHASE_7_P7_4_REPORT.md`. Validasi Windows menunggu Bent.
 
 ### P7-5. open.mp terbukti (bersyarat perkakas)
 

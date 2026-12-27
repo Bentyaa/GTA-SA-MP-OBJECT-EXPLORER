@@ -1888,6 +1888,67 @@ svg {
   margin: 4px 0 10px;
 }
 
+/* ------------------------------------------------- Mapping Studio: material */
+.studio-material-slot {
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+.studio-material-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.studio-material-slot-kind {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.studio-material-color-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.studio-material-color-row .studio-field {
+  flex: 1;
+}
+.studio-color-pick {
+  width: 38px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.studio-material-text {
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
+}
+.studio-material-text-count {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.studio-material-bold {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.studio-material-catalog {
+  margin-top: 8px;
+}
+.studio-material-catalog-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.studio-material-catalog-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ---------------------------------------------------- Mapping Studio: export */
 .studio-export-summary {
   margin: 2px 0 8px;

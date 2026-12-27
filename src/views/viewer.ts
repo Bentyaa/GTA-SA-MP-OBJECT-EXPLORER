@@ -1122,7 +1122,9 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       el("div", {
         class: "inspector-empty",
         text:
-          "Material/collision belum didukung generator ini. Target player memakai variabel " +
+          "Generator satu objek ini tidak mengatur material; slot tekstur+warna dan teks diatur di " +
+          "inspector Mapping Studio dan diekspor dari sana (SetObjectMaterial[Text] dan sejenisnya). " +
+          "Collision toggle belum didukung. Target player memakai variabel " +
           "playerid (konteks tempel seperti OnPlayerConnect); ekspor Studio menulis literal.",
       }),
       el(

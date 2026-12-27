@@ -387,6 +387,7 @@ fn glb_writes_valid_container_with_mesh_and_texture() {
                 indices: vec![0, 1, 2],
                 material: 0,
             }],
+            dff_geometry: None,
         }],
         materials: vec![glb::GlbMaterial {
             name: "mat0".to_string(),
@@ -394,6 +395,9 @@ fn glb_writes_valid_container_with_mesh_and_texture() {
             alpha_blend: false,
             base_color_texture: Some(0),
             double_sided: true,
+            dff_geometry: None,
+            dff_material_indices: vec![],
+            dff_texture_name: None,
         }],
         textures: vec![glb::GlbTexture {
             name: "tex0".to_string(),
@@ -439,6 +443,7 @@ fn glb_rejects_empty_mesh() {
         meshes: vec![glb::GlbMesh {
             name: "empty".to_string(),
             primitives: vec![],
+            dff_geometry: None,
         }],
         materials: vec![],
         textures: vec![],

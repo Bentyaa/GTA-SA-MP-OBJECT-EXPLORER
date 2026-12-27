@@ -938,25 +938,7 @@ pub fn texture_thumbnail(conn: &Connection, txd_entry: &str, raster_name: &str) 
     };
 
     // Downscale to at most 128px for the thumbnail to keep IPC payload small.
-    let max_dim = 128u32;
-    let (tw, th, scaled) = if raster.width > max_dim || raster.height > max_dim {
-        let scale = max_dim as f32 / raster.width.max(raster.height) as f32;
-        let tw = ((raster.width as f32 * scale).round() as u32).max(1);
-        let th = ((raster.height as f32 * scale).round() as u32).max(1);
-        let mut out = vec![0u8; (tw * th * 4) as usize];
-        for y in 0..th {
-            for x in 0..tw {
-                let sx = (x as f32 / tw as f32 * raster.width as f32) as u32;
-                let sy = (y as f32 / th as f32 * raster.height as f32) as u32;
-                let src = ((sy.min(raster.height - 1) * raster.width + sx.min(raster.width - 1)) * 4) as usize;
-                let dst = ((y * tw + x) * 4) as usize;
-                out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
-            }
-        }
-        (tw, th, out)
-    } else {
-        (raster.width, raster.height, rgba)
-    };
+    let (tw, th, scaled) = downscale_rgba(raster.width, raster.height, rgba, 128);
 
     let png = glb::encode_png_rgba(tw, th, &scaled);
     let b64 = base64_encode(&png);
@@ -969,6 +951,73 @@ pub fn texture_thumbnail(conn: &Connection, txd_entry: &str, raster_name: &str) 
     )?;
 
     Ok(format!("data:image/png;base64,{b64}"))
+}
+
+/// Nearest-neighbour downscale so neither dimension exceeds `max_dim`.
+/// Returns the input untouched when it already fits.
+fn downscale_rgba(width: u32, height: u32, rgba: Vec<u8>, max_dim: u32) -> (u32, u32, Vec<u8>) {
+    if width <= max_dim && height <= max_dim {
+        return (width, height, rgba);
+    }
+    let scale = max_dim as f32 / width.max(height) as f32;
+    let tw = ((width as f32 * scale).round() as u32).max(1);
+    let th = ((height as f32 * scale).round() as u32).max(1);
+    let mut out = vec![0u8; (tw * th * 4) as usize];
+    for y in 0..th {
+        for x in 0..tw {
+            let sx = (x as f32 / tw as f32 * width as f32) as u32;
+            let sy = (y as f32 / th as f32 * height as f32) as u32;
+            let src = ((sy.min(height - 1) * width + sx.min(width - 1)) * 4) as usize;
+            let dst = ((y * tw + x) * 4) as usize;
+            out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
+        }
+    }
+    (tw, th, out)
+}
+
+/// P7-4: full-resolution PNG (data URI) for one raster of a TXD entry,
+/// for the Studio material preview. Unlike the thumbnail this matches
+/// the raster name EXACTLY (case-insensitive, no substring fallback —
+/// a preview must never show a different texture than the slot names)
+/// and keeps native resolution up to 1024px per side (GTA textures are
+/// at most that in practice; the cap only bounds the IPC payload).
+/// Bytes always come from the resolver-winning TXD copy (P7-1b).
+/// Empty string = TXD entry exists but the named raster does not (or
+/// its format is unsupported); unknown TXD entry is an error, same as
+/// the thumbnail. Not DB-cached: the frontend caches decoded textures
+/// per (txd, raster) for the session.
+pub fn texture_image(conn: &Connection, txd_entry: &str, raster_name: &str) -> AppResult<String> {
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let Some(winner) = crate::resolver::resolve_entry(conn, &ctx, txd_entry)?.map(|d| d.chosen)
+    else {
+        return Err(crate::error::AppError::InvalidInput(format!(
+            "IMG entry '{txd_entry}' not found in scanned archives"
+        )));
+    };
+    let payload = crate::assets::convert::read_at(
+        std::path::Path::new(&winner.archive_path),
+        winner.offset_bytes as u64,
+        winner.size_bytes as u64,
+    )?;
+    let dict = txd::parse(&payload)?;
+    let wanted = raster_name.to_ascii_lowercase();
+    let Some(tex) = dict
+        .textures
+        .iter()
+        .find(|t| t.name.to_ascii_lowercase() == wanted)
+    else {
+        return Ok(String::new());
+    };
+    let Some(raster) = tex.rasters.first() else {
+        return Ok(String::new());
+    };
+    let raw = &payload[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+    let Some(rgba) = txd::decode_rgba8(raster, raw)? else {
+        return Ok(String::new());
+    };
+    let (tw, th, scaled) = downscale_rgba(raster.width, raster.height, rgba, 1024);
+    let png = glb::encode_png_rgba(tw, th, &scaled);
+    Ok(format!("data:image/png;base64,{}", base64_encode(&png)))
 }
 
 /// Minimal base64 encoder (no external crates).

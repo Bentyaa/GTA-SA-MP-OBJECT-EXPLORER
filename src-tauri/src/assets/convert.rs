@@ -193,6 +193,17 @@ fn txd_identity_segment(candidate: Option<&EntryCandidate>) -> String {
     }
 }
 
+/// Converter-output version segment of the GLB cache key. Bump when the
+/// emitted GLB changes shape so exact-match lookup reconverts instead of
+/// serving bytes the current frontend cannot interpret the same way.
+/// P7-4: GLB materials/meshes now carry `extras.gtoe` DFF slot
+/// provenance for the Studio material preview; pre-P7-4 rows therefore
+/// miss the exact match and are reconverted on demand (left on disk,
+/// never deleted silently). The identity fallback (payload unreadable)
+/// may still serve a pre-P7-4 GLB; the frontend labels its slot mapping
+/// as unprovenanced in that case.
+const GLB_FORMAT_SEGMENT: &str = "|glb:p7-4-v1";
+
 fn build_cache_key(
     dff: &EntryCandidate,
     dff_sha256: &str,
@@ -200,11 +211,12 @@ fn build_cache_key(
     txd_sha256: &str,
 ) -> String {
     format!(
-        "{}sha:{}|{}txdsha:{}",
+        "{}sha:{}|{}txdsha:{}{}",
         dff_identity_prefix(dff),
         dff_sha256,
         txd_identity_segment(txd),
-        txd_sha256
+        txd_sha256,
+        GLB_FORMAT_SEGMENT
     )
 }
 
@@ -903,9 +915,14 @@ pub fn convert_entry(
     for (gi, geom) in parsed.geometries.iter().enumerate() {
         // Ensure materials exist for every index referenced by the triangles.
         let mut local_mat: Vec<usize> = Vec::new();
-        for m in &geom.materials {
+        for (mi, m) in geom.materials.iter().enumerate() {
             let mat_name = format!("{}_{}", m.texture_name.clone().unwrap_or_else(|| "mat".to_string()), gi);
             let mat_idx = if let Some(existing) = material_lookup.get(&mat_name) {
+                // P7-4 provenance: a deduped GLB material still owns every
+                // DFF material index collapsed into it, so the Studio
+                // preview can map materialindex -> mesh exactly instead
+                // of guessing from GLB order (which dedup distorts).
+                materials[*existing].dff_material_indices.push(mi);
                 *existing
             } else {
                 let tex = m
@@ -916,6 +933,9 @@ pub fn convert_entry(
                 let alpha = m.color[3] < 255 || m.flags & 0x01 != 0;
                 materials.push(GlbMaterial {
                     name: mat_name.clone(),
+                    dff_geometry: Some(gi),
+                    dff_material_indices: vec![mi],
+                    dff_texture_name: m.texture_name.clone(),
                     base_color: [
                         m.color[0] as f32 / 255.0,
                         m.color[1] as f32 / 255.0,
@@ -935,6 +955,11 @@ pub fn convert_entry(
         if local_mat.is_empty() {
             materials.push(GlbMaterial {
                 name: format!("mat_{gi}"),
+                // No DFF material list: no materialindex maps to this
+                // synthetic material (empty indices, stated in extras).
+                dff_geometry: Some(gi),
+                dff_material_indices: vec![],
+                dff_texture_name: None,
                 base_color: [1.0, 1.0, 1.0, 1.0],
                 alpha_blend: false,
                 base_color_texture: None,
@@ -981,6 +1006,7 @@ pub fn convert_entry(
         meshes.push(GlbMesh {
             name: frame_name,
             primitives,
+            dff_geometry: Some(gi),
         });
         let t = parsed
             .frames

@@ -20,11 +20,28 @@
 // Scale is a preview-only property: an object with scale != 1 is still written
 // to the code (without scale) and reported in `warnings` + a trailing comment.
 //
-// Material / material-text / collision are NOT exported (P6-4 decision
-// 27 Dec 2026: material is a separate stage awaiting Bent's decision, and
-// no collision toggle is built). The export header states this explicitly;
-// users can add SetObjectMaterial etc. manually after capturing the return
-// value themselves.
+// Material slots ARE exported (texture+color P7-2, material-text P7-3):
+// an object with valid materials captures its handle
+// (`new obj_<n> = Create…(…);`) followed by one Set…Material[Text] call
+// per slot, in slot order (signatures per PAWN_COMPATIBILITY_AUDIT.md
+// §5.1):
+//   samp:         SetObjectMaterial(objectid, materialindex, modelid,
+//                     txdname[], texturename[], materialcolor = 0)
+//                 SetObjectMaterialText(objectid, text[], materialindex = 0,
+//                     materialsize, fontface[], fontsize, bold, fontcolor,
+//                     backcolor, textalignment)
+//   player:       SetPlayerObjectMaterial(playerid, objectid, ...)
+//                 SetPlayerObjectMaterialText(playerid, objectid, text[], ...)
+//   streamer(-ex): SetDynamicObjectMaterial(objectid, materialindex, modelid,
+//                     const txdname[], const texturename[], materialcolor = 0)
+//                 SetDynamicObjectMaterialText(objectid, materialindex,
+//                     const text[], materialsize, ...) — note materialindex
+//                     BEFORE text, unlike the built-in order.
+// Objects without materials keep the exact pre-P7-2 call line (no handle
+// capture). Invalid material data is never emitted: the object is
+// exported without its material lines and a warning records why
+// (over-limit text/fontSize included — never truncated silently).
+// Collision toggle is still NOT exported; the header states that.
 //
 // Validation rules (audit B1-B5, R1-R7; nothing is changed silently):
 //  * Non-finite coordinates/rotation: object skipped with a recorded
@@ -50,6 +67,19 @@
 //    priority range, modelId upper bound) are deliberately NOT invented;
 //    they are documented as unverified in PAWN_COMPATIBILITY_AUDIT.md.
 
+import {
+  cloneMaterials,
+  escapePawnString,
+  formatColorARGB,
+  hasNonAscii,
+  isTextSlot,
+  materialSizeName,
+  validateMaterials,
+  type MaterialSlot,
+} from "./material";
+
+export type { MaterialSlot };
+
 export type PawnTarget = "samp" | "player" | "streamer" | "streamer-ex";
 
 export interface PawnExportItem {
@@ -69,6 +99,8 @@ export interface PawnExportItem {
   visible: boolean;
   groupName: string;
   entryName?: string;
+  /** Material slots, texture+color (P7-2) and text (P7-3); absent/empty = none. */
+  materials?: MaterialSlot[];
 }
 
 /** Transform + model for a single generated call (viewer + Studio share this). */
@@ -489,6 +521,99 @@ function buildCall(input: PawnCallInput, modelId: number, r: ResolvedOptions): s
   }
 }
 
+/** Set…Material function name per export target (audit §5.1). */
+export function materialFunctionName(target: PawnTarget): string {
+  switch (target) {
+    case "samp":
+      return "SetObjectMaterial";
+    case "player":
+      return "SetPlayerObjectMaterial";
+    case "streamer":
+    case "streamer-ex":
+      return "SetDynamicObjectMaterial";
+    default:
+      return "SetObjectMaterial";
+  }
+}
+
+/**
+ * One Set…Material line for a validated slot. Parameter order differs per
+ * target: player inserts playerid before the object handle; streamer uses
+ * the same order as samp after the handle. modelId 0 (alpha) / -1 (color
+ * only) pass through verbatim; unused names are emitted as "".
+ */
+function buildMaterialCall(
+  handle: string,
+  slot: MaterialSlot,
+  r: ResolvedOptions,
+): string {
+  const args = [
+    String(slot.slot),
+    intText(slot.modelId),
+    `"${escapePawnString(slot.txdName.trim())}"`,
+    `"${escapePawnString(slot.textureName.trim())}"`,
+    formatColorARGB(slot.colorARGB),
+  ];
+  if (r.target === "player") {
+    const player = r.playerIdMode === "variable" ? "playerid" : intText(r.playerId);
+    return `SetPlayerObjectMaterial(${player}, ${handle}, ${args.join(", ")});`;
+  }
+  return `${materialFunctionName(r.target)}(${handle}, ${args.join(", ")});`;
+}
+
+/** Set…MaterialText function name per export target (audit §5.1). */
+export function materialTextFunctionName(target: PawnTarget): string {
+  switch (target) {
+    case "samp":
+      return "SetObjectMaterialText";
+    case "player":
+      return "SetPlayerObjectMaterialText";
+    case "streamer":
+    case "streamer-ex":
+      return "SetDynamicObjectMaterialText";
+    default:
+      return "SetObjectMaterialText";
+  }
+}
+
+/**
+ * One Set…MaterialText line for a validated text slot. Parameter order
+ * differs per target (audit §5.1): built-in samp/player put `text`
+ * before `materialindex`; streamer puts `materialindex` before `text`.
+ * All parameters are emitted explicitly (no reliance on defaults);
+ * materialSize is the numeric OBJECT_MATERIAL_SIZE_* value with the
+ * constant name as a trailing comment, so the line compiles whether or
+ * not the target include defines the constant. Text/font strings are
+ * escaped; `%` stays literal (plain string, not a format string) and
+ * non-ASCII is emitted raw UTF-8 with a recorded export warning.
+ */
+function buildMaterialTextCall(
+  handle: string,
+  slot: MaterialSlot,
+  r: ResolvedOptions,
+): string {
+  const text = `"${escapePawnString(slot.text ?? "")}"`;
+  const tail = [
+    String(slot.materialSize),
+    `"${escapePawnString((slot.fontFace ?? "Arial").trim())}"`,
+    String(slot.fontSize),
+    slot.bold ? "1" : "0",
+    formatColorARGB(slot.fontColorARGB ?? 0xffffffff),
+    formatColorARGB(slot.backColorARGB ?? 0),
+    String(slot.textAlignment),
+  ];
+  const sizeName = materialSizeName(slot.materialSize as number);
+  const comment = sizeName ? ` // ${sizeName}` : "";
+  if (r.target === "player") {
+    const player = r.playerIdMode === "variable" ? "playerid" : intText(r.playerId);
+    return `SetPlayerObjectMaterialText(${player}, ${handle}, ${text}, ${slot.slot}, ${tail.join(", ")});${comment}`;
+  }
+  if (r.target === "streamer" || r.target === "streamer-ex") {
+    return `SetDynamicObjectMaterialText(${handle}, ${slot.slot}, ${text}, ${tail.join(", ")});${comment}`;
+  }
+  return `SetObjectMaterialText(${handle}, ${text}, ${slot.slot}, ${tail.join(", ")});${comment}`;
+}
+
 /**
  * The one shared Pawn call generator (Studio exporter + viewer).
  * Pure function — no DOM, no IPC. Throws a clear error when a global
@@ -516,6 +641,7 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
   const skipped: SkippedObject[] = [];
   const body: string[] = [];
   let exported = 0;
+  let materialHandles = 0;
   let lastGroup: string | null = null;
   const seenGroups = new Set<string>();
 
@@ -576,7 +702,41 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     }
 
     const call = buildCall(item, item.modelId as number, resolved);
-    body.push(scalePreviewOnly && !options.comments ? `${call} // scale preview-only` : call);
+    const materials = cloneMaterials(item.materials);
+    const materialErrors = materials.length > 0 ? validateMaterials(materials) : [];
+    if (materialErrors.length > 0) {
+      // Never emit invalid material lines, and never drop them silently:
+      // the object itself is exported, the reason is recorded.
+      warnings.push(
+        `[${label}] material tidak diekspor (${materialErrors.join("; ")}) — objek diekspor tanpa material`,
+      );
+    }
+    if (materials.length > 0 && materialErrors.length === 0) {
+      materialHandles += 1;
+      const handle = `obj_${materialHandles}`;
+      const captured = `new ${handle} = ${call}`;
+      body.push(
+        scalePreviewOnly && !options.comments ? `${captured} // scale preview-only` : captured,
+      );
+      for (const slot of materials) {
+        body.push(
+          isTextSlot(slot)
+            ? buildMaterialTextCall(handle, slot, resolved)
+            : buildMaterialCall(handle, slot, resolved),
+        );
+        if (
+          isTextSlot(slot) &&
+          (hasNonAscii(slot.text ?? "") || hasNonAscii(slot.fontFace ?? ""))
+        ) {
+          warnings.push(
+            `[${label}] slot teks ${slot.slot} mengandung karakter non-ASCII — diekspor apa adanya ` +
+              "sebagai UTF-8; hasil di server bergantung encoding file sumber saat dikompilasi pawncc",
+          );
+        }
+      }
+    } else {
+      body.push(scalePreviewOnly && !options.comments ? `${call} // scale preview-only` : call);
+    }
     exported += 1;
   }
 
@@ -597,9 +757,11 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
   lines.push(`// Target: ${TARGET_LABELS[options.target]} (${options.target})`);
   lines.push(`// Objects: exported ${exported}, skipped ${skipped.length}, warnings ${warnings.length}`);
   lines.push(
-    "// Material/collision: belum didukung ekspor ini — material, material-text, dan collision toggle " +
-      "tidak diekspor. Tambahkan SetObjectMaterial/SetDynamicObjectMaterial manual bila perlu, " +
-      "setelah menangkap return value panggilan di bawah sendiri.",
+    `// Material: slot tekstur+warna diekspor sebagai ${materialFunctionName(options.target)}, ` +
+      `slot teks sebagai ${materialTextFunctionName(options.target)} ` +
+      "(objek bermaterial menangkap handle obj_<n>; modelId sumber 0 = alpha, -1 = warna saja, " +
+      "warna ARGB, 0 = warna lama; teks maks 2048, fontSize maks 255). " +
+      "Collision toggle belum didukung ekspor ini.",
   );
   if (options.target === "player" && resolved.playerIdMode === "variable") {
     lines.push(

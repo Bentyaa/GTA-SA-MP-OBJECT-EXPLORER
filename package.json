@@ -12,6 +12,7 @@
     "icons": "node scripts/generate-icons.mjs",
     "test:coords": "node scripts/test-coords.mjs",
     "test:pawn": "node scripts/test-pawn.mjs",
+    "test:material": "node scripts/test-material.mjs",
     "research:col": "node scripts/col-research.mjs",
     "validate:col": "node scripts/validate-col.mjs",
     "validate:coll-col4": "node scripts/validate-coll-col4.mjs",
@@ -29,7 +30,9 @@
     "validate:hierarchy": "node scripts/validate-hierarchy.mjs",
     "test:runtime": "node scripts/test-runtime.mjs",
     "validate:cancel-safety": "node scripts/validate-cancel-safety.mjs",
-    "validate:p7-1": "node scripts/validate-p7-1.mjs"
+    "validate:p7-1": "node scripts/validate-p7-1.mjs",
+    "test:material-preview": "node scripts/test-material-preview.mjs",
+    "validate:material": "node scripts/validate-material.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

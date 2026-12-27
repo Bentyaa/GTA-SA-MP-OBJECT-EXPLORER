@@ -138,7 +138,28 @@ const EXPORT_PLAN = [
     variant: "literal-draw-distance",
     extra: { playerId: 4, drawDistance: 500 },
   },
+  // P7-2/P7-3: material texture+color and material-text per target
+  // (handle capture + Set...Material / Set...MaterialText). The CDP scene
+  // gives object a four slots (texture / color-only / alpha / text);
+  // fixture mode emits the same shape hand-written.
+  ...TARGETS.map((target) => ({ target, precision: 3, variant: "material" })),
+  ...TARGETS.map((target) => ({ target, precision: 3, variant: "material-text" })),
 ];
+
+const MATERIAL_FN = {
+  samp: { fn: "SetObjectMaterial", args: 6 },
+  player: { fn: "SetPlayerObjectMaterial", args: 7 },
+  streamer: { fn: "SetDynamicObjectMaterial", args: 6 },
+  "streamer-ex": { fn: "SetDynamicObjectMaterial", args: 6 },
+};
+// P7-3: material-text arg counts include the handle (and playerid).
+// Order differs: samp/player text before slot, streamer slot before text.
+const MATERIAL_TEXT_FN = {
+  samp: { fn: "SetObjectMaterialText", args: 10 },
+  player: { fn: "SetPlayerObjectMaterialText", args: 11 },
+  streamer: { fn: "SetDynamicObjectMaterialText", args: 10 },
+  "streamer-ex": { fn: "SetDynamicObjectMaterialText", args: 10 },
+};
 
 /** Limited, documented qawno candidate search (existence checks only). */
 function qawnoCandidates(pawnccPath) {
@@ -150,7 +171,9 @@ function qawnoCandidates(pawnccPath) {
   ];
 }
 
-/** Count top-level arguments in a Pawn call line (braces nest). */
+/** Count top-level arguments in a Pawn call line (braces nest, string
+ * literals with escapes are skipped so commas in material text do not
+ * count as argument separators). */
 function argCount(callLine) {
   const open = callLine.indexOf("(");
   const close = callLine.lastIndexOf(")");
@@ -159,8 +182,14 @@ function argCount(callLine) {
   if (!inner) return 0;
   let depth = 0;
   let count = 1;
-  for (const ch of inner) {
-    if (ch === "{" || ch === "(") depth += 1;
+  let inString = false;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (inString) {
+      if (ch === "\\") i += 1;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "(") depth += 1;
     else if (ch === "}" || ch === ")") depth -= 1;
     else if (ch === "," && depth === 0) count += 1;
   }
@@ -170,7 +199,15 @@ function argCount(callLine) {
 function structuralChecks(target, precision, code, variant = "") {
   const failures = [];
   const { fn, args } = EXPECTED_CALL[target];
-  const callLines = code.split(/\r?\n/).filter((l) => l.startsWith(`${fn}(`));
+  const allLines = code.split(/\r?\n/);
+  // Material objects capture the handle: `new obj_<n> = Create...(…);`
+  const callLines = allLines
+    .filter((l) => l.startsWith(`${fn}(`) || new RegExp(`^new obj_\\d+ = ${fn}\\(`).test(l))
+    .map((l) => l.replace(/^new obj_\d+ = /, ""));
+  const materialLines = allLines.filter((l) =>
+    new RegExp(`^${MATERIAL_FN[target].fn}\\(`).test(l));
+  const materialTextLines = allLines.filter((l) =>
+    new RegExp(`^${MATERIAL_TEXT_FN[target].fn}\\(`).test(l));
   if (callLines.length === 0) failures.push(`tidak ada panggilan ${fn}(...)`);
   for (const line of callLines) {
     const n = argCount(line);
@@ -189,18 +226,68 @@ function structuralChecks(target, precision, code, variant = "") {
   if (!/\/\/ Group:/.test(code)) failures.push("komentar grup (// Group:) tidak ada");
   if (!/scale preview-only|WARNING.*skala/.test(code)) failures.push("peringatan skala tidak ada");
   if (!/\/\/ SKIPPED/.test(code)) failures.push("catatan objek dilewati (// SKIPPED) tidak ada");
-  // P6-4 header: include section before the OnGameModeInit section, and
-  // material/collision stated as unsupported.
+  // P6-4/P7-2/P7-3 header: include section before the OnGameModeInit
+  // section; material + material-text stated as exported per target,
+  // collision not.
   const lines = code.split(/\r?\n/);
   const idx = (re) => lines.findIndex((l) => re.test(l));
   if (!(idx(/Bagian 1: include/) > -1 &&
         idx(/Bagian 1: include/) < idx(/^#include </) &&
         idx(/^#include </) < idx(/Bagian 2: panggilan objek/) &&
-        idx(/Bagian 2: panggilan objek/) < idx(new RegExp(`^${fn}\\(`)))) {
+        idx(/Bagian 2: panggilan objek/) <
+          idx(new RegExp(`^(new obj_\\d+ = )?${fn}\\(`)))) {
     failures.push("header dua bagian (Bagian 1 include / Bagian 2 OnGameModeInit) tidak berurutan");
   }
-  if (!/Material\/collision: belum didukung/.test(code)) {
-    failures.push("catatan material/collision belum didukung tidak ada di header");
+  if (!new RegExp(`Material: slot tekstur\\+warna diekspor sebagai ${MATERIAL_FN[target].fn}, slot teks sebagai ${MATERIAL_TEXT_FN[target].fn}`).test(code) ||
+      !/Collision toggle belum didukung/.test(code)) {
+    failures.push("catatan material+teks diekspor / collision belum didukung tidak ada di header");
+  }
+  // P7-2 material shape: right function/arg count, captured handle reused.
+  for (const line of materialLines) {
+    if (argCount(line) !== MATERIAL_FN[target].args) {
+      failures.push(`${MATERIAL_FN[target].fn} argumen ${argCount(line)}, diharapkan ${MATERIAL_FN[target].args}: ${line}`);
+    }
+    if (!/obj_\d+/.test(line)) failures.push(`baris material tanpa handle obj_<n>: ${line}`);
+  }
+  if (variant === "material") {
+    if (materialLines.length !== 3) {
+      failures.push(`varian material: ${materialLines.length} baris ${MATERIAL_FN[target].fn}, diharapkan 3 (tekstur/warna/alpha)`);
+    }
+    if (!allLines.some((l) => new RegExp(`^new obj_1 = ${fn}\\(`).test(l))) {
+      failures.push("varian material: handle capture `new obj_1 = ...` tidak ditemukan");
+    }
+  }
+  // P7-3 material-text shape: right function/arg count, handle reused,
+  // and the documented parameter order (streamer slot before text,
+  // built-in text before slot; player playerid leads).
+  for (const line of materialTextLines) {
+    if (argCount(line) !== MATERIAL_TEXT_FN[target].args) {
+      failures.push(`${MATERIAL_TEXT_FN[target].fn} argumen ${argCount(line)}, diharapkan ${MATERIAL_TEXT_FN[target].args}: ${line}`);
+    }
+    if (!/obj_\d+/.test(line)) failures.push(`baris material-text tanpa handle obj_<n>: ${line}`);
+    const orderOk =
+      target === "player"
+        ? /^SetPlayerObjectMaterialText\(0, obj_\d+, "/.test(line)
+        : target === "samp"
+          ? /^SetObjectMaterialText\(obj_\d+, "/.test(line)
+          : /^SetDynamicObjectMaterialText\(obj_\d+, \d+, "/.test(line);
+    if (!orderOk) {
+      failures.push(`urutan parameter material-text salah untuk ${target}: ${line}`);
+    }
+  }
+  if (variant === "material-text") {
+    if (materialTextLines.length !== 1) {
+      failures.push(`varian material-text: ${materialTextLines.length} baris ${MATERIAL_TEXT_FN[target].fn}, diharapkan 1`);
+    }
+    if (!allLines.some((l) => new RegExp(`^new obj_1 = ${fn}\\(`).test(l))) {
+      failures.push("varian material-text: handle capture `new obj_1 = ...` tidak ditemukan");
+    }
+    // The validation text exercises escaping: quote, backslash, newline,
+    // percent — all inside one string literal on one line.
+    if (!materialTextLines.some((l) => l.includes('\\"') && l.includes("\\\\") &&
+        l.includes("\\n") && l.includes("100%"))) {
+      failures.push("varian material-text: escaping teks validasi (quote/backslash/newline/persen) tidak ditemukan");
+    }
   }
   if (/NaN|Infinity|undefined/.test(code)) failures.push("literal tidak valid di output ekspor");
   // P6-4 variant expectations.
@@ -294,14 +381,38 @@ function fixtureExport(target, precision, variant = "") {
   return [
     "// GTA SA-MP Object Explorer — Mapping Studio",
     "// FIXTURE structural-only: bukan output aplikasi, bukan hasil kompilasi.",
-    "// Material/collision: belum didukung ekspor ini (fixture).",
+    `// Material: slot tekstur+warna diekspor sebagai ${MATERIAL_FN[target].fn}, slot teks sebagai ${MATERIAL_TEXT_FN[target].fn} (fixture). Collision toggle belum didukung ekspor ini.`,
     "// --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---",
     `#include <${include}>`,
     "// --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit ---",
     "",
     "// Group: fixture-group",
     `// ${objects[0].name}`,
-    call(objects[0]),
+    ...(variant === "material" || variant === "material-text"
+      ? [
+          `new obj_1 = ${call(objects[0])}`,
+          ...(target === "player"
+            ? [
+                `SetPlayerObjectMaterial(0, obj_1, 0, ${flags["model-id"]}, "validationtxd", "validationtexture", 0xFF112233);`,
+                `SetPlayerObjectMaterial(0, obj_1, 1, -1, "", "", 0x80FF0000);`,
+                `SetPlayerObjectMaterial(0, obj_1, 2, 0, "", "", 0);`,
+                'SetPlayerObjectMaterialText(0, obj_1, "Validasi \\"teks\\" 100% \\\\ baris\\nkedua", 3, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+              ]
+            : target === "samp"
+              ? [
+                  `${MATERIAL_FN[target].fn}(obj_1, 0, ${flags["model-id"]}, "validationtxd", "validationtexture", 0xFF112233);`,
+                  `${MATERIAL_FN[target].fn}(obj_1, 1, -1, "", "", 0x80FF0000);`,
+                  `${MATERIAL_FN[target].fn}(obj_1, 2, 0, "", "", 0);`,
+                  'SetObjectMaterialText(obj_1, "Validasi \\"teks\\" 100% \\\\ baris\\nkedua", 3, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+                ]
+              : [
+                  `${MATERIAL_FN[target].fn}(obj_1, 0, ${flags["model-id"]}, "validationtxd", "validationtexture", 0xFF112233);`,
+                  `${MATERIAL_FN[target].fn}(obj_1, 1, -1, "", "", 0x80FF0000);`,
+                  `${MATERIAL_FN[target].fn}(obj_1, 2, 0, "", "", 0);`,
+                  'SetDynamicObjectMaterialText(obj_1, 3, "Validasi \\"teks\\" 100% \\\\ baris\\nkedua", 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+                ]),
+        ]
+      : [call(objects[0])]),
     `// ${objects[1].name} [scale preview-only]`,
     call(objects[1]),
     "",
@@ -477,6 +588,18 @@ await runMain("validate-pawn-compile", async () => {
         await d.loadTemplate(${JSON.stringify(flags.entry)});
         d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: -90 });
         d.transform(b, { x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270, sx: 1.5 });
+        if (typeof d.setMaterials !== "function") {
+          throw new Error("debug hook setMaterials tidak ada — build aplikasi belum P7-2/P7-3");
+        }
+        const materialOk = d.setMaterials(a, [
+          { slot: 0, modelId: ${flags["model-id"]}, txdName: "validationtxd", textureName: "validationtexture", colorARGB: 0xFF112233 },
+          { slot: 1, modelId: -1, txdName: "", textureName: "", colorARGB: 0x80FF0000 },
+          { slot: 2, modelId: 0, txdName: "", textureName: "", colorARGB: 0 },
+          { slot: 3, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+            text: 'Validasi "teks" 100% \\ baris\nkedua', materialSize: 90, fontFace: "Arial",
+            fontSize: 24, bold: true, fontColorARGB: 0xFFFFFFFF, backColorARGB: 0, textAlignment: 0 },
+        ]);
+        if (!materialOk) throw new Error("setMaterials objek uji ditolak");
         if (typeof d.groupSelected === "function") {
           d.select([a, b]);
           d.groupSelected();
@@ -486,7 +609,8 @@ await runMain("validate-pawn-compile", async () => {
       if (setup.items.length !== 3) throw new Error(`setup scene uji gagal: ${JSON.stringify(setup)}`);
       provenance =
         "kode ekspor nyata dari debug hook exportPawn lewat CDP " +
-        "(scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati)";
+        "(scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati, " +
+        "objek a bermaterial 4 slot tekstur/warna/alpha/teks P7-2/P7-3)";
       for (const plan of EXPORT_PLAN) {
         const result = await cdp.eval(
           `window.__objectExplorerStudio.exportPawn(${JSON.stringify(plan.target)}, "all", ` +

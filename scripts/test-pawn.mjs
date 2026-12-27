@@ -5,11 +5,18 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { transformSync } from "esbuild";
+import { buildSync } from "esbuild";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(resolve(__dirname, "../src/studio/pawn.ts"), "utf8");
-const js = transformSync(source, { loader: "ts", format: "esm", target: "es2022" }).code;
+// Bundle (not single-file transform): pawn.ts imports the pure material
+// helpers from ./material since P7-2.
+const js = buildSync({
+  entryPoints: [resolve(__dirname, "../src/studio/pawn.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  target: "es2022",
+}).outputFiles[0].text;
 const mod = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`);
 const { exportPawn, formatPawnNumber, generatePawnCall, normalizePawnRotation } = mod;
 
@@ -508,8 +515,10 @@ const callLines = (code) =>
       idx(/Bagian 2: panggilan objek/) < idx(/^CreateDynamicObjectEx\(/),
     res.code.slice(0, 600),
   );
-  check("header states material/collision unsupported",
-    /Material\/collision: belum didukung/.test(res.code) && /SetDynamicObjectMaterial/.test(res.code));
+  check("header states material+text exported per target, collision not",
+    /Material: slot tekstur\+warna diekspor sebagai SetDynamicObjectMaterial, slot teks sebagai SetDynamicObjectMaterialText/.test(res.code) &&
+      /Collision toggle belum didukung/.test(res.code) &&
+      !/Material-text dan collision/.test(res.code));
   check("header states Ex arrays are singleton / params global",
     /array Ex selalu satu elemen/.test(res.code) && /bersifat global/.test(res.code));
   check("include appears exactly once",
@@ -617,8 +626,10 @@ const callLines = (code) =>
       !/Create(Object|PlayerObject|DynamicObject)\(\$\{/.test(viewerSource) &&
       !viewerSource.includes("300.0, 300.0"));
   const studioSource = readFileSync(resolve(__dirname, "../src/views/studio.ts"), "utf8");
-  check("studio dialog states material/collision unsupported",
-    /Material\/collision belum didukung/.test(studioSource));
+  check("studio dialog states material+text exported, collision not",
+    /Material tekstur\+warna dan teks diekspor/.test(studioSource) &&
+      /collision belum didukung/.test(studioSource) &&
+      !/material-text\/collision belum didukung/.test(studioSource));
 }
 
 // --------------------------------------------- P6-4: no invalid literals
@@ -635,6 +646,261 @@ const callLines = (code) =>
   ];
   check("no NaN/Infinity/undefined literal in any export output",
     scenarios.every((r) => !/NaN|Infinity|undefined/.test(r.code)));
+}
+
+
+// --------------------------------------------- P7-2: material texture+color
+{
+  const mat = (slot, modelId, txdName, textureName, colorARGB) =>
+    ({ slot, modelId, txdName, textureName, colorARGB });
+  const withMat = {
+    ...base,
+    materials: [
+      mat(2, 19379, "mattextures", "wallbrick", 0xff112233),
+      mat(0, -1, "", "", 0x80ff0000),
+      mat(1, 0, "", "", 0),
+    ],
+  };
+  const plain = { ...base, instanceId: "plain", instanceName: "Plain" };
+
+  // Per-target function + parameter order (audit §5.1), slots sorted,
+  // handle captured only for the material object, numbering sequential.
+  const expectedMaterialLines = {
+    samp: [
+      "SetObjectMaterial(obj_1, 0, -1, \"\", \"\", 0x80FF0000);",
+      "SetObjectMaterial(obj_1, 1, 0, \"\", \"\", 0);",
+      "SetObjectMaterial(obj_1, 2, 19379, \"mattextures\", \"wallbrick\", 0xFF112233);",
+    ],
+    player: [
+      "SetPlayerObjectMaterial(0, obj_1, 0, -1, \"\", \"\", 0x80FF0000);",
+      "SetPlayerObjectMaterial(0, obj_1, 1, 0, \"\", \"\", 0);",
+      "SetPlayerObjectMaterial(0, obj_1, 2, 19379, \"mattextures\", \"wallbrick\", 0xFF112233);",
+    ],
+    streamer: [
+      "SetDynamicObjectMaterial(obj_1, 0, -1, \"\", \"\", 0x80FF0000);",
+      "SetDynamicObjectMaterial(obj_1, 1, 0, \"\", \"\", 0);",
+      "SetDynamicObjectMaterial(obj_1, 2, 19379, \"mattextures\", \"wallbrick\", 0xFF112233);",
+    ],
+    "streamer-ex": [
+      "SetDynamicObjectMaterial(obj_1, 0, -1, \"\", \"\", 0x80FF0000);",
+      "SetDynamicObjectMaterial(obj_1, 1, 0, \"\", \"\", 0);",
+      "SetDynamicObjectMaterial(obj_1, 2, 19379, \"mattextures\", \"wallbrick\", 0xFF112233);",
+    ],
+  };
+  for (const target of ["samp", "player", "streamer", "streamer-ex"]) {
+    const res = exportPawn([plain, withMat, { ...withMat, instanceId: "m2", instanceName: "Second" }],
+      { target, precision: 3, comments: false, groupComments: false });
+    const lines = res.code.split(/\r?\n/);
+    const materialLines = lines.filter((l) => /^Set(Player)?(Dynamic)?ObjectMaterial\(/.test(l));
+    check(`material lines exact + slot order (${target})`,
+      JSON.stringify(materialLines.slice(0, 3)) === JSON.stringify(expectedMaterialLines[target]),
+      JSON.stringify(materialLines.slice(0, 3)));
+    check(`second material object gets obj_2 (${target})`,
+      materialLines.length === 6 && materialLines[3].includes("obj_2"));
+    check(`handle capture only on material objects (${target})`,
+      lines.filter((l) => /^new obj_\d+ = Create/.test(l)).length === 2 &&
+        lines.some((l) => /^Create/.test(l)));
+    check(`material header names target function (${target})`,
+      res.code.includes("diekspor sebagai " +
+        (target === "samp" ? "SetObjectMaterial" : target === "player" ? "SetPlayerObjectMaterial" : "SetDynamicObjectMaterial")) &&
+        res.code.includes("slot teks sebagai " +
+          (target === "samp" ? "SetObjectMaterialText" : target === "player" ? "SetPlayerObjectMaterialText" : "SetDynamicObjectMaterialText")));
+  }
+
+  // Player variable mode: playerid leads both create and material calls.
+  const playerVar = exportPawn([withMat],
+    { target: "player", precision: 3, comments: false, groupComments: false, playerIdMode: "variable" });
+  check("player variable mode material order",
+    playerVar.code.includes("new obj_1 = CreatePlayerObject(playerid, 325,") &&
+      playerVar.code.includes("SetPlayerObjectMaterial(playerid, obj_1, 0, -1,"));
+
+  // Escaping: quote/backslash in names cannot break the Pawn string.
+  const escaped = exportPawn(
+    [{ ...base, materials: [mat(0, 100, 'tx"d\\x', 'te"x', 0xffffffff)] }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("pawn string escaping for txd/texture",
+    escaped.code.includes('SetObjectMaterial(obj_1, 0, 100, "tx\\"d\\\\x", "te\\"x", 0xFFFFFFFF);'),
+    escaped.code.split(/\r?\n/).find((l) => l.startsWith("SetObjectMaterial")));
+
+  // Invalid material data: object exported, material lines withheld,
+  // warning recorded (never emitted, never silently dropped).
+  const invalidCases = [
+    ["duplicate slot", [mat(0, 100, "a", "b", 0), mat(0, 101, "a", "c", 0)]],
+    ["slot 16", [mat(16, 100, "a", "b", 0)]],
+    ["slot -1", [mat(-1, 100, "a", "b", 0)]],
+    ["modelId -2", [mat(0, -2, "", "", 0)]],
+    ["empty txd for source model", [mat(0, 100, "", "b", 0)]],
+    ["empty texture for source model", [mat(0, 100, "a", "  ", 0)]],
+    ["color above ARGB", [mat(0, -1, "", "", 0x100000000)]],
+    ["color negative", [mat(0, -1, "", "", -1)]],
+    ["color non-integer", [mat(0, -1, "", "", 1.5)]],
+  ];
+  for (const [name, materials] of invalidCases) {
+    const res = exportPawn([{ ...base, materials }],
+      { target: "streamer", precision: 3, comments: false, groupComments: false });
+    check(`invalid material withheld + warned (${name})`,
+      res.exported === 1 && !res.code.includes("SetDynamicObjectMaterial(") &&
+        !res.code.includes("new obj_") &&
+        res.warnings.some((w) => /material tidak diekspor/.test(w)),
+      JSON.stringify(res.warnings));
+  }
+
+  // Empty/absent materials: no handle, no material lines.
+  for (const materials of [undefined, []]) {
+    const res = exportPawn([{ ...base, materials }],
+      { target: "samp", precision: 3, comments: false, groupComments: false });
+    check(`no material => plain call (materials=${JSON.stringify(materials)})`,
+      !res.code.includes("new obj_") && !/SetObjectMaterial\(obj_/.test(res.code));
+  }
+
+  // Byte-identical proof vs the pre-P7-2 exporter: the same two-object
+  // scene without materials produces identical call lines on every target,
+  // and the full streamer output differs only in the one header line that
+  // P7-2 intentionally rewrote (material is now supported).
+  const baselineItems = [
+    base,
+    { ...base, instanceId: "b", instanceName: "Bat", modelId: 336, modelName: "bat", x: 0, y: 0, z: 0, rz: 0, sx: 1.5 },
+  ];
+  const baselineCalls = {
+    "samp": [
+        "CreateObject(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000);",
+        "CreateObject(336, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000);"
+    ],
+    "player": [
+        "CreatePlayerObject(0, 325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000);",
+        "CreatePlayerObject(0, 336, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000);"
+    ],
+    "streamer": [
+        "CreateDynamicObject(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000, -1, -1, -1, 300.000, 0.000);",
+        "CreateDynamicObject(336, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);"
+    ],
+    "streamer-ex": [
+        "CreateDynamicObjectEx(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000, 300.000, 0.000, {-1}, {-1}, {-1}, {-1}, 0);",
+        "CreateDynamicObjectEx(336, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 300.000, 0.000, {-1}, {-1}, {-1}, {-1}, 0);"
+    ]
+};
+  for (const target of ["samp", "player", "streamer", "streamer-ex"]) {
+    const res = exportPawn(baselineItems,
+      { target, precision: 3, comments: true, groupComments: true, sceneName: "Dermaga" });
+    check(`no-material call lines byte-identical to pre-P7-2 (${target})`,
+      JSON.stringify(callLines(res.code)) === JSON.stringify(baselineCalls[target]),
+      JSON.stringify(callLines(res.code)));
+  }
+  const streamerFull = exportPawn(baselineItems,
+    { target: "streamer", precision: 3, comments: true, groupComments: true, sceneName: "Dermaga" });
+  check("no-material full output identical except rewritten material header line (P7-2/P7-3)",
+    streamerFull.code === "// GTA SA-MP Object Explorer \u2014 Mapping Studio\r\n// Scene: Dermaga\r\n// Target: CreateDynamicObject (streamer) (streamer)\r\n// Objects: exported 2, skipped 0, warnings 1\r\n// Material: slot tekstur+warna diekspor sebagai SetDynamicObjectMaterial, slot teks sebagai SetDynamicObjectMaterialText (objek bermaterial menangkap handle obj_<n>; modelId sumber 0 = alpha, -1 = warna saja, warna ARGB, 0 = warna lama; teks maks 2048, fontSize maks 255). Collision toggle belum didukung ekspor ini.\r\n// Catatan streamer: world/interior/player/area/priority bersifat global untuk semua objek ekspor ini.\r\n// --- Bagian 1: include \u2014 taruh di atas file gamemode, di luar fungsi apa pun ---\r\n#include <streamer>\r\n// --- Bagian 2: panggilan objek \u2014 tempel di dalam OnGameModeInit (atau callback init lain), JANGAN tempel #include di atas ke dalam fungsi ---\r\n\r\n// Group: gate\r\n// Flower A \u2014 flowera\r\nCreateDynamicObject(325, 1234.500, -678.250, 12.750, 0.000, 0.000, 90.000, -1, -1, -1, 300.000, 0.000);\r\n// Bat \u2014 bat [scale preview-only]\r\nCreateDynamicObject(336, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);\r\n\r\n// --- Catatan export (0 dilewati, 1 peringatan) ---\r\n// WARNING [Bat] skala (1.500, 1.000, 1.000) tidak didukung CreateDynamicObject (streamer) \u2014 diekspor tanpa skala\r\n",
+    streamerFull.code);
+}
+
+// --------------------------------------------- P7-3: material-text
+{
+  const txt = (slot, patch = {}) => ({
+    slot, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+    text: "Halo EVOSTATE", materialSize: 90, fontFace: "Arial", fontSize: 24,
+    bold: true, fontColorARGB: 0xffffffff, backColorARGB: 0, textAlignment: 0,
+    ...patch,
+  });
+  const mat = (slot, modelId, txdName, textureName, colorARGB) =>
+    ({ slot, modelId, txdName, textureName, colorARGB });
+  // Mixed kinds, unsorted input: slot order wins, one handle.
+  const withText = {
+    ...base,
+    materials: [
+      txt(2, { text: "Baris 2", materialSize: 140, fontFace: "Verdana", fontSize: 255,
+        bold: false, fontColorARGB: 0xff112233, backColorARGB: 0x80000000, textAlignment: 1 }),
+      mat(0, -1, "", "", 0x80ff0000),
+      txt(1),
+    ],
+  };
+  const plain = { ...base, instanceId: "plain2", instanceName: "Plain2" };
+  // Exact lines per target: samp/player text BEFORE slot, streamer slot
+  // BEFORE text (audit §5.1); player playerid leads.
+  const expectedTextLines = {
+    samp: [
+      'SetObjectMaterialText(obj_1, "Halo EVOSTATE", 1, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+      'SetObjectMaterialText(obj_1, "Baris 2", 2, 140, "Verdana", 255, 0, 0xFF112233, 0x80000000, 1); // OBJECT_MATERIAL_SIZE_512x512',
+    ],
+    player: [
+      'SetPlayerObjectMaterialText(0, obj_1, "Halo EVOSTATE", 1, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+      'SetPlayerObjectMaterialText(0, obj_1, "Baris 2", 2, 140, "Verdana", 255, 0, 0xFF112233, 0x80000000, 1); // OBJECT_MATERIAL_SIZE_512x512',
+    ],
+    streamer: [
+      'SetDynamicObjectMaterialText(obj_1, 1, "Halo EVOSTATE", 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+      'SetDynamicObjectMaterialText(obj_1, 2, "Baris 2", 140, "Verdana", 255, 0, 0xFF112233, 0x80000000, 1); // OBJECT_MATERIAL_SIZE_512x512',
+    ],
+    "streamer-ex": [
+      'SetDynamicObjectMaterialText(obj_1, 1, "Halo EVOSTATE", 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128',
+      'SetDynamicObjectMaterialText(obj_1, 2, "Baris 2", 140, "Verdana", 255, 0, 0xFF112233, 0x80000000, 1); // OBJECT_MATERIAL_SIZE_512x512',
+    ],
+  };
+  for (const target of ["samp", "player", "streamer", "streamer-ex"]) {
+    const res = exportPawn([plain, withText],
+      { target, precision: 3, comments: false, groupComments: false });
+    const lines = res.code.split(/\r?\n/);
+    const textLines = lines.filter((l) => /^Set(Player)?(Dynamic)?ObjectMaterialText\(/.test(l));
+    check(`material-text lines exact + param order (${target})`,
+      JSON.stringify(textLines) === JSON.stringify(expectedTextLines[target]),
+      JSON.stringify(textLines));
+    check(`mixed kinds share one handle, slot order (${target})`,
+      lines.filter((l) => /^new obj_\d+ = Create/.test(l)).length === 1 &&
+        lines.findIndex((l) => /ObjectMaterial\(/.test(l) && !/MaterialText/.test(l)) <
+          lines.findIndex((l) => /ObjectMaterialText\(/.test(l)));
+    check(`texture slot not regressed beside text (${target})`,
+      lines.some((l) => /ObjectMaterial\((0, )?obj_1, 0, -1, "", "", 0x80FF0000\);/.test(l)));
+  }
+  // Player variable mode leads create + material-text.
+  const playerVar = exportPawn([withText],
+    { target: "player", precision: 3, comments: false, groupComments: false, playerIdMode: "variable" });
+  check("player variable mode material-text order",
+    playerVar.code.includes('SetPlayerObjectMaterialText(playerid, obj_1, "Halo EVOSTATE", 1,'));
+  // Escaping: quote, backslash, newline, CR, tab escaped; percent literal.
+  const escaped = exportPawn(
+    [{ ...base, materials: [txt(0, { text: 'a"b\\c\nd\re\tf 100% %s', fontFace: 'Ar"ial' })] }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("pawn escaping text/font (quote/backslash/newline/CR/tab, % literal)",
+    escaped.code.includes(
+      'SetObjectMaterialText(obj_1, "a\\"b\\\\c\\nd\\re\\tf 100% %s", 0, 90, "Ar\\"ial", 24, 1, 0xFFFFFFFF, 0, 0);'),
+    escaped.code.split(/\r?\n/).find((l) => l.startsWith("SetObjectMaterialText")));
+  // Non-ASCII: exported raw UTF-8 + recorded warning, not silently mangled.
+  const nonAscii = exportPawn(
+    [{ ...base, materials: [txt(0, { text: "Kafé — buka" })] }],
+    { target: "streamer", precision: 3, comments: false, groupComments: false });
+  check("non-ASCII text exported raw + warning recorded",
+    nonAscii.code.includes('"Kafé — buka"') &&
+      nonAscii.warnings.some((w) => /non-ASCII/.test(w) && /UTF-8/.test(w)),
+    JSON.stringify(nonAscii.warnings));
+  // Boundaries exported; over-limit withheld + warned, never truncated.
+  const atLimit = exportPawn(
+    [{ ...base, materials: [txt(0, { text: "a".repeat(2048), fontSize: 255 })] }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("text 2048 + fontSize 255 exported in full",
+    atLimit.code.includes(`"${"a".repeat(2048)}"`) && atLimit.warnings.length === 0);
+  const invalidText = [
+    ["text 2049", txt(0, { text: "a".repeat(2049) }), /2049 karakter/],
+    ["text 2050 bytes", txt(0, { text: "é".repeat(1025) }), /2050 byte/],
+    ["fontSize 256", txt(0, { fontSize: 256 }), /fontSize/],
+    ["materialSize 91", txt(0, { materialSize: 91 }), /materialSize/],
+    ["alignment 3", txt(0, { textAlignment: 3 }), /textAlignment/],
+    ["empty font", txt(0, { fontFace: " " }), /fontFace/],
+    ["duplicate across kinds", null, /duplikat/],
+  ];
+  for (const [name, slot, reason] of invalidText) {
+    const materials = slot ? [slot] : [mat(0, -1, "", "", 0), txt(0)];
+    const res = exportPawn([{ ...base, materials }],
+      { target: "streamer", precision: 3, comments: false, groupComments: false });
+    check(`invalid text withheld + warned (${name})`,
+      res.exported === 1 && !res.code.includes("SetDynamicObjectMaterialText(") &&
+        !res.code.includes("new obj_") &&
+        res.warnings.some((w) => /material tidak diekspor/.test(w) && reason.test(w)),
+      JSON.stringify(res.warnings));
+  }
+  // Defaults: a bare text slot exports documented defaults explicitly.
+  const bare = exportPawn(
+    [{ ...base, materials: [{ slot: 5, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0, text: "X" }] }],
+    { target: "samp", precision: 3, comments: false, groupComments: false });
+  check("bare text slot exports documented defaults",
+    bare.code.includes('SetObjectMaterialText(obj_1, "X", 5, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0);'));
 }
 
 if (failures.length > 0) {

@@ -4,7 +4,10 @@
 // in GTA/SA-MP space (X/Y/Z + rx/ry/rz degrees, ZXY order + preview scale).
 // Three.js visuals are derived from it through src/lib/coords.ts.
 
-import type { SceneObjectRow } from "../lib/types";
+import type { MaterialSlot, SceneObjectRow } from "../lib/types";
+import { cloneMaterials } from "./material";
+
+export type { MaterialSlot };
 
 export interface SceneItem {
   instanceId: string;
@@ -23,6 +26,8 @@ export interface SceneItem {
   sz: number;
   visible: boolean;
   group: string;
+  /** Material slots texture+color (P7-2) / text (P7-3), unique slot 0-15, sorted. */
+  materials: MaterialSlot[];
 }
 
 export type TransformValues = Pick<
@@ -84,7 +89,9 @@ export function applyTransform(item: SceneItem, t: TransformValues): void {
 }
 
 export function cloneItem(item: SceneItem, id: string, name: string): SceneItem {
-  return { ...item, instanceId: id, instanceName: name };
+  // Materials are deep-copied: a clone must never share slot objects with
+  // the original (editing one would silently edit the other).
+  return { ...item, instanceId: id, instanceName: name, materials: cloneMaterials(item.materials) };
 }
 
 export function itemFromRow(row: SceneObjectRow): SceneItem {
@@ -105,6 +112,8 @@ export function itemFromRow(row: SceneObjectRow): SceneItem {
     sz: row.sz,
     visible: row.visible,
     group: row.groupName ?? "",
+    // Scenes saved before P7-2 have no materials field: load as none.
+    materials: cloneMaterials(row.materials),
   };
 }
 
@@ -126,6 +135,7 @@ export function rowFromItem(item: SceneItem): SceneObjectRow {
     sz: item.sz,
     visible: item.visible,
     groupName: item.group,
+    materials: cloneMaterials(item.materials),
   };
 }
 

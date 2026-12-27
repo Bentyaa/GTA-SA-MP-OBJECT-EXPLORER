@@ -208,6 +208,11 @@ export function textureThumbnail(txdEntry: string, rasterName: string): Promise<
   return call<string>("texture_thumbnail", { txdEntry, rasterName });
 }
 
+/** P7-4: full-resolution TXD raster PNG data URI ("" = raster absent). */
+export function textureImage(txdEntry: string, rasterName: string): Promise<string> {
+  return call<string>("texture_image", { txdEntry, rasterName });
+}
+
 export function textureBrowser(
   txdEntry: string,
   query: string,

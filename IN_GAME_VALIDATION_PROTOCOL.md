@@ -166,13 +166,13 @@ hasil yang sah (mis. model terlalu simetris untuk orientasi).
    sebagian terhadap landasan — itu catatan penempatan/model, bukan
    otomatis kegagalan ekspor.
 5. **Streaming menjauh/mendekat** (terutama lane streamer):
-   - Dari spawn, objek jauh streamer (#7, x=2050, y=-2280) **tidak**
+   - Dari spawn, objek jauh streamer (#7, x=1950, y=-2573) **tidak**
      terlihat/ter-stream (jarak > stream distance 300).
    - `/far`: objek jauh streamer muncul sesudah teleport mendekat.
    - `/near`: kembali ke spawn; objek jauh hilang lagi.
    - Bandingkan lane samp: objek global samp tidak memakai stream
      distance streamer; catat apa yang terlihat dari spawn ke arah
-     x=2050 (draw distance default game berlaku).
+     x=1950 (draw distance default game berlaku).
    - Lane player: objek hanya untuk player yang connect (Bent);
      tidak ada player kedua di protokol ini, jadi visibilitas
      antar-player **belum teruji** dan dicatat begitu.
@@ -229,3 +229,83 @@ scene + sesi) dan, untuk otomasi server-side,
   teruji** sampai protokol diulang dengan prasyarat/model yang cukup.
 - Hasil server-side otomatis dan visual manual dilaporkan terpisah;
   yang satu tidak menaikkan label yang lain.
+
+## 6. Lane visual material (P7-2/P7-3/P7-4)
+
+Perluasan protokol untuk material tekstur+warna, material-text, dan
+preview viewport. Bukti tetap screenshot + catatan Bent; otomasi
+(`scripts/validate-material.mjs`) membuktikan preview Studio
+(status per slot + screenshot CDP), kompilasi pawncc, dan penerimaan
+server salinan — itu **bukan** bukti material tampil di game.
+
+### Persiapan
+
+```powershell
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222'
+# jalankan aplikasi Tauri branch phase7-planning, scene sekali pakai terbuka, lalu:
+npm run validate:material
+npm run validate:material -- --prepare-visual
+```
+
+Perintah pertama: preview Studio (scene material 6 objek, screenshot
+`validation/material-preview-studio.png`, undo/redo, scale 1000 plain),
+kompilasi ekspor keempat target dengan pawncc
+`D:\Projects\GM_MAPPING\pawno\pawncc.exe`, runtime server salinan
+`%TEMP%\gtoe-material-<pid>` dari sumber `D:\Projects\GM_MAPPING`
+(bind 127.0.0.1, announce 0, port 7912). Getter material dibaca balik
+hanya bila deklarasinya ada di include Bent (di-probe script); tanpa
+getter statusnya observasi, bukan lulus. Perintah kedua menyiapkan
+lane visual di server salinan dan menunggu Enter; connect client ke
+`127.0.0.1:7912`. **PERINGATAN:** mode CDP membersihkan scene Studio
+yang terbuka (tidak disimpan).
+
+### Scene material per lane (6 objek, jarak 10 m dari base)
+
+Lane sama seperti §2: samp base y+0, streamer y+20, player y+40
+(streamer-ex berbagi lane streamer; bukti visual ex tidak terpisah).
+Model default `bar_gatebar01.dff` / 966. Objek per lane dari x=1500:
+
+| # | x lane samp | Material | Tujuan cek |
+|---|---|---|---|
+| 1 | 1500 | — | acuan polos |
+| 2 | 1510 | slot 0 tekstur (TXD `cj_barr_set_1`, nama tekstur dari provenance template aplikasi) | tekstur pengganti tampil, orientasi UV tidak terbalik |
+| 3 | 1520 | slot 0 warna saja merah `0xFFFF0000` (modelId -1) | tint merah di atas tekstur asli |
+| 4 | 1530 | slot 0 alpha (modelId 0) | transparan/tidak terlihat, collision tetap terasa bila ditabrak |
+| 5 | 1540 | slot 0 teks `EVOSTATE P7-4` 256×128 font 48 tengah latar hitam | teks terbaca, tidak terbalik/cermin |
+| 6 | 1550 | 4 slot: tekstur+tint, warna alpha `0x80FF0000`, alpha, teks escaping | gabungan slot; bandingkan dengan preview Studio |
+
+Viewpoint: `/m1` lane samp, `/m2` lane streamer, `/m3` lane player,
+`/pos` posisi. Objek player dibuat di `OnPlayerConnect` (literal
+playerid ekspor + baris material diadaptasi ke variabel, terhitung di
+manifest `validation/material-visual-scene.json`).
+
+### Checklist per lane (lulus / gagal / tidak bisa dinilai + screenshot)
+
+1. **Acuan vs tekstur** — objek #2 teksturnya berbeda dari #1 sesuai
+   nama tekstur di manifest; tidak putih/hitam/acak, tidak terbalik
+   vertikal. Screenshot dekat #1+#2.
+2. **Warna** — #3 merah jelas; catat bila vertex lighting hilang
+   (perilaku game yang dinyatakan audit).
+3. **Alpha** — #4 tidak terlihat dari `/m1`; jalan menabrak posisinya:
+   collision terasa atau tidak, catat apa adanya.
+4. **Teks** — #5 terbaca `EVOSTATE P7-4`, orientasi benar, latar
+   hitam; #6 teks dua baris dengan quote/persen/backslash tampil
+   sesuai ekspor. Screenshot dekat.
+5. **Konsistensi preview** — bandingkan screenshot Studio
+   (`material-preview-studio.png`) dengan lane samp: slot yang sama
+   harus mengenai bagian mesh yang sama. Bila pemetaan slot di game
+   berbeda dari preview (terutama model multi-geometry), catat slot
+   dan bagian mesh persisnya — itu temuan pemetaan, bukan kegagalan
+   ekspor. Basis pemetaan preview ada di
+   `validation/material-validation.json` (`preview.statuses`).
+6. **Stabilitas client** — tidak crash saat connect/teleport
+   `/m1`→`/m2`→`/m3`/disconnect.
+
+Screenshot ke `validation/in-game/` dengan nama
+`<YYYY-MM-DD>-material-<lane>-<cek>.png`, minimal per lane:
+`tekstur`, `warna-alpha`, `teks`. Catatan hasil mengikuti format §4
+ditambah: nama tekstur/TXD dari manifest, getter ditemukan/tidak di
+laporan `material-validation.json`, dan perbandingan preview vs
+in-game per slot. Kirim balik bersama
+`validation/material-validation.json` dan
+`validation/material-visual-scene.json`.

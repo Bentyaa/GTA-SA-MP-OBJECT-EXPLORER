@@ -569,6 +569,40 @@ export interface SceneSummary {
 }
 
 /**
+ * One material slot on a scene object (Phase 7 P7-2 texture+color,
+ * P7-3 text). Mirrors `MaterialSlotRow` in src-tauri/src/scenes.rs.
+ * `slot` is materialindex 0-15, unique per object across both kinds.
+ *
+ * kind "texture" (absent in pre-P7-3 payloads = texture): `modelId` is
+ * the texture-source model (0 = alpha/transparent, -1 = color only,
+ * texture names unused), `colorARGB` is an unsigned 32-bit ARGB value
+ * (0 = keep the existing material color).
+ *
+ * kind "text": `text` (<= 2048 chars and <= 2048 UTF-8 bytes),
+ * `materialSize` (an OBJECT_MATERIAL_SIZE_* value), `fontFace`,
+ * `fontSize` (0-255), `bold`, `fontColorARGB`/`backColorARGB` (ARGB),
+ * `textAlignment` (0 left / 1 center / 2 right). Texture fields are
+ * unused for text slots. Missing text fields take the documented
+ * SetObjectMaterialText defaults (see src/studio/material.ts).
+ */
+export interface MaterialSlot {
+  slot: number;
+  kind?: "texture" | "text";
+  modelId: number;
+  txdName: string;
+  textureName: string;
+  colorARGB: number;
+  text?: string;
+  materialSize?: number;
+  fontFace?: string;
+  fontSize?: number;
+  bold?: boolean;
+  fontColorARGB?: number;
+  backColorARGB?: number;
+  textAlignment?: number;
+}
+
+/**
  * One placed object in a saved scene. Transform is stored in GTA/SA-MP space:
  * position X/Y/Z + rotation rx/ry/rz in degrees (intrinsic ZXY) + preview scale.
  */
@@ -589,6 +623,11 @@ export interface SceneObjectRow {
   sz: number;
   visible: boolean;
   groupName: string;
+  /**
+   * Material slots (P7-2). Optional so payloads/scenes from before the
+   * feature (no materials field at all) still load as "no material".
+   */
+  materials?: MaterialSlot[];
 }
 
 export interface SceneDetail extends SceneSummary {

@@ -34,3 +34,5 @@ mod tests_glb;
 mod tests_glb_corpus;
 #[cfg(test)]
 mod tests_p7_1b;
+#[cfg(test)]
+mod tests_p7_4;

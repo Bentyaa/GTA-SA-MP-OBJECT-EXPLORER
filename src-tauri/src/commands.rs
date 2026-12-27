@@ -627,6 +627,17 @@ pub fn texture_thumbnail(
 }
 
 #[tauri::command]
+pub fn texture_image(
+    state: DbState<'_>,
+    txd_entry: String,
+    raster_name: String,
+) -> AppResult<String> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    explorer::texture_image(&conn, &txd_entry, &raster_name)
+}
+
+#[tauri::command]
 pub fn texture_browser(
     state: DbState<'_>,
     txd_entry: String,
