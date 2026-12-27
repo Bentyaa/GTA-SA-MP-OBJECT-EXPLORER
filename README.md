@@ -7,7 +7,7 @@
 **Aplikasi desktop lokal untuk menjelajahi aset GTA San Andreas, memeriksa model 3D dan collision,
 membuat scene mapping, dan mengekspor kode Pawn untuk SA-MP / open.mp.**
 
-![Status](https://img.shields.io/badge/status-Phase%207%20in%20progress-yellow)
+![Status](https://img.shields.io/badge/status-Phase%208%20in%20progress-yellow)
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
 ![Rust](https://img.shields.io/badge/Rust-stable-orange)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db)
@@ -56,11 +56,11 @@ Tidak ada aset GTA yang disertakan di repository ini, dan aplikasi tidak mengund
 runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 
 > [!NOTE]
-> Phase 1–6 sudah selesai, divalidasi di Windows, dan di-merge ke `main`.
-> Phase 7 berjalan di branch `phase7-planning` (belum di-merge): P7-1 sampai P7-4
-> sudah terimplementasi dan tervalidasi di Windows, termasuk visual material yang
-> dinyatakan cocok; P7-5 (open.mp) belum terbukti dan P7-6 masih berjalan —
-> lihat [Roadmap](#roadmap) dan [Known Limitations](#known-limitations).
+> Phase 1–7 sudah selesai, divalidasi di Windows, dan di-merge ke `main`
+> (merge Phase 7: `978a847`). Phase 8 berjalan di branch `phase8`: audit dan
+> rencana selesai, P0-1 perlindungan overwrite ekspor selesai dan tervalidasi
+> di Windows; item berikutnya masih rencana — lihat [Roadmap](#roadmap) dan
+> [Known Limitations](#known-limitations).
 
 ---
 
@@ -166,6 +166,10 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 - Presisi desimal dapat dipilih; skala hanya untuk preview karena Pawn tidak memiliki parameter
   skala objek, dan exporter memberi peringatan bila skala bukan 1. Target player di
   Studio menulis `playerid` sebagai literal sesuai field ekspor.
+- **Perlindungan overwrite (Phase 8 P0-1):** ekspor `.pwn` dan
+  `resolver-report.json` ke nama yang sudah ada memunculkan dialog
+  **Timpa / Simpan dengan nama baru / Batal**; file lama tidak diubah sebelum
+  konfirmasi eksplisit, dan Batal tidak mengubah apa pun.
 
 ---
 
@@ -180,13 +184,15 @@ runtime. Semua data hasil pemindaian tersimpan lokal di mesin pengguna.
 | Phase 4 | Mapping Studio | ✅ Complete |
 | Phase 5 | Advanced Mapping & Asset Completion | ✅ Complete — Windows validated, merged |
 | Phase 6 | Asset Intelligence & Mapping Compatibility | ✅ Complete — Windows validated, merged |
-| Phase 7 | Index Correctness, Material & Guards | 🚧 In progress di branch `phase7-planning` — P7-1 s.d. P7-4 Windows validated; P7-5 open.mp belum terbukti; P7-6 berjalan |
+| Phase 7 | Index Correctness, Material & Guards | ✅ Complete — Windows validated, merged ke `main` (`978a847`); P7-5 open.mp tetap belum terbukti |
+| Phase 8 | Post-Phase 7 Audit & Development | 🚧 In progress di branch `phase8` — audit/rencana selesai, P0-1 overwrite protection Windows validated; sisanya rencana |
 
 Angka validasi dapat dilihat di [Validation Results](#validation-results), dan rincian
 lengkapnya di [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md),
-[`PHASE_6_REPORT.md`](PHASE_6_REPORT.md), dan laporan P7-1 s.d. P7-4
-(`PHASE_7_P7_*_REPORT.md`). Rencana Phase 7 ada di
-[`PHASE_7_PLAN.md`](PHASE_7_PLAN.md).
+[`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
+[`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
+[`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md). Rencana Phase 8 ada di
+[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -270,12 +276,16 @@ npm run test:material
 npm run test:material-preview
 npm run test:hierarchy
 npm run test:runtime
+npm run test:guard
+npm run test:export
 ```
 
 Script validasi Windows (aset asli, pawncc, server terisolasi) antara lain
-`npm run validate:p7-1` (pasangan COL, winner nama bentrok, stale batch subset) dan
+`npm run validate:p7-1` (pasangan COL, winner nama bentrok, stale batch subset),
 `npm run validate:material` (preview Studio, kompilasi material/material-text
-keempat target, runtime terisolasi, lane visual).
+keempat target, runtime terisolasi, lane visual), dan
+`npm run validate:export-overwrite` (dialog overwrite P0-1 digerakkan lewat CDP
+dan diasersikan dari file nyata di disk).
 
 > [!TIP]
 > Menjalankan `npm run dev` di browser biasa hanya menampilkan UI dengan banner
@@ -365,7 +375,8 @@ terpisah dari database yang sama, dan scene dari Mapping Studio diekspor menjadi
 Hasil berikut berasal dari validasi di Windows dengan aset GTA nyata; angka sintetis/
 headless Linux di laporan per item tidak dihitung sebagai bukti aset nyata (lihat
 [`PHASE_5_REPORT.md`](PHASE_5_REPORT.md), [`PHASE_6_REPORT.md`](PHASE_6_REPORT.md),
-dan `PHASE_7_P7_*_REPORT.md` untuk rincian dan metode).
+[`PHASE_7_REPORT.md`](PHASE_7_REPORT.md), dan
+[`PHASE_8_P0_1_REPORT.md`](PHASE_8_P0_1_REPORT.md) untuk rincian dan metode).
 
 Phase 6–7 (keadaan terbaru yang terbukti):
 
@@ -379,6 +390,7 @@ Phase 6–7 (keadaan terbaru yang terbukti):
 | Ekspor + material (P6-4, P7-2/P7-3) | 12 ekspor Phase 6 dan ekspor material + material-text **keempat target** (samp/player/streamer/streamer-ex) terkompilasi pawncc SA-MP asli, 0 error |
 | Runtime material (P7-4) | Server terisolasi: streamer/streamer-ex lulus dengan **baca-balik getter material**; samp/player observasi tanpa getter (lihat Known Limitations). Lane visual material in-game dinyatakan **cocok** |
 | In-game terisolasi (P6-6) | samp/streamer/streamer-ex passed, player observed tanpa client, `fixture: false`; visual manual terstruktur cocok |
+| Overwrite ekspor (Phase 8 P0-1) | Dialog Timpa / nama baru / Batal terbukti di Windows dari file nyata di disk: **12 cek, 0 gagal**, exit 0 |
 
 Phase 5 (basis awal, tetap berlaku sebagai riwayat pengukuran):
 
@@ -445,27 +457,36 @@ Batasan berikut diketahui dan dicatat apa adanya, bukan disembunyikan:
 
 ## Roadmap
 
-**Phase 7** berjalan di branch `phase7-planning`. Sudah tervalidasi di Windows:
-korektnes indeks (P7-1: pasangan COL body-valid/header-saja, TXD/GLB mengikuti
-resolver winner, stale per kategori), material tekstur+warna (P7-2), material-text
-(P7-3), dan preview material di viewport (P7-4). Sisa pekerjaan:
+**Phase 7** sudah di-merge ke `main` (`978a847`): korektnes indeks (P7-1),
+material tekstur+warna (P7-2), material-text (P7-3), preview material di
+viewport (P7-4), dan pagar/validasi/dokumentasi (P7-6), semuanya tervalidasi
+di Windows. P7-5 open.mp tetap belum terbukti dan dilanjutkan sebagai item
+Phase 8 yang bersyarat perkakas.
 
-- **P7-5 — open.mp terbukti (bersyarat perkakas):** kompilasi ekspor termasuk
-  material dengan qawno dan runtime terisolasi open.mp, hanya bila perkakasnya
-  tersedia; tanpa itu statusnya tetap *prerequisite-missing* yang dinyatakan apa
-  adanya.
-- **P7-6 — pagar, validasi, dan dokumentasi (berjalan):** guard path produksi
-  merata ke semua script, temp runtime acak, input Pawn ekstrem, assertion
-  validasi diperkuat, dan dokumentasi diselaraskan dengan keadaan sebenarnya
-  (termasuk README ini).
+**Phase 8** berjalan di branch `phase8` berdasarkan
+[`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) dan
+[`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md). Selesai:
+P0-1 perlindungan overwrite ekspor (dialog konfirmasi, tervalidasi Windows).
+Urutan berikutnya yang disetujui:
 
-Sesudah P7-6 dan validasi Windows-nya, merge Phase 7 ke `main` menunggu keputusan
-pemilik proyek. Yang sengaja tidak dikerjakan di Phase 7: parser `COL4` tanpa
-sampel, IPL/placement import, TXD parent penuh, skinned mesh, packaging/auto-update.
+- **P1-2 — README** selaras status Phase 7/8 (item ini).
+- **P1-1 — verifikasi pengujian Rust** yang dapat diulang.
+- **P1-3 — benchmark Windows pasca-merge.**
+- **P2-2 — validasi material multi-geometry** dengan model asli.
+- **P2-1 open.mp** dan **P2-3 COL4** menunggu prasyarat: perkakas
+  qawno/include/server open.mp, dan sampel COL4 nyata. Tanpa itu statusnya
+  tetap belum terbukti / *unsupported*, dinyatakan apa adanya.
+
+Ditunda: folder tujuan ekspor pilihan pengguna (P3-1), code-splitting
+(P3-2), dan keputusan terbuka lama yang ditinjau satu per satu (P3-3).
+Yang sengaja tidak dikerjakan tanpa data baru: parser `COL4` tanpa sampel,
+IPL/placement import, TXD parent penuh, skinned mesh, packaging/auto-update.
 
 Dokumen perencanaannya:
 
-- [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) — rencana dan status per item Phase 7
+- [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) — rencana P0–P3 Phase 8
+- [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) — audit pasca-merge Phase 7
+- [`PHASE_7_PLAN.md`](PHASE_7_PLAN.md) — rencana dan status per item Phase 7 (selesai)
 - [`PHASE_6_PLAN.md`](PHASE_6_PLAN.md) — rencana implementasi Phase 6 (selesai)
 - [`PHASE_6_GAP_ANALYSIS.md`](PHASE_6_GAP_ANALYSIS.md) — analisis celah dari kondisi Phase 5
 - [`PHASE_6_VALIDATION_PLAN.md`](PHASE_6_VALIDATION_PLAN.md) — rencana validasi Phase 6
@@ -496,7 +517,11 @@ Dokumen perencanaannya:
 | [`PHASE_7_P7_2_REPORT.md`](PHASE_7_P7_2_REPORT.md) | P7-2 — material tekstur + warna |
 | [`PHASE_7_P7_3_REPORT.md`](PHASE_7_P7_3_REPORT.md) | P7-3 — material-text |
 | [`PHASE_7_P7_4_REPORT.md`](PHASE_7_P7_4_REPORT.md) | P7-4 — preview material di viewport + validasi material |
-| [`PHASE_7_P7_6_REPORT.md`](PHASE_7_P7_6_REPORT.md) | P7-6 — pagar, validasi, dan dokumentasi (draf berjalan) |
+| [`PHASE_7_P7_6_REPORT.md`](PHASE_7_P7_6_REPORT.md) | P7-6 — pagar, validasi, dan dokumentasi |
+| [`PHASE_7_REPORT.md`](PHASE_7_REPORT.md) | Laporan hasil dan validasi Windows Phase 7 |
+| [`PHASE_8_AUDIT_REPORT.md`](PHASE_8_AUDIT_REPORT.md) | Audit pasca-merge Phase 7 |
+| [`PHASE_8_IMPLEMENTATION_PLAN.md`](PHASE_8_IMPLEMENTATION_PLAN.md) | Rencana implementasi Phase 8 (P0–P3) |
+| [`PHASE_8_P0_1_REPORT.md`](PHASE_8_P0_1_REPORT.md) | P0-1 — perlindungan overwrite ekspor + validasi Windows |
 
 ---
 
