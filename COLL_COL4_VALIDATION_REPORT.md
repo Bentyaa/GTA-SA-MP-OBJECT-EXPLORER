@@ -1,6 +1,6 @@
 # COLL_COL4_VALIDATION_REPORT.md — Validasi korpus COLL v1 + pencarian COL4 (P6-7)
 
-> Dijalankan 2026-12-27T04:37:42.604Z terhadap `D:\GTA\GTA SAMP ORI` (file langsung, aset read-only, database aplikasi tidak disentuh). Hasil: **LULUS** (exit 0).
+> Dijalankan 2026-12-27T17:32:57.544Z terhadap `D:\GTA\GTA SAMP ORI` (file langsung, aset read-only, database aplikasi tidak disentuh). Hasil: **LULUS** (exit 0).
 
 ## Ringkasan
 
@@ -11,6 +11,7 @@
 | Entry COLL (di dalam IMG) | 0 |
 | COLL tiling exact | 30 / 36 |
 | COLL known-corrupt (korup asli peds.col, terdokumentasi) | 6 |
+| Masalah identitas peds.col/known-corrupt (diharapkan 0) | 0 |
 | COLL malformed di luar pola korup terdokumentasi | 0 |
 | Resync walk (desync entry korup) | 3 |
 | Total sphere / box / vertex / face (COLL) | 460 / 0 / 352 / 263 |
