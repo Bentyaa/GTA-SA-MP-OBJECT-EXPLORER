@@ -41,7 +41,9 @@
     "validate:multi-geometry": "node scripts/validate-multi-geometry.mjs",
     "validate:hierarchy-safety": "node scripts/validate-hierarchy-safety.mjs",
     "test:transform": "node scripts/test-transform.mjs",
-    "validate:advanced-transform": "node scripts/validate-advanced-transform.mjs"
+    "validate:advanced-transform": "node scripts/validate-advanced-transform.mjs",
+    "test:arrange": "node scripts/test-arrange.mjs",
+    "validate:arrangement": "node scripts/validate-arrangement.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

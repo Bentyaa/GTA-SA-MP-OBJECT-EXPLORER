@@ -101,6 +101,15 @@ import {
   type TransformPart,
 } from "../studio/transform-edit";
 import {
+  buildAlignChanges,
+  buildArrayCopies,
+  buildDistributeChanges,
+  buildMirrorChanges,
+  type AlignMode,
+  type ArrangeAxis,
+  type ArrangeResult,
+} from "../studio/arrange";
+import {
   exportPawn,
   TARGET_LABELS,
   type PawnExportOptions,
@@ -230,6 +239,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // P9-2: relative Δ position mode for the multi-select inspector.
   // View state only; reset whenever the selection becomes single/empty.
   let relativePosMode = false;
+  // P9-3 arrangement toolbar state (view only, not persisted).
+  let arrangeAxis: ArrangeAxis = "x";
+  let alignMode: AlignMode = "center";
 
   const detailCache = new Map<string, ModelDetails>();
   const detailPromises = new Map<string, Promise<ModelDetails | null>>();
@@ -897,6 +909,143 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     refreshInspector();
     refreshStatus();
     toast(`${entries.length} objek diduplikasi`, "ok");
+  }
+
+  // ------------------------------------------------------- P9-3 arrange
+  // Align/distribute/mirror run on the selection as ONE TransformCommand
+  // (one undo). Locked items are never in the selection, and the pure
+  // builders in src/studio/arrange.ts also exclude them from the
+  // reference values, so a locked object can never silently become the
+  // align target, a distribute endpoint, or shift the mirror centroid.
+  function applyArrange(result: ArrangeResult, label: string, minUsed: number): boolean {
+    if (result.usedIds.length < minUsed) {
+      toast(`Pilih minimal ${minUsed} objek tidak terkunci`, "info");
+      return false;
+    }
+    if (result.changes.length === 0) {
+      toast("Tidak ada yang berubah", "info");
+      return false;
+    }
+    history.execute(new TransformCommand(doc, result.changes, label));
+    const skipped =
+      result.lockedSkippedIds.length > 0
+        ? ` · ${result.lockedSkippedIds.length} terkunci dilewati`
+        : "";
+    toast(`${label}: ${result.changes.length} objek${skipped}`, "ok");
+    return true;
+  }
+
+  function alignSelection(): void {
+    const axisLabel = arrangeAxis.toUpperCase();
+    const modeLabel = alignMode === "min" ? "minimum" : alignMode === "max" ? "maksimum" : "tengah";
+    applyArrange(
+      buildAlignChanges(doc.selectedItems(), arrangeAxis, alignMode),
+      `Align ${axisLabel} ${modeLabel}`,
+      2,
+    );
+  }
+
+  function distributeSelection(): void {
+    applyArrange(
+      buildDistributeChanges(doc.selectedItems(), arrangeAxis),
+      `Distribute ${arrangeAxis.toUpperCase()}`,
+      3,
+    );
+  }
+
+  function mirrorSelection(): void {
+    applyArrange(
+      buildMirrorChanges(doc.selectedItems(), arrangeAxis),
+      `Mirror ${arrangeAxis.toUpperCase()}`,
+      1,
+    );
+  }
+
+  function parseVec3(raw: string): { x: number; y: number; z: number } | null {
+    const parts = raw.split(",").map((part) => Number(part.trim()));
+    if (parts.length !== 3 || !parts.every((value) => Number.isFinite(value))) return null;
+    return { x: parts[0], y: parts[1], z: parts[2] };
+  }
+
+  /**
+   * Linear array from the selection: count copies per source at
+   * k·offset with composed rotation offset. One AddItemsCommand, so
+   * the whole array is one undo; the copies become the selection.
+   * Materials/group/visibility are cloned from each source (deep copy).
+   */
+  function arraySelectionWith(
+    count: number,
+    offset: { x: number; y: number; z: number },
+    rotationOffset: { rx: number; ry: number; rz: number },
+  ): { ok: boolean; created: number; error: string | null; lockedSkipped: number } {
+    const result = buildArrayCopies(doc.selectedItems(), { count, offset, rotationOffset });
+    if (result.error) {
+      toast(result.error, "error");
+      return { ok: false, created: 0, error: result.error, lockedSkipped: result.lockedSkippedIds.length };
+    }
+    const base = doc.items.length;
+    const cloneIds: string[] = [];
+    const entries: IndexedItem[] = result.copies.map((copy, i) => {
+      const source = doc.get(copy.sourceId) as SceneItem;
+      const clone: SceneItem = {
+        ...source,
+        ...copy.transform,
+        instanceId: newInstanceId(),
+        instanceName: doc.uniqueName(source.instanceName),
+        locked: false,
+        materials: cloneMaterials(source.materials),
+      };
+      cloneIds.push(clone.instanceId);
+      return { item: clone, index: base + i };
+    });
+    history.execute(new AddItemsCommand(doc, entries));
+    doc.selection = new Set(cloneIds);
+    ensureStudio().setSelection(cloneIds);
+    refreshHierarchy(cloneIds.length === 1 ? cloneIds[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(`Array: ${entries.length} salinan dibuat`, "ok");
+    return { ok: true, created: entries.length, error: null, lockedSkipped: result.lockedSkippedIds.length };
+  }
+
+  async function arraySelectionFlow(): Promise<void> {
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    if (selected.length === 0) {
+      toast("Pilih objek tidak terkunci untuk array", "info");
+      return;
+    }
+    const countRaw = await promptText({
+      title: "Array Linear",
+      label: "Jumlah salinan per objek (1–500)",
+      value: "5",
+      confirmLabel: "Lanjut",
+      validate: (v) => {
+        const n = Number(v.trim());
+        return Number.isInteger(n) && n >= 1 && n <= 500
+          ? null
+          : "Jumlah harus bilangan bulat 1–500";
+      },
+    });
+    if (countRaw === null) return;
+    const offsetRaw = await promptText({
+      title: "Array Linear",
+      label: "Offset posisi per langkah X,Y,Z (unit GTA)",
+      value: "6,0,0",
+      confirmLabel: "Lanjut",
+      validate: (v) => (parseVec3(v) ? null : "Format: dx,dy,dz (angka)"),
+    });
+    if (offsetRaw === null) return;
+    const rotRaw = await promptText({
+      title: "Array Linear",
+      label: "Offset rotasi per langkah RX,RY,RZ (derajat)",
+      value: "0,0,0",
+      confirmLabel: "Buat Array",
+      validate: (v) => (parseVec3(v) ? null : "Format: drx,dry,drz (angka)"),
+    });
+    if (rotRaw === null) return;
+    const offset = parseVec3(offsetRaw) as { x: number; y: number; z: number };
+    const rot = parseVec3(rotRaw) as { x: number; y: number; z: number };
+    arraySelectionWith(Number(countRaw.trim()), offset, { rx: rot.x, ry: rot.y, rz: rot.z });
   }
 
   function deleteSelection(): void {
@@ -2926,7 +3075,75 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
     );
 
-    replace(toolbar, row1, row2, row3);
+    // P9-3 arrangement tools. Align/distribute use item positions
+    // (pivots), not bounding boxes; mirror flips the preview scale sign
+    // on the mirror axis (scale is not exported to Pawn).
+    const axisSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Sumbu penataan",
+        title: "Sumbu GTA untuk align/distribute/mirror",
+        onchange: (event: Event) => {
+          arrangeAxis = (event.target as HTMLSelectElement).value as ArrangeAxis;
+        },
+      },
+      ...(["x", "y", "z"] as ArrangeAxis[]).map((axis) =>
+        el("option", { value: axis, text: axis.toUpperCase(), selected: axis === arrangeAxis }),
+      ),
+    );
+    const alignModeSel = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": "Mode align",
+        title: "Target align dari posisi objek tidak terkunci",
+        onchange: (event: Event) => {
+          alignMode = (event.target as HTMLSelectElement).value as AlignMode;
+        },
+      },
+      el("option", { value: "min", text: "Min", selected: alignMode === "min" }),
+      el("option", { value: "center", text: "Tengah", selected: alignMode === "center" }),
+      el("option", { value: "max", text: "Max", selected: alignMode === "max" }),
+    );
+    const row4 = el(
+      "div",
+      { class: "control-row studio-action-row" },
+      el("span", { class: "control-label", text: "Tata" }),
+      axisSel,
+      alignModeSel,
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Align",
+        title: "Ratakan posisi seleksi pada sumbu terpilih (pivot, bukan bounding box)",
+        onclick: alignSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Distribute",
+        title: "Jarak merata di antara dua ujung seleksi pada sumbu terpilih (minimal 3 objek)",
+        onclick: distributeSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Mirror",
+        title:
+          "Cerminkan seleksi terhadap bidang melalui centroid. Skala preview sumbu cermin dibalik tandanya; skala tidak diekspor ke Pawn",
+        onclick: mirrorSelection,
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Array…",
+        title: "Salinan linear: jumlah, offset posisi, dan offset rotasi per langkah",
+        onclick: () => void arraySelectionFlow(),
+      }),
+    );
+
+    replace(toolbar, row1, row2, row3, row4);
   }
 
 
@@ -3188,6 +3405,79 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         altKey: modifiers?.altKey ?? false,
       } as KeyboardEvent),
     duplicateSelected: () => duplicateSelection(),
+    // P9-3 arrangement introspection/control for validation. The
+    // ids-taking variants feed explicit items (including locked ones)
+    // into the pure builders so validation can prove locked items are
+    // excluded from both the changes and the reference values.
+    arrangeInfo: () => ({ axis: arrangeAxis, alignMode, selected: selectedIds() }),
+    setArrangeAxis: (axis: ArrangeAxis) => {
+      arrangeAxis = axis;
+      refreshToolbar();
+      return debugApi.arrangeInfo();
+    },
+    setAlignMode: (mode: AlignMode) => {
+      alignMode = mode;
+      refreshToolbar();
+      return debugApi.arrangeInfo();
+    },
+    alignSelected: () => {
+      alignSelection();
+      return debugApi.arrangeInfo();
+    },
+    distributeSelected: () => {
+      distributeSelection();
+      return debugApi.arrangeInfo();
+    },
+    mirrorSelected: () => {
+      mirrorSelection();
+      return debugApi.arrangeInfo();
+    },
+    arraySelected: (
+      count: number,
+      offset: { x: number; y: number; z: number },
+      rotationOffset?: { rx: number; ry: number; rz: number },
+    ) => arraySelectionWith(count, offset, rotationOffset ?? { rx: 0, ry: 0, rz: 0 }),
+    arrangePreview: (
+      kind: "align" | "distribute" | "mirror" | "array",
+      ids: string[],
+      opts?: {
+        axis?: ArrangeAxis;
+        mode?: AlignMode;
+        count?: number;
+        offset?: { x: number; y: number; z: number };
+        rotationOffset?: { rx: number; ry: number; rz: number };
+      },
+    ) => {
+      const items = ids
+        .map((id) => doc.get(id))
+        .filter((item): item is SceneItem => Boolean(item));
+      const axis = opts?.axis ?? arrangeAxis;
+      if (kind === "array") {
+        const result = buildArrayCopies(items, {
+          count: opts?.count ?? 1,
+          offset: opts?.offset ?? { x: 0, y: 0, z: 0 },
+          rotationOffset: opts?.rotationOffset,
+        });
+        return {
+          copies: result.copies,
+          usedIds: result.usedIds,
+          lockedSkippedIds: result.lockedSkippedIds,
+          error: result.error,
+        };
+      }
+      const result =
+        kind === "align"
+          ? buildAlignChanges(items, axis, opts?.mode ?? alignMode)
+          : kind === "distribute"
+            ? buildDistributeChanges(items, axis)
+            : buildMirrorChanges(items, axis);
+      return {
+        changes: result.changes,
+        usedIds: result.usedIds,
+        lockedSkippedIds: result.lockedSkippedIds,
+        reference: result.reference,
+      };
+    },
     materials: (id: string) => {
       const item = doc.get(id);
       return item ? cloneMaterials(item.materials) : null;
