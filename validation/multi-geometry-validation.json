@@ -1,0 +1,101 @@
+{
+  "entryName": "a51_radar_scan.dff",
+  "modelId": 16782,
+  "geometryCount": 2,
+  "materialCount": 3,
+  "basis": "dff-flattened-multi-geometry",
+  "provenance": [
+    {
+      "name": "a51_radarscan_m_0",
+      "provenance": {
+        "dffGeometry": 0,
+        "dffMaterialIndices": [
+          0
+        ],
+        "dffTextureName": "a51_radarscan_m"
+      }
+    },
+    {
+      "name": "a51_radardisp_1",
+      "provenance": {
+        "dffGeometry": 1,
+        "dffMaterialIndices": [
+          0
+        ],
+        "dffTextureName": "a51_radardisp"
+      }
+    },
+    {
+      "name": "a51_floorpanel1_1",
+      "provenance": {
+        "dffGeometry": 1,
+        "dffMaterialIndices": [
+          1
+        ],
+        "dffTextureName": "a51_floorpanel1"
+      }
+    }
+  ],
+  "expectedFlatten": [
+    [
+      0,
+      [
+        0
+      ]
+    ],
+    [
+      1,
+      [
+        1
+      ]
+    ],
+    [
+      2,
+      [
+        2
+      ]
+    ]
+  ],
+  "status": {
+    "itemId": "obj-809a4994-2",
+    "entryName": "a51_radar_scan.dff",
+    "signature": "[{\"slot\":0,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4294901760},{\"slot\":1,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4278255360},{\"slot\":2,\"kind\":\"texture\",\"modelId\":-1,\"txdName\":\"\",\"textureName\":\"\",\"colorARGB\":4278190335}]",
+    "templateLoaded": true,
+    "mappingBasis": "dff-flattened-multi-geometry",
+    "geometryCount": 2,
+    "materialCount": 3,
+    "slots": [
+      {
+        "slot": 0,
+        "kind": "color-only",
+        "basis": "dff-flattened-multi-geometry",
+        "note": "slot 0 = material DFF urutan flatten 2 geometry (asumsi pemetaan flatten multi-geometry, belum terbukti di game; alternatif penomoran per-atomic juga belum terbukti)",
+        "status": "slot 0 warna saja: tint ARGB di atas tekstur asli",
+        "applied": true
+      },
+      {
+        "slot": 1,
+        "kind": "color-only",
+        "basis": "dff-flattened-multi-geometry",
+        "note": "slot 1 = material DFF urutan flatten 2 geometry (asumsi pemetaan flatten multi-geometry, belum terbukti di game; alternatif penomoran per-atomic juga belum terbukti)",
+        "status": "slot 1 warna saja: tint ARGB di atas tekstur asli",
+        "applied": true
+      },
+      {
+        "slot": 2,
+        "kind": "color-only",
+        "basis": "dff-flattened-multi-geometry",
+        "note": "slot 2 = material DFF urutan flatten 2 geometry (asumsi pemetaan flatten multi-geometry, belum terbukti di game; alternatif penomoran per-atomic juga belum terbukti)",
+        "status": "slot 2 warna saja: tint ARGB di atas tekstur asli",
+        "applied": true
+      }
+    ]
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\multi-geometry-preview.png",
+    "bytes": 275321
+  },
+  "failures": [],
+  "inGameProven": false,
+  "note": "penomoran slot game lintas geometry hanya terbukti screenshot in-game model ini"
+}
