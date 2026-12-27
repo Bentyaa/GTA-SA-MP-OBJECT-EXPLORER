@@ -64,9 +64,9 @@ fn material_chunk(texture_name: &str) -> Vec<u8> {
     chunk(0x07, &inner)
 }
 
-/// DFF with 1 geometry, 3 triangles and the given material texture
-/// names in DFF material-list order (triangle i uses material i).
-fn build_dff_multi(texture_names: &[&str]) -> Vec<u8> {
+/// One geometry chunk: 3 vertices, one triangle per material
+/// (triangle i uses material i), materials in list order.
+fn build_geometry(texture_names: &[&str], x_offset: f32) -> Vec<u8> {
     let triangles = texture_names.len() as u32;
     let mut g = Vec::new();
     g.extend_from_slice(&0x0037u16.to_le_bytes());
@@ -89,7 +89,7 @@ fn build_dff_multi(texture_names: &[&str]) -> Vec<u8> {
     }
     g.extend_from_slice(&le32(1));
     g.extend_from_slice(&le32(1));
-    for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+    for p in [[x_offset, 0.0, 0.0], [x_offset + 1.0, 0.0, 0.0], [x_offset, 1.0, 0.0]] {
         for v in p {
             g.extend_from_slice(&lef(v));
         }
@@ -99,53 +99,62 @@ fn build_dff_multi(texture_names: &[&str]) -> Vec<u8> {
             g.extend_from_slice(&lef(v));
         }
     }
-
     let mut material_list_payload = Vec::new();
     for name in texture_names {
         material_list_payload.extend_from_slice(&material_chunk(name));
     }
-    let geom_payload = {
-        let mut v = chunk(0x01, &g);
-        v.extend_from_slice(&chunk(0x08, &material_list_payload));
-        v
-    };
-    let geometry = chunk(0x0F, &geom_payload);
-    let mut gl = chunk(0x01, &le32(1));
-    gl.extend_from_slice(&geometry);
+    let mut geom_payload = chunk(0x01, &g);
+    geom_payload.extend_from_slice(&chunk(0x08, &material_list_payload));
+    chunk(0x0F, &geom_payload)
+}
+
+/// DFF with one geometry (and frame/atomic) per entry, each holding
+/// the given material texture names in DFF material-list order.
+fn build_dff_geometries(geometries: &[&[&str]]) -> Vec<u8> {
+    let count = geometries.len() as u32;
+    let mut gl = chunk(0x01, &le32(count));
+    for (gi, names) in geometries.iter().enumerate() {
+        gl.extend_from_slice(&build_geometry(names, gi as f32 * 2.0));
+    }
     let geometry_list = chunk(0x1A, &gl);
 
     let mut fl_struct = Vec::new();
-    fl_struct.extend_from_slice(&le32(1));
-    for row in [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
-        for v in row {
+    fl_struct.extend_from_slice(&le32(count));
+    for gi in 0..geometries.len() {
+        for row in [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+            for v in row {
+                fl_struct.extend_from_slice(&lef(v));
+            }
+        }
+        for v in [gi as f32 * 2.0, 0.0, 0.0] {
             fl_struct.extend_from_slice(&lef(v));
         }
+        fl_struct.extend_from_slice(&le32(0xFFFF_FFFF));
+        fl_struct.extend_from_slice(&le32(0));
     }
-    for v in [0.0f32, 0.0, 0.0] {
-        fl_struct.extend_from_slice(&lef(v));
-    }
-    fl_struct.extend_from_slice(&le32(0xFFFF_FFFF));
-    fl_struct.extend_from_slice(&le32(0));
     let mut fl = chunk(0x01, &fl_struct);
-    fl.extend_from_slice(&chunk(0x03, b"root\0"));
+    for gi in 0..geometries.len() {
+        fl.extend_from_slice(&chunk(0x03, format!("geom{gi}\0").as_bytes()));
+    }
     let frame_list = chunk(0x0E, &fl);
-
-    let atom_struct = {
-        let mut v = Vec::new();
-        v.extend_from_slice(&le32(0));
-        v.extend_from_slice(&le32(0));
-        v.extend_from_slice(&le32(4));
-        v.extend_from_slice(&le32(0));
-        v
-    };
-    let atomic = chunk(0x14, &chunk(0x01, &atom_struct));
 
     let mut root = Vec::new();
     root.extend_from_slice(&chunk(0x01, &le32(0).repeat(3)));
     root.extend_from_slice(&frame_list);
     root.extend_from_slice(&geometry_list);
-    root.extend_from_slice(&atomic);
+    for gi in 0..geometries.len() {
+        let mut atom_struct = Vec::new();
+        atom_struct.extend_from_slice(&le32(gi as u32));
+        atom_struct.extend_from_slice(&le32(gi as u32));
+        atom_struct.extend_from_slice(&le32(4));
+        atom_struct.extend_from_slice(&le32(0));
+        root.extend_from_slice(&chunk(0x14, &chunk(0x01, &atom_struct)));
+    }
     chunk(0x10, &root)
+}
+
+fn build_dff_multi(texture_names: &[&str]) -> Vec<u8> {
+    build_dff_geometries(&[texture_names])
 }
 
 /// TXD with one 2x2 32-bit BGRA raster per (name, colour) pair.
@@ -336,4 +345,82 @@ fn texture_image_matches_exact_raster_name_only() {
         explorer::texture_image(&fx.conn, "absent.txd", "alphatex").is_err(),
         "unknown TXD entry is an error, not an empty image"
     );
+}
+
+#[test]
+fn multi_geometry_provenance_is_exact_per_geometry_and_index() {
+    // P2-2 fixture: geometry 0 = [alphatex, betatex],
+    // geometry 1 = [gamatex, alphatex, gamatex]. The same texture
+    // name in two geometries must stay two GLB materials (name
+    // carries the geometry), and the duplicate inside geometry 1
+    // dedups with both indices recorded. Flattened slot order is
+    // therefore 0:alpha/g0, 1:beta/g0, 2:gama/g1, 3:alpha/g1,
+    // 4:gama/g1 again — the mapping material-preview.ts locks.
+    let root = temp_dir("multi-geometry");
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    std::fs::create_dir_all(root.join("models")).unwrap();
+    std::fs::write(root.join("data/gta.dat"), "IMG MODELS\\MULTI.IMG\n").unwrap();
+    let img = root.join("models/multi.img");
+    write_img(
+        &img,
+        &[
+            (
+                "multi.dff",
+                build_dff_geometries(&[
+                    &["alphatex", "betatex"],
+                    &["gamatex", "alphatex", "gamatex"],
+                ]),
+            ),
+            (
+                "multi.txd",
+                build_txd_multi(&[
+                    ("alphatex", [10, 20, 30, 255]),
+                    ("betatex", [40, 50, 60, 255]),
+                    ("gamatex", [70, 80, 90, 255]),
+                ]),
+            ),
+        ],
+    );
+    let mut conn = open_in_memory().expect("db");
+    store::import_img(&mut conn, &img, &AtomicBool::new(false)).expect("import img");
+    crate::ide_catalog::discover(&conn, &root.join("data/gta.dat")).expect("discover");
+    let result = convert::convert_entry(
+        &conn,
+        &img,
+        "multi.dff",
+        &root.join("glb_cache"),
+        &AtomicBool::new(false),
+    )
+    .expect("convert multi-geometry");
+    assert_eq!(result.status, "ok");
+    assert_eq!(result.geometry_count, 2);
+    assert_eq!(result.material_count, 4);
+
+    let bytes = convert::read_winner_glb(&conn, "multi.dff").expect("read glb");
+    let json = glb_json(&bytes);
+    let materials = json["materials"].as_array().expect("materials");
+    let provenance: Vec<(serde_json::Value, serde_json::Value, serde_json::Value)> = materials
+        .iter()
+        .map(|m| {
+            let e = &m["extras"]["gtoe"];
+            (
+                e["dffGeometry"].clone(),
+                e["dffMaterialIndices"].clone(),
+                e["dffTextureName"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        provenance,
+        vec![
+            (serde_json::json!(0), serde_json::json!([0]), serde_json::json!("alphatex")),
+            (serde_json::json!(0), serde_json::json!([1]), serde_json::json!("betatex")),
+            (serde_json::json!(1), serde_json::json!([0, 2]), serde_json::json!("gamatex")),
+            (serde_json::json!(1), serde_json::json!([1]), serde_json::json!("alphatex")),
+        ]
+    );
+    let meshes = json["meshes"].as_array().expect("meshes");
+    assert_eq!(meshes.len(), 2);
+    assert_eq!(meshes[0]["extras"]["gtoe"]["dffGeometry"], 0);
+    assert_eq!(meshes[1]["extras"]["gtoe"]["dffGeometry"], 1);
 }

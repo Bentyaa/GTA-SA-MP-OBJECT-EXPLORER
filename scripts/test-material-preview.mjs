@@ -103,6 +103,20 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     /asumsi/.test(preview.mapSlot(multi, 2).note) && /belum terbukti/.test(preview.mapSlot(multi, 2).note),
   );
 
+  // P2-2 exact fixture mirror of the Rust multi-geometry DFF:
+  // geometry 0 [alpha, beta], geometry 1 [gama, alpha, gama] dedups
+  // to GLB materials alpha_0, beta_0, gama_1[0,2], alpha_1.
+  const fixture = preview.buildTemplateSlotMap([
+    prov(0, [0], "alphatex"),
+    prov(0, [1], "betatex"),
+    prov(1, [0, 2], "gamatex"),
+    prov(1, [1], "alphatex"),
+  ]);
+  check("fixture materialCount 5", fixture.materialCount === 5);
+  check("fixture slot 2 = gama geometry 1", eq(fixture.bySlot.get(2), [2]));
+  check("fixture slot 3 = alpha geometry 1, not geometry 0", eq(fixture.bySlot.get(3), [3]));
+  check("fixture slot 4 = gama dedup again", eq(fixture.bySlot.get(4), [2]));
+
   // No provenance: GLB order, labelled unproven.
   const bare = preview.buildTemplateSlotMap([null, null]);
   check("unprovenanced basis", bare.basis === "unprovenanced-order");
