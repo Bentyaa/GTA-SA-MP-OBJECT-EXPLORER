@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T04:37:42.604Z",
+  "generatedAt": "2026-12-27T17:32:57.544Z",
   "gtaDir": "D:\\GTA\\GTA SAMP ORI",
   "passed": true,
   "summary": {
@@ -9,6 +9,7 @@
     "collEntriesTotal": 36,
     "collTilingOk": 30,
     "collKnownCorrupt": 6,
+    "knownCorruptIdentityProblems": 0,
     "collMalformed": 0,
     "resyncEvents": 3,
     "totalSpheres": 460,

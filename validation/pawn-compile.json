@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-26T21:25:46.208Z",
+  "generatedAt": "2026-12-27T17:38:04.626Z",
   "mode": "compile",
   "compiled": true,
-  "provenance": "kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati)",
+  "provenance": "kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati, objek a bermaterial 4 slot tekstur/warna/alpha/teks P7-2/P7-3)",
   "disclaimer": "Kode ekspor nyata dikompilasi dengan compiler lokal yang tersedia; lihat per-file exit/warning/error/.amx per compiler. Status open.mp dinyatakan apa adanya di compilers.openMp.",
   "compilers": {
     "samp": {
@@ -53,11 +53,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p3.pwn(30) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p3.pwn(35) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p3.amx",
-        "amxBytes": 253,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p3.pwn(30) : warning 217: loose indentation"
+        "amxBytes": 557,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p3.pwn(35) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -80,11 +80,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-p3.pwn(31) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-p3.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-p3.amx",
-        "amxBytes": 261,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-p3.pwn(31) : warning 217: loose indentation"
+        "amxBytes": 585,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-p3.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -107,11 +107,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p3.pwn(32) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p3.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p3.amx",
-        "amxBytes": 315,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p3.pwn(32) : warning 217: loose indentation"
+        "amxBytes": 631,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p3.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -134,11 +134,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-p3.pwn(32) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-p3.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-p3.amx",
-        "amxBytes": 343,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-p3.pwn(32) : warning 217: loose indentation"
+        "amxBytes": 668,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-p3.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -161,11 +161,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p0.pwn(33) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p0.pwn(37) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p0.amx",
-        "amxBytes": 414,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p0.pwn(33) : warning 217: loose indentation"
+        "amxBytes": 734,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p0.pwn(37) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -188,11 +188,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p6.pwn(32) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p6.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p6.amx",
-        "amxBytes": 315,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p6.pwn(32) : warning 217: loose indentation"
+        "amxBytes": 631,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-p6.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -215,11 +215,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p0.pwn(31) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p0.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p0.amx",
-        "amxBytes": 326,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p0.pwn(31) : warning 217: loose indentation"
+        "amxBytes": 630,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p0.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -242,11 +242,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p6.pwn(30) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p6.pwn(35) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p6.amx",
-        "amxBytes": 253,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p6.pwn(30) : warning 217: loose indentation"
+        "amxBytes": 557,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-p6.pwn(35) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -269,11 +269,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-static-p3.pwn(33) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-static-p3.pwn(37) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-static-p3.amx",
-        "amxBytes": 315,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-static-p3.pwn(33) : warning 217: loose indentation"
+        "amxBytes": 631,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-static-p3.pwn(37) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -296,11 +296,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-area-priority-p3.pwn(32) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-area-priority-p3.pwn(36) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-area-priority-p3.amx",
-        "amxBytes": 343,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-area-priority-p3.pwn(32) : warning 217: loose indentation"
+        "amxBytes": 668,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-area-priority-p3.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -323,11 +323,11 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-draw-distance-p3.pwn(30) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-draw-distance-p3.pwn(35) : warning 217: loose indentation"
         ],
         "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-draw-distance-p3.amx",
-        "amxBytes": 261,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-draw-distance-p3.pwn(30) : warning 217: loose indentation"
+        "amxBytes": 565,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-draw-distance-p3.pwn(35) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     },
@@ -335,6 +335,35 @@
       "file": "validation/pawn/export-player-literal-draw-distance-p3.pwn",
       "target": "player",
       "variant": "literal-draw-distance",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": [
+          "urutan parameter material-text salah untuk player: SetPlayerObjectMaterialText(4, obj_1, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+        ]
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.amx",
+        "amxBytes": 593,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-samp-material-p3.pwn",
+      "target": "samp",
+      "variant": "material",
       "precision": 3,
       "exported": 2,
       "skipped": 1,
@@ -350,11 +379,200 @@
         "errors": [],
         "warnings": [
           "1 Warning.",
-          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.pwn(31) : warning 217: loose indentation"
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-p3.pwn(35) : warning 217: loose indentation"
         ],
-        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.amx",
-        "amxBytes": 269,
-        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-literal-draw-distance-p3.pwn(31) : warning 217: loose indentation"
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-p3.amx",
+        "amxBytes": 557,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-p3.pwn(35) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-player-material-p3.pwn",
+      "target": "player",
+      "variant": "material",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-p3.amx",
+        "amxBytes": 585,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-streamer-material-p3.pwn",
+      "target": "streamer",
+      "variant": "material",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-p3.amx",
+        "amxBytes": 631,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-streamer-ex-material-p3.pwn",
+      "target": "streamer-ex",
+      "variant": "material",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-p3.amx",
+        "amxBytes": 668,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-samp-material-text-p3.pwn",
+      "target": "samp",
+      "variant": "material-text",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-text-p3.pwn(35) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-text-p3.amx",
+        "amxBytes": 557,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-samp-material-text-p3.pwn(35) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-player-material-text-p3.pwn",
+      "target": "player",
+      "variant": "material-text",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-text-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-text-p3.amx",
+        "amxBytes": 585,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-player-material-text-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-streamer-material-text-p3.pwn",
+      "target": "streamer",
+      "variant": "material-text",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-text-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-text-p3.amx",
+        "amxBytes": 631,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-material-text-p3.pwn(36) : warning 217: loose indentation"
+      },
+      "compileOpenMp": null
+    },
+    {
+      "file": "validation/pawn/export-streamer-ex-material-text-p3.pwn",
+      "target": "streamer-ex",
+      "variant": "material-text",
+      "precision": 3,
+      "exported": 2,
+      "skipped": 1,
+      "warnings": 3,
+      "structural": {
+        "callLines": 2,
+        "failures": []
+      },
+      "compile": {
+        "exitCode": 0,
+        "spawnError": null,
+        "timedOut": false,
+        "errors": [],
+        "warnings": [
+          "1 Warning.",
+          "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-text-p3.pwn(36) : warning 217: loose indentation"
+        ],
+        "amxPath": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-text-p3.amx",
+        "amxBytes": 668,
+        "output": "Pawn compiler 3.2.3664\t \t \tCopyright (c) 1997-2006, ITB CompuPhase\r\n\r\n\r\n1 Warning.\r\nD:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn\\export-streamer-ex-material-text-p3.pwn(36) : warning 217: loose indentation"
       },
       "compileOpenMp": null
     }
@@ -379,6 +597,8 @@
     "failedAsExpected": true
   },
   "prerequisiteMissing": [],
-  "failureCount": 0,
-  "failures": []
+  "failureCount": 1,
+  "failures": [
+    "export-player-literal-draw-distance-p3.pwn: urutan parameter material-text salah untuk player: SetPlayerObjectMaterialText(4, obj_1, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+  ]
 }

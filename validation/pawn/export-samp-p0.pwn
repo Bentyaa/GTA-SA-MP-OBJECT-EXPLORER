@@ -1,4 +1,4 @@
-// validate-pawn-compile gamemode — kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati)
+// validate-pawn-compile gamemode — kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati, objek a bermaterial 4 slot tekstur/warna/alpha/teks P7-2/P7-3)
 // Disusun mengikuti instruksi header ekspor: Bagian 1 include di atas,
 // Bagian 2 panggilan di dalam OnGameModeInit.
 #include <a_samp>
@@ -11,13 +11,18 @@ public OnGameModeInit()
 // Scene: Untitled Scene
 // Target: CreateObject (SA-MP / open.mp) (samp)
 // Objects: exported 2, skipped 1, warnings 4
-// Material/collision: belum didukung ekspor ini — material, material-text, dan collision toggle tidak diekspor. Tambahkan SetObjectMaterial/SetDynamicObjectMaterial manual bila perlu, setelah menangkap return value panggilan di bawah sendiri.
+// Material: slot tekstur+warna diekspor sebagai SetObjectMaterial, slot teks sebagai SetObjectMaterialText (objek bermaterial menangkap handle obj_<n>; modelId sumber 0 = alpha, -1 = warna saja, warna ARGB, 0 = warna lama; teks maks 2048, fontSize maks 255). Collision toggle belum didukung ekspor ini.
+// Catatan include: <a_samp> adalah include SA-MP; untuk open.mp ganti baris include di bawah dengan include open.mp proyekmu (signatur panggilan sama menurut docs open.mp, tetapi kompilasi open.mp hasil ekspor ini belum terverifikasi).
 // --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---
 // --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit (atau callback init lain), JANGAN tempel #include di atas ke dalam fungsi ---
 
 // Group: Group 1
 // flowera — flowera
-CreateObject(325, 13, -34, 2, 0, 0, 270);
+new obj_1 = CreateObject(325, 13, -34, 2, 0, 0, 270);
+SetObjectMaterial(obj_1, 0, 325, "validationtxd", "validationtexture", 0xFF112233);
+SetObjectMaterial(obj_1, 1, -1, "", "", 0x80FF0000);
+SetObjectMaterial(obj_1, 2, 0, "", "", 0);
+SetObjectMaterialText(obj_1, "Validasi \"teks\" 100% \\ baris\nkedua", 3, 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128
 // flowera 2 — flowera [scale preview-only]
 CreateObject(325, -100, 201, 3, 345, 10, 270);
 

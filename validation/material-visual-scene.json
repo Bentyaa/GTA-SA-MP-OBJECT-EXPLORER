@@ -1,0 +1,1069 @@
+{
+  "generatedAt": "2026-12-27T17:20:30.797Z",
+  "mode": "prepare-visual-material",
+  "provenance": "ekspor nyata debug hook exportPawn lewat CDP (scene Studio dibersihkan script)",
+  "fixture": false,
+  "entry": "bar_gatebar01.dff",
+  "modelId": 966,
+  "textureSource": {
+    "txdName": "cj_barr_set_1",
+    "textureName": "redband_64Ha",
+    "provenance": "nama tekstur dari provenance DFF template bar_gatebar01.dff (aplikasi), TXD cj_barr_set_1 dari flag"
+  },
+  "base": {
+    "name": "landasan pacu selatan (09R/27L) Los Santos International Airport",
+    "x": 1500,
+    "y": -2593,
+    "groundZ": 13.5,
+    "source": "ujung landasan 09R (1396,-2593,14) dan 27L (2074,-2593,14), lebar 35 m, landasan utara y=-2494 https://basdon.net/article.php?title=Los_Santos_Airport&from=SALS; checkpoint bandara LS (1789.4841,-2593.2522,13.5469) di garis tengah yang sama https://sampforum.blast.hk/archive/index.php?thread-154745.html; gedung terminal sekitar y=-2286 (penempatan IPL airpurt2_las 1756.09,-2286.5 https://citwiki.com/CITtools/Objects/4831/), >250 m di utara base; base (1500,-2593) di garis tengah landasan selatan, groundZ 13.5, tinggi tanah persis tiap offset tidak diklaim, margin +0.5 objek / +1.5 pemain"
+  },
+  "serverDir": "D:\\Projects\\GM_MAPPING",
+  "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-visual-25716",
+  "connect": "127.0.0.1:7912",
+  "targets": [
+    "samp",
+    "player",
+    "streamer"
+  ],
+  "prerequisiteMissing": [],
+  "playerLiteralAdaptations": 14,
+  "scene": [
+    {
+      "target": "samp",
+      "objects": [
+        {
+          "modelId": 966,
+          "x": 1500,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [],
+          "note": "acuan polos tanpa material"
+        },
+        {
+          "modelId": 966,
+          "x": 1510,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
+        },
+        {
+          "modelId": 966,
+          "x": 1520,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760
+            }
+          ],
+          "note": "slot 0 warna saja merah (modelId -1)"
+        },
+        {
+          "modelId": 966,
+          "x": 1530,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 alpha (modelId 0, transparan)"
+        },
+        {
+          "modelId": 966,
+          "x": 1540,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "EVOSTATE P7-4",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1
+            }
+          ],
+          "note": "slot 0 material-text"
+        },
+        {
+          "modelId": 966,
+          "x": 1550,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947
+            },
+            {
+              "slot": 1,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328
+            },
+            {
+              "slot": 2,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            },
+            {
+              "slot": 3,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0
+            }
+          ],
+          "note": "gabungan 4 slot tekstur+warna/alpha/teks (escaping)"
+        }
+      ],
+      "exportedObjects": [
+        {
+          "createLine": "CreateObject(966, 1500.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": null,
+          "modelId": 966,
+          "x": 1500,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [],
+          "slots": []
+        },
+        {
+          "createLine": "new obj_1 = CreateObject(966, 1510.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_1",
+          "modelId": 966,
+          "x": 1510,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0,
+              "line": "SetObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_2 = CreateObject(966, 1520.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_2",
+          "modelId": 966,
+          "x": 1520,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetObjectMaterial(obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760,
+              "line": "SetObjectMaterial(obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_3 = CreateObject(966, 1530.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_3",
+          "modelId": 966,
+          "x": 1530,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetObjectMaterial(obj_3, 0, 0, \"\", \"\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetObjectMaterial(obj_3, 0, 0, \"\", \"\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_4 = CreateObject(966, 1540.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_4",
+          "modelId": 966,
+          "x": 1540,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetObjectMaterialText(obj_4, \"EVOSTATE P7-4\", 0, 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "text",
+              "text": "EVOSTATE P7-4",
+              "slot": 0,
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1,
+              "line": "SetObjectMaterialText(obj_4, \"EVOSTATE P7-4\", 0, 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_5 = CreateObject(966, 1550.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_5",
+          "modelId": 966,
+          "x": 1550,
+          "y": -2593,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
+            "SetObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);",
+            "SetObjectMaterialText(obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947,
+              "line": "SetObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+            },
+            {
+              "kind": "texture",
+              "slot": 1,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328,
+              "line": "SetObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);"
+            },
+            {
+              "kind": "texture",
+              "slot": 2,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);"
+            },
+            {
+              "kind": "text",
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "slot": 3,
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0,
+              "line": "SetObjectMaterialText(obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "player",
+      "objects": [
+        {
+          "modelId": 966,
+          "x": 1500,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [],
+          "note": "acuan polos tanpa material"
+        },
+        {
+          "modelId": 966,
+          "x": 1510,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
+        },
+        {
+          "modelId": 966,
+          "x": 1520,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760
+            }
+          ],
+          "note": "slot 0 warna saja merah (modelId -1)"
+        },
+        {
+          "modelId": 966,
+          "x": 1530,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 alpha (modelId 0, transparan)"
+        },
+        {
+          "modelId": 966,
+          "x": 1540,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "EVOSTATE P7-4",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1
+            }
+          ],
+          "note": "slot 0 material-text"
+        },
+        {
+          "modelId": 966,
+          "x": 1550,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947
+            },
+            {
+              "slot": 1,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328
+            },
+            {
+              "slot": 2,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            },
+            {
+              "slot": 3,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0
+            }
+          ],
+          "note": "gabungan 4 slot tekstur+warna/alpha/teks (escaping)"
+        }
+      ],
+      "exportedObjects": [
+        {
+          "createLine": "CreatePlayerObject(0, 966, 1500.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": null,
+          "modelId": 966,
+          "x": 1500,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [],
+          "slots": []
+        },
+        {
+          "createLine": "new obj_1 = CreatePlayerObject(0, 966, 1510.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_1",
+          "modelId": 966,
+          "x": 1510,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetPlayerObjectMaterial(0, obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0,
+              "line": "SetPlayerObjectMaterial(0, obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_2 = CreatePlayerObject(0, 966, 1520.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_2",
+          "modelId": 966,
+          "x": 1520,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetPlayerObjectMaterial(0, obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760,
+              "line": "SetPlayerObjectMaterial(0, obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_3 = CreatePlayerObject(0, 966, 1530.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_3",
+          "modelId": 966,
+          "x": 1530,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetPlayerObjectMaterial(0, obj_3, 0, 0, \"\", \"\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetPlayerObjectMaterial(0, obj_3, 0, 0, \"\", \"\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_4 = CreatePlayerObject(0, 966, 1540.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_4",
+          "modelId": 966,
+          "x": 1540,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetPlayerObjectMaterialText(0, obj_4, \"EVOSTATE P7-4\", 0, 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "text",
+              "text": "EVOSTATE P7-4",
+              "slot": 0,
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1,
+              "line": "SetPlayerObjectMaterialText(0, obj_4, \"EVOSTATE P7-4\", 0, 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_5 = CreatePlayerObject(0, 966, 1550.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "handle": "obj_5",
+          "modelId": 966,
+          "x": 1550,
+          "y": -2553,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetPlayerObjectMaterial(0, obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetPlayerObjectMaterial(0, obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
+            "SetPlayerObjectMaterial(0, obj_5, 2, 0, \"\", \"\", 0);",
+            "SetPlayerObjectMaterialText(0, obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947,
+              "line": "SetPlayerObjectMaterial(0, obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+            },
+            {
+              "kind": "texture",
+              "slot": 1,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328,
+              "line": "SetPlayerObjectMaterial(0, obj_5, 1, -1, \"\", \"\", 0x80FF0000);"
+            },
+            {
+              "kind": "texture",
+              "slot": 2,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetPlayerObjectMaterial(0, obj_5, 2, 0, \"\", \"\", 0);"
+            },
+            {
+              "kind": "text",
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "slot": 3,
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0,
+              "line": "SetPlayerObjectMaterialText(0, obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "streamer",
+      "objects": [
+        {
+          "modelId": 966,
+          "x": 1500,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [],
+          "note": "acuan polos tanpa material"
+        },
+        {
+          "modelId": 966,
+          "x": 1510,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
+        },
+        {
+          "modelId": 966,
+          "x": 1520,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760
+            }
+          ],
+          "note": "slot 0 warna saja merah (modelId -1)"
+        },
+        {
+          "modelId": 966,
+          "x": 1530,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            }
+          ],
+          "note": "slot 0 alpha (modelId 0, transparan)"
+        },
+        {
+          "modelId": 966,
+          "x": 1540,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "EVOSTATE P7-4",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1
+            }
+          ],
+          "note": "slot 0 material-text"
+        },
+        {
+          "modelId": 966,
+          "x": 1550,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materials": [
+            {
+              "slot": 0,
+              "kind": "texture",
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947
+            },
+            {
+              "slot": 1,
+              "kind": "texture",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328
+            },
+            {
+              "slot": 2,
+              "kind": "texture",
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0
+            },
+            {
+              "slot": 3,
+              "kind": "text",
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": true,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0
+            }
+          ],
+          "note": "gabungan 4 slot tekstur+warna/alpha/teks (escaping)"
+        }
+      ],
+      "exportedObjects": [
+        {
+          "createLine": "CreateDynamicObject(966, 1500.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": null,
+          "modelId": 966,
+          "x": 1500,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [],
+          "slots": []
+        },
+        {
+          "createLine": "new obj_1 = CreateDynamicObject(966, 1510.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": "obj_1",
+          "modelId": 966,
+          "x": 1510,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetDynamicObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 0,
+              "line": "SetDynamicObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_2 = CreateDynamicObject(966, 1520.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": "obj_2",
+          "modelId": 966,
+          "x": 1520,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetDynamicObjectMaterial(obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 4294901760,
+              "line": "SetDynamicObjectMaterial(obj_2, 0, -1, \"\", \"\", 0xFFFF0000);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_3 = CreateDynamicObject(966, 1530.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": "obj_3",
+          "modelId": 966,
+          "x": 1530,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetDynamicObjectMaterial(obj_3, 0, 0, \"\", \"\", 0);"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetDynamicObjectMaterial(obj_3, 0, 0, \"\", \"\", 0);"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_4 = CreateDynamicObject(966, 1540.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": "obj_4",
+          "modelId": 966,
+          "x": 1540,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetDynamicObjectMaterialText(obj_4, 0, \"EVOSTATE P7-4\", 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "text",
+              "slot": 0,
+              "text": "EVOSTATE P7-4",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 48,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 4278190080,
+              "textAlignment": 1,
+              "line": "SetDynamicObjectMaterialText(obj_4, 0, \"EVOSTATE P7-4\", 90, \"Arial\", 48, 1, 0xFFFFFFFF, 0xFF000000, 1); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        },
+        {
+          "createLine": "new obj_5 = CreateDynamicObject(966, 1550.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "handle": "obj_5",
+          "modelId": 966,
+          "x": 1550,
+          "y": -2573,
+          "z": 14,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "materialLines": [
+            "SetDynamicObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetDynamicObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
+            "SetDynamicObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);",
+            "SetDynamicObjectMaterialText(obj_5, 3, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+          ],
+          "slots": [
+            {
+              "kind": "texture",
+              "slot": 0,
+              "modelId": 966,
+              "txdName": "cj_barr_set_1",
+              "textureName": "redband_64Ha",
+              "colorARGB": 4279312947,
+              "line": "SetDynamicObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+            },
+            {
+              "kind": "texture",
+              "slot": 1,
+              "modelId": -1,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 2164195328,
+              "line": "SetDynamicObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);"
+            },
+            {
+              "kind": "texture",
+              "slot": 2,
+              "modelId": 0,
+              "txdName": "",
+              "textureName": "",
+              "colorARGB": 0,
+              "line": "SetDynamicObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);"
+            },
+            {
+              "kind": "text",
+              "slot": 3,
+              "text": "Validasi \"teks\" 100% \\ baris\nkedua",
+              "materialSize": 90,
+              "fontFace": "Arial",
+              "fontSize": 24,
+              "bold": 1,
+              "fontColorARGB": 4294967295,
+              "backColorARGB": 0,
+              "textAlignment": 0,
+              "line": "SetDynamicObjectMaterialText(obj_5, 3, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "spawn": {
+    "x": 1525,
+    "y": -2601,
+    "z": 15,
+    "angle": 0
+  },
+  "viewpoints": [
+    {
+      "name": "m1",
+      "x": 1525,
+      "y": -2601,
+      "z": 15,
+      "angle": 0,
+      "note": "lane samp material (y+0)"
+    },
+    {
+      "name": "m2",
+      "x": 1525,
+      "y": -2581,
+      "z": 15,
+      "angle": 0,
+      "note": "lane streamer material (y+20)"
+    },
+    {
+      "name": "m3",
+      "x": 1525,
+      "y": -2561,
+      "z": 15,
+      "angle": 0,
+      "note": "lane player material (y+40)"
+    }
+  ],
+  "protocol": "IN_GAME_VALIDATION_PROTOCOL.md §6",
+  "evidence": "visual-manual: bukti hanya screenshot + catatan Bent mengikuti protokol §6; script ini hanya menyiapkan server salinan terisolasi",
+  "session": null
+}
