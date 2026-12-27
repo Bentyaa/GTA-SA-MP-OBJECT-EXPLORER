@@ -836,6 +836,9 @@ export class Studio3D {
         mesh.setMatrixAt(slot, zero);
       }
       mesh.instanceMatrix.needsUpdate = true;
+      // The moved slot can leave the cached bounds; null forces a recompute
+      // on next raycast instead of picking against a stale sphere.
+      mesh.boundingSphere = null;
     }
   }
 
@@ -954,6 +957,28 @@ export class Studio3D {
     this.applyItemTransform(group, item);
     group.visible = item.visible;
     this.markInstancedDirty(item.entryName);
+    this.requestRender();
+  }
+
+  /**
+   * Syncs ONE item after a small history change (P6-5 partial sync): like
+   * syncItem, but an already-instanced item updates its slot in place
+   * instead of dirtying the whole entry for a full rebuild. Falls back to
+   * the dirty/rebuild path when the item has no slot yet. Not for bulk
+   * loops (slot lookup is linear) — full syncs keep using syncItem.
+   */
+  updateItemVisual(item: SceneItem): void {
+    const group = this.items.get(item.instanceId);
+    if (!group || group.userData.entryName !== item.entryName) {
+      this.syncItem(item);
+      return;
+    }
+    group.name = item.instanceName;
+    this.applyItemTransform(group, item);
+    group.visible = item.visible;
+    if (this.instanced.has(item.entryName)) {
+      this.updateInstancedItem(item.instanceId);
+    }
     this.requestRender();
   }
 

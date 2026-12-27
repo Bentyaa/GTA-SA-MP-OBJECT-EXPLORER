@@ -10,6 +10,18 @@ export interface Command {
   label: string;
   execute(): void;
   undo(): void;
+  /**
+   * Instance ids this command touches, when known (Phase 6 P6-5). Lets the
+   * history listener sync only those visuals instead of the whole scene.
+   * Undefined = unknown, listener must do a full sync. Semantics of
+   * execute/undo are unchanged.
+   */
+  affectedIds?: readonly string[];
+  /**
+   * False when the command cannot change any 3D visual (rename, group tag):
+   * the listener may skip visual sync entirely. Default true.
+   */
+  affectsVisuals?: boolean;
   /** Commands with an equal non-empty mergeKey may be merged into one entry. */
   mergeKey?: string;
   /** Absorb a newer command. Return true when merged. */
@@ -21,9 +33,9 @@ const HISTORY_LIMIT = 250;
 export class History {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
-  private listener: () => void;
+  private listener: (cmd: Command) => void;
 
-  constructor(listener: () => void) {
+  constructor(listener: (cmd: Command) => void) {
     this.listener = listener;
   }
 
@@ -32,14 +44,14 @@ export class History {
     cmd.execute();
     this.redoStack = [];
     this.accept(cmd);
-    this.listener();
+    this.listener(cmd);
   }
 
   /** Records a command the caller already applied (e.g. a gizmo drag). */
   pushApplied(cmd: Command): void {
     this.redoStack = [];
     this.accept(cmd);
-    this.listener();
+    this.listener(cmd);
   }
 
   private accept(cmd: Command): void {
@@ -58,7 +70,7 @@ export class History {
     if (!cmd) return null;
     cmd.undo();
     this.redoStack.push(cmd);
-    this.listener();
+    this.listener(cmd);
     return cmd.label;
   }
 
@@ -67,7 +79,7 @@ export class History {
     if (!cmd) return null;
     cmd.execute();
     this.undoStack.push(cmd);
-    this.listener();
+    this.listener(cmd);
     return cmd.label;
   }
 

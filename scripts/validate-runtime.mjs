@@ -1,26 +1,55 @@
-// Phase 5 — isolated SA-MP runtime compatibility check (Windows only).
+// Phase 5 + Phase 6 P6-6 — isolated SA-MP/open.mp runtime validation
+// (Windows only), extended from the Phase 5 samp-only check to all four
+// export targets with separated evidence labels.
 //
-// Copies samp-server.exe + DLLs + pawno from --server-dir into
-// %TEMP%\gtoe-runtime-<pid>, writes a test gamemode there (CreateObject
-// calls from the real studio export via CDP when available, otherwise a
-// clearly-labelled fixture), compiles it with the copied pawncc, runs the
-// copied samp-server on port 7911 (announce 0, query 0, lanmode 0,
-// maxplayers 1, random local rcon password), and compares the positions /
-// rotations the server reports back (GetObjectPos/GetObjectRot/
-// IsValidObject via printf) against the exported values (tolerance 1e-3,
-// rotation modulo 360).
+// What runs, in order:
+//   1. Forbidden-path refusal for EVERY path flag (--server-dir,
+//      --streamer-plugin, --streamer-include, --omp-dir) before any
+//      platform/existence check. SERVER_SAMP_CEF is never touched.
+//   2. Real export code per target from the studio debug hook
+//      (exportPawn) over CDP when available; otherwise a clearly
+//      labelled fixture in export format (never presented as app
+//      export). Parsed export values are checked against the test scene.
+//      WARNING (CDP mode): the open Studio scene is cleared, not saved.
+//   3. Isolated server copy in %TEMP%\gtoe-runtime-<pid>: samp-server.exe
+//      + root DLLs + pawno/ copied read-only from --server-dir, plus
+//      ONLY plugins/streamer.dll when the streamer targets run (other
+//      plugins are never copied). server.cfg: test port, bind
+//      127.0.0.1, announce 0, query 0, lanmode 0, maxplayers 1, random
+//      local rcon password. Only the spawned child is ever stopped.
+//   4. Gamemode embeds the verbatim exported call lines, captures return
+//      values, reads position/rotation back (GetObjectPos/Rot,
+//      GetPlayerObjectPos/Rot, GetDynamicObjectPos/Rot + IsValid*), then
+//      prints RUNTIME_VALIDATION_DONE, then runs invalid-model probes
+//      (0 / -1 / 999999 per target) as observations, not assertions.
+//   5. Optional open.mp run (--omp-dir, only when the binary exists on
+//      this PC; nothing is downloaded): separate temp copy, existing
+//      config.json overridden with fence values (announce false, bind
+//      127.0.0.1, test port, max_players 1, gamemode uji). Without
+//      config.json the section is prerequisite-missing — the schema is
+//      never fabricated from scratch.
+//   6. --prepare-visual: builds the standard visual scene (one lane per
+//      target, player objects in OnPlayerConnect), starts the isolated
+//      copy, prints local connect instructions, and waits for Enter.
+//      Visual proof is Bent's screenshots + notes per
+//      IN_GAME_VALIDATION_PROTOCOL.md; no GTA client automation.
 //
-// Safety: refuses any --server-dir containing SERVER_SAMP_CEF; only ever
-// starts/kills its own child process in the temp folder; never touches a
-// running user server or the source directory (read-only copy source).
+// Evidence labels (see lib-runtime.mjs): samp/streamer/streamer-ex are
+// asserted server-side; player without a connected client and the
+// invalid-model probes are observed/recorded, never pass/fail; streamer
+// targets without plugin/include and open.mp without binary are
+// prerequisite-missing (exit 2), not false passes. --samp-only
+// reproduces the Phase 5 scope explicitly (skipped-by-flag).
 //
-// Scope: server-side acceptance only (objects created, stored values match).
-// In-game visual rendering is not automated here.
-//
-// Usage: node scripts/validate-runtime.mjs [--server-dir <path>] [--port 7911]
+// Usage: node scripts/validate-runtime.mjs [--server-dir <path>]
+//          [--targets samp,player,streamer,streamer-ex] [--samp-only]
+//          [--streamer-plugin <path>] [--streamer-include <dir>]
+//          [--omp-dir <path>] [--prepare-visual] [--port 7911]
 // Exit codes: 0 pass · 1 mismatch/timeout/compile failure ·
-//             2 prerequisite missing (not Windows, forbidden path, server
-//               files absent; no success report written).
+//             2 prerequisite missing (not Windows, forbidden path,
+//               server files absent: no success report; or streamer/
+//               open.mp prerequisite missing: results recorded, no
+//               success claimed for the missing part).
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -34,7 +63,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import {
   CDP_FLAG_SPEC,
   CDP_USAGE,
@@ -47,25 +77,71 @@ import {
   tryConnectCdp,
   writeJson,
 } from "./lib-cdp.mjs";
+import {
+  RUNTIME_TARGETS,
+  STREAMER_TARGETS,
+  VISUAL_BASE,
+  VISUAL_DEFAULT_ENTRY,
+  VISUAL_DEFAULT_MODEL_ID,
+  buildRuntimeGamemode,
+  buildServerCfg,
+  buildVisualGamemode,
+  compareTransforms,
+  evaluateTarget,
+  evidenceSummary,
+  exitCodeFor,
+  firstForbiddenPath,
+  fixtureCallLines,
+  fixtureObjects,
+  laneObjects,
+  overrideOmpConfig,
+  parseExportCalls,
+  parseServerLog,
+  parseTargets,
+  visualSceneObjects,
+  visualViewpoints,
+} from "./lib-runtime.mjs";
 
-const USAGE = `validate-runtime.mjs — cek runtime SA-MP terisolasi (hanya Windows)
+const USAGE = `validate-runtime.mjs — cek runtime SA-MP/open.mp terisolasi (hanya Windows)
 
 Usage:
   node scripts/validate-runtime.mjs [flags]
+  node scripts/validate-runtime.mjs --prepare-visual [flags]
 
 Flags:
   --server-dir <path>  Folder sumber samp-server + pawno (hanya dibaca/disalin)
                        (default D:\\Projects\\GM_MAPPING, env SAMP_SERVER_DIR)
                        Path mengandung SERVER_SAMP_CEF DITOLAK (exit 2).
+  --targets <csv>      Target yang diuji: samp,player,streamer,streamer-ex
+                       (default keempatnya)
+  --samp-only          Lingkup Phase 5 saja; target lain + open.mp ditandai
+                       skipped-by-flag, bukan lulus.
+  --streamer-plugin <path>  Path streamer.dll (default <server-dir>\\plugins\\streamer.dll).
+                       Tidak ada -> streamer/streamer-ex prerequisite-missing (exit 2).
+  --streamer-include <dir>  Folder berisi streamer.inc (default <server-dir>\\pawno\\include).
+  --omp-dir <path>     Folder server open.mp (omp-server.exe + config.json), env
+                       OMP_SERVER_DIR. Opsional: hanya bila binary ada di PC ini,
+                       tidak ada unduhan. Diberi tapi tidak lengkap -> exit 2.
+  --prepare-visual     Mode persiapan protokol visual manual: scene uji baku
+                       (lane per target), server salinan dibiarkan jalan untuk
+                       Bent connect lokal, berhenti dengan Enter/Ctrl+C.
+                       Bukti visual = screenshot + catatan Bent
+                       (IN_GAME_VALIDATION_PROTOCOL.md), bukan otomasi.
   --port <n>           Port server uji (default 7911)
   --timeout-ms <n>     Batas tunggu log server (default 60000)
   --keep-temp          Jangan hapus folder temp setelah selesai
-  --entry <name>       Entry DFF scene uji CDP (default flowera.dff)
-  --model-id <n>       Model ID scene uji CDP/fixture (default 325)
+  --entry <name>       Entry DFF scene uji CDP (default flowera.dff;
+                       mode visual default bar_gatebar01.dff)
+  --model-id <n>       Model ID scene uji CDP/fixture (default 325;
+                       mode visual default 966)
 ${CDP_USAGE}
 
-Server disalin ke %TEMP%\\gtoe-runtime-<pid>, dijalankan dari sana saja, dan
-hanya proses anak itu yang dihentikan. Hasil: validation/runtime-validation.json.`;
+PERINGATAN (mode CDP): scene Studio yang terbuka DIBERSIHKAN script
+(tidak disimpan); pakai scene sekali pakai.
+Server disalin ke %TEMP%\\gtoe-runtime-<pid>, dijalankan dari sana saja
+(bind 127.0.0.1, announce 0), dan hanya proses anak itu yang dihentikan.
+Hasil: validation/runtime-validation.json (mode visual:
+validation/in-game-visual-scene.json).`;
 
 const flags = parseFlags(
   process.argv.slice(2),
@@ -76,6 +152,12 @@ const flags = parseFlags(
       default: "D:\\Projects\\GM_MAPPING",
       env: "SAMP_SERVER_DIR",
     },
+    targets: { type: "string", default: RUNTIME_TARGETS.join(",") },
+    "samp-only": { type: "boolean", default: false },
+    "streamer-plugin": { type: "string", default: "" },
+    "streamer-include": { type: "string", default: "" },
+    "omp-dir": { type: "string", default: "", env: "OMP_SERVER_DIR" },
+    "prepare-visual": { type: "boolean", default: false },
     port: { type: "number", default: 7911 },
     "timeout-ms": { type: "number", default: 60000 },
     "keep-temp": { type: "boolean", default: false },
@@ -85,93 +167,229 @@ const flags = parseFlags(
   USAGE,
 );
 
-// Fixture used only when CDP/export is unavailable. Labelled as fixture in
-// the gamemode source and in the JSON report; never presented as app export.
-function fixtureObjects(modelId) {
-  return [
-    { modelId, x: 0, y: 0, z: 1, rx: 0, ry: 0, rz: 0 },
-    { modelId, x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: 90 },
-    { modelId, x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270 },
-    { modelId, x: 1500.75, y: -1500.75, z: 25.5, rx: 45, ry: -45, rz: 180 },
-    { modelId, x: -0.001, y: 0.001, z: 0.5, rx: 359.5, ry: 0.5, rz: 359.999 },
-    { modelId, x: 333.333, y: 666.666, z: 9.875, rx: 12.345, ry: -67.89, rz: 123.456 },
-    { modelId, x: -2500, y: 2500, z: 100, rx: 0, ry: 90, rz: -90 },
-  ];
+/** Streamer plugin/include detection (existence only, nothing downloaded). */
+function detectStreamer() {
+  const pluginSearched = flags["streamer-plugin"]
+    ? [flags["streamer-plugin"]]
+    : [join(flags["server-dir"], "plugins", "streamer.dll")];
+  const includeSearched = flags["streamer-include"]
+    ? [join(flags["streamer-include"], "streamer.inc")]
+    : [join(flags["server-dir"], "pawno", "include", "streamer.inc")];
+  const pluginPath = pluginSearched.find((p) => existsSync(p)) ?? null;
+  const includePath = includeSearched.find((p) => existsSync(p)) ?? null;
+  const missing = [];
+  if (!pluginPath) missing.push(`plugin streamer.dll tidak ditemukan (dicari: ${pluginSearched.join(", ")})`);
+  if (!includePath) missing.push(`streamer.inc tidak ditemukan (dicari: ${includeSearched.join(", ")})`);
+  return {
+    available: missing.length === 0,
+    pluginPath,
+    includePath,
+    searched: { plugin: pluginSearched, include: includeSearched },
+    missing,
+  };
 }
 
-function parseCreateObjectCalls(code) {
-  const objects = [];
-  const re = /^CreateObject\(\s*(-?\d+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*(?:,[^)]*)?\);/gm;
-  let m;
-  while ((m = re.exec(code)) !== null) {
-    objects.push({
-      modelId: Number(m[1]),
-      x: Number(m[2]), y: Number(m[3]), z: Number(m[4]),
-      rx: Number(m[5]), ry: Number(m[6]), rz: Number(m[7]),
-    });
+/**
+ * Obtain exported call lines per job ({target, objects}) via CDP, or the
+ * labelled fixture when CDP is unavailable. Returns
+ * { byTarget: Map<target, {callLines, parsed, exportCheck}>, fixture,
+ *   provenance, studioSceneCleared }.
+ */
+async function obtainExports(jobs, entry = flags.entry) {
+  const byTarget = new Map();
+  const cdp = await tryConnectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
+  if (!cdp) {
+    for (const job of jobs) {
+      const callLines = fixtureCallLines(job.target, job.objects);
+      const parsed = parseExportCalls(job.target, callLines.join("\n"));
+      byTarget.set(job.target, {
+        callLines,
+        parsed,
+        exportCheck: compareTransforms(job.objects, parsed),
+      });
+    }
+    console.log("CDP tidak tersedia: memakai fixture berbentuk ekspor (diberi label fixture di laporan).");
+    return {
+      byTarget,
+      fixture: true,
+      provenance: "FIXTURE tertulis di script (CDP tidak tersedia) — bukan output ekspor aplikasi",
+      studioSceneCleared: false,
+    };
   }
-  return objects;
+  console.log("PERINGATAN: scene Studio yang terbuka dibersihkan script (tidak disimpan).");
+  try {
+    await gotoStudio(cdp);
+    for (const job of jobs) {
+      const exported = await cdp.eval(`(async () => {
+        const d = window.__objectExplorerStudio;
+        d.clearScene();
+        const transforms = ${JSON.stringify(job.objects)};
+        for (const t of transforms) {
+          const id = await d.addObject(${JSON.stringify(entry)}, {
+            modelId: t.modelId,
+            at: [t.x, t.y, t.z],
+          });
+          const { modelId: _modelId, note: _note, ...patch } = t;
+          d.transform(id, patch);
+        }
+        await d.loadTemplate(${JSON.stringify(entry)});
+        const result = d.exportPawn(${JSON.stringify(job.target)}, "all", 3);
+        d.clearScene();
+        return result;
+      })()`);
+      const parsed = parseExportCalls(job.target, exported.code);
+      if (parsed.length < 6) {
+        throw new Error(
+          `ekspor CDP target ${job.target} hanya menghasilkan ${parsed.length} panggilan (< 6): ` +
+            JSON.stringify(exported),
+        );
+      }
+      byTarget.set(job.target, {
+        callLines: parsed.map((p) => p.line),
+        parsed,
+        exportCheck: compareTransforms(job.objects, parsed),
+        exportCode: exported.code,
+      });
+    }
+  } finally {
+    cdp.close();
+  }
+  return {
+    byTarget,
+    fixture: false,
+    provenance: "panggilan dari ekspor nyata debug hook exportPawn lewat CDP (scene Studio dibersihkan script)",
+    studioSceneCleared: true,
+  };
 }
 
-const pawnFloat = (v) => {
-  const s = Number(v).toFixed(4);
-  return s.includes(".") ? s : `${s}.0`;
-};
-
-function buildGamemode(objects, provenance) {
-  const models = objects.map((o) => o.modelId).join(", ");
-  const pos = objects.map((o) => `\t{${pawnFloat(o.x)}, ${pawnFloat(o.y)}, ${pawnFloat(o.z)}}`).join(",\n");
-  const rot = objects.map((o) => `\t{${pawnFloat(o.rx)}, ${pawnFloat(o.ry)}, ${pawnFloat(o.rz)}}`).join(",\n");
-  return [
-    `// validate-runtime gamemode — ${provenance}`,
-    "#include <a_samp>",
-    "",
-    `new gModels[] = {${models}};`,
-    "new Float:gPos[][3] = {",
-    pos,
-    "};",
-    "new Float:gRot[][3] = {",
-    rot,
-    "};",
-    "",
-    "forward RuntimeExit();",
-    "public RuntimeExit()",
-    "{",
-    '\tSendRconCommand("exit");',
-    "}",
-    "",
-    "main() {}",
-    "",
-    "public OnGameModeInit()",
-    "{",
-    "\tfor (new i = 0; i < sizeof(gModels); i++)",
-    "\t{",
-    "\t\tnew id = CreateObject(gModels[i], gPos[i][0], gPos[i][1], gPos[i][2], gRot[i][0], gRot[i][1], gRot[i][2]);",
-    "\t\tnew Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz;",
-    "\t\tGetObjectPos(id, x, y, z);",
-    "\t\tGetObjectRot(id, rx, ry, rz);",
-    '\t\tprintf("RUNTIME_OBJ %d %d %.4f %.4f %.4f %.4f %.4f %.4f", i, IsValidObject(id), x, y, z, rx, ry, rz);',
-    "\t}",
-    '\tprint("RUNTIME_VALIDATION_DONE");',
-    '\tSetTimer("RuntimeExit", 500, false);',
-    "\treturn 1;",
-    "}",
-    "",
-  ].join("\n");
+/** Copy the isolated SA-MP server copy; returns the copied entry list. */
+function copySampServer(tempDir, streamer) {
+  rmSync(tempDir, { recursive: true, force: true });
+  mkdirSync(join(tempDir, "gamemodes"), { recursive: true });
+  mkdirSync(join(tempDir, "scriptfiles"), { recursive: true });
+  const copied = [];
+  for (const name of readdirSync(flags["server-dir"])) {
+    if (/\.(exe|dll)$/i.test(name)) {
+      cpSync(join(flags["server-dir"], name), join(tempDir, name));
+      copied.push(name);
+    }
+  }
+  cpSync(join(flags["server-dir"], "pawno"), join(tempDir, "pawno"), { recursive: true });
+  copied.push("pawno/");
+  if (streamer?.available) {
+    mkdirSync(join(tempDir, "plugins"), { recursive: true });
+    cpSync(streamer.pluginPath, join(tempDir, "plugins", "streamer.dll"));
+    copied.push("plugins/streamer.dll");
+    const includeDest = join(tempDir, "pawno", "include", "streamer.inc");
+    if (!existsSync(includeDest)) {
+      mkdirSync(dirname(includeDest), { recursive: true });
+      cpSync(streamer.includePath, includeDest);
+      copied.push("pawno/include/streamer.inc");
+    }
+  }
+  return copied;
 }
 
-const angleDiff = (a, b) => {
-  const d = Math.abs(((a - b) % 360 + 540) % 360 - 180);
-  return d;
-};
+function compileGamemode({ tempDir, pwnPath, amxPath, pawnccPath, includeDirs }) {
+  const res = spawnSync(
+    pawnccPath,
+    [pwnPath, ...includeDirs.map((d) => `-i${d}`), `-o${amxPath}`],
+    { cwd: tempDir, encoding: "utf8", timeout: 60000, windowsHide: true },
+  );
+  return {
+    exitCode: res.status,
+    spawnError: res.error ? String(res.error.message ?? res.error) : null,
+    amxBytes: existsSync(amxPath) ? readFileSync(amxPath).length : null,
+    output: `${res.stdout ?? ""}${res.stderr ?? ""}`.trim().slice(-4000),
+  };
+}
+
+/**
+ * Run an isolated server copy until RUNTIME_VALIDATION_DONE, then give
+ * the invalid-model probes a short window (crash after DONE is a probe
+ * observation, never a timeout failure), then stop ONLY our child.
+ */
+async function runIsolatedServer({ exePath, cwd, logNames, timeoutMs }) {
+  const child = spawn(exePath, [], { cwd, windowsHide: true, stdio: "ignore" });
+  const run = {
+    pid: child.pid,
+    exited: false,
+    exitCode: null,
+    timedOut: false,
+    doneSeen: false,
+    probeDoneSeen: false,
+    forceKilled: false,
+  };
+  let childExit = null;
+  child.on("exit", (code) => {
+    childExit = code;
+    run.exited = true;
+    run.exitCode = code;
+  });
+  const readLogs = () =>
+    logNames
+      .map((name) => join(cwd, name))
+      .filter((p) => existsSync(p))
+      .map((p) => readFileSync(p, "utf8"))
+      .join("\n");
+  const deadline = Date.now() + timeoutMs;
+  let logText = "";
+  while (Date.now() < deadline) {
+    logText = readLogs();
+    if (logText.includes("RUNTIME_VALIDATION_DONE")) {
+      run.doneSeen = true;
+      break;
+    }
+    if (childExit !== null) break;
+    await sleep(250);
+  }
+  run.timedOut = !run.doneSeen && childExit === null;
+  if (run.doneSeen) {
+    const probeDeadline = Date.now() + 8000;
+    while (Date.now() < probeDeadline) {
+      logText = readLogs();
+      if (logText.includes("RUNTIME_PROBE_DONE")) {
+        run.probeDoneSeen = true;
+        break;
+      }
+      if (childExit !== null) break;
+      await sleep(200);
+    }
+  }
+  const exitDeadline = Date.now() + 5000;
+  while (childExit === null && Date.now() < exitDeadline) await sleep(200);
+  if (childExit === null) {
+    child.kill();
+    const killDeadline = Date.now() + 3000;
+    while (childExit === null && Date.now() < killDeadline) await sleep(200);
+    if (childExit === null && child.pid) {
+      spawnSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
+        encoding: "utf8",
+        timeout: 10000,
+        windowsHide: true,
+      });
+      run.forceKilled = true;
+    }
+  }
+  logText = readLogs();
+  run.probeDoneSeen = run.probeDoneSeen || logText.includes("RUNTIME_PROBE_DONE");
+  run.logTail = logText.slice(-6000);
+  return { run, logText };
+}
 
 await runMain("validate-runtime", async () => {
-  // Forbidden-path check first, on every platform, before anything else.
-  if (/SERVER_SAMP_CEF/i.test(flags["server-dir"])) {
-    throw new PrereqError(
-      `--server-dir mengandung SERVER_SAMP_CEF (${flags["server-dir"]}) — path itu tidak boleh ` +
-        "disentuh sama sekali. Pakai folder server lain, mis. D:\\Projects\\GM_MAPPING.",
-    );
+  // Forbidden-path check first, for every path flag, on every platform.
+  const forbidden = firstForbiddenPath({
+    "--server-dir": flags["server-dir"],
+    "--streamer-plugin": flags["streamer-plugin"],
+    "--streamer-include": flags["streamer-include"],
+    "--omp-dir": flags["omp-dir"],
+  });
+  if (forbidden) throw new PrereqError(forbidden);
+  const { targets: requestedTargets, error: targetsError } = parseTargets(flags.targets);
+  if (targetsError) throw new PrereqError(targetsError);
+  if (!Number.isInteger(flags.port) || flags.port < 1 || flags.port > 65535) {
+    throw new PrereqError(`--port harus bilangan bulat 1-65535, dapat: ${flags.port}`);
   }
   if (process.platform !== "win32") {
     throw new PrereqError(
@@ -190,225 +408,531 @@ await runMain("validate-runtime", async () => {
     }
   }
 
-  // Expected objects: real export via CDP when available, else fixture.
-  let objects = null;
-  let provenance = null;
-  const cdp = await tryConnectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
-  if (cdp) {
+  const sampOnly = flags["samp-only"];
+  const activeTargets = sampOnly ? ["samp"] : requestedTargets;
+  const streamer = detectStreamer();
+  const streamerWanted = activeTargets.some((t) => STREAMER_TARGETS.includes(t));
+  const streamerUsable = streamerWanted && streamer.available;
+
+  // ---------------------------------------------------------------- visual
+  if (flags["prepare-visual"]) {
+    // One lane per target; streamer-ex shares the streamer lane, so when
+    // both are requested the visual scene uses streamer and records ex
+    // as covered by the same lane/plugin path (not separately proven).
+    let visualTargets = activeTargets.filter((t) => t !== "streamer-ex");
+    if (visualTargets.length === 0) visualTargets = ["streamer-ex"];
+    const exLaneNote =
+      activeTargets.includes("streamer") && activeTargets.includes("streamer-ex")
+        ? "streamer-ex berbagi lane streamer di scene visual; bukti visual ex tidak terpisah dari streamer"
+        : null;
+    const runnableTargets = visualTargets.filter(
+      (t) => !STREAMER_TARGETS.includes(t) || streamer.available,
+    );
+    const missingTargets = visualTargets.filter((t) => !runnableTargets.includes(t));
+    if (missingTargets.length > 0) {
+      console.log(
+        `PERINGATAN: target ${missingTargets.join(", ")} tidak ikut scene visual — ` +
+          `${streamer.missing.join("; ")}. Scene tetap jalan untuk target lain; ` +
+          "kekurangan ini tercatat di manifest, bukan dianggap lulus.",
+      );
+    }
+    // Visual defaults: larger proven model (bar_gatebar01 #966) unless
+    // Bent explicitly overrides --entry/--model-id. Automation defaults
+    // (flowera/325) are unchanged outside visual mode.
+    const argv = process.argv.slice(2);
+    const visualEntry = argv.some((a) => a === "--entry" || a.startsWith("--entry="))
+      ? flags.entry
+      : VISUAL_DEFAULT_ENTRY;
+    const visualModelId = argv.some((a) => a === "--model-id" || a.startsWith("--model-id="))
+      ? flags["model-id"]
+      : VISUAL_DEFAULT_MODEL_ID;
+    const scene = visualSceneObjects(visualModelId);
+    const jobs = runnableTargets.map((target) => ({
+      target,
+      objects: laneObjects(scene, target),
+    }));
+    const exportsResult = await obtainExports(jobs, visualEntry);
+    const { spawn: spawnPoint, viewpoints, facingAngleConvention } = visualViewpoints();
+    const sections = runnableTargets.map((target) => ({
+      target,
+      callLines: exportsResult.byTarget.get(target).callLines,
+    }));
+    const { code: gamemodeCode, playerAdaptations } = buildVisualGamemode({
+      sections,
+      provenance: exportsResult.provenance,
+      spawn: spawnPoint,
+      viewpoints,
+    });
+
+    const tempDir = join(tmpdir(), `gtoe-runtime-visual-${process.pid}`);
+    const copied = copySampServer(tempDir, streamerUsable ? streamer : null);
+    const manifest = {
+      generatedAt: new Date().toISOString(),
+      mode: "prepare-visual",
+      provenance: exportsResult.provenance,
+      fixture: exportsResult.fixture,
+      studioSceneCleared: exportsResult.studioSceneCleared,
+      entry: visualEntry,
+      modelId: visualModelId,
+      base: VISUAL_BASE,
+      serverDir: flags["server-dir"],
+      tempDir,
+      connect: `127.0.0.1:${flags.port}`,
+      bind: "127.0.0.1",
+      announce: 0,
+      targets: runnableTargets,
+      prerequisiteMissing: missingTargets.map((t) => ({
+        target: t,
+        reason: streamer.missing.join("; "),
+      })),
+      streamerExLaneNote: exLaneNote,
+      playerLiteralAdaptations: playerAdaptations,
+      scene: jobs.map((job) => ({
+        target: job.target,
+        objects: job.objects,
+        exportedCalls: exportsResult.byTarget.get(job.target).callLines,
+        exportCheckFailures: exportsResult.byTarget.get(job.target).exportCheck.failures,
+      })),
+      spawn: spawnPoint,
+      viewpoints,
+      facingAngleConvention,
+      protocol: "IN_GAME_VALIDATION_PROTOCOL.md",
+      evidence:
+        "visual-manual: bukti hanya screenshot + catatan Bent mengikuti protokol; " +
+        "script ini hanya menyiapkan server salinan terisolasi",
+      session: null,
+    };
+    const manifestPath = writeJson(resolve(VALIDATION_DIR, "in-game-visual-scene.json"), manifest);
+
+    const failures = [];
+    let tempKept = true;
     try {
-      await gotoStudio(cdp);
-      const transforms = fixtureObjects(flags["model-id"]);
-      const exported = await cdp.eval(`(async () => {
-        const d = window.__objectExplorerStudio;
-        d.clearScene();
-        const transforms = ${JSON.stringify(transforms)};
-        for (const t of transforms) {
-          const id = await d.addObject(${JSON.stringify(flags.entry)}, {
-            modelId: t.modelId,
-            at: [t.x, t.y, t.z],
-          });
-          const { modelId: _modelId, ...patch } = t;
-          d.transform(id, patch);
-        }
-        await d.loadTemplate(${JSON.stringify(flags.entry)});
-        const result = d.exportPawn("samp", "all", 3);
-        d.clearScene();
-        return result;
-      })()`);
-      objects = parseCreateObjectCalls(exported.code);
-      if (objects.length < 6) {
-        throw new Error(
-          `ekspor CDP hanya menghasilkan ${objects.length} CreateObject (< 6): ${JSON.stringify(exported)}`,
+      const pwnPath = join(tempDir, "visual_validation.pwn");
+      writeFileSync(pwnPath, gamemodeCode);
+      const amxPath = join(tempDir, "gamemodes", "visual_validation.amx");
+      const compile = compileGamemode({
+        tempDir,
+        pwnPath,
+        amxPath,
+        pawnccPath: join(tempDir, "pawno", "pawncc.exe"),
+        includeDirs: [join(tempDir, "pawno", "include")],
+      });
+      manifest.compile = compile;
+      manifest.copied = copied;
+      if (compile.spawnError || compile.exitCode !== 0 || !compile.amxBytes) {
+        failures.push(`kompilasi gamemode visual gagal (exit=${compile.exitCode}, amx=${compile.amxBytes})`);
+        console.error(compile.output);
+      } else {
+        writeFileSync(
+          join(tempDir, "server.cfg"),
+          buildServerCfg({
+            port: flags.port,
+            rconPassword: randomBytes(16).toString("hex"),
+            gamemode: "visual_validation",
+            plugins: streamerUsable ? ["streamer"] : [],
+            maxPlayers: 4,
+          }),
         );
+        console.log("");
+        console.log("=== Scene uji visual P6-6 siap (server salinan terisolasi) ===");
+        console.log(`Connect lokal dari client SA-MP: 127.0.0.1:${flags.port}`);
+        console.log("  (tab Favorites -> Add Server bila perlu; script tidak mengubah client)");
+        console.log(`Manifest scene: ${manifestPath}`);
+        console.log("Protokol + checklist: IN_GAME_VALIDATION_PROTOCOL.md");
+        console.log("Perintah in-game: /v1 /v2 /v3 /v4 /v5 /far /near /pos");
+        if (exportsResult.fixture) {
+          console.log("PERINGATAN: ekspor FIXTURE (CDP tidak tersedia) — bukan output aplikasi.");
+        }
+        console.log("Tekan Enter (atau Ctrl+C) untuk menghentikan server salinan ini.");
+        console.log("");
+        const startedAt = new Date().toISOString();
+        const child = spawn(join(tempDir, "samp-server.exe"), [], {
+          cwd: tempDir,
+          windowsHide: false,
+          stdio: "inherit",
+        });
+        let childExit = null;
+        child.on("exit", (code) => {
+          childExit = code;
+        });
+        const rl = createInterface({ input: process.stdin, output: process.stdout });
+        await new Promise((resolveWait) => {
+          let settled = false;
+          const settle = () => {
+            if (!settled) {
+              settled = true;
+              resolveWait();
+            }
+          };
+          rl.once("line", settle);
+          process.once("SIGINT", settle);
+          child.once("exit", settle);
+        });
+        rl.close();
+        if (childExit === null) {
+          child.kill();
+          const killDeadline = Date.now() + 3000;
+          while (childExit === null && Date.now() < killDeadline) await sleep(200);
+          if (childExit === null && child.pid) {
+            spawnSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
+              encoding: "utf8",
+              timeout: 10000,
+              windowsHide: true,
+            });
+          }
+        }
+        manifest.session = {
+          startedAt,
+          endedAt: new Date().toISOString(),
+          serverExitCode: childExit,
+          stoppedBy: "Enter/Ctrl+C Bent atau server keluar sendiri",
+        };
+        console.log("Server salinan dihentikan. Kirim screenshot + catatan checklist sesuai protokol.");
       }
-      provenance = "CreateObject dari ekspor nyata debug hook exportPawn('samp') lewat CDP";
     } finally {
-      cdp.close();
+      const keepTemp = flags["keep-temp"] || failures.length > 0;
+      if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
+      tempKept = keepTemp;
+      manifest.tempKept = tempKept;
+      manifest.failures = failures;
+      writeJson(manifestPath, manifest);
     }
-  } else {
-    objects = fixtureObjects(flags["model-id"]);
-    provenance = "FIXTURE tertulis di script (CDP tidak tersedia) — bukan output ekspor aplikasi";
-    console.log("CDP tidak tersedia: memakai fixture CreateObject (diberi label fixture di laporan).");
+    for (const f of failures) console.error(`FAIL ${f}`);
+    return failures.length > 0 ? 1 : 0;
   }
 
-  // Isolated copy in %TEMP%\gtoe-runtime-<pid>.
-  const tempDir = join(tmpdir(), `gtoe-runtime-${process.pid}`);
-  rmSync(tempDir, { recursive: true, force: true });
-  mkdirSync(join(tempDir, "gamemodes"), { recursive: true });
-  mkdirSync(join(tempDir, "scriptfiles"), { recursive: true });
-  const copied = [];
-  for (const name of readdirSync(flags["server-dir"])) {
-    if (/\.(exe|dll)$/i.test(name)) {
-      cpSync(join(flags["server-dir"], name), join(tempDir, name));
-      copied.push(name);
+  // ---------------------------------------------------------------- runtime
+  const runnableTargets = activeTargets.filter(
+    (t) => !STREAMER_TARGETS.includes(t) || streamer.available,
+  );
+  const prerequisiteMissing = [];
+  const targetResults = {};
+  for (const target of RUNTIME_TARGETS) {
+    if (!activeTargets.includes(target)) {
+      targetResults[target] = {
+        target,
+        status: "skipped-by-flag",
+        evidence: "skipped-by-flag",
+        caveat: sampOnly
+          ? "dilewati eksplisit oleh --samp-only (lingkup Phase 5), bukan lulus"
+          : "tidak termasuk --targets, bukan lulus",
+        comparisons: [],
+        failures: [],
+      };
+    } else if (!runnableTargets.includes(target)) {
+      const reason =
+        `prasyarat streamer belum terpenuhi: ${streamer.missing.join("; ")}. ` +
+        "Target ini belum terbukti; beri --streamer-plugin/--streamer-include bila ada, tidak ada unduhan.";
+      prerequisiteMissing.push(`${target}: ${reason}`);
+      targetResults[target] = {
+        target,
+        status: "prerequisite-missing",
+        evidence: "prerequisite-missing",
+        caveat: reason,
+        comparisons: [],
+        failures: [],
+      };
     }
   }
-  cpSync(join(flags["server-dir"], "pawno"), join(tempDir, "pawno"), { recursive: true });
-  copied.push("pawno/");
 
+  const objects = fixtureObjects(flags["model-id"]);
+  const jobs = runnableTargets.map((target) => ({ target, objects }));
+  const exportsResult = await obtainExports(jobs);
   const failures = [];
+  for (const target of runnableTargets) {
+    for (const f of exportsResult.byTarget.get(target).exportCheck.failures) {
+      failures.push(`${target} cek ekspor: ${f}`);
+    }
+  }
+
+  const tempDir = join(tmpdir(), `gtoe-runtime-${process.pid}`);
+  const copied = copySampServer(tempDir, streamerUsable ? streamer : null);
   let tempKept = true;
   let compile = null;
   let serverRun = null;
-  const comparisons = [];
+  let probes = [];
+  let probeComplete = false;
+  let playerConnected = null;
   try {
+    const sections = runnableTargets.map((target) => ({
+      target,
+      callLines: exportsResult.byTarget.get(target).callLines,
+    }));
     const pwnPath = join(tempDir, "runtime_validation.pwn");
-    writeFileSync(pwnPath, buildGamemode(objects, provenance));
+    writeFileSync(pwnPath, buildRuntimeGamemode(sections, exportsResult.provenance));
     const amxPath = join(tempDir, "gamemodes", "runtime_validation.amx");
-    const includeDir = join(tempDir, "pawno", "include");
-    const compileRes = spawnSync(
-      join(tempDir, "pawno", "pawncc.exe"),
-      [pwnPath, `-i${includeDir}`, `-o${amxPath}`],
-      { cwd: tempDir, encoding: "utf8", timeout: 60000, windowsHide: true },
-    );
-    compile = {
-      exitCode: compileRes.status,
-      spawnError: compileRes.error ? String(compileRes.error.message ?? compileRes.error) : null,
-      amxBytes: existsSync(amxPath) ? readFileSync(amxPath).length : null,
-      output: `${compileRes.stdout ?? ""}${compileRes.stderr ?? ""}`.trim().slice(-4000),
-    };
+    compile = compileGamemode({
+      tempDir,
+      pwnPath,
+      amxPath,
+      pawnccPath: join(tempDir, "pawno", "pawncc.exe"),
+      includeDirs: [join(tempDir, "pawno", "include")],
+    });
     if (compile.spawnError || compile.exitCode !== 0 || !compile.amxBytes) {
       failures.push(`kompilasi gamemode uji gagal (exit=${compile.exitCode}, amx=${compile.amxBytes})`);
-    } else {
-      const cfg = [
-        "echo GTA-SA-MP Object Explorer runtime validation (isolated temp copy)",
-        "lanmode 0",
-        `rcon_password ${randomBytes(16).toString("hex")}`,
-        "maxplayers 1",
-        `port ${flags.port}`,
-        "bind 127.0.0.1",
-        "hostname gtoe-runtime-validation",
-        "gamemode0 runtime_validation 1",
-        "announce 0",
-        "query 0",
-        "chatlogging 0",
-        "",
-      ].join("\n");
-      writeFileSync(join(tempDir, "server.cfg"), cfg);
-
-      const child = spawn(join(tempDir, "samp-server.exe"), [], {
-        cwd: tempDir,
-        windowsHide: true,
-        stdio: "ignore",
-      });
-      serverRun = { pid: child.pid, port: flags.port, exited: false, exitCode: null, timedOut: false, doneSeen: false };
-      let childExit = null;
-      child.on("exit", (code) => {
-        childExit = code;
-        serverRun.exited = true;
-        serverRun.exitCode = code;
-      });
-      const logPath = join(tempDir, "server_log.txt");
-      const deadline = Date.now() + flags["timeout-ms"];
-      let logText = "";
-      while (Date.now() < deadline) {
-        if (existsSync(logPath)) {
-          logText = readFileSync(logPath, "utf8");
-          if (logText.includes("RUNTIME_VALIDATION_DONE")) {
-            serverRun.doneSeen = true;
-            break;
-          }
-        }
-        if (childExit !== null) break;
-        await sleep(250);
+      for (const target of runnableTargets) {
+        targetResults[target] = {
+          target,
+          status: target === "player" ? "not-run-compile-failed" : "failed",
+          evidence: target === "player" ? "observed" : "server-side-automatic",
+          caveat: "gamemode uji gagal dikompilasi; lihat compile.output",
+          comparisons: [],
+          failures: [],
+        };
       }
-      if (!serverRun.doneSeen) {
-        serverRun.timedOut = childExit === null;
+    } else {
+      writeFileSync(
+        join(tempDir, "server.cfg"),
+        buildServerCfg({
+          port: flags.port,
+          rconPassword: randomBytes(16).toString("hex"),
+          plugins: streamerUsable ? ["streamer"] : [],
+        }),
+      );
+      const { run, logText } = await runIsolatedServer({
+        exePath: join(tempDir, "samp-server.exe"),
+        cwd: tempDir,
+        logNames: ["server_log.txt"],
+        timeoutMs: flags["timeout-ms"],
+      });
+      serverRun = { ...run, port: flags.port };
+      if (!run.doneSeen) {
         failures.push(
-          serverRun.timedOut
+          run.timedOut
             ? `server tidak mencetak RUNTIME_VALIDATION_DONE dalam ${flags["timeout-ms"]} ms`
-            : `samp-server keluar (exit=${childExit}) sebelum RUNTIME_VALIDATION_DONE`,
+            : `samp-server keluar (exit=${run.exitCode}) sebelum RUNTIME_VALIDATION_DONE`,
         );
       }
-      // Give the gamemode's exit timer a chance, then stop ONLY our child.
-      const exitDeadline = Date.now() + 5000;
-      while (childExit === null && Date.now() < exitDeadline) await sleep(200);
-      if (childExit === null) {
-        child.kill();
-        const killDeadline = Date.now() + 3000;
-        while (childExit === null && Date.now() < killDeadline) await sleep(200);
-        if (childExit === null && child.pid) {
-          // Still only our own child pid (+ its tree), never other servers.
-          spawnSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
-            encoding: "utf8",
-            timeout: 10000,
-            windowsHide: true,
-          });
-          serverRun.forceKilled = true;
-        }
+      const log = parseServerLog(logText);
+      probes = log.probes;
+      probeComplete = log.probeDoneSeen;
+      playerConnected = log.playerConnected;
+      for (const target of runnableTargets) {
+        const evaluated = evaluateTarget(target, exportsResult.byTarget.get(target).parsed, log);
+        targetResults[target] = {
+          ...evaluated,
+          exportCheckFailures: exportsResult.byTarget.get(target).exportCheck.failures,
+        };
+        failures.push(...evaluated.failures);
       }
-      if (existsSync(logPath)) logText = readFileSync(logPath, "utf8");
-      serverRun.logTail = logText.slice(-6000);
-
-      const reported = new Map();
-      const lineRe = /RUNTIME_OBJ\s+(\d+)\s+(\d+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/g;
-      let m;
-      while ((m = lineRe.exec(logText)) !== null) {
-        reported.set(Number(m[1]), {
-          valid: Number(m[2]) === 1,
-          x: Number(m[3]), y: Number(m[4]), z: Number(m[5]),
-          rx: Number(m[6]), ry: Number(m[7]), rz: Number(m[8]),
-        });
-      }
-      objects.forEach((expected, i) => {
-        const got = reported.get(i) ?? null;
-        const row = { index: i, expected, reported: got, ok: false, diffs: null };
-        if (!got) {
-          failures.push(`objek ${i}: tidak ada baris RUNTIME_OBJ di server_log.txt`);
-        } else if (!got.valid) {
-          failures.push(`objek ${i}: IsValidObject = 0`);
-        } else {
-          row.diffs = {
-            x: Math.abs(got.x - expected.x),
-            y: Math.abs(got.y - expected.y),
-            z: Math.abs(got.z - expected.z),
-            rx: angleDiff(got.rx, expected.rx),
-            ry: angleDiff(got.ry, expected.ry),
-            rz: angleDiff(got.rz, expected.rz),
-          };
-          row.ok = Object.values(row.diffs).every((d) => d <= 1e-3 + 5e-5);
-          if (!row.ok) failures.push(`objek ${i}: selisih melebihi toleransi 1e-3: ${JSON.stringify(row.diffs)}`);
-        }
-        comparisons.push(row);
-      });
     }
   } finally {
     const keepTemp = flags["keep-temp"] || failures.length > 0;
-    if (!keepTemp) {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    if (!keepTemp) rmSync(tempDir, { recursive: true, force: true });
     tempKept = keepTemp;
   }
 
+  // ------------------------------------------------------------- open.mp
+  let openMp = { status: sampOnly ? "skipped-by-flag" : "not-requested" };
+  if (!sampOnly && flags["omp-dir"]) {
+    const ompExe = join(flags["omp-dir"], "omp-server.exe");
+    const ompConfigPath = join(flags["omp-dir"], "config.json");
+    const ompMissing = [];
+    if (!existsSync(ompExe)) ompMissing.push(`omp-server.exe tidak ditemukan di ${ompExe}`);
+    if (!existsSync(ompConfigPath)) {
+      ompMissing.push(
+        `config.json tidak ditemukan di ${ompConfigPath} (skema config tidak difabrikasi dari nol)`,
+      );
+    }
+    let sourceConfig = null;
+    if (ompMissing.length === 0) {
+      try {
+        sourceConfig = JSON.parse(readFileSync(ompConfigPath, "utf8"));
+      } catch (error) {
+        ompMissing.push(`config.json tidak bisa di-parse: ${error.message}`);
+      }
+    }
+    if (ompMissing.length > 0) {
+      const reason =
+        `prasyarat open.mp belum terpenuhi: ${ompMissing.join("; ")}. ` +
+        "Runtime open.mp belum terbukti; tidak ada yang diunduh.";
+      prerequisiteMissing.push(`open.mp: ${reason}`);
+      openMp = { status: "prerequisite-missing", dir: flags["omp-dir"], reason };
+    } else {
+      const ompTargets = runnableTargets.filter((t) => t === "samp" || t === "player" ||
+        (STREAMER_TARGETS.includes(t) && streamer.available));
+      const ompTempDir = join(tmpdir(), `gtoe-runtime-omp-${process.pid}`);
+      rmSync(ompTempDir, { recursive: true, force: true });
+      mkdirSync(join(ompTempDir, "gamemodes"), { recursive: true });
+      const ompCopied = [];
+      for (const name of readdirSync(flags["omp-dir"])) {
+        if (/\.(exe|dll)$/i.test(name)) {
+          cpSync(join(flags["omp-dir"], name), join(ompTempDir, name));
+          ompCopied.push(name);
+        }
+      }
+      if (existsSync(join(flags["omp-dir"], "components"))) {
+        cpSync(join(flags["omp-dir"], "components"), join(ompTempDir, "components"), { recursive: true });
+        ompCopied.push("components/");
+      }
+      const ompPlugins = [];
+      if (ompTargets.some((t) => STREAMER_TARGETS.includes(t))) {
+        mkdirSync(join(ompTempDir, "plugins"), { recursive: true });
+        cpSync(streamer.pluginPath, join(ompTempDir, "plugins", "streamer.dll"));
+        ompCopied.push("plugins/streamer.dll");
+        ompPlugins.push("streamer");
+      }
+      let ompTempKept = true;
+      try {
+        const sections = ompTargets.map((target) => ({
+          target,
+          callLines: exportsResult.byTarget.get(target).callLines,
+        }));
+        const pwnPath = join(ompTempDir, "runtime_validation.pwn");
+        writeFileSync(pwnPath, buildRuntimeGamemode(sections, exportsResult.provenance));
+        const amxPath = join(ompTempDir, "gamemodes", "runtime_validation.amx");
+        const qawnoExe = join(flags["omp-dir"], "qawno", "pawncc.exe");
+        const useQawno = existsSync(qawnoExe);
+        const ompCompile = compileGamemode({
+          tempDir: ompTempDir,
+          pwnPath,
+          amxPath,
+          pawnccPath: useQawno ? qawnoExe : join(flags["server-dir"], "pawno", "pawncc.exe"),
+          includeDirs: [
+            ...(useQawno && existsSync(join(flags["omp-dir"], "qawno", "include"))
+              ? [join(flags["omp-dir"], "qawno", "include")]
+              : []),
+            join(flags["server-dir"], "pawno", "include"),
+          ],
+        });
+        const ompFailures = [];
+        let ompRun = null;
+        let ompEvaluations = {};
+        let ompProbes = [];
+        if (ompCompile.spawnError || ompCompile.exitCode !== 0 || !ompCompile.amxBytes) {
+          ompFailures.push(
+            `open.mp: kompilasi gamemode uji gagal (exit=${ompCompile.exitCode}, amx=${ompCompile.amxBytes})`,
+          );
+        } else {
+          writeFileSync(
+            join(ompTempDir, "config.json"),
+            `${JSON.stringify(
+              overrideOmpConfig(sourceConfig, {
+                port: flags.port,
+                rconPassword: randomBytes(16).toString("hex"),
+                plugins: ompPlugins,
+              }),
+              null,
+              2,
+            )}\n`,
+          );
+          const { run, logText } = await runIsolatedServer({
+            exePath: join(ompTempDir, "omp-server.exe"),
+            cwd: ompTempDir,
+            logNames: ["log.txt", "server_log.txt"],
+            timeoutMs: flags["timeout-ms"],
+          });
+          ompRun = { ...run, port: flags.port };
+          if (!run.doneSeen) {
+            ompFailures.push(
+              run.timedOut
+                ? `open.mp: server tidak mencetak RUNTIME_VALIDATION_DONE dalam ${flags["timeout-ms"]} ms ` +
+                  "(cek logTail; bisa jadi skema config/binary berbeda dari asumsi script)"
+                : `open.mp: omp-server keluar (exit=${run.exitCode}) sebelum RUNTIME_VALIDATION_DONE`,
+            );
+          }
+          const log = parseServerLog(logText);
+          ompProbes = log.probes;
+          for (const target of ompTargets) {
+            const evaluated = evaluateTarget(target, exportsResult.byTarget.get(target).parsed, log);
+            ompEvaluations[target] = evaluated;
+            ompFailures.push(...evaluated.failures.map((f) => `open.mp ${f}`));
+          }
+        }
+        failures.push(...ompFailures);
+        openMp = {
+          status: ompFailures.length > 0 ? "failed" : "passed",
+          evidence: "server-side-automatic",
+          dir: flags["omp-dir"],
+          tempDir: ompTempDir,
+          copied: ompCopied,
+          compiler: useQawno ? "qawno pawncc open.mp" : "pawncc SA-MP (qawno tidak ada di folder open.mp)",
+          targets: ompTargets,
+          compile: ompCompile,
+          serverRun: ompRun,
+          evaluations: ompEvaluations,
+          invalidModelProbes: ompProbes,
+          caveat:
+            "config.json asal folder open.mp dioverride nilai pagar (announce false, bind 127.0.0.1, " +
+            "port uji, max_players 1); skema kunci mengikuti config asal Bent.",
+        };
+      } finally {
+        const keepTemp = flags["keep-temp"] || failures.length > 0;
+        if (!keepTemp) rmSync(ompTempDir, { recursive: true, force: true });
+        ompTempKept = keepTemp;
+        openMp.tempKept = ompTempKept;
+      }
+    }
+  }
+
+  const sampResult = targetResults.samp;
   const report = {
     generatedAt: new Date().toISOString(),
-    provenance,
-    fixture: provenance.startsWith("FIXTURE"),
+    provenance: exportsResult.provenance,
+    fixture: exportsResult.fixture,
+    studioSceneCleared: exportsResult.studioSceneCleared,
     serverDir: flags["server-dir"],
     tempDir,
     tempKept,
     copied,
     port: flags.port,
-    objectCount: objects.length,
+    requestedTargets: activeTargets,
+    streamer: {
+      available: streamer.available,
+      pluginPath: streamer.pluginPath,
+      includePath: streamer.includePath,
+      searched: streamer.searched,
+      missing: streamer.missing,
+    },
+    objectCount: sampResult?.comparisons?.length || objects.length,
     compile,
     serverRun,
     tolerance: 0.001,
     rotationComparison: "modulo 360",
     scope:
-      "Sisi server saja: objek diterima dan nilai tersimpan identik. " +
-      "Render visual in-game tidak diotomasi. Scale tidak didukung SA-MP dan tidak diuji di sini.",
-    comparisons,
+      "Sisi server saja per target dengan label bukti terpisah (lihat evidence + targets). " +
+      "Render visual in-game tidak diotomasi; bukti visual hanya protokol manual " +
+      "IN_GAME_VALIDATION_PROTOCOL.md. Scale tidak didukung SA-MP dan tidak diuji di sini.",
+    targets: targetResults,
+    comparisons: sampResult?.comparisons ?? [],
+    playerConnected,
+    invalidModelProbes: probes,
+    probeComplete,
+    probeNote: probeComplete
+      ? "semua probe model invalid selesai; hasil observasi, bukan asersi perilaku resmi"
+      : "probe model invalid tidak selesai (server keluar/timeout sesudah DONE); " +
+        "hasil sebagian tercatat apa adanya, bukan kegagalan objek valid",
+    openMp,
+    evidence: evidenceSummary(targetResults, { openMpStatus: openMp.status }),
+    prerequisiteMissing,
     failureCount: failures.length,
     failures,
   };
   const jsonPath = writeJson(resolve(VALIDATION_DIR, "runtime-validation.json"), report);
   console.log(
     JSON.stringify(
-      { objects: objects.length, fixture: report.fixture, failures: failures.length, tempKept, json: jsonPath },
+      {
+        targets: Object.fromEntries(
+          Object.entries(targetResults).map(([t, r]) => [t, r.status]),
+        ),
+        openMp: openMp.status,
+        fixture: report.fixture,
+        probes: probes.length,
+        probeComplete,
+        failures: failures.length,
+        prerequisiteMissing: prerequisiteMissing.length,
+        tempKept,
+        json: jsonPath,
+      },
       null,
       2,
     ),
   );
   for (const f of failures) console.error(`FAIL ${f}`);
-  return failures.length > 0 ? 1 : 0;
+  if (prerequisiteMissing.length > 0) {
+    console.error(
+      `PRASYARAT TIDAK TERPENUHI (exit ${failures.length > 0 ? 1 : 2}): ${prerequisiteMissing.join(" ")}`,
+    );
+  }
+  return exitCodeFor({ failures, prerequisiteMissing });
 });

@@ -1,0 +1,1908 @@
+{
+  "generatedAt": "2026-12-27T04:37:42.604Z",
+  "gtaDir": "D:\\GTA\\GTA SAMP ORI",
+  "passed": true,
+  "summary": {
+    "collFiles": 3,
+    "collEntriesLegacy": 36,
+    "collEntriesInImg": 0,
+    "collEntriesTotal": 36,
+    "collTilingOk": 30,
+    "collKnownCorrupt": 6,
+    "collMalformed": 0,
+    "resyncEvents": 3,
+    "totalSpheres": 460,
+    "totalBoxes": 0,
+    "totalVertices": 352,
+    "totalFaces": 263,
+    "verticesOutsideBBox": 0,
+    "archivesScanned": 6,
+    "archivesTotal": 6,
+    "col4Total": 0
+  },
+  "collFiles": [
+    {
+      "file": "models/coll/peds.col",
+      "fileBytes": 21477,
+      "walkedBytes": 21477,
+      "paddingBytes": 0,
+      "entries": 30,
+      "byMagic": {
+        "COLL": 30
+      }
+    },
+    {
+      "file": "models/coll/vehicles.col",
+      "fileBytes": 1096,
+      "walkedBytes": 1096,
+      "paddingBytes": 0,
+      "entries": 1,
+      "byMagic": {
+        "COLL": 1
+      }
+    },
+    {
+      "file": "models/coll/weapons.col",
+      "fileBytes": 560,
+      "walkedBytes": 560,
+      "paddingBytes": 0,
+      "entries": 5,
+      "byMagic": {
+        "COLL": 5
+      }
+    }
+  ],
+  "collEntries": [
+    {
+      "source": "models/coll/peds.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "cop",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": null,
+      "vertices": null,
+      "faces": null,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "array box COLL [404..4128) melewati akhir entry 740; tiling gagal"
+      ],
+      "bboxMin": [
+        -0.9724589586257935,
+        -2.3607234954833984,
+        -0.4204605221748352
+      ],
+      "bboxMax": [
+        0.9545789957046509,
+        2.079925537109375,
+        0.8195205330848694
+      ],
+      "boundingSphere": [
+        -0.008940000087022781,
+        -0.1403989940881729,
+        0.1995300054550171,
+        2.373821973800659
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "box count 133 korup (0x85) + indeks face korup di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 740,
+      "magic": "COLL",
+      "name": "playert",
+      "modelId": 0,
+      "entryBytes": 852,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 18,
+      "faces": 14,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        3,
+        0,
+        3,
+        11,
+        5,
+        5,
+        9,
+        11,
+        11,
+        3,
+        10,
+        6,
+        6,
+        12,
+        12,
+        12
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "face #2 mereferensikan vertex 134 di luar 18",
+        "face #8 mereferensikan vertex 74 di luar 18"
+      ],
+      "bboxMin": [
+        -1.6059690713882446,
+        -4.358993053436279,
+        -1.2492015361785889
+      ],
+      "bboxMax": [
+        1.6020045280456543,
+        4.860947132110596,
+        2.088219404220581
+      ],
+      "boundingSphere": [
+        -0.0019779999274760485,
+        0.2509770095348358,
+        0.41950899362564087,
+        4.588830947875977
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "indeks face korup di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 1592,
+      "magic": "COLL",
+      "name": "mwat",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        9,
+        7,
+        3,
+        10,
+        10,
+        6,
+        8,
+        8,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "face #8 mereferensikan vertex 55 di luar 14"
+      ],
+      "bboxMin": [
+        -1.1792584657669067,
+        -2.947521448135376,
+        -0.5146020650863647
+      ],
+      "bboxMax": [
+        1.1829725503921509,
+        2.6915295124053955,
+        0.7676219940185547
+      ],
+      "boundingSphere": [
+        0.0018570000538602471,
+        -0.12799599766731262,
+        0.12650999426841736,
+        2.5748610496520996
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "indeks face + material korup di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 2332,
+      "magic": "COLL",
+      "name": "fbi",
+      "modelId": 64,
+      "entryBytes": 412,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        7,
+        4,
+        3,
+        5,
+        9,
+        7,
+        9,
+        1,
+        2,
+        3,
+        10,
+        10,
+        6,
+        8,
+        8,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.3714085817337036,
+        -3.0898680686950684,
+        -0.733689546585083
+      ],
+      "bboxMax": [
+        1.3699904680252075,
+        2.7979421615600586,
+        0.8082623481750488
+      ],
+      "boundingSphere": [
+        -0.0007089999853633344,
+        -0.14596299827098846,
+        0.03728500008583069,
+        2.863924026489258
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 2744,
+      "magic": "COLL",
+      "name": "army",
+      "modelId": 64,
+      "entryBytes": 1368,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 33,
+      "faces": 35,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -2.385830879211426,
+        -6.90762996673584,
+        -0.8954564929008484
+      ],
+      "bboxMax": [
+        2.382546901702881,
+        6.263646125793457,
+        1.9279544353485107
+      ],
+      "boundingSphere": [
+        -0.0016420000465586782,
+        -0.32199200987815857,
+        0.5162490010261536,
+        6.592813968658447
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 4112,
+      "magic": "COLL",
+      "name": "medic",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        3,
+        0,
+        3,
+        7,
+        5,
+        11,
+        9,
+        9,
+        11,
+        3,
+        6,
+        10,
+        10,
+        12,
+        12,
+        8
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.4376535415649414,
+        -4.400982856750488,
+        -0.9546029567718506
+      ],
+      "bboxMax": [
+        1.4344635009765625,
+        4.298165321350098,
+        1.6569910049438477
+      ],
+      "boundingSphere": [
+        -0.0015950000379234552,
+        -0.05140899866819382,
+        0.35119399428367615,
+        4.474020004272461
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 4716,
+      "magic": "COLL",
+      "name": "fireman",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        3,
+        4,
+        4,
+        5,
+        5,
+        6,
+        6,
+        9,
+        9,
+        5,
+        10,
+        10,
+        6
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.018555998802185,
+        -2.1294264793395996,
+        -0.4590024948120117
+      ],
+      "bboxMax": [
+        1.01895010471344,
+        2.657052516937256,
+        0.8822344541549683
+      ],
+      "boundingSphere": [
+        0.00019700000120792538,
+        0.26381298899650574,
+        0.21161599457263947,
+        2.315295934677124
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 5456,
+      "magic": "COLL",
+      "name": "male01",
+      "modelId": 52992,
+      "entryBytes": 740,
+      "spheres": null,
+      "boxes": null,
+      "vertices": null,
+      "faces": null,
+      "unknown": null,
+      "sphereSurfaceFlags": [],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "bounding COLL non-finite atau radius negatif"
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "header kehilangan satu byte di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 6195,
+      "magic": "COLL",
+      "name": "male02",
+      "modelId": 64,
+      "entryBytes": 728,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 13,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        9,
+        7,
+        3,
+        4,
+        6,
+        8,
+        10,
+        10,
+        8
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.1675745248794556,
+        -2.8971879482269287,
+        -0.6100790500640869
+      ],
+      "bboxMax": [
+        1.1683465242385864,
+        2.6874520778656006,
+        0.7137629985809326
+      ],
+      "boundingSphere": [
+        0.0003859999997075647,
+        -0.10486800223588943,
+        0.05184200033545494,
+        2.7712910175323486
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 6923,
+      "magic": "COLL",
+      "name": "male03",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        0,
+        3,
+        10,
+        10,
+        6,
+        6,
+        0,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.0627740621566772,
+        -2.6499781608581543,
+        -0.4350984990596771
+      ],
+      "bboxMax": [
+        1.0570060014724731,
+        2.834372043609619,
+        0.7888544797897339
+      ],
+      "boundingSphere": [
+        -0.0028840000741183758,
+        0.0921970009803772,
+        0.17687800526618958,
+        2.5855979919433594
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 7663,
+      "magic": "COLL",
+      "name": "fatmale01",
+      "modelId": 64,
+      "entryBytes": 660,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 10,
+      "faces": 8,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        3,
+        0,
+        3,
+        0,
+        5,
+        0,
+        5,
+        0,
+        11,
+        3,
+        6,
+        6,
+        0,
+        0,
+        0,
+        12
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.5807549953460693,
+        -4.397529602050781,
+        -1.1702170372009277
+      ],
+      "bboxMax": [
+        1.5859990119934082,
+        4.236503601074219,
+        1.8459770679473877
+      ],
+      "boundingSphere": [
+        0.002621999941766262,
+        -0.08051300048828125,
+        0.3378799855709076,
+        3.8559908866882324
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 8323,
+      "magic": "COLL",
+      "name": "fatmale02\u0002xÿÿÿÿ\u00070",
+      "modelId": 62464,
+      "entryBytes": 684,
+      "spheres": null,
+      "boxes": null,
+      "vertices": null,
+      "faces": null,
+      "unknown": null,
+      "sphereSurfaceFlags": [],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "bounding COLL non-finite atau radius negatif"
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "header kehilangan satu byte di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 9006,
+      "magic": "COLL",
+      "name": "female01",
+      "modelId": 64,
+      "entryBytes": 684,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 12,
+      "faces": 8,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        4,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        0,
+        3,
+        10,
+        10,
+        6,
+        6,
+        0,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.2061729431152344,
+        -2.9044103622436523,
+        -0.48187002539634705
+      ],
+      "bboxMax": [
+        1.2026710510253906,
+        2.9299464225769043,
+        0.626579999923706
+      ],
+      "boundingSphere": [
+        -0.0017509999452158809,
+        0.012768000364303589,
+        0.0723550021648407,
+        2.8029370307922363
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 9690,
+      "magic": "COLL",
+      "name": "female02",
+      "modelId": 64,
+      "entryBytes": 684,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 12,
+      "faces": 8,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        9,
+        7,
+        4,
+        8,
+        8,
+        6,
+        10,
+        10,
+        3
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.2653180360794067,
+        -2.9070584774017334,
+        -0.709185004234314
+      ],
+      "bboxMax": [
+        1.2617839574813843,
+        2.873530626296997,
+        0.9479889869689941
+      ],
+      "boundingSphere": [
+        -0.001766999950632453,
+        -0.016764000058174133,
+        0.11940199881792068,
+        2.732692003250122
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 10374,
+      "magic": "COLL",
+      "name": "p_man1",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        0,
+        3,
+        4,
+        5,
+        7,
+        0,
+        9,
+        5,
+        10,
+        3,
+        6,
+        6,
+        0,
+        4,
+        8
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.2947419881820679,
+        -2.9128570556640625,
+        -0.8589280247688293
+      ],
+      "bboxMax": [
+        1.3016060590744019,
+        3.073702812194824,
+        1.2000000476837158
+      ],
+      "boundingSphere": [
+        0.003432000055909157,
+        0.08042299747467041,
+        0.17053599655628204,
+        2.85214900970459
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 10978,
+      "magic": "COLL",
+      "name": "p_man2",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        5,
+        0,
+        0,
+        10,
+        6,
+        6,
+        0,
+        4,
+        3
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.3848885297775269,
+        -3.7021570205688477,
+        -0.7406965494155884
+      ],
+      "bboxMax": [
+        1.3751105070114136,
+        3.1514229774475098,
+        2.3000006675720215
+      ],
+      "boundingSphere": [
+        -0.004889000207185745,
+        -0.27536699175834656,
+        0.7796519994735718,
+        3.6220788955688477
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 11582,
+      "magic": "COLL",
+      "name": "p_wom1",
+      "modelId": 64,
+      "entryBytes": 764,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 16,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        4,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        4,
+        4,
+        4,
+        6,
+        6,
+        10,
+        10,
+        3
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.2874059677124023,
+        -2.587376117706299,
+        -0.4587019979953766
+      ],
+      "bboxMax": [
+        1.2848680019378662,
+        2.6782279014587402,
+        0.7071620225906372
+      ],
+      "boundingSphere": [
+        -0.001269000000320375,
+        0.04542599990963936,
+        0.12422999739646912,
+        2.6259779930114746
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 12346,
+      "magic": "COLL",
+      "name": "p_wom2",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        0,
+        3,
+        0,
+        5,
+        7,
+        9,
+        9,
+        11,
+        6,
+        3,
+        0,
+        8,
+        10,
+        10,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.4781649112701416,
+        -4.260470390319824,
+        -0.990684986114502
+      ],
+      "bboxMax": [
+        1.4789090156555176,
+        3.374180555343628,
+        1.593390941619873
+      ],
+      "boundingSphere": [
+        0.00037200000951997936,
+        -0.4431450068950653,
+        0.30135300755500793,
+        3.6627209186553955
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 13086,
+      "magic": "COLL",
+      "name": "ct_man1",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        0,
+        3,
+        10,
+        10,
+        6,
+        6,
+        0,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.9449430108070374,
+        -2.7539424896240234,
+        -0.4259759783744812
+      ],
+      "bboxMax": [
+        0.9455370306968689,
+        2.4424242973327637,
+        0.7340620160102844
+      ],
+      "boundingSphere": [
+        0.0002969999914057553,
+        -0.15575900673866272,
+        0.15404300391674042,
+        2.5829648971557617
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 13826,
+      "magic": "COLL",
+      "name": "ct_man2",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        5,
+        3,
+        4,
+        6,
+        6,
+        10,
+        10,
+        6
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.2191314697265625,
+        -2.8099238872528076,
+        -0.6394534707069397
+      ],
+      "bboxMax": [
+        1.21624755859375,
+        2.7326180934906006,
+        0.7330694794654846
+      ],
+      "boundingSphere": [
+        -0.0014420000370591879,
+        -0.03865300118923187,
+        0.04680800065398216,
+        2.668984889984131
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 14566,
+      "magic": "COLL",
+      "name": "ct_man2",
+      "modelId": 64,
+      "entryBytes": 628,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 10,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        5,
+        4,
+        8,
+        4,
+        4,
+        6,
+        10,
+        6,
+        3
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.1689059734344482,
+        -2.874178409576416,
+        -0.8167650103569031
+      ],
+      "bboxMax": [
+        1.1705899238586426,
+        2.7996044158935547,
+        0.9221430420875549
+      ],
+      "boundingSphere": [
+        0.0008420000085607171,
+        -0.03728700056672096,
+        0.052689000964164734,
+        2.6150310039520264
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 15194,
+      "magic": "COLL",
+      "name": "workrt1",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        9,
+        7,
+        3,
+        10,
+        10,
+        6,
+        8,
+        8,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.1792584657669067,
+        -2.947521448135376,
+        -0.5146020650863647
+      ],
+      "bboxMax": [
+        1.1829725503921509,
+        2.6915295124053955,
+        0.7676219940185547
+      ],
+      "boundingSphere": [
+        0.0018570000538602471,
+        -0.12799599766731262,
+        0.12650999426841736,
+        2.5748610496520996
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 15934,
+      "magic": "COLL",
+      "name": "worker2",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        9,
+        7,
+        3,
+        10,
+        10,
+        6,
+        8,
+        8,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.160530924797058,
+        -2.942147970199585,
+        -0.6482020020484924
+      ],
+      "bboxMax": [
+        1.1551610231399536,
+        2.705578088760376,
+        0.6317979693412781
+      ],
+      "boundingSphere": [
+        -0.002684999955818057,
+        -0.11828500032424927,
+        -0.008201999589800835,
+        2.6102089881896973
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 16674,
+      "magic": "COLL",
+      "name": "b_man1",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        0,
+        10,
+        3,
+        10,
+        6,
+        6,
+        0,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.1713794469833374,
+        -2.8544747829437256,
+        -0.6738874912261963
+      ],
+      "bboxMax": [
+        1.1714755296707153,
+        2.514394998550415,
+        0.7172634601593018
+      ],
+      "boundingSphere": [
+        0.000048000001697801054,
+        -0.17003999650478363,
+        0.021687999367713928,
+        2.380251884460449
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 17414,
+      "magic": "COLL",
+      "name": "b_man2",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.236799955368042,
+        -3.135425090789795,
+        -0.8304399847984314
+      ],
+      "bboxMax": [
+        1.234339952468872,
+        1.43401300907135,
+        2.4471359252929688
+      ],
+      "boundingSphere": [
+        -0.001230000052601099,
+        -0.8507059812545776,
+        0.8083480000495911,
+        2.4284110069274902
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 18018,
+      "magic": "COLL",
+      "name": "b_man3",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        0,
+        5,
+        7,
+        9,
+        5,
+        7,
+        8,
+        8,
+        0,
+        6,
+        6,
+        10,
+        3
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.379410982131958,
+        -4.179927825927734,
+        -0.8211129903793335
+      ],
+      "bboxMax": [
+        1.3732690811157227,
+        3.5820159912109375,
+        1.5045429468154907
+      ],
+      "boundingSphere": [
+        -0.003071000101044774,
+        -0.2989560067653656,
+        0.341715008020401,
+        3.667279005050659
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 18758,
+      "magic": "COLL",
+      "name": "b_wom1",
+      "modelId": 25088,
+      "entryBytes": 716,
+      "spheres": null,
+      "boxes": null,
+      "vertices": null,
+      "faces": null,
+      "unknown": null,
+      "sphereSurfaceFlags": [],
+      "verticesOutsideBBox": 0,
+      "tilingOk": false,
+      "problems": [
+        "jumlah sphere 3271557120 melebihi batas 50000",
+        "array sphere COLL [76..65431142476) melewati akhir entry 716; tiling gagal"
+      ],
+      "bboxMin": [
+        -4.8551814912641476e+32,
+        7.605932011126137e+30,
+        -1.9364535866673427e+33
+      ],
+      "bboxMax": [
+        -4.055264585268582e-20,
+        -0.0029273636173456907,
+        3.774184726704904e-29
+      ],
+      "boundingSphere": [
+        1.657978089672149e-13,
+        1.1173955748188126e-36,
+        -2.47021902828871e+35,
+        5.801080886585375e+25
+      ],
+      "classification": "known-corrupt",
+      "classificationNote": "header kehilangan satu byte di file asli"
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 19473,
+      "magic": "COLL",
+      "name": "b_wom2",
+      "modelId": 64,
+      "entryBytes": 660,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 10,
+      "faces": 8,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.3378115892410278,
+        -4.173587322235107,
+        -0.8312824964523315
+      ],
+      "bboxMax": [
+        1.3359295129776,
+        2.901195526123047,
+        1.48871648311615
+      ],
+      "boundingSphere": [
+        -0.0009410000056959689,
+        -0.6361960172653198,
+        0.3287169933319092,
+        3.5879480838775635
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 20133,
+      "magic": "COLL",
+      "name": "busker3",
+      "modelId": 64,
+      "entryBytes": 740,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 14,
+      "faces": 10,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        5,
+        9,
+        9,
+        5,
+        3,
+        10,
+        10,
+        6,
+        6,
+        6,
+        4
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.1224944591522217,
+        -2.651245355606079,
+        -0.3886510133743286
+      ],
+      "bboxMax": [
+        1.1212844848632812,
+        2.52561354637146,
+        0.7113490104675293
+      ],
+      "boundingSphere": [
+        -0.0006050000083632767,
+        -0.06281600147485733,
+        0.16134899854660034,
+        2.413198947906494
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/peds.col",
+      "offset": 20873,
+      "magic": "COLL",
+      "name": "busker4",
+      "modelId": 64,
+      "entryBytes": 604,
+      "spheres": 16,
+      "boxes": 0,
+      "vertices": 8,
+      "faces": 6,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -1.314500093460083,
+        -6.164486408233643,
+        -0.8546329736709595
+      ],
+      "bboxMax": [
+        1.318037986755371,
+        3.4065184593200684,
+        1.719303011894226
+      ],
+      "boundingSphere": [
+        0.0017689999658614397,
+        -1.378983974456787,
+        0.4323349893093109,
+        4.599649906158447
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/vehicles.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "airtrain",
+      "modelId": 47,
+      "entryBytes": 1096,
+      "spheres": 23,
+      "boxes": 0,
+      "vertices": 24,
+      "faces": 16,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -15.908428192138672,
+        -21.922199249267578,
+        -4.003507614135742
+      ],
+      "bboxMax": [
+        15.908428192138672,
+        27.2548828125,
+        7.322483062744141
+      ],
+      "boundingSphere": [
+        0,
+        2.66634202003479,
+        1.6594879627227783,
+        25.86322784423828
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 0,
+      "magic": "COLL",
+      "name": "molotov",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.1778983771800995,
+        -0.19844424724578857,
+        -0.2487073540687561
+      ],
+      "bboxMax": [
+        0.2962411344051361,
+        0.2756953537464142,
+        0.22543221712112427
+      ],
+      "boundingSphere": [
+        0.059171371161937714,
+        0.038625553250312805,
+        -0.011637561023235321,
+        0.19706974923610687
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 112,
+      "magic": "COLL",
+      "name": "grenade",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.06499022245407104,
+        -0.08129771053791046,
+        -0.11568993330001831
+      ],
+      "bboxMax": [
+        0.1730097532272339,
+        0.15670228004455566,
+        0.12231001257896423
+      ],
+      "boundingSphere": [
+        0.05400976166129112,
+        0.0377022847533226,
+        0.003310035914182663,
+        0.07871723920106888
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 224,
+      "magic": "COLL",
+      "name": "TearGas",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.08255376666784286,
+        -0.10616333782672882,
+        -0.11485578864812851
+      ],
+      "bboxMax": [
+        0.20744624733924866,
+        0.1838366836309433,
+        0.175144225358963
+      ],
+      "boundingSphere": [
+        0.062446244060993195,
+        0.03883667662739754,
+        0.03014422208070755,
+        0.11497808992862701
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 336,
+      "magic": "COLL",
+      "name": "missile",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.3459179997444153,
+        -0.21252089738845825,
+        -0.3608326315879822
+      ],
+      "bboxMax": [
+        0.3600819706916809,
+        0.49347907304763794,
+        0.345167338848114
+      ],
+      "boundingSphere": [
+        0.0070819854736328125,
+        0.14047908782958984,
+        -0.007832646369934082,
+        0.35281217098236084
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    },
+    {
+      "source": "models/coll/weapons.col",
+      "offset": 448,
+      "magic": "COLL",
+      "name": "satchel",
+      "modelId": 0,
+      "entryBytes": 112,
+      "spheres": 1,
+      "boxes": 0,
+      "vertices": 0,
+      "faces": 0,
+      "unknown": 0,
+      "sphereSurfaceFlags": [
+        0
+      ],
+      "verticesOutsideBBox": 0,
+      "tilingOk": true,
+      "problems": [],
+      "bboxMin": [
+        -0.20100000500679016,
+        -0.20100000500679016,
+        -0.25551876425743103
+      ],
+      "bboxMax": [
+        0.20100000500679016,
+        0.20100000500679016,
+        0.3308122456073761
+      ],
+      "boundingSphere": [
+        0,
+        0,
+        0.037646740674972534,
+        0.3146009147167206
+      ],
+      "classification": "ok",
+      "classificationNote": ""
+    }
+  ],
+  "resyncEvents": [
+    {
+      "source": "models/coll/peds.col",
+      "desyncOffset": 6196,
+      "unknownMagic": "OLLÐ",
+      "resumedOffset": 6195,
+      "skippedBytes": -1
+    },
+    {
+      "source": "models/coll/peds.col",
+      "desyncOffset": 9007,
+      "unknownMagic": "OLL¤",
+      "resumedOffset": 9006,
+      "skippedBytes": -1
+    },
+    {
+      "source": "models/coll/peds.col",
+      "desyncOffset": 19474,
+      "unknownMagic": "OLL",
+      "resumedOffset": 19473,
+      "skippedBytes": -1
+    }
+  ],
+  "archives": [
+    {
+      "archive": "DATA\\PATHS\\CARREC.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA\\PATHS\\CARREC.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 426,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 2357248
+    },
+    {
+      "archive": "DATA\\SCRIPT\\SCRIPT.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\DATA\\SCRIPT\\SCRIPT.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 79,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 581632
+    },
+    {
+      "archive": "MODELS\\CUTSCENE.IMG",
+      "path": "D:\\GTA\\GTA SAMP ORI\\MODELS\\CUTSCENE.IMG",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 634,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 26947584
+    },
+    {
+      "archive": "models\\gta3.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\gta3.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 16316,
+      "colEntries": 216,
+      "byMagic": {
+        "COL3": 7493,
+        "COL2": 762
+      },
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 940064768
+    },
+    {
+      "archive": "models\\gta_int.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\gta_int.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 2484,
+      "colEntries": 35,
+      "byMagic": {
+        "COL3": 1777,
+        "COL2": 123
+      },
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 150024192
+    },
+    {
+      "archive": "models\\player.img",
+      "path": "D:\\GTA\\GTA SAMP ORI\\models\\player.img",
+      "exists": true,
+      "scanned": true,
+      "imgEntries": 542,
+      "colEntries": 0,
+      "byMagic": {},
+      "col4": [],
+      "coll": [],
+      "resyncEvents": [],
+      "problems": [],
+      "fileBytes": 66738176
+    }
+  ],
+  "problems": []
+}

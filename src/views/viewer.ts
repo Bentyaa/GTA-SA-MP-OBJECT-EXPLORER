@@ -22,6 +22,8 @@ import type {
 import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
 import { queueStudioEntry } from "../studio/library";
+import { generatePawnCall, type PawnTarget } from "../studio/pawn";
+import { takeQueuedViewerEntry } from "../lib/pending-viewer";
 import {
   DEFAULT_COLLISION_OPTIONS,
   Viewer3D,
@@ -573,7 +575,26 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     const rows: HTMLElement[] = [
       kv("COL tersedia", details.colAvailable ? "ya" : "tidak"),
       kv("COL entry", details.colEntry ?? "—"),
+      kv("Arsip COL", details.colArchiveLabel ?? "—"),
+      kv(
+        "Resolusi COL",
+        details.colResolution
+          ? `${details.colResolution}${details.colModelName ? ` · model ${details.colModelName}` : ""}` +
+              `${details.colHeaderModelId !== null ? ` · header #${details.colHeaderModelId}` : ""}` +
+              `${details.colMagic ? ` · ${details.colMagic}` : ""}`
+          : "—",
+      ),
     ];
+    if (details.colConflict) {
+      rows.push(
+        el("div", {
+          class: "collision-status collision-status--error",
+          text: `Selisih header COL tercatat — nama dipakai (nama-dulu P6-3): ${details.colConflict}`,
+        }),
+      );
+    } else if (details.colProvenance) {
+      rows.push(el("div", { class: "collision-note", text: details.colProvenance }));
+    }
 
     if (!details.colAvailable || !details.colEntry) {
       rows.push(
@@ -722,6 +743,51 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
         kv(
           "Conversion",
           details.glbStatus === "ok" ? (details.cached ? "cached" : "ok") : details.glbStatus,
+        ),
+      ),
+    );
+
+    // --- Provenance (Phase 6 P6-2): where every asset came from.
+    const archiveText = (label: string | null, all: string[]): string =>
+      label
+        ? all.length > 1
+          ? `${label} (+${all.length - 1} arsip lain: ${all.join(", ")})`
+          : label
+        : "Unknown";
+    sections.push(
+      el(
+        "section",
+        { class: "inspector-block" },
+        el("h3", { class: "inspector-title", text: "Provenance" }),
+        kv("Arsip DFF", archiveText(details.dffArchiveLabel, details.dffArchives)),
+        kv(
+          "Arsip TXD",
+          details.txdArchiveLabel
+            ? `${archiveText(details.txdArchiveLabel, details.txdArchives)}` +
+                `${details.txdResolution ? ` · tingkat ${details.txdResolution}` : ""}`
+            : details.txdResolution
+              ? `tidak ter-resolve · tingkat ${details.txdResolution}`
+              : "Unknown",
+        ),
+        kv(
+          "IDE",
+          details.ideFile
+            ? `${details.ideFile} · section ${unknown(details.section)} · baris ${details.ideLineNo ?? "?"}` +
+                `${details.ideCategory ? ` · kategori ${details.ideCategory}` : ""}` +
+                `${details.ideDefinitions > 1 ? ` · ${details.ideDefinitions} definisi senama (pemenang resolver P6-3 ditampilkan)` : ""}`
+            : "tidak ada definisi IDE",
+        ),
+        details.ideResolutionReason
+          ? kv("Keputusan resolver", details.ideResolutionReason)
+          : null,
+        kv(
+          "Arsip COL",
+          details.colEntry
+            ? `${details.colEntry} di ${details.colArchiveLabel ?? "Unknown"}` +
+                `${details.colResolution ? ` · ${details.colResolution}` : ""}`
+            : details.colConflict
+              ? "selisih header tercatat (lihat Collision)"
+              : "tidak ada",
         ),
       ),
     );
@@ -923,7 +989,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       modelId: el("input", {
         class: "input input--compact",
         type: "number",
-        min: "0",
+        min: "1",
         value: details.modelId !== null ? String(details.modelId) : "",
         placeholder: "Model ID",
       }),
@@ -945,31 +1011,37 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
 
     const output = el("pre", { class: "pawn-output" });
 
+    // One shared generator with the Studio exporter (src/studio/pawn.ts,
+    // P6-4): same defaults (streamer draw distance 0.0 = game default),
+    // same validation. The only explicit context difference is the
+    // player target: the viewer writes the `playerid` variable (paste
+    // context such as OnPlayerConnect), the Studio writes a literal.
     const generate = (): string => {
-      const id = Number(inputs.modelId.value);
-      const nums = [
-        Number(inputs.x.value),
-        Number(inputs.y.value),
-        Number(inputs.z.value),
-        Number(inputs.rx.value),
-        Number(inputs.ry.value),
-        Number(inputs.rz.value),
-      ];
-      if (!Number.isInteger(id) || id < 0) {
-        return "// Model ID harus bilangan bulat ≥ 0";
+      const rawId = inputs.modelId.value.trim();
+      const num = (input: HTMLInputElement): number =>
+        input.value.trim() === "" ? Number.NaN : Number(input.value);
+      const result = generatePawnCall(
+        {
+          modelId: rawId === "" ? null : Number(rawId),
+          x: num(inputs.x),
+          y: num(inputs.y),
+          z: num(inputs.z),
+          rx: num(inputs.rx),
+          ry: num(inputs.ry),
+          rz: num(inputs.rz),
+        },
+        {
+          target: target.value as PawnTarget,
+          precision: 3,
+          playerIdMode: "variable",
+        },
+        model.entryName,
+      );
+      if (result.call === null) {
+        return `// ${result.skipReason ?? "Input tidak valid"}`;
       }
-      if (nums.some((n) => !Number.isFinite(n))) {
-        return "// Koordinat/rotasi harus angka valid";
-      }
-      const [x, y, z, rx, ry, rz] = nums.map((n) => Number(n.toFixed(3)));
-      switch (target.value) {
-        case "samp":
-          return `CreateObject(${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz});`;
-        case "player":
-          return `CreatePlayerObject(playerid, ${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz});`;
-        default:
-          return `CreateDynamicObject(${id}, ${x}, ${y}, ${z}, ${rx}, ${ry}, ${rz}, -1, -1, -1, 300.0, 300.0);`;
-      }
+      const notes = result.warnings.map((w) => `// WARNING ${w}`);
+      return [result.call, ...notes].join("\n");
     };
 
     const update = (): void => {
@@ -1043,6 +1115,12 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       ),
       output,
       buttons,
+      el("div", {
+        class: "inspector-empty",
+        text:
+          "Material/collision belum didukung generator ini. Target player memakai variabel " +
+          "playerid (konteks tempel seperti OnPlayerConnect); ekspor Studio menulis literal.",
+      }),
       el(
         "div",
         { class: "inspector-empty", text: `${model.entryName}${details.modelId !== null ? ` · model #${details.modelId}` : ""}` },
@@ -1083,7 +1161,28 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
   renderControls();
   void refreshFavorites();
   void refreshCacheInfo();
-  void loadModels();
+  void loadModels().then(async () => {
+    // Cross-view hand-off (P6-2): COL entry / IDE missing -> viewer.
+    const pending = takeQueuedViewerEntry();
+    if (!pending || disposed) return;
+    try {
+      const page = await explorerModels({
+        query: pending.replace(/\.dff$/i, ""),
+        limit: PAGE_SIZE,
+        offset: 0,
+      });
+      const match = page.items.find(
+        (m) => m.entryName.toLowerCase() === pending.toLowerCase(),
+      );
+      if (match) {
+        await selectModel(match);
+      } else {
+        showError(`Model ${pending} tidak ditemukan di arsip ter-scan; tidak ada yang dipilih.`);
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  });
 
   async function refreshFavorites(): Promise<void> {
     try {

@@ -1102,3 +1102,272 @@ fn probe_identifies_dff_txd_col_and_unknown() {
     let unknown = img::probe_rw(&path, 4096 + 10).expect("probe past end");
     assert_eq!(unknown.kind, "unknown");
 }
+
+// ------------------------------------------------- Cancel-safety (audit 1)
+//
+// Final-audit risk 1: a cancelled IMG rescan / IDE re-import must never
+// destroy the previous completed index. These tests snapshot the active
+// rows (entries, COL index, definitions, relations) before a cancelled
+// re-run and require byte-identical rows afterwards.
+
+fn dump_rows(conn: &Connection, sql: &str) -> Vec<String> {
+    let mut stmt = conn.prepare(sql).expect("prepare dump");
+    let cols = stmt.column_count();
+    let rows = stmt
+        .query_map([], |row| {
+            let mut parts = Vec::new();
+            for i in 0..cols {
+                let value: rusqlite::types::Value = row.get(i)?;
+                parts.push(format!("{value:?}"));
+            }
+            Ok(parts.join("|"))
+        })
+        .expect("dump query");
+    rows.collect::<Result<Vec<_>, _>>().expect("dump rows")
+}
+
+fn active_index_snapshot(conn: &Connection) -> Vec<String> {
+    let mut out = dump_rows(
+        conn,
+        "SELECT id, scan_id, source_id, index_no, name, name_lower, extension,
+                offset_sector, size_sector, offset_bytes, size_bytes, bounds_ok, is_duplicate
+         FROM img_entries ORDER BY id",
+    );
+    out.extend(dump_rows(
+        conn,
+        "SELECT id, img_entry_id, source_id, scan_id, col_entry_name, model_name,
+                header_model_id, magic, body_status, offset_in_entry, size_bytes
+         FROM col_models ORDER BY id",
+    ));
+    out.extend(dump_rows(
+        conn,
+        "SELECT id, scan_id, source_id, file_name, section, line_no, model_id,
+                model_name, txd_name, draw_distance, flags, extra, is_duplicate,
+                category, discovery_order
+         FROM ide_models ORDER BY id",
+    ));
+    out.extend(dump_rows(
+        conn,
+        "SELECT id, ide_model_id, asset_kind, img_entry_id, img_entry_name,
+                resolved, resolution, provenance, col_model_id
+         FROM model_assets ORDER BY id",
+    ));
+    out
+}
+
+/// IMG with `count` entries: house.dff, house.txd, objs.col (COL3 header
+/// for house/100 in its payload sector), then filler entries. Directory
+/// may span several sectors; payloads start after it.
+fn cancel_fixture_img(count: usize, filler_prefix: &str) -> Vec<u8> {
+    let dir_sectors = ((8 + count * 32) as u64).div_ceil(2048);
+    let total_sectors = dir_sectors + count as u64 + 1;
+    let mut buf = vec![0u8; (total_sectors * 2048) as usize];
+    buf[0..4].copy_from_slice(b"VER2");
+    buf[4..8].copy_from_slice(&(count as u32).to_le_bytes());
+    for i in 0..count {
+        let name = match i {
+            0 => "house.dff".to_string(),
+            1 => "house.txd".to_string(),
+            2 => "objs.col".to_string(),
+            _ => format!("{filler_prefix}{i:04}.dff"),
+        };
+        let sector = dir_sectors + i as u64;
+        let base = 8 + i * 32;
+        buf[base..base + 4].copy_from_slice(&(sector as u32).to_le_bytes());
+        buf[base + 4..base + 8].copy_from_slice(&1u32.to_le_bytes());
+        buf[base + 8..base + 8 + name.len()].copy_from_slice(name.as_bytes());
+        if i == 2 {
+            // COL3 header for house/100 at the objs.col payload sector.
+            let at = (sector * 2048) as usize;
+            buf[at..at + 4].copy_from_slice(b"COL3");
+            buf[at + 4..at + 8].copy_from_slice(&(0x78u32 - 8).to_le_bytes());
+            buf[at + 8..at + 13].copy_from_slice(b"house");
+            buf[at + 0x1e..at + 0x20].copy_from_slice(&100u16.to_le_bytes());
+        }
+    }
+    buf
+}
+
+fn cancel_fixture_db() -> (PathBuf, PathBuf, Connection) {
+    let dir = temp_dir();
+    let img_path = write_temp(&dir, "gta3.img", &cancel_fixture_img(3000, "old"));
+    let ide_path = write_temp(
+        &dir,
+        "default.ide",
+        b"objs\n100, house, house, 50, 0\n100, house, house, 50, 0\n101, old0003, old0003, 50, 0\nend\n",
+    );
+    let mut conn = open_in_memory().expect("db");
+    let img = store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("img");
+    assert_eq!(img.status, "completed");
+    assert_eq!(img.col_models_indexed, 1);
+    let ide = store::import_ide(&mut conn, &ide_path, &AtomicBool::new(false)).expect("ide");
+    assert_eq!(ide.status, "completed");
+    assert_eq!(ide.models_imported, 3, "duplicate definition kept");
+    (img_path, ide_path, conn)
+}
+
+#[test]
+fn img_cancel_at_any_stage_keeps_previous_scan_intact() {
+    // Early, mid-directory (after some blocks), and near completion.
+    for cancel_at in [1usize, 1500, 2999] {
+        let (img_path, _ide_path, mut conn) = cancel_fixture_db();
+        let before = active_index_snapshot(&conn);
+        // A different archive content at the same path: if any staged row
+        // leaked, names would change from old#### to new####.
+        std::fs::write(&img_path, cancel_fixture_img(3000, "new")).expect("rewrite img");
+
+        let cancel = AtomicBool::new(false);
+        let summary = store::import_img_hooked(&mut conn, &img_path, &cancel, &mut |staged| {
+            if staged >= cancel_at {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        })
+        .expect("cancelled rescan returns summary");
+        assert_eq!(summary.status, "cancelled", "cancel_at={cancel_at}");
+        assert_eq!(summary.entries_accepted, 0, "nothing stored on cancel");
+        assert_eq!(
+            active_index_snapshot(&conn),
+            before,
+            "entries + COL index + definitions + relations intact (cancel_at={cancel_at})"
+        );
+        // The cancelled run is recorded as cancelled, never completed,
+        // and no partial entry carries its scan id.
+        let (status, partial): (String, i64) = conn
+            .query_row(
+                "SELECT status, (SELECT COUNT(*) FROM img_entries WHERE scan_id = scan_runs.id)
+                 FROM scan_runs WHERE id = ?1",
+                [summary.scan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(status, "cancelled");
+        assert_eq!(partial, 0);
+        // Resolver and COL index still resolve against the old scan.
+        let ctx = crate::resolver::ResolverContext::load(&conn).expect("ctx");
+        let decision = crate::resolver::resolve_entry(&conn, &ctx, "house.dff")
+            .expect("resolve")
+            .expect("house.dff still resolves");
+        assert_eq!(decision.chosen.entry_name, "house.dff");
+        let col_models: i64 = conn
+            .query_row("SELECT COUNT(*) FROM col_models WHERE model_name = 'house'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(col_models, 1, "COL index not cascade-deleted");
+    }
+}
+
+#[test]
+fn img_cancel_before_start_keeps_previous_scan_intact() {
+    let (img_path, _ide_path, mut conn) = cancel_fixture_db();
+    let before = active_index_snapshot(&conn);
+    let summary = store::import_img(&mut conn, &img_path, &AtomicBool::new(true)).expect("import");
+    assert_eq!(summary.status, "cancelled");
+    assert_eq!(active_index_snapshot(&conn), before);
+}
+
+#[test]
+fn img_corrupt_or_truncated_rescan_keeps_previous_scan_intact() {
+    let (img_path, _ide_path, mut conn) = cancel_fixture_db();
+    let before = active_index_snapshot(&conn);
+
+    // Corrupt header: hard error, old index intact, failed run recorded.
+    std::fs::write(&img_path, b"NOT_AN_IMG_FILE_AT_ALL").expect("corrupt");
+    assert!(store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).is_err());
+    assert_eq!(active_index_snapshot(&conn), before);
+
+    // Truncated directory (declared far beyond file size): partial
+    // result must not replace the completed scan.
+    let mut truncated = cancel_fixture_img(10, "new");
+    truncated[4..8].copy_from_slice(&999_999u32.to_le_bytes());
+    std::fs::write(&img_path, truncated).expect("truncate");
+    let summary = store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("import");
+    assert_eq!(summary.status, "failed");
+    assert_eq!(summary.entries_accepted, 0);
+    assert_eq!(active_index_snapshot(&conn), before);
+}
+
+#[test]
+fn img_completed_rescan_replaces_previous_scan() {
+    let (img_path, _ide_path, mut conn) = cancel_fixture_db();
+    std::fs::write(&img_path, cancel_fixture_img(3000, "new")).expect("rewrite img");
+    let summary = store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("rescan");
+    assert_eq!(summary.status, "completed");
+    assert_eq!(summary.entries_accepted, 3000);
+    let (old_names, new_names, total, col_models): (i64, i64, i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM img_entries WHERE name LIKE 'old%'),
+                    (SELECT COUNT(*) FROM img_entries WHERE name LIKE 'new%'),
+                    (SELECT COUNT(*) FROM img_entries),
+                    (SELECT COUNT(*) FROM col_models)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(old_names, 0);
+    assert_eq!(new_names, 2997);
+    assert_eq!(total, 3000, "replaced, not duplicated");
+    assert_eq!(col_models, 1, "COL index rebuilt for the new scan");
+}
+
+#[test]
+fn ide_cancel_at_any_stage_keeps_previous_definitions_intact() {
+    for cancel_at in [1usize, 15, 29] {
+        let (_img_path, ide_path, mut conn) = cancel_fixture_db();
+        let before = active_index_snapshot(&conn);
+        // New content with different names/ids; any leaked staged row
+        // would change the snapshot.
+        let mut text = String::from("objs\n");
+        for i in 0..30 {
+            text.push_str(&format!("{}, new{i:04}, new{i:04}, 50, 0\n", 500 + i));
+        }
+        text.push_str("end\n");
+        std::fs::write(&ide_path, text).expect("rewrite ide");
+
+        let cancel = AtomicBool::new(false);
+        let summary = store::import_ide_hooked(&mut conn, &ide_path, &cancel, &mut |staged| {
+            if staged >= cancel_at {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        })
+        .expect("cancelled re-import returns summary");
+        assert_eq!(summary.status, "cancelled", "cancel_at={cancel_at}");
+        assert_eq!(summary.models_imported, 0, "nothing stored on cancel");
+        assert_eq!(
+            active_index_snapshot(&conn),
+            before,
+            "winner + duplicate definitions, relations, provenance intact (cancel_at={cancel_at})"
+        );
+        let (status, partial): (String, i64) = conn
+            .query_row(
+                "SELECT status, (SELECT COUNT(*) FROM ide_models WHERE scan_id = scan_runs.id)
+                 FROM scan_runs WHERE id = ?1",
+                [summary.scan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(status, "cancelled");
+        assert_eq!(partial, 0, "no partial definition marked with cancelled run");
+    }
+}
+
+#[test]
+fn ide_completed_reimport_replaces_previous_definitions() {
+    let (_img_path, ide_path, mut conn) = cancel_fixture_db();
+    std::fs::write(
+        &ide_path,
+        b"objs\n200, house, house, 50, 0\n201, tree, tree, 50, 0\nend\n",
+    )
+    .expect("rewrite ide");
+    let summary = store::import_ide(&mut conn, &ide_path, &AtomicBool::new(false)).expect("reimport");
+    assert_eq!(summary.status, "completed");
+    assert_eq!(summary.models_imported, 2);
+    let names = dump_rows(&conn, "SELECT model_id, model_name FROM ide_models ORDER BY model_id");
+    assert_eq!(names.len(), 2);
+    assert!(names[0].contains("200") && names[0].contains("house"));
+    assert!(names[1].contains("201") && names[1].contains("tree"));
+    let assets: i64 = conn
+        .query_row("SELECT COUNT(*) FROM model_assets", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(assets, 6, "relations rebuilt, not duplicated");
+}

@@ -1,5 +1,8 @@
 import {
   assetOverview,
+  backfillColIndex,
+  colLinkReport,
+  relinkColRelations,
   cancelImport,
   ideDiscover,
   imgDiscover,
@@ -14,6 +17,7 @@ import { mountDecoderPanel } from "./decoder";
 import type { ViewContext } from "../lib/context";
 import type {
   AssetOverview,
+  ColLinkReport,
   IdeModelRow,
   ImgDiscovery,
   ImgDiscoveryReport,
@@ -444,7 +448,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
             (report.nameConflicts.length > 0
               ? ` (${report.nameConflicts
                   .slice(0, 20)
-                  .map((c) => `${c.name} di ${c.archives.join("/")}`)
+                  .map((c) => `${c.name} → pemenang ${c.winnerArchive} (${c.decidingFactor}), kandidat ${c.archives.join("/")}`)
                   .join(", ")}${report.nameConflicts.length > 20 ? ", …" : ""})`
               : ""),
         }),
@@ -596,6 +600,170 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
     ),
   );
 
+
+  // ------------------------------------------ Phase 6: Indeks COL (P6-2)
+  // Backfill mengisi indeks isi COL dari arsip yang sudah ter-scan (tanpa
+  // scan ulang), relink menghitung ulang relasi COL dari indeks (tanpa
+  // re-impor IDE). Keduanya hanya jalan saat tombol ditekan eksplisit.
+  const colIndexHost = el("div", {});
+  let colReport: ColLinkReport | null = null;
+
+  function renderColIndex(): void {
+    const blocks: HTMLElement[] = [];
+    if (colReport) {
+      const r = colReport;
+      const reasons = Object.entries(r.unresolvedByReason)
+        .map(([k, v]) => `${k} ${formatNumber(v)}`)
+        .join(" · ");
+      const tiers = Object.entries(r.byResolution)
+        .map(([k, v]) => `${k} ${formatNumber(v)}`)
+        .join(" · ");
+      const classes = Object.entries(r.unresolvedDff.byClass)
+        .map(([k, v]) => `${k} ${formatNumber(v)}`)
+        .join(" · ");
+      blocks.push(
+        el("div", {
+          class: "notice-text",
+          text:
+            `Indeks COL: ${formatNumber(r.indexModels)} model dari ` +
+            `${formatNumber(r.colEntriesIndexed)}/${formatNumber(r.colEntriesTotal)} entry .col` +
+            `${r.indexEmpty ? " (KOSONG — jalankan backfill)" : ""} · ` +
+            `link COL resolved ${formatNumber(r.colResolved)}/${formatNumber(r.definitions)} definisi` +
+            `${tiers ? ` · tingkat: ${tiers}` : ""}` +
+            `${reasons ? ` · unresolved: ${reasons}` : ""}`,
+        }),
+        el("div", {
+          class: "notice-text",
+          text:
+            `DFF tanpa IDE: ${formatNumber(r.unresolvedDff.total)}` +
+            `${classes ? ` (${classes})` : ""} · pemeriksaan opt-in: ${r.unresolvedDff.optInCheck}` +
+            ` · konflik tersisa: ${formatNumber(r.conflictTotal)} · selisih header nama-dulu: ${formatNumber(r.headerMismatchTotal)}` +
+            ` (ID menunjuk model lain: ${formatNumber(r.idPointsElsewhereTotal)}, nama multi-model: ${formatNumber(r.nameMultipleDistinctTotal)})`,
+        }),
+      );
+      if (r.conflictSample.length > 0) {
+        blocks.push(
+          el("div", {
+            class: "notice-text",
+            text:
+              "Contoh konflik lama belum ter-relink: " +
+              r.conflictSample
+                .slice(0, 5)
+                .map((c) => `#${c.modelId} ${c.modelName} (${c.ideFile}:${c.lineNo})`)
+                .join(", "),
+          }),
+        );
+      }
+    } else {
+      blocks.push(
+        el("div", {
+          class: "notice-text",
+          text:
+            "Belum ada laporan indeks COL pada sesi ini. Backfill aman diulang (idempoten) " +
+            "dan tidak mengubah aset GTA; relink hanya menghitung ulang relasi COL di database.",
+        }),
+      );
+    }
+    replace(colIndexHost, el("div", { class: "stack" }, ...blocks));
+  }
+
+  async function runColIndexAction(action: "backfill" | "relink" | "report"): Promise<void> {
+    if (state.busy) return;
+    clearBanner();
+    setBusy(true);
+    try {
+      if (action === "backfill") {
+        const s = await backfillColIndex();
+        showBanner(
+          s.colEntriesFailed > 0 ? "info" : "ok",
+          "Backfill indeks COL selesai",
+          `${formatNumber(s.modelsIndexed)} model terindeks dari ` +
+            `${formatNumber(s.colEntriesIndexed)}/${formatNumber(s.colEntriesChecked)} entry .col` +
+            `${s.colEntriesFailed > 0 ? ` · ${formatNumber(s.colEntriesFailed)} entry gagal dibaca (indeks lama dipertahankan)` : ""}` +
+            ` · unsupported ${formatNumber(s.unsupportedModels)} · ${formatNumber(s.durationMs)} ms. ` +
+            "Lanjut Relink COL atau re-impor IDE agar link COL terhitung dari indeks.",
+        );
+      } else if (action === "relink") {
+        const s = await relinkColRelations();
+        showBanner(
+          "ok",
+          "Relink COL selesai",
+          `Link COL resolved ${formatNumber(s.colResolvedBefore)} → ${formatNumber(s.colResolvedAfter)} ` +
+            `dari ${formatNumber(s.definitions)} definisi · konflik tersisa ${formatNumber(s.conflicts)} · ` +
+            `selisih header ${formatNumber(s.headerMismatch)} · ` +
+            `unsupported ${formatNumber(s.unsupported)} · tidak di indeks ${formatNumber(s.notInIndex)}.`,
+        );
+      }
+      colReport = await colLinkReport();
+      renderColIndex();
+      await loadOverview();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showBanner("danger", "Indeks COL gagal", message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const colIndexPanel = el(
+    "section",
+    { class: "panel" },
+    el(
+      "div",
+      { class: "panel-head" },
+      icon("layers", 15),
+      el("h2", { class: "panel-title", text: "Indeks COL & Relasi Aset (Phase 6)" }),
+      el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "P6-2"),
+    ),
+    el(
+      "div",
+      { class: "panel-body stack" },
+      el("div", {
+        class: "notice-text",
+        text:
+          "Collision GTA tergrup di arsip seperti objs.col, jadi link COL dihitung dari indeks " +
+          "isi COL, bukan tebakan nama file. P6-3 nama-dulu: nama model yang cocok persis dipakai " +
+          "walau header ID berbeda (selisih tercatat); header ID hanya bila nama tidak ketemu.",
+      }),
+      el(
+        "div",
+        { class: "form-actions" },
+        el(
+          "button",
+          {
+            class: "btn btn--accent",
+            type: "button",
+            onclick: () => void runColIndexAction("backfill"),
+          },
+          icon("search", 14),
+          el("span", { text: "Backfill indeks COL" }),
+        ),
+        el(
+          "button",
+          {
+            class: "btn",
+            type: "button",
+            onclick: () => void runColIndexAction("relink"),
+          },
+          icon("layers", 14),
+          el("span", { text: "Relink COL dari indeks" }),
+        ),
+        el(
+          "button",
+          {
+            class: "btn",
+            type: "button",
+            onclick: () => void runColIndexAction("report"),
+          },
+          icon("info", 14),
+          el("span", { text: "Laporan link COL" }),
+        ),
+      ),
+      colIndexHost,
+    ),
+  );
+  renderColIndex();
+
   const discoveryPanel = buildDiscoveryPanel();
 
   replace(
@@ -603,6 +771,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
     banner,
     scanPanel,
     discoveryPanel,
+    colIndexPanel,
     cards,
     decoderHost,
     historyHost,

@@ -299,14 +299,14 @@ function near(a, b, eps = 1e-4) {
   // Unsupported model: explicit status, no fabricated geometry.
   const unsupported = {
     ...payload,
-    models: [{ ...payload.models[0], magic: "COLL", bodySupported: false, bodyStatus: "unsupported: COLL v1", mesh: null, shadow: null, spheres: [], boxes: [] }],
+    models: [{ ...payload.models[0], magic: "COL4", bodySupported: false, bodyStatus: "unsupported: COL4", mesh: null, shadow: null, spheres: [], boxes: [] }],
     supportedModels: 0,
     unsupportedModels: 1,
   };
   const info2 = v.setCollision(unsupported, "testmodel");
   check(
     "unsupported collision has no geometry",
-    info2.bodyStatus === "unsupported: COLL v1" && info2.objects.solid === 0 && info2.boundsAvailable === false,
+    info2.bodyStatus === "unsupported: COL4" && info2.objects.solid === 0 && info2.boundsAvailable === false,
     JSON.stringify(info2),
   );
   const cleared = v.setCollision(null);

@@ -136,7 +136,8 @@ await runMain("validate-scale", async () => {
           const t1 = performance.now();
           const saved = await d.saveAs(${JSON.stringify(`Phase5 Scale ${n} ${stamp}`)});
           const saveMs = performance.now() - t1;
-          return { added: ids.length, addMs, stats, measure, sample, saved, saveMs, objectCount: d.state().objectCount };
+          const hierarchy = typeof d.hierarchyInfo === "function" ? d.hierarchyInfo() : null;
+          return { added: ids.length, addMs, stats, measure, sample, saved, saveMs, objectCount: d.state().objectCount, hierarchy };
         })()`);
         savedId = bench.saved?.id ?? null;
         row.addMs = bench.addMs;
@@ -150,6 +151,18 @@ await runMain("validate-scale", async () => {
         }
         const calls = bench.stats?.renderer?.calls;
         row.drawCalls = calls ?? null;
+        // P6-5: hierarchy is virtualized — logical total must stay correct
+        // while rendered DOM rows stay bounded (was: every row in DOM).
+        row.hierarchy = bench.hierarchy;
+        if (!bench.hierarchy || bench.hierarchy.logicalItems !== n) {
+          row.failures.push(
+            `count ${n}: hierarchy logicalItems=${bench.hierarchy?.logicalItems} (debug hook hierarchyInfo hilang?)`,
+          );
+        } else if (n >= 1000 && !(bench.hierarchy.renderedRows < 200)) {
+          row.failures.push(
+            `count ${n}: hierarchy renderedRows=${bench.hierarchy.renderedRows} tidak < 200 — virtualisasi tidak efektif`,
+          );
+        }
         if (n >= 1000 && !(typeof calls === "number" && calls < 200)) {
           row.failures.push(
             `count ${n}: draw calls ${calls} tidak < 200 — InstancedMesh tidak efektif / belum aktif`,

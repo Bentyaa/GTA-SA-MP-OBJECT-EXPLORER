@@ -38,9 +38,17 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 7,
         sql: include_str!("../../migrations/0007_phase6.sql"),
     },
+    Migration {
+        version: 8,
+        sql: include_str!("../../migrations/0008_phase6_col_index.sql"),
+    },
+    Migration {
+        version: 9,
+        sql: include_str!("../../migrations/0009_phase6_resolver.sql"),
+    },
 ];
 
-pub const LATEST_VERSION: i64 = 7;
+pub const LATEST_VERSION: i64 = 9;
 
 fn current_version(conn: &Connection) -> AppResult<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)

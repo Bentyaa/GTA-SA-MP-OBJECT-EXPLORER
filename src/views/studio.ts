@@ -41,6 +41,17 @@ import {
 } from "../studio/commands";
 import { History } from "../studio/history";
 import {
+  buildHierarchyList,
+  clampHierarchyScrollTop,
+  hierarchyGroupHead,
+  hierarchyItemRow,
+  hierarchyScrollTopToReveal,
+  hierarchyWindow,
+  type HierarchyList,
+  type HierarchyRowHandlers,
+  type HierarchyWindow,
+} from "../studio/hierarchy";
+import {
   clearRecent,
   loadFavoriteEntries,
   loadRecent,
@@ -280,7 +291,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay),
   );
 
-  const hierarchyHost = el("div", { class: "studio-hierarchy" });
+  const hierarchyHost = el("div", {
+    class: "studio-hierarchy",
+    tabindex: -1,
+    "aria-label": "Scene hierarchy",
+  });
   const inspectorHost = el("div", { class: "studio-inspector" });
   const rightPane = el(
     "aside",
@@ -359,7 +374,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           // outline helpers) and the panels in sync.
           doc.selection = new Set(ids);
           studio?.setSelection(ids);
-          refreshHierarchy();
+          // Picking in the viewport scrolls the (single) target row into view.
+          refreshHierarchy(ids.length === 1 ? ids[0] : null);
           refreshInspector();
           refreshStatus();
         },
@@ -415,10 +431,38 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     s.setSelection(Array.from(doc.selection));
   }
 
-  const history = new History(() => {
+  // P6-5 measurement (scripts/bench-hierarchy.mjs): after virtualizing the
+  // hierarchy, syncVisuals over every item is the largest remaining undo/
+  // redo cost at 5.000 objects (~7-9 ms headless + instanced flush), while
+  // a single command itself is <0,1 ms. Commands therefore report the ids
+  // they touch; small changes sync only those visuals, rename/group skip
+  // visual sync entirely, and anything unknown/large falls back to the
+  // full syncVisuals() so behaviour cannot drift.
+  const PARTIAL_SYNC_MAX_IDS = 64;
+  function syncVisualsPartial(ids: readonly string[]): void {
+    const s = ensureStudio();
+    for (const id of new Set(ids)) {
+      const item = doc.get(id);
+      if (item) {
+        if (s.hasVisual(id)) s.updateItemVisual(item);
+        else s.addItem(item);
+      } else if (s.hasVisual(id)) {
+        s.removeItem(id);
+      }
+    }
+    s.setSelection(Array.from(doc.selection));
+  }
+
+  const history = new History((cmd) => {
     doc.pruneSelection();
     dirty = true;
-    if (!liveDragging) syncVisuals();
+    if (!liveDragging && cmd.affectsVisuals !== false) {
+      if (cmd.affectedIds && cmd.affectedIds.length <= PARTIAL_SYNC_MAX_IDS) {
+        syncVisualsPartial(cmd.affectedIds);
+      } else {
+        syncVisuals();
+      }
+    }
     refreshAll();
   });
 
@@ -641,7 +685,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       doc.selection = new Set(ids);
     }
     ensureStudio().setSelection(Array.from(doc.selection));
-    refreshHierarchy();
+    // A single selection is revealed in the hierarchy (no-op when the row
+    // is already visible, e.g. clicked there); multi-selection keeps the
+    // current scroll position instead of jumping.
+    refreshHierarchy(
+      !additive && doc.selection.size === 1 ? Array.from(doc.selection)[0] : null,
+    );
     refreshInspector();
     refreshStatus();
   }
@@ -667,7 +716,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     // A duplicate selects the new copies (not the originals), like a DCC tool.
     doc.selection = new Set(cloneIds);
     ensureStudio().setSelection(cloneIds);
-    refreshHierarchy();
+    refreshHierarchy(cloneIds.length === 1 ? cloneIds[0] : null);
     refreshInspector();
     refreshStatus();
     toast(`${entries.length} objek diduplikasi`, "ok");
@@ -737,71 +786,117 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     history.execute(new RenameCommand(doc, id, item.instanceName, next));
   }
 
-  function hierarchyRow(item: SceneItem, grouped: boolean): HTMLElement {
-    const active = doc.selection.has(item.instanceId);
-    return el(
-      "div",
-      {
-        class: `studio-tree-row${active ? " studio-tree-row--active" : ""}${grouped ? " studio-tree-row--grouped" : ""}`,
-        role: "button",
-        tabindex: 0,
-        title: `${item.instanceName} · ${item.entryName}`,
-        onclick: (event: MouseEvent) => selectIds([item.instanceId], event.ctrlKey || event.shiftKey || event.metaKey),
-        ondblclick: () => void renameItem(item.instanceId),
-      },
-      el("button", {
-        class: "studio-eye",
-        type: "button",
-        title: item.visible ? "Sembunyikan di viewport" : "Tampilkan di viewport",
-        text: item.visible ? "◉" : "○",
-        onclick: (event: MouseEvent) => {
-          event.stopPropagation();
-          toggleVisibility(item.instanceId);
-        },
-      }),
-      el("span", { class: "studio-tree-id", text: item.modelId !== null ? `#${item.modelId}` : "#—" }),
-      el("span", { class: "studio-tree-name", text: truncate(item.instanceName, 22) }),
-      el(
-        "span",
-        { class: "studio-tree-actions" },
-        el("button", {
-          class: "studio-mini",
-          type: "button",
-          title: "Rename",
-          text: "✎",
-          onclick: (event: MouseEvent) => {
-            event.stopPropagation();
-            void renameItem(item.instanceId);
-          },
-        }),
-        el("button", {
-          class: "studio-mini",
-          type: "button",
-          title: "Duplicate",
-          text: "⧉",
-          onclick: (event: MouseEvent) => {
-            event.stopPropagation();
-            selectIds([item.instanceId]);
-            duplicateSelection();
-          },
-        }),
-        el("button", {
-          class: "studio-mini",
-          type: "button",
-          title: "Hapus",
-          text: "✕",
-          onclick: (event: MouseEvent) => {
-            event.stopPropagation();
-            selectIds([item.instanceId]);
-            deleteSelection();
-          },
-        }),
-      ),
-    );
+  // Virtualized hierarchy (P6-5): only the visible window (+ overscan) of
+  // the grouped row list is in the DOM; spacer divs keep the scrollbar
+  // geometry identical to the full list. Selection/grouping/undo live in
+  // the doc, so non-rendered items behave exactly as before.
+  // hierarchyVirtualized=false renders every row (pre-P6-5 behaviour) and
+  // exists only so validation can measure baseline vs virtualized in the
+  // same build (debug hook setHierarchyVirtualization).
+  const HIERARCHY_PADDING = 6; // .studio-hierarchy vertical padding (px)
+  let hierarchyList: HierarchyList = buildHierarchyList([]);
+  let hierarchyVirtualized = true;
+  let hierarchyWindowState: HierarchyWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+  let hierarchyScrollRaf = 0;
+  let hierarchyLastClientHeight = 0;
+
+  const hierarchyHandlers: HierarchyRowHandlers = {
+    onSelect: (id, additive) => selectIds([id], additive),
+    onRename: (id) => void renameItem(id),
+    onDuplicate: (id) => {
+      selectIds([id]);
+      duplicateSelection();
+    },
+    onDelete: (id) => {
+      selectIds([id]);
+      deleteSelection();
+    },
+    onToggleVisibility: (id) => toggleVisibility(id),
+  };
+
+  function hierarchyViewportHeight(): number {
+    return Math.max(0, hierarchyHost.clientHeight - HIERARCHY_PADDING * 2);
   }
 
-  function refreshHierarchy(): void {
+  function captureHierarchyFocus(): { id: string; action: string } | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !hierarchyHost.contains(active)) return null;
+    const id = active.dataset.hierId;
+    const action = active.dataset.hierAction;
+    return id && action ? { id, action } : null;
+  }
+
+  function restoreHierarchyFocus(captured: { id: string; action: string } | null): void {
+    if (!captured) return;
+    for (const node of hierarchyHost.querySelectorAll<HTMLElement>("[data-hier-id]")) {
+      if (node.dataset.hierId === captured.id && node.dataset.hierAction === captured.action) {
+        node.focus({ preventScroll: true });
+        return;
+      }
+    }
+    // Item still exists but its row is outside the rendered window: keep
+    // keyboard context on the list instead of dropping focus to <body>.
+    // A deleted item intentionally does not steal focus.
+    if (doc.get(captured.id)) hierarchyHost.focus({ preventScroll: true });
+  }
+
+  /**
+   * Renders the current window of hierarchyList. When scrollContent is
+   * given it is the content-coordinate scrollTop to apply; otherwise the
+   * current scroll position is preserved across the DOM replacement.
+   */
+  function renderHierarchyWindow(scrollContent?: number): void {
+    if (hierarchyList.rows.length === 0) return; // empty state owns the host
+    const viewport = hierarchyViewportHeight();
+    const currentContent = hierarchyHost.scrollTop - HIERARCHY_PADDING;
+    const targetContent =
+      scrollContent !== undefined
+        ? clampHierarchyScrollTop(hierarchyList, scrollContent, viewport)
+        : clampHierarchyScrollTop(hierarchyList, currentContent, viewport);
+    const win = hierarchyVirtualized
+      ? hierarchyWindow(hierarchyList, targetContent, viewport)
+      : {
+          start: 0,
+          end: hierarchyList.rows.length,
+          topSpacer: 0,
+          bottomSpacer: 0,
+        };
+    hierarchyWindowState = win;
+
+    const blocks: HTMLElement[] = [];
+    if (win.topSpacer > 0) {
+      blocks.push(el("div", { class: "studio-tree-spacer", style: `height:${win.topSpacer}px` }));
+    }
+    for (let i = win.start; i < win.end; i += 1) {
+      const row = hierarchyList.rows[i];
+      blocks.push(
+        row.kind === "group"
+          ? hierarchyGroupHead(row.group, row.count)
+          : hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
+      );
+    }
+    if (win.bottomSpacer > 0) {
+      blocks.push(el("div", { class: "studio-tree-spacer", style: `height:${win.bottomSpacer}px` }));
+    }
+
+    const capturedFocus = captureHierarchyFocus();
+    const savedScrollTop = hierarchyHost.scrollTop;
+    replace(hierarchyHost, el("div", { class: "studio-tree" }, ...blocks));
+    // Replacing children can reset scrollTop; restore/apply explicitly.
+    hierarchyHost.scrollTop =
+      scrollContent !== undefined ? targetContent + HIERARCHY_PADDING : savedScrollTop;
+    restoreHierarchyFocus(capturedFocus);
+  }
+
+  /**
+   * Rebuilds the logical row list from the doc and renders its window.
+   * Scroll position and focus are preserved; pass revealId to scroll that
+   * item's row into view (viewport picking / single selection).
+   */
+  function refreshHierarchy(revealId: string | null = null): void {
+    hierarchyList = buildHierarchyList(doc.items);
     if (doc.items.length === 0) {
+      hierarchyWindowState = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
       replace(
         hierarchyHost,
         el(
@@ -810,33 +905,45 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           el("div", { class: "empty-text", text: "Scene kosong. Klik objek di Object Library untuk menambahkan." }),
         ),
       );
+      hierarchyHost.scrollTop = 0;
       return;
     }
-    const blocks: HTMLElement[] = [];
-    const groups = new Map<string, SceneItem[]>();
-    for (const item of doc.items) {
-      const key = item.group || "";
-      const bucket = groups.get(key);
-      if (bucket) bucket.push(item);
-      else groups.set(key, [item]);
-    }
-    for (const [group, items] of groups) {
-      if (group) {
-        blocks.push(
-          el(
-            "div",
-            { class: "studio-group-head" },
-            el("span", { class: "studio-group-name", text: truncate(group, 28) }),
-            el("span", { class: "panel-hint", text: `${items.length}` }),
-          ),
+    if (revealId !== null) {
+      const index = hierarchyList.itemRowIndex.get(revealId);
+      if (index !== undefined) {
+        const viewport = hierarchyViewportHeight();
+        const currentContent = hierarchyHost.scrollTop - HIERARCHY_PADDING;
+        renderHierarchyWindow(
+          hierarchyScrollTopToReveal(hierarchyList, index, currentContent, viewport),
         );
-      }
-      for (const item of items) {
-        blocks.push(hierarchyRow(item, Boolean(group)));
+        return;
       }
     }
-    replace(hierarchyHost, el("div", { class: "studio-tree" }, ...blocks));
+    renderHierarchyWindow();
   }
+
+  hierarchyHost.addEventListener(
+    "scroll",
+    () => {
+      if (!hierarchyVirtualized || hierarchyScrollRaf !== 0) return;
+      hierarchyScrollRaf = window.requestAnimationFrame(() => {
+        hierarchyScrollRaf = 0;
+        if (!disposed) renderHierarchyWindow();
+      });
+    },
+    { passive: true },
+  );
+
+  const hierarchyResizeObserver =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          const height = hierarchyHost.clientHeight;
+          if (Math.abs(height - hierarchyLastClientHeight) < 1) return;
+          hierarchyLastClientHeight = height;
+          if (!disposed && hierarchyList.rows.length > 0) renderHierarchyWindow();
+        })
+      : null;
+  hierarchyResizeObserver?.observe(hierarchyHost);
 
   // --------------------------------------------------------------- inspector
   let inspectorCurrentLine: HTMLElement | null = null;
@@ -1442,7 +1549,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       };
       lastResult = exportPawn(buildExportItems(state.scope), options);
       preview.textContent = lastResult.code;
-      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan skala`;
+      summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
       replace(
         warningHost,
         ...lastResult.skipped.map((s) =>
@@ -1561,7 +1668,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         num("World ID", state.worldId, (v) => { state.worldId = v; }, { integer: true }),
         num("Interior ID", state.interiorId, (v) => { state.interiorId = v; }, { integer: true }),
         num("Player ID (streamer)", state.streamerPlayerId, (v) => { state.streamerPlayerId = v; }, { integer: true }),
-        num("Stream distance", state.streamDistance, (v) => { state.streamDistance = v; }, { min: "0", step: "10" }),
+        num(
+          "Stream distance (negatif = static)",
+          state.streamDistance,
+          (v) => { state.streamDistance = v; },
+          { step: "10" },
+        ),
         num(
           "Draw distance (streamer)",
           state.streamerDrawDistance,
@@ -1581,6 +1693,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           state.groupComments = v;
         }),
       ),
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "Material/collision belum didukung ekspor ini (tidak diekspor). " +
+          "Target player menulis playerid literal sesuai field di atas. " +
+          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan OnGameModeInit.",
+      }),
       summary,
       warningHost,
       preview,
@@ -2128,6 +2247,51 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       };
     },
     measure: (frames = 60) => ensureStudio().measureFps(frames),
+    // P6-5 hierarchy virtualization introspection/control for validation:
+    // baseline (virtualization off = every row in DOM) vs virtualized can
+    // be measured in the same build, and render/sync costs timed apart.
+    hierarchyInfo: () => ({
+      virtualized: hierarchyVirtualized,
+      logicalItems: doc.items.length,
+      logicalRows: hierarchyList.rows.length,
+      renderedRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
+      renderedGroupHeads: hierarchyHost.querySelectorAll(".studio-group-head").length,
+      renderedElements: hierarchyHost.querySelectorAll("*").length,
+      windowStart: hierarchyWindowState.start,
+      windowEnd: hierarchyWindowState.end,
+      totalHeight: hierarchyList.totalHeight,
+      scrollTop: hierarchyHost.scrollTop,
+      clientHeight: hierarchyHost.clientHeight,
+      scrollHeight: hierarchyHost.scrollHeight,
+      selected: selectedIds(),
+      selectedRendered: Array.from(
+        hierarchyHost.querySelectorAll<HTMLElement>(".studio-tree-row--active"),
+      ).map((node) => node.dataset.hierId ?? null),
+    }),
+    setHierarchyVirtualization: (enabled: boolean) => {
+      hierarchyVirtualized = enabled;
+      refreshHierarchy();
+      return debugApi.hierarchyInfo();
+    },
+    scrollHierarchyTo: (scrollTop: number) => {
+      hierarchyHost.scrollTop = scrollTop;
+      renderHierarchyWindow();
+      return debugApi.hierarchyInfo();
+    },
+    revealHierarchy: (id: string) => {
+      refreshHierarchy(id);
+      return debugApi.hierarchyInfo();
+    },
+    measureHierarchyRender: () => {
+      const t0 = performance.now();
+      refreshHierarchy();
+      return performance.now() - t0;
+    },
+    measureSyncVisuals: () => {
+      const t0 = performance.now();
+      syncVisuals();
+      return performance.now() - t0;
+    },
   };
 
   // -------------------------------------------------------------------- init
@@ -2152,6 +2316,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     if (disposed) return;
     disposed = true;
     window.removeEventListener("keydown", onKeyDown);
+    if (hierarchyScrollRaf !== 0) window.cancelAnimationFrame(hierarchyScrollRaf);
+    hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);
     window.clearTimeout(libTimer);
     if (studio) {

@@ -14,13 +14,21 @@
     "test:pawn": "node scripts/test-pawn.mjs",
     "research:col": "node scripts/col-research.mjs",
     "validate:col": "node scripts/validate-col.mjs",
+    "validate:coll-col4": "node scripts/validate-coll-col4.mjs",
     "validate:gizmo": "node scripts/validate-gizmo.mjs",
     "validate:scale": "node scripts/validate-scale.mjs",
     "validate:pawn-compile": "node scripts/validate-pawn-compile.mjs",
     "validate:runtime": "node scripts/validate-runtime.mjs",
     "report:ide-coverage": "node scripts/ide-coverage-report.mjs",
     "report:img-discovery": "node scripts/img-discovery-report.mjs",
-    "test:phase5": "node scripts/test-phase5.mjs"
+    "test:phase5": "node scripts/test-phase5.mjs",
+    "report:col-index": "node scripts/col-index-report.mjs",
+    "report:resolver": "node scripts/resolver-report.mjs",
+    "test:hierarchy": "node scripts/test-hierarchy.mjs",
+    "bench:hierarchy": "node scripts/bench-hierarchy.mjs",
+    "validate:hierarchy": "node scripts/validate-hierarchy.mjs",
+    "test:runtime": "node scripts/test-runtime.mjs",
+    "validate:cancel-safety": "node scripts/validate-cancel-safety.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

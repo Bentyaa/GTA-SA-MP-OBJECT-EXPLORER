@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T06:56:16.951Z",
+  "generatedAt": "2026-12-26T21:33:32.576Z",
   "entry": "bistrobar.dff",
   "spacing": 8,
   "counts": [
@@ -12,17 +12,17 @@
   "drawCallAssertion": "calls < 200 untuk count >= 1000",
   "screenshot": {
     "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\scale-2000.png",
-    "bytes": 281341
+    "bytes": 272885
   },
   "rows": [
     {
       "count": 500,
       "failures": [],
-      "addMs": 137,
+      "addMs": 9,
       "stats": {
         "objects": 500,
         "visuals": 500,
-        "templates": 2,
+        "templates": 1,
         "instanced": {
           "activeEntries": 1,
           "instancedItems": 500,
@@ -30,50 +30,66 @@
           "threshold": 64
         },
         "renderer": {
-          "geometries": 57,
-          "textures": 13,
+          "geometries": 27,
+          "textures": 12,
           "calls": 13,
           "triangles": 318500,
           "lines": 205
         },
         "memory": {
-          "usedJSHeapSize": 16275075,
+          "usedJSHeapSize": 39852852,
           "jsHeapSizeLimit": 4395630592
         }
       },
       "measure": {
-        "fps": 101.1690647482438,
-        "frameMs": 9.884444444440305,
+        "fps": 101.32852961180808,
+        "frameMs": 9.868888888756434,
         "worstMs": 12.5,
-        "renderMs": 0.5111111111111111
+        "renderMs": 0.5288888891537984
       },
-      "saveMs": 37.299999999813735,
+      "saveMs": 30.30000000447035,
       "savedScene": {
-        "id": 43,
-        "name": "Phase5 Scale 500 2026-12-26T06-56-11-041Z",
+        "id": 46,
+        "name": "Phase5 Scale 500 2026-12-26T21-33-27-531Z",
         "description": "",
         "objectCount": 500,
-        "createdAt": "2026-12-26 06:56:12",
-        "updatedAt": "2026-12-26 06:56:12.166"
+        "createdAt": "2026-12-26 21:33:28",
+        "updatedAt": "2026-12-26 21:33:28.519"
       },
       "workingSet": {
-        "bytes": 38318080,
+        "bytes": 39784448,
         "processes": [
           {
-            "pid": 6956,
+            "pid": 23940,
             "name": "gta-sa-mp-object-explorer",
-            "workingSetBytes": 38318080
+            "workingSetBytes": 39784448
           }
         ],
         "reason": null
       },
       "drawCalls": 13,
-      "loadMs": 29,
+      "hierarchy": {
+        "virtualized": true,
+        "logicalItems": 500,
+        "logicalRows": 500,
+        "renderedRows": 19,
+        "renderedGroupHeads": 0,
+        "renderedElements": 154,
+        "windowStart": 0,
+        "windowEnd": 19,
+        "totalHeight": 15000,
+        "scrollTop": 0,
+        "clientHeight": 330,
+        "scrollHeight": 15012,
+        "selected": [],
+        "selectedRendered": []
+      },
+      "loadMs": 19.899999998509884,
       "reloadedCount": 500,
       "reloadedVisuals": 500,
       "sampleBefore": [
         {
-          "instanceId": "obj-e3a2e73b-4",
+          "instanceId": "obj-54d2e45b-8501",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -91,7 +107,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-1a3bcbdf-254",
+          "instanceId": "obj-4c12a89a-8751",
           "instanceName": "bistrobar 251",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -109,7 +125,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-95120711-503",
+          "instanceId": "obj-0ff18aef-9000",
           "instanceName": "bistrobar 500",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -129,7 +145,7 @@
       ],
       "sampleAfter": [
         {
-          "instanceId": "obj-e3a2e73b-4",
+          "instanceId": "obj-54d2e45b-8501",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -147,7 +163,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-1a3bcbdf-254",
+          "instanceId": "obj-4c12a89a-8751",
           "instanceName": "bistrobar 251",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -165,7 +181,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-95120711-503",
+          "instanceId": "obj-0ff18aef-9000",
           "instanceName": "bistrobar 500",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -188,11 +204,11 @@
     {
       "count": 1000,
       "failures": [],
-      "addMs": 26,
+      "addMs": 17.700000002980232,
       "stats": {
         "objects": 1000,
         "visuals": 1000,
-        "templates": 2,
+        "templates": 1,
         "instanced": {
           "activeEntries": 1,
           "instancedItems": 1000,
@@ -200,50 +216,66 @@
           "threshold": 64
         },
         "renderer": {
-          "geometries": 57,
-          "textures": 13,
+          "geometries": 27,
+          "textures": 12,
           "calls": 13,
           "triangles": 637000,
           "lines": 205
         },
         "memory": {
-          "usedJSHeapSize": 25256195,
+          "usedJSHeapSize": 56716581,
           "jsHeapSizeLimit": 4395630592
         }
       },
       "measure": {
-        "fps": 70.23567972538213,
-        "frameMs": 14.23777777776122,
-        "worstMs": 32.10000000055879,
-        "renderMs": 0.4466666667618685
+        "fps": 70.56609691126776,
+        "frameMs": 14.17111111101177,
+        "worstMs": 17.30000000447035,
+        "renderMs": 0.5688888887564342
       },
-      "saveMs": 50.5,
+      "saveMs": 33.29999999701977,
       "savedScene": {
-        "id": 44,
-        "name": "Phase5 Scale 1000 2026-12-26T06-56-11-041Z",
+        "id": 47,
+        "name": "Phase5 Scale 1000 2026-12-26T21-33-27-531Z",
         "description": "",
         "objectCount": 1000,
-        "createdAt": "2026-12-26 06:56:14",
-        "updatedAt": "2026-12-26 06:56:14.041"
+        "createdAt": "2026-12-26 21:33:30",
+        "updatedAt": "2026-12-26 21:33:30.049"
       },
       "workingSet": {
-        "bytes": 38367232,
+        "bytes": 39931904,
         "processes": [
           {
-            "pid": 6956,
+            "pid": 23940,
             "name": "gta-sa-mp-object-explorer",
-            "workingSetBytes": 38367232
+            "workingSetBytes": 39931904
           }
         ],
         "reason": null
       },
       "drawCalls": 13,
-      "loadMs": 44.60000000055879,
+      "hierarchy": {
+        "virtualized": true,
+        "logicalItems": 1000,
+        "logicalRows": 1000,
+        "renderedRows": 19,
+        "renderedGroupHeads": 0,
+        "renderedElements": 154,
+        "windowStart": 0,
+        "windowEnd": 19,
+        "totalHeight": 30000,
+        "scrollTop": 0,
+        "clientHeight": 330,
+        "scrollHeight": 30012,
+        "selected": [],
+        "selectedRendered": []
+      },
+      "loadMs": 26.5,
       "reloadedCount": 1000,
       "reloadedVisuals": 1000,
       "sampleBefore": [
         {
-          "instanceId": "obj-3a1b6561-504",
+          "instanceId": "obj-db20b8a1-9001",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -261,7 +293,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-24487588-1004",
+          "instanceId": "obj-ca00d4c5-9501",
           "instanceName": "bistrobar 501",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -279,7 +311,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-6ae717a5-1503",
+          "instanceId": "obj-22742885-10000",
           "instanceName": "bistrobar 1000",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -299,7 +331,7 @@
       ],
       "sampleAfter": [
         {
-          "instanceId": "obj-3a1b6561-504",
+          "instanceId": "obj-db20b8a1-9001",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -317,7 +349,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-24487588-1004",
+          "instanceId": "obj-ca00d4c5-9501",
           "instanceName": "bistrobar 501",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -335,7 +367,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-6ae717a5-1503",
+          "instanceId": "obj-22742885-10000",
           "instanceName": "bistrobar 1000",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -358,11 +390,11 @@
     {
       "count": 2000,
       "failures": [],
-      "addMs": 57,
+      "addMs": 22.299999997019768,
       "stats": {
         "objects": 2000,
         "visuals": 2000,
-        "templates": 2,
+        "templates": 1,
         "instanced": {
           "activeEntries": 1,
           "instancedItems": 2000,
@@ -370,54 +402,70 @@
           "threshold": 64
         },
         "renderer": {
-          "geometries": 57,
-          "textures": 13,
+          "geometries": 27,
+          "textures": 12,
           "calls": 13,
           "triangles": 1274000,
           "lines": 205
         },
         "memory": {
-          "usedJSHeapSize": 17170401,
+          "usedJSHeapSize": 53780060,
           "jsHeapSizeLimit": 4395630592
         }
       },
       "measure": {
-        "fps": 50.256868438665705,
-        "frameMs": 19.897777777786057,
-        "worstMs": 43,
-        "renderMs": 0.5955555555514164
+        "fps": 51.44032921784412,
+        "frameMs": 19.440000000099342,
+        "worstMs": 43.599999994039536,
+        "renderMs": 0.7466666676931911
       },
-      "saveMs": 78.5,
+      "saveMs": 57,
       "savedScene": {
-        "id": 45,
-        "name": "Phase5 Scale 2000 2026-12-26T06-56-11-041Z",
+        "id": 48,
+        "name": "Phase5 Scale 2000 2026-12-26T21-33-27-531Z",
         "description": "",
         "objectCount": 2000,
-        "createdAt": "2026-12-26 06:56:15",
-        "updatedAt": "2026-12-26 06:56:15.986"
+        "createdAt": "2026-12-26 21:33:31",
+        "updatedAt": "2026-12-26 21:33:31.786"
       },
       "workingSet": {
-        "bytes": 38342656,
+        "bytes": 40230912,
         "processes": [
           {
-            "pid": 6956,
+            "pid": 23940,
             "name": "gta-sa-mp-object-explorer",
-            "workingSetBytes": 38342656
+            "workingSetBytes": 40230912
           }
         ],
         "reason": null
       },
       "drawCalls": 13,
+      "hierarchy": {
+        "virtualized": true,
+        "logicalItems": 2000,
+        "logicalRows": 2000,
+        "renderedRows": 19,
+        "renderedGroupHeads": 0,
+        "renderedElements": 154,
+        "windowStart": 0,
+        "windowEnd": 19,
+        "totalHeight": 60000,
+        "scrollTop": 0,
+        "clientHeight": 330,
+        "scrollHeight": 60012,
+        "selected": [],
+        "selectedRendered": []
+      },
       "screenshot": {
         "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\scale-2000.png",
-        "bytes": 281341
+        "bytes": 272885
       },
-      "loadMs": 78.59999999962747,
+      "loadMs": 42.70000000298023,
       "reloadedCount": 2000,
       "reloadedVisuals": 2000,
       "sampleBefore": [
         {
-          "instanceId": "obj-eca008e5-1504",
+          "instanceId": "obj-3d7455b1-10001",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -435,7 +483,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-6e704010-2504",
+          "instanceId": "obj-19fc6981-11001",
           "instanceName": "bistrobar 1001",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -453,7 +501,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-01886381-3503",
+          "instanceId": "obj-3ef4d15f-12000",
           "instanceName": "bistrobar 2000",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -473,7 +521,7 @@
       ],
       "sampleAfter": [
         {
-          "instanceId": "obj-eca008e5-1504",
+          "instanceId": "obj-3d7455b1-10001",
           "instanceName": "bistrobar 1",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -491,7 +539,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-6e704010-2504",
+          "instanceId": "obj-19fc6981-11001",
           "instanceName": "bistrobar 1001",
           "entryName": "bistrobar.dff",
           "modelId": null,
@@ -509,7 +557,7 @@
           "groupName": ""
         },
         {
-          "instanceId": "obj-01886381-3503",
+          "instanceId": "obj-3ef4d15f-12000",
           "instanceName": "bistrobar 2000",
           "entryName": "bistrobar.dff",
           "modelId": null,

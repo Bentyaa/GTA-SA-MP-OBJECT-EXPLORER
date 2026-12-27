@@ -1,5 +1,8 @@
 import type {
   AssetListQuery,
+  ColBackfillSummary,
+  ColLinkReport,
+  ColRelinkSummary,
   AssetOverview,
   CategoryCount,
   CollisionPayload,
@@ -22,6 +25,8 @@ import type {
   ImgImportSummary,
   ImgScanBatchResult,
   ModelDetails,
+  ResolverPage,
+  ResolverReport,
   ObjectRecord,
   PawnPresetInput,
   PawnPresetRow,
@@ -291,4 +296,44 @@ export function imgDiscoveryReport(
     includeSamp,
     includeUnreferenced,
   });
+}
+
+// ------------------------------------------- Phase 6: COL index (P6-2)
+
+/** Fill the COL header index for already-scanned archives. Idempotent. */
+export function backfillColIndex(): Promise<ColBackfillSummary> {
+  return call<ColBackfillSummary>("backfill_col_index");
+}
+
+/** Recompute COL relations from the index without re-importing IDE. */
+export function relinkColRelations(): Promise<ColRelinkSummary> {
+  return call<ColRelinkSummary>("relink_col_relations");
+}
+
+/** COL index + link report with unresolved reasons and DFF classification. */
+export function colLinkReport(): Promise<ColLinkReport> {
+  return call<ColLinkReport>("col_link_report");
+}
+
+// ------------------------------------------- Phase 6: resolver (P6-3)
+
+/** Paginated duplicate Model ID decisions with winner/losers/reason. */
+export function resolverDecisions(
+  limit?: number,
+  offset?: number,
+): Promise<ResolverPage> {
+  return call<ResolverPage>("resolver_decisions", {
+    limit: limit ?? null,
+    offset: offset ?? null,
+  });
+}
+
+/** Full resolver report (duplicates, entry conflicts, COL name-first). */
+export function resolverReport(): Promise<ResolverReport> {
+  return call<ResolverReport>("resolver_report");
+}
+
+/** Write the full resolver report JSON to Documents exports; returns path. */
+export function exportResolverReport(): Promise<string> {
+  return call<string>("export_resolver_report");
 }

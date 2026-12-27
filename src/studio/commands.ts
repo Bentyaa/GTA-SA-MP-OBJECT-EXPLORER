@@ -16,12 +16,14 @@ function cloneForInsert(item: SceneItem): SceneItem {
 
 export class AddItemsCommand implements Command {
   label: string;
+  affectedIds: readonly string[];
 
   constructor(
     private doc: SceneDoc,
     public entries: IndexedItem[],
   ) {
     this.entries = entries.map((e) => ({ item: cloneForInsert(e.item), index: e.index }));
+    this.affectedIds = this.entries.map((e) => e.item.instanceId);
     this.label = entries.length === 1 ? `Tambah ${entries[0].item.instanceName}` : `Tambah ${entries.length} objek`;
   }
 
@@ -42,6 +44,7 @@ export class AddItemsCommand implements Command {
 
 export class RemoveItemsCommand implements Command {
   label: string;
+  affectedIds: readonly string[];
 
   constructor(
     private doc: SceneDoc,
@@ -50,6 +53,7 @@ export class RemoveItemsCommand implements Command {
     this.entries = entries
       .map((e) => ({ item: cloneForInsert(e.item), index: e.index }))
       .sort((a, b) => a.index - b.index);
+    this.affectedIds = this.entries.map((e) => e.item.instanceId);
     this.label = entries.length === 1 ? `Hapus ${entries[0].item.instanceName}` : `Hapus ${entries.length} objek`;
   }
 
@@ -76,6 +80,7 @@ export interface TransformChange {
 export class TransformCommand implements Command {
   label: string;
   mergeKey?: string;
+  affectedIds: readonly string[];
 
   constructor(
     private doc: SceneDoc,
@@ -86,6 +91,7 @@ export class TransformCommand implements Command {
     this.label = label;
     this.mergeKey = mergeKey;
     this.changes = changes.map((c) => ({ id: c.id, before: { ...c.before }, after: { ...c.after } }));
+    this.affectedIds = this.changes.map((c) => c.id);
   }
 
   execute(): void {
@@ -120,6 +126,9 @@ export class TransformCommand implements Command {
 
 export class RenameCommand implements Command {
   label: string;
+  affectedIds: readonly string[];
+  // Name only: no 3D visual change (group.name refreshes on next sync).
+  affectsVisuals = false;
 
   constructor(
     private doc: SceneDoc,
@@ -128,6 +137,7 @@ export class RenameCommand implements Command {
     private after: string,
   ) {
     this.label = `Rename ${before} → ${after}`;
+    this.affectedIds = [id];
   }
 
   execute(): void {
@@ -149,6 +159,9 @@ export interface GroupChange {
 
 export class GroupCommand implements Command {
   label: string;
+  affectedIds: readonly string[];
+  // Group tag only: hierarchy regroups, 3D visuals are unchanged.
+  affectsVisuals = false;
 
   constructor(
     private doc: SceneDoc,
@@ -157,6 +170,7 @@ export class GroupCommand implements Command {
   ) {
     this.label = label;
     this.changes = changes.map((c) => ({ ...c }));
+    this.affectedIds = this.changes.map((c) => c.id);
   }
 
   execute(): void {
@@ -176,12 +190,14 @@ export class GroupCommand implements Command {
 
 export class VisibilityCommand implements Command {
   label: string;
+  affectedIds: readonly string[];
 
   constructor(
     private doc: SceneDoc,
     public changes: Array<{ id: string; before: boolean; after: boolean }>,
     label: string,
   ) {
+    this.affectedIds = changes.map((c) => c.id);
     this.label = label;
   }
 
