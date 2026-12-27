@@ -773,6 +773,24 @@ selesai terbukti setelah script itu lulus di instalasi asli Bent
 (seluruh COLL tiling exact; total COL4 per arsip tercatat, 0 pun sah
 asal ter-scan sungguhan).
 
+**Status run korpus pertama + koreksi (27 Desember 2026):** run Bent
+menghasilkan COLL 7/14 tiling exact dan **COL4 0 di 6/6 arsip**
+(bukti commit `5240850`). Diagnosis (`COLL_COL4_RESEARCH.md` §6):
+layout section COLL terbukti tiling exact pada entry tidak korup;
+asersi flag surface sphere 0/1 salah untuk ped COLL (nilai 2..12
+berpola per indeks sphere) dan dicabut khusus COLL; kegagalan lain
+adalah korupsi asli `peds.col` yang terdokumentasi (cop box count 133,
+playert/mwat indeks face, male01/fatmale02/b_wom1 header kehilangan
+satu byte) dan populasi sebenarnya lebih dari 14 karena walk berhenti
+di male01 (file 21.477 byte, walk berhenti di 6.196). Parser dan
+script dikoreksi: walk resync ke entry masuk akal berikutnya dengan
+event tercatat, entry korup tetap malformed tanpa geometri, script
+mengklasifikasi known-corrupt hanya bila nama+sumber+pola masalah
+cocok, dan kriteria lulus direvisi menjadi seluruh entry tidak korup
+tiling exact + tidak ada malformed di luar pola korup terdokumentasi +
+walk mencapai akhir file + COL4 0. Klaim final menunggu run ulang
+Bent dengan koreksi ini.
+
 ## Yang sengaja tidak dikerjakan di Phase 6
 
 - Menghapus/menggabungkan definisi IDE duplikat atau entry IMG duplikat.

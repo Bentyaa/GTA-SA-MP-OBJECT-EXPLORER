@@ -13,11 +13,23 @@
 //      models\player.img — hanya entry .col yang dibaca payload-nya.
 //
 // Hasil: validation/coll-col4-validation.json + COLL_COL4_VALIDATION_REPORT.md
-// Exit codes: 0 lulus (semua COLL tiling exact, 6 arsip ter-scan, COL4 = 0)
-//   · 1 validasi gagal (COLL malformed/tiling gagal, arsip hilang/tidak
-//     ter-scan, populasi COLL kosong, atau COL4 ditemukan — laporan tetap
-//     ditulis) · 2 prasyarat tidak terpenuhi (argumen salah, --gta-dir atau
-//     models/coll tidak ada; TIDAK ada laporan yang ditulis).
+// Exit codes: 0 lulus (semua COLL tiling exact kecuali entry korup asli
+//     peds.col yang terdokumentasi dan terklasifikasi known-corrupt,
+//     walk mencapai akhir file lewat resync bila perlu, 6 arsip ter-scan,
+//     COL4 = 0) · 1 validasi gagal (COLL malformed di luar pola korup
+//     terdokumentasi, walk berhenti sebelum akhir file, arsip hilang/
+//     tidak ter-scan, populasi COLL kosong, atau COL4 ditemukan —
+//     laporan tetap ditulis) · 2 prasyarat tidak terpenuhi (argumen
+//     salah, --gta-dir atau models/coll tidak ada; TIDAK ada laporan).
+//
+// Koreksi dari run korpus pertama Bent (27 Des 2026, 7/14): layout
+// section COLL terbukti tiling exact pada entry yang tidak korup; byte
+// surface[1] sphere ped BUKAN flag 0/1 (nilai 2..12 berpola per indeks
+// sphere), dan peds.col asli memang berisi entry korup terdokumentasi
+// (cop/playert/mwat count + indeks face; male01/fatmale02/b_wom1 header
+// kehilangan satu byte sehingga walk desync). Lihat
+// COLL_COL4_RESEARCH.md §6. Entry korup tetap dilaporkan malformed,
+// tidak diperbaiki diam-diam dan tidak dihitung tiling ok.
 //
 // Usage: node scripts/validate-coll-col4.mjs [--gta-dir <path>]
 
@@ -95,6 +107,7 @@ function checkCollEntry(entry) {
     vertices: null,
     faces: null,
     unknown: null,
+    sphereSurfaceFlags: [],
     verticesOutsideBBox: 0,
     tilingOk: false,
     problems: [],
@@ -147,7 +160,7 @@ function checkCollEntry(entry) {
   result.spheres = ns;
   if (ns > MAX_SPHERES) problem(`jumlah sphere ${ns} melebihi batas ${MAX_SPHERES}`);
   const spheresStart = take(ns, 20, "sphere");
-  if (spheresStart === null) return result;
+  if (spheresStart === null) { result.spheres = null; return result; }
   for (let i = 0; i < ns; i += 1) {
     const p = spheresStart + i * 20;
     const r = f32(entry, p);
@@ -155,7 +168,10 @@ function checkCollEntry(entry) {
     if (!c.every(Number.isFinite) || !Number.isFinite(r) || r < 0) {
       problem(`sphere #${i} non-finite atau radius negatif`);
     }
-    if (entry[p + 17] > 1) problem(`sphere #${i} flag surface ${entry[p + 17]} (harus 0/1)`);
+    // Byte surface[1] sphere COLL bukan flag 0/1 (bukti korpus ped:
+    // nilai 2..12 berpola per indeks sphere, tiling tetap exact).
+    // Dicatat apa adanya sebagai bukti pola, bukan masalah.
+    result.sphereSurfaceFlags.push(entry[p + 17]);
   }
 
   // Unknown: terdokumentasi 0, ukuran record tidak dikenal.
@@ -173,7 +189,7 @@ function checkCollEntry(entry) {
   result.boxes = nb;
   if (nb > MAX_BOXES) problem(`jumlah box ${nb} melebihi batas ${MAX_BOXES}`);
   const boxesStart = take(nb, 28, "box");
-  if (boxesStart === null) return result;
+  if (boxesStart === null) { result.boxes = null; return result; }
   for (let i = 0; i < nb; i += 1) {
     const p = boxesStart + i * 28;
     const min = vec3(entry, p);
@@ -190,7 +206,7 @@ function checkCollEntry(entry) {
   result.vertices = nv;
   if (nv > MAX_VERTICES) problem(`jumlah vertex ${nv} melebihi batas ${MAX_VERTICES}`);
   const verticesStart = take(nv, 12, "vertex");
-  if (verticesStart === null) return result;
+  if (verticesStart === null) { result.vertices = null; return result; }
   for (let i = 0; i < nv; i += 1) {
     const v = vec3(entry, verticesStart + i * 12);
     if (!v.every(Number.isFinite)) problem(`vertex #${i} non-finite`);
@@ -207,7 +223,7 @@ function checkCollEntry(entry) {
   result.faces = nf;
   if (nf > MAX_FACES) problem(`jumlah face ${nf} melebihi batas ${MAX_FACES}`);
   const facesStart = take(nf, 16, "face");
-  if (facesStart === null) return result;
+  if (facesStart === null) { result.faces = null; return result; }
   for (let f = 0; f < nf; f += 1) {
     const p = facesStart + f * 16;
     for (let k = 0; k < 3; k += 1) {
@@ -229,11 +245,86 @@ function checkCollEntry(entry) {
 
 const KNOWN_MAGICS = new Set(["COLL", "COL2", "COL3", "COL4"]);
 
+/**
+ * Awal entry yang masuk akal untuk resync walk setelah entry korup
+ * membuat walk desync (peds.col asli: male01/fatmale02/b_wom1 kehilangan
+ * satu byte header, walk mendarat satu byte melewati entry berikutnya).
+ * Cermin plausible_entry_end di col.rs: magic dikenal, ukuran muat dan
+ * menutupi header versi, nama printable tidak kosong, bounds header
+ * finite, dan entry berakhir tepat di EOF/padding nol/magic berikutnya.
+ */
+function plausibleEntryEnd(buf, offset) {
+  if (offset + 8 > buf.length) return null;
+  const magic = buf.subarray(offset, offset + 4).toString("latin1");
+  if (!KNOWN_MAGICS.has(magic)) return null;
+  const size = u32(buf, offset + 4);
+  if (size > MAX_COL_ENTRY_BYTES) return null;
+  const total = 8 + size;
+  const headerMin = magic === "COLL" ? HEADER_COLL_END : magic === "COL2" ? 0x6c : magic === "COL3" ? 0x78 : 0x20;
+  if (total < headerMin || offset + total > buf.length) return null;
+  const entry = buf.subarray(offset, offset + total);
+  const rawName = entry.subarray(8, 30);
+  const nul = rawName.indexOf(0);
+  const nameBytes = rawName.subarray(0, nul === -1 ? rawName.length : nul);
+  if (nameBytes.length === 0 || ![...nameBytes].every((b) => b >= 0x20 && b < 0x7f)) return null;
+  // Bounds header sengaja tidak dicek: target resync bisa jadi entry
+  // korup missing-byte itu sendiri (b_wom1) yang bounds-nya bergeser;
+  // ia harus tetap ditemukan lalu dilaporkan malformed oleh parser.
+  const end = offset + total;
+  // Alignment akhir boleh meleset satu byte untuk entry korup
+  // missing-byte (ukuran deklarasi menghitung byte yang hilang, entry
+  // berikutnya mulai di end - 1); terima kedua alignment.
+  const aligned = (at) =>
+    at === buf.length ||
+    buf.subarray(at).every((b) => b === 0) ||
+    (at + 4 <= buf.length && KNOWN_MAGICS.has(buf.subarray(at, at + 4).toString("latin1")));
+  if (aligned(end) || (end > offset && aligned(end - 1))) return end;
+  return null;
+}
+
+function findResync(buf, failedOffset, minOffset) {
+  const SEARCH_WINDOW = 1024 * 1024;
+  const start = Math.max(minOffset, failedOffset - 8);
+  const stop = Math.min(buf.length - 8, failedOffset + SEARCH_WINDOW);
+  for (let candidate = start; candidate <= stop; candidate += 1) {
+    if (candidate !== failedOffset && plausibleEntryEnd(buf, candidate) !== null) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Entry korup asli peds.col yang terdokumentasi (COLL_COL4_RESEARCH.md
+ * §6): pola masalahnya harus cocok, bukan sekadar namanya, supaya
+ * kegagalan parser baru tidak tertutup klasifikasi ini.
+ */
+const KNOWN_CORRUPT_PEDS = [
+  { name: "cop", pattern: /array box COLL/, note: "box count 133 korup (0x85) + indeks face korup di file asli" },
+  { name: "playert", pattern: /mereferensikan vertex/, note: "indeks face korup di file asli" },
+  { name: "mwat", pattern: /mereferensikan vertex/, note: "indeks face + material korup di file asli" },
+  { name: "male01", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+  { name: "fatmale02", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+  { name: "b_wom1", pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
+];
+
+function classifyCollEntry(row) {
+  if (row.tilingOk) return { classification: "ok", classificationNote: "" };
+  const known = KNOWN_CORRUPT_PEDS.find(
+    (k) =>
+      row.name === k.name &&
+      row.source.toLowerCase().endsWith("peds.col") &&
+      row.problems.some((msg) => k.pattern.test(msg)),
+  );
+  if (known) return { classification: "known-corrupt", classificationNote: known.note };
+  return { classification: "malformed", classificationNote: "" };
+}
+
 /** Walk buffer .col (urutan entry tanpa padding; nol di ekor = padding). */
 function walkColBuffer(buf, sourceLabel) {
   const entries = [];
   const problems = [];
+  const resyncEvents = [];
   let offset = 0;
+  let prevEntryStart = 0;
   let paddingBytes = 0;
   while (offset + 8 <= buf.length) {
     const magic = buf.subarray(offset, offset + 4).toString("latin1");
@@ -242,9 +333,25 @@ function walkColBuffer(buf, sourceLabel) {
         paddingBytes = buf.length - offset;
         break;
       }
-      problems.push(`${sourceLabel}: magic tidak dikenal ${JSON.stringify(magic)} di offset ${offset}; walk berhenti`);
-      break;
+      const resumed = findResync(buf, offset, prevEntryStart + 8);
+      if (resumed === null) {
+        problems.push(
+          `${sourceLabel}: magic tidak dikenal ${JSON.stringify(magic)} di offset ${offset}; ` +
+            `tidak ada entry masuk akal untuk resync, walk berhenti (${buf.length - offset} byte tidak ter-walk)`,
+        );
+        break;
+      }
+      resyncEvents.push({
+        source: sourceLabel,
+        desyncOffset: offset,
+        unknownMagic: magic,
+        resumedOffset: resumed,
+        skippedBytes: resumed - offset,
+      });
+      offset = resumed;
+      continue;
     }
+    prevEntryStart = offset;
     const size = u32(buf, offset + 4);
     const total = 8 + size;
     if (offset + total > buf.length) {
@@ -262,7 +369,10 @@ function walkColBuffer(buf, sourceLabel) {
       modelId: magic !== "COL4" && entry.length >= 0x20 ? u16(entry, 0x1e) : 0,
       entryBytes: total,
     };
-    if (magic === "COLL") Object.assign(row, checkCollEntry(entry));
+    if (magic === "COLL") {
+      Object.assign(row, checkCollEntry(entry));
+      Object.assign(row, classifyCollEntry(row));
+    }
     entries.push(row);
     offset += total;
   }
@@ -271,7 +381,7 @@ function walkColBuffer(buf, sourceLabel) {
     if (rest.every((b) => b === 0)) paddingBytes = rest.length;
     else problems.push(`${sourceLabel}: ${rest.length} byte sisa di offset ${offset} bukan padding nol`);
   }
-  return { entries, problems, paddingBytes, walkedBytes: offset };
+  return { entries, problems, resyncEvents, paddingBytes, walkedBytes: offset };
 }
 
 function readAt(fd, offset, size) {
@@ -293,6 +403,7 @@ function scanArchive(gtaDir, relativePath) {
     byMagic: {},
     col4: [],
     coll: [],
+    resyncEvents: [],
     problems: [],
   };
   if (!report.exists) {
@@ -335,6 +446,7 @@ function scanArchive(gtaDir, relativePath) {
       const payload = readAt(fd, offsetBytes, sizeBytes);
       const walk = walkColBuffer(payload, `${relativePath}:${name}`);
       report.problems.push(...walk.problems);
+      report.resyncEvents.push(...walk.resyncEvents);
       for (const row of walk.entries) {
         report.byMagic[row.magic] = (report.byMagic[row.magic] ?? 0) + 1;
         if (row.magic === "COL4") {
@@ -381,6 +493,9 @@ function buildMarkdown(report) {
         ["Entry COLL (models/coll)", s.collEntriesLegacy],
         ["Entry COLL (di dalam IMG)", s.collEntriesInImg],
         ["COLL tiling exact", `${s.collTilingOk} / ${s.collEntriesTotal}`],
+        ["COLL known-corrupt (korup asli peds.col, terdokumentasi)", s.collKnownCorrupt],
+        ["COLL malformed di luar pola korup terdokumentasi", s.collMalformed],
+        ["Resync walk (desync entry korup)", s.resyncEvents],
         ["Total sphere / box / vertex / face (COLL)", `${s.totalSpheres} / ${s.totalBoxes} / ${s.totalVertices} / ${s.totalFaces}`],
         ["Vertex di luar bbox header (sampel sumbu)", s.verticesOutsideBBox],
         ["Arsip IMG ter-scan", `${s.archivesScanned} / ${s.archivesTotal}`],
@@ -392,7 +507,7 @@ function buildMarkdown(report) {
   lines.push("");
   lines.push(
     mdTable(
-      ["Sumber", "Model", "Model ID header", "Sphere", "Box", "Vertex", "Face", "Tiling", "Alasan gagal"],
+      ["Sumber", "Model", "Model ID header", "Sphere", "Box", "Vertex", "Face", "Klasifikasi", "Alasan"],
       report.collEntries.map((e) => [
         e.source,
         e.name,
@@ -401,8 +516,8 @@ function buildMarkdown(report) {
         e.boxes ?? "?",
         e.vertices ?? "?",
         e.faces ?? "?",
-        e.tilingOk ? "ok" : "GAGAL",
-        e.problems.join("; "),
+        e.classification,
+        [e.classificationNote, e.problems.join("; ")].filter(Boolean).join(" — "),
       ]),
     ),
   );
@@ -434,6 +549,29 @@ function buildMarkdown(report) {
       ),
     );
   }
+  if (report.resyncEvents.length > 0) {
+    lines.push("## Resync walk (desync entry korup)");
+    lines.push("");
+    lines.push(
+      mdTable(
+        ["Sumber", "Desync di offset", "Magic tidak dikenal", "Lanjut di offset", "Byte dilewati"],
+        report.resyncEvents.map((r) => [r.source, r.desyncOffset, r.unknownMagic, r.resumedOffset, r.skippedBytes]),
+      ),
+    );
+  }
+  const knownCorrupt = report.collEntries.filter((e) => e.classification === "known-corrupt");
+  if (knownCorrupt.length > 0) {
+    lines.push("## Entry known-corrupt (korup di file asli, bukan kegagalan parser)");
+    lines.push("");
+    lines.push(
+      "Entry berikut korup di `peds.col` asli dan terdokumentasi (COLL_COL4_RESEARCH.md §6). " +
+        "Parser melaporkannya malformed tanpa geometri dan tidak memperbaikinya diam-diam; " +
+        "mereka tidak dihitung tiling ok.",
+    );
+    lines.push("");
+    for (const e of knownCorrupt) lines.push(`- ${e.source} '${e.name}': ${e.classificationNote}`);
+    lines.push("");
+  }
   if (report.problems.length > 0) {
     lines.push("## Masalah");
     lines.push("");
@@ -444,9 +582,10 @@ function buildMarkdown(report) {
   lines.push("");
   lines.push(
     report.passed
-      ? "Seluruh populasi COLL lulus tiling exact dengan layout terdokumentasi dan COL4 tidak ditemukan " +
-          "di 6 arsip ter-discovery: klaim dukungan COLL v1 terbukti korpus, COL4 tetap unsupported " +
-          "(tidak ada sampel di instalasi ini)."
+      ? "Seluruh populasi COLL yang tidak korup lulus tiling exact dengan layout terkoreksi, entry korup " +
+          "asli peds.col terklasifikasi known-corrupt dengan pola yang cocok, walk mencapai akhir file, " +
+          "dan COL4 tidak ditemukan di 6 arsip ter-discovery: klaim dukungan COLL v1 terbukti korpus " +
+          "untuk entry yang tidak korup, COL4 tetap unsupported (tidak ada sampel di instalasi ini)."
       : "Validasi belum lulus — lihat masalah di atas. Klaim dukungan COLL v1 belum terbukti dan/atau " +
           "pencarian COL4 belum lengkap; kirim laporan ini apa adanya untuk ditindaklanjuti.",
   );
@@ -470,10 +609,12 @@ await runMain("validate-coll-col4", async () => {
     .sort((a, b) => a.localeCompare(b));
   const legacyEntries = [];
   const fileReports = [];
+  const resyncEvents = [];
   for (const name of collFiles) {
     const buf = readFileSync(join(collDir, name));
     const walk = walkColBuffer(buf, `models/coll/${name}`);
     problems.push(...walk.problems);
+    resyncEvents.push(...walk.resyncEvents);
     fileReports.push({
       file: `models/coll/${name}`,
       fileBytes: buf.length,
@@ -488,14 +629,20 @@ await runMain("validate-coll-col4", async () => {
   const legacyCol4 = legacyEntries.filter((e) => e.magic === "COL4");
 
   const archives = ARCHIVES.map((relativePath) => scanArchive(gtaDir, relativePath));
-  for (const archive of archives) problems.push(...archive.problems);
+  for (const archive of archives) {
+    problems.push(...archive.problems);
+    resyncEvents.push(...archive.resyncEvents);
+  }
   const imgColl = archives.flatMap((a) => a.coll);
   const collEntries = [...legacyColl, ...imgColl];
   const col4Total =
     legacyCol4.length + archives.reduce((sum, a) => sum + (a.byMagic.COL4 ?? 0), 0);
 
   for (const entry of collEntries) {
-    if (!entry.tilingOk) {
+    // Known-corrupt entries are reported in their own section; only
+    // malformed entries outside the documented corruption patterns fail
+    // the validation.
+    if (entry.classification === "malformed") {
       problems.push(`COLL ${entry.source} model '${entry.name}': ${entry.problems.join("; ")}`);
     }
   }
@@ -521,6 +668,9 @@ await runMain("validate-coll-col4", async () => {
       collEntriesInImg: imgColl.length,
       collEntriesTotal: collEntries.length,
       collTilingOk: collEntries.filter((e) => e.tilingOk).length,
+      collKnownCorrupt: collEntries.filter((e) => e.classification === "known-corrupt").length,
+      collMalformed: collEntries.filter((e) => e.classification === "malformed").length,
+      resyncEvents: resyncEvents.length,
       totalSpheres: sum("spheres"),
       totalBoxes: sum("boxes"),
       totalVertices: sum("vertices"),
@@ -532,6 +682,7 @@ await runMain("validate-coll-col4", async () => {
     },
     collFiles: fileReports,
     collEntries,
+    resyncEvents,
     archives,
     problems,
   };
@@ -542,9 +693,10 @@ await runMain("validate-coll-col4", async () => {
 
   const s = report.summary;
   console.log(
-    `COLL: ${s.collTilingOk}/${s.collEntriesTotal} tiling exact ` +
-      `(legacy ${s.collEntriesLegacy}, di IMG ${s.collEntriesInImg}); ` +
-      `sphere/box/vertex/face ${s.totalSpheres}/${s.totalBoxes}/${s.totalVertices}/${s.totalFaces}`,
+    `COLL: ${s.collTilingOk}/${s.collEntriesTotal} tiling exact, ${s.collKnownCorrupt} known-corrupt, ` +
+      `${s.collMalformed} malformed lain (legacy ${s.collEntriesLegacy}, di IMG ${s.collEntriesInImg}); ` +
+      `sphere/box/vertex/face ${s.totalSpheres}/${s.totalBoxes}/${s.totalVertices}/${s.totalFaces}; ` +
+      `resync ${s.resyncEvents}`,
   );
   console.log(`COL4: ${s.col4Total} entry; arsip ter-scan ${s.archivesScanned}/${s.archivesTotal}`);
   for (const p of problems) console.log(`  MASALAH: ${p}`);

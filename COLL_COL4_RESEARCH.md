@@ -1,12 +1,12 @@
 # COLL_COL4_RESEARCH.md — Riset COLL v1 & COL4 (Phase 6, P6-7)
 
-> **Status: parser COLL v1 terimplementasi dari layout terdokumentasi,
-> klaim dukungan menunggu validasi korpus Windows Bent.** Semua konstanta/
-> offset COLL v1 di dokumen ini berasal dari dokumentasi format publik dan
-> **belum terverifikasi lokal** sampai script
-> `scripts/validate-coll-col4.mjs` dijalankan terhadap instalasi asli Bent
-> dan seluruh populasi COLL lulus tiling exact. COL4 tetap
-> `unsupported: COL4` — tidak ada sampel sejauh ini.
+> **Status: parser COLL v1 terimplementasi; run korpus pertama Bent
+> (27 Des 2026) membuktikan layout section lewat tiling exact pada entry
+> yang tidak korup, menemukan asersi flag sphere yang salah, dan
+> mengonfirmasi entry korup asli `peds.col` (lihat §6).** Parser dan
+> script validasi sudah dikoreksi berdasarkan bukti itu; klaim dukungan
+> final menunggu run ulang Bent dengan koreksi tersebut. COL4 tetap
+> `unsupported: COL4` — 0 entry di 6/6 arsip ter-discovery.
 >
 > Keputusan Bent (27 Desember 2026): parser COLL v1 tetap dibuat, dengan
 > syarat validasi korpus di atas sebelum dukungan dinyatakan terbukti.
@@ -152,3 +152,75 @@ Klaim "COLL v1 didukung" **belum** boleh dinyatakan sampai:
 Test fixture sintetis di repo (berlabel sintetis, dibangun dari layout
 §3) membuktikan parser mengikuti layout terdokumentasi dan menolak yang
 malformed; test itu **bukan** bukti korpus.
+
+## 6. Koreksi dari run korpus pertama (27 Desember 2026)
+
+Run `scripts/validate-coll-col4.mjs` di instalasi Bent
+(`D:\GTA\GTA SAMP ORI`, bukti commit `5240850`:
+`COLL_COL4_VALIDATION_REPORT.md` + `validation/coll-col4-validation.json`)
+menghasilkan **COLL 7/14 tiling exact, COL4 0 di 6/6 arsip**. Bedah
+per kegagalan menunjukkan layout §3 benar dan tiga hal lain yang salah
+atau korup:
+
+### 6.1 Layout section terbukti; populasi sebenarnya lebih dari 14
+
+Untuk playert/mwat/fbi/medic/fireman/army/airtrain dan 5 senjata,
+aritmetika section pas persis dengan entry size deklarasi
+(92 + 20·sphere + 28·box + 12·vertex + 16·face), jadi urutan section,
+ukuran record, dan count `u32` §3 terverifikasi lokal untuk entry yang
+tidak korup. Tetapi `peds.col` berukuran 21.477 byte dan walk berhenti
+di offset 6.196: populasi 14 entry di §1 adalah hasil walk yang
+berhenti di male01, bukan isi file sebenarnya. Entry setelah male01
+(termasuk fatmale02 dan b_wom1) belum pernah terhitung.
+
+### 6.2 Byte surface[1] sphere ped bukan flag 0/1
+
+Asersi "flag surface ≤ 1" (dipinjam dari korpus COL2/COL3) gagal di
+hampir semua sphere playert/mwat/fbi/medic/fireman dengan nilai 2..12
+yang berpola per indeks sphere dan mirip antar-model (mis. indeks
+13/14: playert 12/12, medic 12/12, mwat 8/8, fbi 8/8, fireman 10/10),
+pada entry yang tiling-nya exact. Itu pola ID bagian tubuh/piece, bukan
+flag dan bukan korupsi acak. Koreksi: parser COLL tidak lagi menolak
+nilai byte ini; nilai dicatat apa adanya di `surface[1]` dan script
+validasi melaporkannya per entry sebagai bukti pola. Aturan COL2/COL3
+tidak berubah (terbukti di 8.255 entry).
+
+### 6.3 Entry korup asli peds.col (terdokumentasi, bukan layout baru)
+
+Kegagalan sisanya persis korupsi yang dikenal di file asli, dicatat
+tutorial GTAForums "Restoring the PEDS.col" (BMWSauberF1.08, 2015,
+diakses 27 Desember 2026, https://gtaforums.com/topic/809134-restoring-the-pedscol/)
+dan catatan fastman92 di GTA SA Modding Book bahwa
+`models\coll\peds.col` "is not standard collision file"
+(https://dn721809.ca.archive.org/0/items/gta-sa-modding-book-1.0/GTA%20SA%20Modding%20book%201.0.pdf):
+
+- **cop**: box count 133 (`0x85`) korup — tutorial menyuruh mengubahnya
+  jadi 0; indeks face 139/127 juga korup. Parser tetap melaporkan
+  malformed (array box melewati akhir entry), tidak memperbaikinya.
+- **playert / mwat**: indeks face korup (134, 74; 55) mereferensikan
+  vertex di luar array. Tetap malformed; asersi indeks face tidak
+  dilonggarkan.
+- **male01 / fatmale02 / b_wom1**: header kehilangan satu byte di area
+  nama, sehingga seluruh header/body bergeser satu byte (male01:
+  model ID header terbaca 52992, bounds non-finite) dan walk ukuran
+  deklarasi mendarat satu byte melewati entry berikutnya
+  (magic tidak dikenal `OLLÐ` di offset 6196 = `COLL` di 6195).
+
+Koreksi walk: parser (`parse` + `header_index`) dan script validasi
+kini **resync** ke awal entry masuk akal berikutnya (magic dikenal,
+ukuran muat, nama printable, alignment akhir entry ±1 byte) alih-alih
+berhenti, dan melaporkan event resync-nya. Entry korup itu sendiri
+tetap malformed tanpa geometri; tidak ada byte yang disisipkan atau
+diperbaiki diam-diam di data Bent.
+
+### 6.4 Kriteria lulus yang direvisi
+
+Karena file asli memang berisi entry korup, "seluruh populasi tiling
+exact" bukan kriteria yang bisa dipenuhi parser yang jujur. Kriteria
+run ulang: seluruh entry COLL yang tidak korup tiling exact; entry
+korup terklasifikasi **known-corrupt** hanya bila nama, sumber
+`peds.col`, dan pola masalahnya cocok dengan korupsi terdokumentasi di
+atas; tidak ada malformed di luar pola itu; walk mencapai akhir file
+(resync tercatat); 6/6 arsip ter-scan dan COL4 = 0. Klaim dukungan
+yang sah setelah itu: "COLL v1 didukung untuk entry yang tidak korup;
+6 entry korup asli peds.col dilaporkan malformed apa adanya."

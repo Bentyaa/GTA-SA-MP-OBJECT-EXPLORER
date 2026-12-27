@@ -18,9 +18,19 @@
 //! spheres (20 B, radius first), an unknown section (must be 0), boxes
 //! (28 B), vertices (12 B raw `f32[3]`) and faces (16 B, `u32` indices +
 //! TSurface). The walk must tile the entry **exactly**; any remainder is
-//! malformed, never guessed. That layout is documented, not yet proven on
-//! the local corpus — the support claim waits for the Windows corpus
-//! validation (`scripts/validate-coll-col4.mjs`).
+//! malformed, never guessed. Bent's Windows corpus run (27 Dec 2026,
+//! `COLL_COL4_VALIDATION_REPORT.md`) proved the section layout by exact
+//! tiling on every well-formed entry, and exposed the original
+//! `peds.col` corruptions documented in `COLL_COL4_RESEARCH.md` §6:
+//! sphere surface byte 1 is **not** a 0/1 flag in v1 ped spheres (values
+//! 2..12 patterned per sphere index), and a few entries are genuinely
+//! corrupt in the shipped file (cop/playert/mwat counts and face
+//! indices; male01/fatmale02/b_wom1 missing a header byte, desyncing
+//! the walk by one byte). Corrupt entries stay `malformed: …` with no
+//! geometry; the archive walk resyncs to the next plausible entry
+//! instead of stopping, so entries after a corrupt one are still read.
+//! The support claim still waits for the rerun of
+//! `scripts/validate-coll-col4.mjs` with these corrections.
 //!
 //! `COL4` entries stay explicit, not fatal: when the size field lets us
 //! skip them safely they become models with
@@ -316,18 +326,120 @@ impl ColHeaderIndex {
     }
 }
 
+/// Plausible entry start for walk resync after a corrupt entry desyncs
+/// the declared-size walk (original `peds.col`: male01/fatmale02/b_wom1
+/// are missing one header byte, so the walk lands one byte past the next
+/// entry — `COLL_COL4_RESEARCH.md` §6). A candidate must have a known
+/// magic, a declared size that fits the buffer and covers at least the
+/// version header, a non-empty printable name, and must end exactly at
+/// EOF, zero padding, or another known magic. That
+/// combination makes a magic string inside a body an implausible hit.
+fn plausible_entry_end(buf: &[u8], offset: usize) -> Option<usize> {
+    if offset + 8 > buf.len() {
+        return None;
+    }
+    let magic = std::str::from_utf8(&buf[offset..offset + 4]).ok()?;
+    if !is_known_magic(magic) {
+        return None;
+    }
+    let size = u32::from_le_bytes([
+        buf[offset + 4],
+        buf[offset + 5],
+        buf[offset + 6],
+        buf[offset + 7],
+    ]) as usize;
+    if size > MAX_ENTRY_BYTES {
+        return None;
+    }
+    let total = 8usize.checked_add(size)?;
+    let header_min = match magic {
+        "COLL" => HEADER_COLL_END,
+        "COL2" => HEADER_COL2_END,
+        "COL3" => HEADER_COL3_END,
+        _ => 0x20, // COL4: name/model-id area only, layout unverified
+    };
+    if total < header_min || offset + total > buf.len() {
+        return None;
+    }
+    let entry = &buf[offset..offset + total];
+    let raw_name = &entry[8..30];
+    let nul = raw_name.iter().position(|b| *b == 0).unwrap_or(raw_name.len());
+    if nul == 0 || !raw_name[..nul].iter().all(|b| (0x20..0x7f).contains(b)) {
+        return None;
+    }
+    // Header bounds are deliberately not checked here: the resync target
+    // may itself be a missing-byte corrupt entry (b_wom1 in peds.col)
+    // whose shifted bounds are garbage; it must still be found and then
+    // reported malformed by the real parser. Name + size + end alignment
+    // is the plausibility evidence.
+    let end = offset + total;
+    // End alignment may be off by one for a missing-byte corrupt entry
+    // (its declared size counts the missing byte, so the next entry
+    // starts at end - 1); accept both alignments.
+    let aligned = |at: usize| {
+        at == buf.len()
+            || buf[at..].iter().all(|b| *b == 0)
+            || (at + 4 <= buf.len()
+                && std::str::from_utf8(&buf[at..at + 4])
+                    .map(is_known_magic)
+                    .unwrap_or(false))
+    };
+    if aligned(end) || (end > offset && aligned(end - 1)) {
+        Some(end)
+    } else {
+        None
+    }
+}
+
+/// Finds the next plausible entry start after the walk desynced at
+/// `failed_offset` (unknown magic there). The search starts a few bytes
+/// before the failure point — a missing-byte corrupt entry makes the
+/// walk land one byte *past* the next entry — but never at or before
+/// `min_offset` (the previous entry start), so a magic inside the
+/// previous body cannot rewind the walk into it. Bounded search window;
+/// `None` means the walk stops honestly at the failure point.
+fn find_resync(buf: &[u8], failed_offset: usize, min_offset: usize) -> Option<usize> {
+    const SEARCH_WINDOW: usize = 1024 * 1024;
+    let start = failed_offset.saturating_sub(8).max(min_offset);
+    let stop = buf
+        .len()
+        .saturating_sub(8)
+        .min(failed_offset.saturating_add(SEARCH_WINDOW));
+    let mut candidate = start;
+    while candidate <= stop {
+        if candidate != failed_offset && plausible_entry_end(buf, candidate).is_some() {
+            return Some(candidate);
+        }
+        candidate += 1;
+    }
+    None
+}
+
 /// Header-only index of a COL archive: one row per model, walking declared
-/// sizes without decoding bodies. The walk stops at zero padding, an unknown
-/// magic, or a declared size that runs past the buffer — models before that
-/// point are still returned, nothing past it is invented.
+/// sizes without decoding bodies. The walk stops at zero padding or a
+/// declared size that runs past the buffer; at an unknown magic it first
+/// tries to resync to the next plausible entry (corrupt-entry desync in
+/// the original `peds.col`), and only stops if none is found. Models
+/// before that point are still returned, nothing past it is invented.
 pub fn header_index(buf: &[u8]) -> Vec<ColHeaderIndex> {
     let mut out = Vec::new();
     let mut offset = 0usize;
+    let mut prev_entry_start = 0usize;
     while offset + 8 <= buf.len() {
         let magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
         if !is_known_magic(&magic) {
-            break;
+            if buf[offset..].iter().all(|b| *b == 0) {
+                break;
+            }
+            match find_resync(buf, offset, prev_entry_start + 8) {
+                Some(resumed) => {
+                    offset = resumed;
+                    continue;
+                }
+                None => break,
+            }
         }
+        prev_entry_start = offset;
         let size = u32::from_le_bytes([
             buf[offset + 4],
             buf[offset + 5],
@@ -394,6 +506,7 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
     let mut models = Vec::new();
     let mut warnings = Vec::new();
     let mut offset = 0usize;
+    let mut prev_entry_start = 0usize;
 
     while offset + 8 <= buf.len() {
         let entry_magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
@@ -403,11 +516,28 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
             if buf[offset..].iter().all(|b| *b == 0) {
                 break;
             }
-            warnings.push(format!(
-                "trailing bytes at {offset} start with unknown magic '{entry_magic}' (expected COLL/COL2/COL3/COL4); stopped"
-            ));
-            break;
+            // A corrupt entry can desync the declared-size walk (original
+            // peds.col missing-byte headers land one byte past the next
+            // entry). Resync to the next plausible entry instead of
+            // losing every model after the corrupt one; the skip is
+            // reported, never silent.
+            match find_resync(buf, offset, prev_entry_start + 8) {
+                Some(resumed) => {
+                    warnings.push(format!(
+                        "walk desync at {offset} (unknown magic '{entry_magic}'); resynced to plausible entry at {resumed}"
+                    ));
+                    offset = resumed;
+                    continue;
+                }
+                None => {
+                    warnings.push(format!(
+                        "trailing bytes at {offset} start with unknown magic '{entry_magic}' (expected COLL/COL2/COL3/COL4); no plausible entry found, stopped"
+                    ));
+                    break;
+                }
+            }
         }
+        prev_entry_start = offset;
         let size = u32_hard(buf, offset + 4, "entry size")? as usize;
         if size > MAX_ENTRY_BYTES {
             return Err(AppError::Format(format!(
@@ -635,10 +765,13 @@ fn parse_coll_body(
         if !center.iter().all(|v| v.is_finite()) || !radius.is_finite() || radius < 0.0 {
             return Err(format!("sphere #{i} non-finite atau radius negatif"));
         }
+        // Surface byte 1 is NOT a 0/1 flag in COLL v1 ped spheres: Bent's
+        // corpus run showed values 2..12 patterned per sphere index across
+        // playert/mwat/fbi/medic/fireman (body-part-like ids), in entries
+        // whose tiling is otherwise exact. The COL2/COL3 corpus rule
+        // (flag <= 1, 8,255 entries) does not transfer to v1; the byte is
+        // recorded as-is. See COLL_COL4_RESEARCH.md §6.
         let surface = [entry[p + 16], entry[p + 17], entry[p + 18], entry[p + 19]];
-        if surface[1] > 1 {
-            return Err(format!("sphere #{i} flag surface {} (harus 0/1)", surface[1]));
-        }
         spheres.push(ColSphere { center, radius, surface });
     }
 
@@ -1675,6 +1808,74 @@ mod tests {
         bytes[0..4].copy_from_slice(b"COLX");
         let err = parse(&bytes).unwrap_err().to_string();
         assert!(err.contains("unsupported COL magic"), "{err}");
+    }
+
+    #[test]
+    fn coll_v1_sphere_surface_byte1_is_not_a_0_1_flag() {
+        // Corpus evidence (Bent, 27 Dec 2026): ped COLL spheres carry
+        // values 2..12 in surface byte 1, patterned per sphere index, in
+        // entries whose tiling is exact. Rejecting them was the bug.
+        let bytes = coll_entry(
+            "legacy_ped",
+            64,
+            &[
+                (0.5, [0.0, 0.0, 0.0], [1, 3, 0, 0]),
+                (0.5, [0.0, 1.0, 0.0], [1, 12, 0, 0]),
+            ],
+            0,
+            &[],
+            &[],
+            &[],
+        );
+        let archive = parse(&bytes).expect("parse COLL flag ped");
+        let m = &archive.models[0];
+        assert!(m.body_supported, "status: {}", m.body_status);
+        let body = m.body.as_ref().unwrap();
+        assert_eq!(body.spheres[0].surface[1], 3);
+        assert_eq!(body.spheres[1].surface[1], 12);
+    }
+
+    #[test]
+    fn walk_resyncs_past_missing_byte_corrupt_entry() {
+        // Original peds.col male01 pattern: one header byte missing, size
+        // field unchanged, so the declared-size walk lands one byte past
+        // the next entry. The corrupt entry stays malformed; the entry
+        // after it must still be read (parse + header index).
+        let mut corrupt = coll_entry("male01like", 0, &[(0.5, [0.0; 3], [1, 0, 0, 0])], 0, &[], &[], &[]);
+        corrupt.remove(20); // one name-padding byte gone, size field kept
+        let mut bytes = coll_full_entry();
+        bytes.extend(&corrupt);
+        bytes.extend(coll_entry("after", 7, &[], 0, &[], &[], &[]));
+        let archive = parse(&bytes).expect("parse dengan resync");
+        assert_eq!(archive.models.len(), 3, "warnings: {:?}", archive.warnings);
+        assert!(archive.models[0].body_supported);
+        assert!(
+            archive.models[1].body_status.starts_with("malformed:"),
+            "{}",
+            archive.models[1].body_status
+        );
+        assert_eq!(archive.models[2].name, "after");
+        assert!(archive.models[2].body_supported, "{}", archive.models[2].body_status);
+        assert!(
+            archive.warnings.iter().any(|w| w.contains("resynced")),
+            "warnings: {:?}",
+            archive.warnings
+        );
+        let rows = header_index(&bytes);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[2].name, "after");
+    }
+
+    #[test]
+    fn walk_resyncs_forward_over_garbage_between_entries() {
+        let mut bytes = coll_full_entry();
+        bytes.extend([0xABu8; 13]);
+        bytes.extend(coll_entry("after", 7, &[], 0, &[], &[], &[]));
+        let archive = parse(&bytes).expect("parse resync maju");
+        assert_eq!(archive.models.len(), 2);
+        assert_eq!(archive.models[1].name, "after");
+        assert!(archive.warnings.iter().any(|w| w.contains("resynced")));
+        assert_eq!(header_index(&bytes).len(), 2);
     }
 
     #[test]
