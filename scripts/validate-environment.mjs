@@ -188,12 +188,21 @@ function validationExpression(entry) {
         !d.environmentInfo().bookmarks.some((b) => b.name === "Area Uji 2");
 
       // Bookmark bertahan setelah scene dibuka ulang dari database.
+      // Id ditangkap ulang tepat sebelum reload: save_bookmarks
+      // mengganti seluruh baris (DELETE+INSERT), jadi id berubah
+      // setiap tambah/hapus bookmark dan id awal sudah basi.
+      const beforeReload = d.environmentInfo().bookmarks
+        .find((b) => b.name === "Area Uji");
+      notes.push("bookmark sebelum reload=" + JSON.stringify(beforeReload));
       await d.openScene(sceneId);
       await sleep(300);
       const reloaded = d.environmentInfo().bookmarks
         .find((b) => b.name === "Area Uji");
-      checks.bookmarkSurvivesReload = Boolean(reloaded) &&
-        reloaded.id === bookmark.id &&
+      notes.push("bookmark sesudah reload=" + JSON.stringify(reloaded));
+      checks.bookmarkSurvivesReload = Boolean(beforeReload) &&
+        Boolean(reloaded) &&
+        reloaded.id === beforeReload.id &&
+        vecNear(reloaded.camera, beforeReload.camera, 0.001) &&
         vecNear(reloaded.target, [100, 200, 10], 0.001);
 
       // --- autosave draft terpisah dari simpan manual

@@ -117,3 +117,22 @@ recovery setelah crash nyata:
 `src-tauri/src/lib.rs`, `src-tauri/src/db/migrations.rs`,
 `package.json`, `scripts/test-environment.mjs`,
 `scripts/validate-environment.mjs`, `PHASE_9_P9_6_REPORT.md`.
+
+## Koreksi validasi Windows (2026-12-28)
+
+Run Windows pertama: semua cek lulus kecuali
+`bookmarkSurvivesReload`; autosave/recovery lulus dan cargo
+172 passed. Penyebabnya asersi script, bukan produk:
+`save_bookmarks` mengganti seluruh baris bookmark scene
+(DELETE+INSERT dalam satu transaksi), sehingga id bookmark
+berubah setiap tambah/hapus. Script membandingkan id hasil
+reload dengan id saat bookmark pertama dibuat, padahal id itu
+sudah digantikan oleh operasi duplikat dan hapus sesudahnya;
+bookmark-nya sendiri tetap ada (catatan akhir run menunjukkan
+bookmark "Area Uji" id=1 target [100,200,10]).
+
+Perbaikan script: id dan kamera ditangkap ulang tepat sebelum
+reload, lalu dibandingkan dengan hasil reload; keduanya dicatat
+di notes. Asersi tidak dilonggarkan. Pemeriksaan Linux:
+syntax lulus, `--structural-only` exit 0, `test:environment`
+54 passed.
