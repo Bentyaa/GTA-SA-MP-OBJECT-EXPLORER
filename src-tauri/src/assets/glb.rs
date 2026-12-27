@@ -21,6 +21,16 @@ pub struct GlbMaterial {
     pub alpha_blend: bool,
     pub base_color_texture: Option<usize>,
     pub double_sided: bool,
+    /// P7-4 provenance: DFF geometry index this material came from.
+    /// `None` for synthetic/test materials without a DFF source.
+    pub dff_geometry: Option<usize>,
+    /// P7-4 provenance: DFF material-list indices (within `dff_geometry`)
+    /// collapsed into this GLB material by the converter's texture-name
+    /// dedup. Empty when the geometry had no material list at all (the
+    /// synthetic fallback material), so no SA-MP materialindex maps to it.
+    pub dff_material_indices: Vec<usize>,
+    /// P7-4 provenance: DFF texture name of the source material(s).
+    pub dff_texture_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +55,8 @@ pub struct GlbPrimitive {
 pub struct GlbMesh {
     pub name: String,
     pub primitives: Vec<GlbPrimitive>,
+    /// P7-4 provenance: DFF geometry index this mesh was built from.
+    pub dff_geometry: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -241,6 +253,20 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
                 mat["alphaMode"] = serde_json::json!("MASK");
                 mat["alphaCutoff"] = serde_json::json!(0.5);
             }
+            // P7-4: explicit DFF slot provenance for the Studio material
+            // preview. Without this the frontend would have to guess the
+            // materialindex -> mesh mapping from names/order (the
+            // converter dedups same-texture materials within a geometry,
+            // so GLB order alone is NOT the DFF slot order).
+            if let Some(geometry) = m.dff_geometry {
+                mat["extras"] = serde_json::json!({
+                    "gtoe": {
+                        "dffGeometry": geometry,
+                        "dffMaterialIndices": m.dff_material_indices,
+                        "dffTextureName": m.dff_texture_name,
+                    }
+                });
+            }
             mat
         })
         .collect();
@@ -340,10 +366,14 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
         if prims.is_empty() {
             continue;
         }
-        gltf_meshes.push(serde_json::json!({
+        let mut gltf_mesh = serde_json::json!({
             "name": mesh.name,
             "primitives": prims,
-        }));
+        });
+        if let Some(geometry) = mesh.dff_geometry {
+            gltf_mesh["extras"] = serde_json::json!({ "gtoe": { "dffGeometry": geometry } });
+        }
+        gltf_meshes.push(gltf_mesh);
     }
 
     if gltf_meshes.is_empty() {

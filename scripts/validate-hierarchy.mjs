@@ -17,7 +17,10 @@
 // Functional assertions (at the largest count): logical total correct while
 // rendered rows < 200; selecting the last item reveals + renders its row;
 // after scrolling away it stays selected with a correct inspector;
-// transform undo/redo and delete/undo work for a non-rendered item;
+// transform undo/redo and delete/undo work for a non-rendered item AND
+// reach its 3D visual (partial sync: readBack transform + visual count,
+// P7-6 — the instanced-slot matrix itself is covered headless by
+// test-hierarchy.mjs, no debug hook exposes it here);
 // grouping adds a header row and undoes cleanly; scroll position survives
 // multi-select and undo; focus survives a rebuild and falls back to the
 // list container when the focused row leaves the window.
@@ -197,24 +200,46 @@ function benchExpression(n, entry, functional) {
         d.state().selected.includes(lastId) && !info.selectedRendered.includes(lastId);
       checks.inspectorShowsNonRendered = inspectorName === lastName;
 
-      // Transform undo/redo for the non-rendered last item.
+      // Transform undo/redo for the non-rendered last item, including
+      // the visual partial sync (P7-6): the item is outside the rendered
+      // window, yet its Three.js visual must follow every step.
+      // readBack reads the visual group's transform back in GTA coords;
+      // stats().visuals is the live visual count.
       const x0 = itemX(lastId);
+      const nearX = (id, want) => {
+        const back = d.readBack(id);
+        return back !== null && Math.abs(back.x - want) <= 1e-3;
+      };
+      checks.transformWhileNonRendered =
+        !d.hierarchyInfo().selectedRendered.includes(lastId) && nearX(lastId, x0);
       d.transform(lastId, { x: x0 + 10 });
       checks.transformNonRendered = itemX(lastId) === x0 + 10;
+      checks.visualTransformNonRendered =
+        nearX(lastId, x0 + 10) && d.stats().visuals === ${n};
       d.undo();
       checks.undoNonRendered = itemX(lastId) === x0;
+      checks.visualUndoNonRendered = nearX(lastId, x0);
       d.redo();
       checks.redoNonRendered = itemX(lastId) === x0 + 10;
+      checks.visualRedoNonRendered = nearX(lastId, x0 + 10);
       d.undo();
+      checks.visualUndoAgainNonRendered = nearX(lastId, x0);
 
-      // Delete + undo of the non-rendered selected item.
+      // Delete + undo of the non-rendered selected item, visual included:
+      // delete removes the visual, undo recreates it at the same place.
       d.select([lastId]);
       d.scrollHierarchyTo(0);
+      checks.deleteWhileNonRendered =
+        !d.hierarchyInfo().selectedRendered.includes(lastId);
       d.deleteSelected();
       checks.deleteNonRendered = d.state().objectCount === ${n} - 1;
+      checks.visualDeleteNonRendered =
+        d.readBack(lastId) === null && d.stats().visuals === ${n} - 1;
       d.undo();
       checks.undoDeleteNonRendered =
         d.state().objectCount === ${n} && d.state().selected.includes(lastId);
+      checks.visualUndoDeleteNonRendered =
+        nearX(lastId, x0) && d.stats().visuals === ${n};
 
       // Grouping: header row appears in logical list, undo removes it.
       d.select([firstId, ids[1]]);

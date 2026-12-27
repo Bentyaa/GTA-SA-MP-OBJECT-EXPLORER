@@ -36,6 +36,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const USAGE = `resolver-report.mjs — resolver Model ID + precedence Phase 6 P6-3 (CDP)
 
@@ -96,7 +97,7 @@ function countsText(map) {
 }
 
 function defText(d) {
-  return `${d.modelName} (${d.fileName}:${d.lineNo}, ${d.category}, relasi ${d.completeness}/3)`;
+  return `${d.modelName} (${d.fileName}:${d.lineNo}, ${d.category}, relasi ${d.completeness}/3${d.relationsStale ? " BASI/stale" : ""})`;
 }
 
 function snapshotSection(title, snap) {
@@ -106,6 +107,11 @@ function snapshotSection(title, snap) {
   const cov = snap.coverage;
   const lines = [`## ${title}`, ""];
   lines.push(`- Bukti resolver: ${r.evidence.note}`);
+  lines.push(
+    `- Kategori relasi frozen basi (P7-1c): ${
+      r.evidence.staleCategories?.length ? r.evidence.staleCategories.join(", ") : "tidak ada"
+    }`,
+  );
   lines.push(
     `- Kategori definisi: ${countsText(r.evidence.definitionsByCategory)} ` +
       `(sumber bukti: ${countsText(r.evidence.categorySources)})`,
@@ -117,10 +123,14 @@ function snapshotSection(title, snap) {
   );
   lines.push(
     `- COL tersimpan: link ${c.colResolved}/${c.definitions}, tingkat ${countsText(c.byResolution)}, ` +
-      `konflik tersisa ${c.conflictTotal}`,
+      `konflik tersisa ${c.conflictTotal}; indeks body-valid ${c.indexBodyValidModels ?? "-"}, ` +
+      `header-saja ${c.indexHeaderOnlyModels ?? "-"}, malformed ${c.indexMalformedModels ?? "-"}`,
   );
   lines.push(
-    `- COL live nama-dulu (dihitung ulang dari indeks): resolved ${r.colLive.resolved}/${r.colLive.definitions}, ` +
+    `- COL live nama-dulu (dihitung ulang dari indeks): pasangan (body-valid, header-saja) = ` +
+      `(${r.colLive.bodyValid ?? r.colLive.resolved}, ${r.colLive.headerOnly ?? 0}) + malformed ${r.colLive.malformed ?? 0} ` +
+      `dari ${r.colLive.definitions} definisi terhadap baseline Phase 6 ${r.colLive.phase6BaselineColLink ?? 10662} ` +
+      `(body-valid ${r.colLive.bodyValidDeltaVsBaseline ?? "-"}, pasangan ${r.colLive.pairDeltaVsBaseline ?? "-"}), ` +
       `tingkat ${countsText(r.colLive.byStatus)}, selisih header ${r.colLive.headerMismatch}, ` +
       `ID menunjuk model lain ${r.colLive.idPointsElsewhere}, nama multi-model ${r.colLive.nameMultipleDistinct}, ` +
       `unsupported ${r.colLive.unsupported}, tidak di indeks ${r.colLive.notInIndex}`,
@@ -170,7 +180,8 @@ function buildMarkdown(report) {
   if (report.relink) {
     const s = report.relink;
     lines.push(
-      `- Relink: link COL ${s.colResolvedBefore} → ${s.colResolvedAfter} dari ${s.definitions} definisi; ` +
+      `- Relink: link COL body-valid ${s.colResolvedBefore} → ${s.colResolvedAfter} dari ${s.definitions} definisi ` +
+        `(header-saja ${s.colLinkHeaderOnly ?? 0}, malformed ${s.colLinkMalformed ?? 0}, baseline Phase 6 ${s.phase6BaselineColLink ?? 10662}); ` +
         `konflik tersisa ${s.conflicts}, selisih header ${s.headerMismatch}, ` +
         `ID menunjuk model lain ${s.idPointsElsewhere}, nama multi-model ${s.nameMultipleDistinct}, ` +
         `unsupported ${s.unsupported}, tidak di indeks ${s.notInIndex}, ${s.durationMs} ms`,
@@ -240,11 +251,15 @@ async function takeSnapshot(cdp) {
 }
 
 await runMain("resolver-report", async () => {
+  assertNoForbiddenPath("--gta-dat", flags["gta-dat"]);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     let ideDiscovery = null;
     if (flags["gta-dat"]) {
       ideDiscovery = await cdp.invoke("ide_discover", { path: flags["gta-dat"] });
+      for (const file of ideDiscovery.files ?? []) {
+        assertNoForbiddenPath("file IDE discovery", file.path);
+      }
       console.log(
         `discovery IDE disegarkan: ${ideDiscovery.files?.length ?? 0} file kandidat (snapshot #${ideDiscovery.id})`,
       );
@@ -278,7 +293,8 @@ await runMain("resolver-report", async () => {
     if (!flags["report-only"] && !flags["skip-relink"]) {
       relink = await cdp.invoke("relink_col_relations");
       console.log(
-        `relink: link COL ${relink.colResolvedBefore} -> ${relink.colResolvedAfter}/${relink.definitions}, ` +
+        `relink: link COL body-valid ${relink.colResolvedBefore} -> ${relink.colResolvedAfter}/${relink.definitions} ` +
+          `(header-saja ${relink.colLinkHeaderOnly ?? 0}, malformed ${relink.colLinkMalformed ?? 0}), ` +
           `konflik tersisa ${relink.conflicts}, selisih header ${relink.headerMismatch}`,
       );
       after = await takeSnapshot(cdp);

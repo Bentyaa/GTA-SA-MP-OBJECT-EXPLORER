@@ -12,9 +12,18 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertNoForbiddenPathsOrExit } from "./lib-guard.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = resolve(__dirname, "../validation");
+// Guard (P7-6) before anything runs: env paths seeded into the app UI
+// must never point into production.
+const GTA_IMG_PATH = process.env.GTA_IMG || "D:\\\\GTA\\\\GTA SAMP ORI\\\\models\\\\gta3.img";
+const GTA_IDE_PATH = process.env.GTA_IDE || "D:\\\\GTA\\\\GTA SAMP ORI\\\\data\\\\default.ide";
+assertNoForbiddenPathsOrExit("validate-viewer", {
+  "env GTA_IMG": GTA_IMG_PATH,
+  "env GTA_IDE": GTA_IDE_PATH,
+});
 mkdirSync(OUT_DIR, { recursive: true });
 
 const CDP_PORT = Number(process.env.CDP_PORT || 9222);
@@ -113,8 +122,8 @@ async function main() {
       const inputs = Array.from(document.querySelectorAll("input.input"));
       const img = inputs.find((i) => (i.placeholder || "").toLowerCase().includes("gta3.img"));
       const ide = inputs.find((i) => (i.placeholder || "").toLowerCase().includes("default.ide"));
-      if (img) img.value = ${JSON.stringify(process.env.GTA_IMG || "D:\\\\GTA\\\\GTA SAMP ORI\\\\models\\\\gta3.img")};
-      if (ide) ide.value = ${JSON.stringify(process.env.GTA_IDE || "D:\\\\GTA\\\\GTA SAMP ORI\\\\data\\\\default.ide")};
+      if (img) img.value = ${JSON.stringify(GTA_IMG_PATH)};
+      if (ide) ide.value = ${JSON.stringify(GTA_IDE_PATH)};
       const buttons = Array.from(document.querySelectorAll("button"));
       const scan = buttons.find((b) => (b.textContent || "").trim() === "Scan IMG");
       scan?.click();
@@ -128,7 +137,7 @@ async function main() {
     await cdp.eval(`(() => {
       const inputs = Array.from(document.querySelectorAll("input.input"));
       const ide = inputs.find((i) => (i.placeholder || "").toLowerCase().includes("default.ide"));
-      if (ide) ide.value = ${JSON.stringify(process.env.GTA_IDE || "D:\\\\GTA\\\\GTA SAMP ORI\\\\data\\\\default.ide")};
+      if (ide) ide.value = ${JSON.stringify(GTA_IDE_PATH)};
       const buttons = Array.from(document.querySelectorAll("button"));
       const imp = buttons.find((b) => (b.textContent || "").trim() === "Impor IDE");
       imp?.click();

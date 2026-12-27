@@ -1,10 +1,16 @@
 //! Conversion pipeline: DFF + TXD -> GLB.
 //!
-//! Reads payloads from the IMG archive at the offsets recorded by the Phase 2
-//! scanner, parses the DFF geometry and resolves material texture names against
-//! the matching TXD, decodes the rasters to RGBA8, then writes a glTF 2.0
-//! binary. Results are cached on disk (and in SQLite) by a key derived from the
-//! archive path + entry name + entry size.
+//! P7-1b: every payload read follows the P6-3 resolver winner for its
+//! entry name — the DFF, the IDE/basename TXD, and the content-fallback
+//! TXD (only the winning copy of each TXD name is ever scanned, never a
+//! loser). The GLB cache key is versioned (`p7-1b-v1|…`) and carries
+//! the winning DFF and TXD identities (entry, archive, offset, size)
+//! plus SHA-256 hashes of both payloads, and the output file is
+//! `<entry>.<key-hash>.glb`, so conversions of same-named entries from
+//! different archives can no longer overwrite each other. Cache rows
+//! written before P7-1b (unversioned key, plain `<entry>.glb`) never
+//! match a winner lookup: they are reported as stale, left on disk,
+//! and only removed by the explicit clear-cache action.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -18,8 +24,19 @@ use crate::assets::dff;
 use crate::assets::glb::{build_glb, GlbMaterial, GlbMesh, GlbModel, GlbPrimitive, GlbTexture};
 use crate::assets::txd;
 use crate::error::{AppError, AppResult};
+use crate::resolver::{EntryCandidate, ResolverContext};
 
-const MAX_PAYLOAD: usize = 32 * 1024 * 1024;
+/// Versioned cache-key prefix. Rows without it are pre-P7-1b legacy
+/// cache and are never served as the current winner's GLB.
+pub(crate) const CACHE_KEY_PREFIX: &str = "p7-1b-v1";
+
+/// Content-fallback TXD scan limit (unchanged from Phase 5/6).
+const TXD_CONTENT_MAX_BYTES: i64 = 8_000_000;
+
+/// Entry payload read limit: the single unified COL limit (P7-1d), so an
+/// entry the indexer accepts can always be opened by the COL parser and
+/// viewer. (Was 32 MiB while the indexer allowed 64 MiB.)
+const MAX_PAYLOAD: usize = crate::assets::col::MAX_ENTRY_BYTES;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,84 +88,205 @@ impl ConvertResult {
     }
 }
 
+/// SHA-256 (FIPS 180-4), implemented locally so the cache key can carry
+/// a content hash without a new dependency. Verified against the
+/// standard "abc" / empty-string test vectors in the P7-1b tests.
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = Vec::with_capacity(data.len() + 72);
+    msg.extend_from_slice(data);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for block in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                block[i * 4],
+                block[i * 4 + 1],
+                block[i * 4 + 2],
+                block[i * 4 + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
+            (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, v) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(v);
+        }
+    }
+    h.iter().map(|v| format!("{v:08x}")).collect()
+}
 
-/// Returns the P6-3 resolver-winning entry for `entry_name`
-/// (baseline: newest scan row won, which could differ from import).
-fn find_entry(
+fn normalize_archive(path: &str) -> String {
+    path.replace('\\', "/").to_ascii_lowercase()
+}
+
+/// Identity segment of a cache key for the winning DFF entry. The
+/// explorer list matches cached rows by this prefix; the full key
+/// appends the content hash and the TXD identity + hash.
+pub(crate) fn dff_identity_prefix(candidate: &EntryCandidate) -> String {
+    format!(
+        "{CACHE_KEY_PREFIX}|dff:{}|archive:{}|off:{}|size:{}|",
+        candidate.entry_name.to_ascii_lowercase(),
+        normalize_archive(&candidate.archive_path),
+        candidate.offset_bytes,
+        candidate.size_bytes
+    )
+}
+
+fn txd_identity_segment(candidate: Option<&EntryCandidate>) -> String {
+    match candidate {
+        Some(c) => format!(
+            "txd:{}|txdarchive:{}|txdoff:{}|txdsize:{}|",
+            c.entry_name.to_ascii_lowercase(),
+            normalize_archive(&c.archive_path),
+            c.offset_bytes,
+            c.size_bytes
+        ),
+        None => "txd:-|txdarchive:-|txdoff:-|txdsize:-|".to_string(),
+    }
+}
+
+/// Converter-output version segment of the GLB cache key. Bump when the
+/// emitted GLB changes shape so exact-match lookup reconverts instead of
+/// serving bytes the current frontend cannot interpret the same way.
+/// P7-4: GLB materials/meshes now carry `extras.gtoe` DFF slot
+/// provenance for the Studio material preview; pre-P7-4 rows therefore
+/// miss the exact match and are reconverted on demand (left on disk,
+/// never deleted silently). The identity fallback (payload unreadable)
+/// may still serve a pre-P7-4 GLB; the frontend labels its slot mapping
+/// as unprovenanced in that case.
+const GLB_FORMAT_SEGMENT: &str = "|glb:p7-4-v1";
+
+fn build_cache_key(
+    dff: &EntryCandidate,
+    dff_sha256: &str,
+    txd: Option<&EntryCandidate>,
+    txd_sha256: &str,
+) -> String {
+    format!(
+        "{}sha:{}|{}txdsha:{}{}",
+        dff_identity_prefix(dff),
+        dff_sha256,
+        txd_identity_segment(txd),
+        txd_sha256,
+        GLB_FORMAT_SEGMENT
+    )
+}
+
+/// Output file name for a cache key: `<entry>.<32 hex of key hash>.glb`.
+/// Same-named entries from different archives (or with different TXD
+/// winners) get different files and never overwrite each other; the
+/// pre-P7-1b plain `<entry>.glb` name is never produced or read.
+fn output_file_name(entry_name: &str, cache_key: &str) -> String {
+    let stem: String = entry_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("{}.{}.glb", stem, &sha256_hex(cache_key.as_bytes())[..32])
+}
+
+/// The resolver-winning TXD candidate for a TXD entry name, if any.
+pub(crate) fn txd_winner(
     conn: &Connection,
-    entry_name: &str,
-) -> AppResult<Option<(i64, String, u64, u64, String)>> {
-    let ctx = crate::resolver::ResolverContext::load(conn)?;
-    let Some(decision) = crate::resolver::resolve_entry(conn, &ctx, entry_name)? else {
-        return Ok(None);
-    };
-    let chosen = decision.chosen;
-    let source_id: i64 = conn.query_row(
-        "SELECT source_id FROM img_entries WHERE id = ?1",
-        params![chosen.entry_id],
-        |r| r.get(0),
-    )?;
-    Ok(Some((
-        source_id,
-        chosen.archive_path,
-        chosen.offset_bytes as u64,
-        chosen.size_bytes as u64,
-        chosen.entry_name,
-    )))
+    ctx: &ResolverContext,
+    txd_entry_name: &str,
+) -> AppResult<Option<EntryCandidate>> {
+    Ok(crate::resolver::resolve_entry(conn, ctx, txd_entry_name)?.map(|d| d.chosen))
 }
 
-/// Finds the resolver-winning TXD entry by name (e.g. `mytxd.txd`).
-fn find_txd(conn: &Connection, name_lower: &str) -> AppResult<Option<(String, u64, u64)>> {
-    let ctx = crate::resolver::ResolverContext::load(conn)?;
-    Ok(crate::resolver::resolve_entry(conn, &ctx, name_lower)?.map(|d| {
-        (
-            d.chosen.archive_path,
-            d.chosen.offset_bytes as u64,
-            d.chosen.size_bytes as u64,
-        )
-    }))
-}
-
-fn cache_key(archive: &str, entry: &str, size: u64) -> String {
-    // Simple stable key; avoids hashing dependencies.
-    format!("{archive}|{entry}|{size}")
-}
-
-fn cancelled_result(entry_name: &str, started: Instant) -> ConvertResult {
-    let mut res = ConvertResult::empty_cancelled(entry_name);
-    res.duration_ms = started.elapsed().as_millis() as i64;
-    res
-}
-
-/// Finds a TXD whose dictionary contains the wanted texture names. Scans TXD
-/// entries lazily and stops at the first dictionary covering the most names.
-/// Returns the matched archive path, payload offsets and the parsed dictionary.
-fn find_txd_by_content(
+/// Finds a TXD whose dictionary contains the wanted texture names,
+/// scanning only the resolver-winning copy of each TXD name (P7-1b:
+/// baseline scanned every row, so a losing archive's dictionary could
+/// win). Candidates are visited smallest first, name as stable
+/// tiebreak, and the scan stops at the first dictionary covering all
+/// wanted names — the same order as before, over winners only.
+/// Returns the winning candidate, its payload bytes, and the parsed
+/// dictionary, so callers hash/decode exactly the bytes that matched.
+pub(crate) fn find_txd_by_content(
     conn: &Connection,
+    ctx: &ResolverContext,
     wanted: &[String],
-) -> AppResult<Option<(String, u64, u64, txd::Txd)>> {
+) -> AppResult<Option<(EntryCandidate, Vec<u8>, txd::Txd)>> {
     if wanted.is_empty() {
         return Ok(None);
     }
-    let mut stmt = conn.prepare(
-        "SELECT s.path, e.offset_bytes, e.size_bytes
-         FROM img_entries e
-         JOIN asset_sources s ON s.id = e.source_id
-         WHERE e.extension = 'txd' AND e.bounds_ok = 1 AND e.size_bytes <= 8000000
-         ORDER BY e.size_bytes ASC, e.name_lower ASC, e.id ASC",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, i64>(1)? as u64,
-            r.get::<_, i64>(2)? as u64,
-        ))
-    })?;
+    let decisions = crate::resolver::entry_decisions_by_extension(conn, ctx, "txd")?;
+    let mut winners: Vec<EntryCandidate> = decisions
+        .into_values()
+        .map(|d| d.chosen)
+        .filter(|c| c.size_bytes <= TXD_CONTENT_MAX_BYTES)
+        .collect();
+    winners.sort_by(|a, b| {
+        a.size_bytes
+            .cmp(&b.size_bytes)
+            .then_with(|| {
+                a.entry_name
+                    .to_ascii_lowercase()
+                    .cmp(&b.entry_name.to_ascii_lowercase())
+            })
+            .then_with(|| a.entry_id.cmp(&b.entry_id))
+    });
 
-    let mut best: Option<(usize, String, u64, u64, txd::Txd)> = None;
-    for row in rows {
-        let (path, offset, size) = row?;
-        let Ok(bytes) = read_at(Path::new(&path), offset, size) else {
+    let mut best: Option<(usize, EntryCandidate, Vec<u8>, txd::Txd)> = None;
+    for candidate in winners {
+        let Ok(bytes) = read_at(
+            Path::new(&candidate.archive_path),
+            candidate.offset_bytes as u64,
+            candidate.size_bytes as u64,
+        ) else {
             continue;
         };
         let Ok(dict) = txd::parse(&bytes) else {
@@ -159,26 +297,492 @@ fn find_txd_by_content(
             .iter()
             .map(|t| t.name.to_ascii_lowercase())
             .collect();
-        let hits = wanted.iter().filter(|w| names.iter().any(|n| n == *w)).count();
+        let hits = wanted
+            .iter()
+            .filter(|w| names.iter().any(|n| n == *w))
+            .count();
         if hits == 0 {
             continue;
         }
         let better = best.as_ref().map(|b| hits > b.0).unwrap_or(true);
         if better {
-            best = Some((hits, path, offset, size, dict));
-            if hits == wanted.len() {
+            let full = hits == wanted.len();
+            best = Some((hits, candidate, bytes, dict));
+            if full {
                 break;
             }
         }
     }
 
-    Ok(best.map(|(_, path, offset, size, dict)| (path, offset, size, dict)))
+    Ok(best.map(|(_, candidate, bytes, dict)| (candidate, bytes, dict)))
 }
 
-/// Converts a DFF entry (plus its matching TXD, when present) into a GLB file.
+/// Texture names referenced by a parsed DFF's materials (lowercase,
+/// deduplicated, in first-seen order).
+pub(crate) fn dff_texture_names(parsed: &dff::Dff) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for g in &parsed.geometries {
+        for m in &g.materials {
+            if let Some(name) = &m.texture_name {
+                let lower = name.to_ascii_lowercase();
+                if !lower.is_empty() && !names.contains(&lower) {
+                    names.push(lower);
+                }
+            }
+        }
+    }
+    names
+}
+
+/// TXD name declared by the resolver-winning IDE definition for a model
+/// base name, if a definition exists.
+fn ide_txd_name(conn: &Connection, ctx: &ResolverContext, dff_entry_name: &str) -> Option<String> {
+    let base = dff_entry_name
+        .trim_end_matches(".dff")
+        .trim_end_matches(".DFF");
+    crate::resolver::resolve_model_name(conn, ctx, base)
+        .ok()
+        .flatten()
+        .map(|d| d.chosen.txd_name)
+}
+
+/// Winner identities for a conversion, from the database alone (no
+/// payload reads): the DFF winner and, when the IDE/basename tiers
+/// decide it, the TXD winner. `txd_known` is false when only the
+/// content tier could decide, which needs the DFF payload.
+pub(crate) struct WinnerIdentity {
+    pub dff: EntryCandidate,
+    pub txd: Option<EntryCandidate>,
+    pub txd_known: bool,
+}
+
+pub(crate) fn winner_identity(
+    conn: &Connection,
+    entry_name: &str,
+) -> AppResult<Option<WinnerIdentity>> {
+    let ctx = ResolverContext::load(conn)?;
+    let Some(dff) = crate::resolver::resolve_entry(conn, &ctx, entry_name)?.map(|d| d.chosen)
+    else {
+        return Ok(None);
+    };
+    // Tier 1: TXD declared by the winning IDE definition.
+    if let Some(txd_base) = ide_txd_name(conn, &ctx, &dff.entry_name) {
+        let trimmed = txd_base.trim().to_ascii_lowercase();
+        if !trimmed.is_empty() {
+            let file = if trimmed.ends_with(".txd") {
+                trimmed
+            } else {
+                format!("{trimmed}.txd")
+            };
+            if let Some(candidate) = txd_winner(conn, &ctx, &file)? {
+                return Ok(Some(WinnerIdentity {
+                    dff,
+                    txd: Some(candidate),
+                    txd_known: true,
+                }));
+            }
+        }
+    }
+    // Tier 2: same basename as the DFF.
+    let base = dff
+        .entry_name
+        .trim_end_matches(".dff")
+        .trim_end_matches(".DFF")
+        .to_ascii_lowercase();
+    if let Some(candidate) = txd_winner(conn, &ctx, &format!("{base}.txd"))? {
+        return Ok(Some(WinnerIdentity {
+            dff,
+            txd: Some(candidate),
+            txd_known: true,
+        }));
+    }
+    // Tier 3 (content) needs the DFF's texture names.
+    Ok(Some(WinnerIdentity {
+        dff,
+        txd: None,
+        txd_known: false,
+    }))
+}
+
+/// Everything a conversion reads, resolved once: winning DFF + TXD
+/// payloads, the parsed DFF when the content tier needed it, and the
+/// exact cache key / output file name for those bytes.
+pub(crate) struct ConversionInputs {
+    pub dff: EntryCandidate,
+    pub source_id: i64,
+    pub dff_bytes: Vec<u8>,
+    pub parsed: Option<dff::Dff>,
+    pub txd: Option<EntryCandidate>,
+    /// TXD payload; None when there is no TXD or its winner payload
+    /// could not be read (the key then records `txdsha:unreadable`, so
+    /// a later readable TXD produces a different key and reconverts).
+    pub txd_bytes: Option<Vec<u8>>,
+    /// False when the content tier could not run (DFF unparseable), so
+    /// the key's TXD segment is not proven; such a key must not be
+    /// used for an exact cache lookup.
+    pub key_reliable: bool,
+    pub cache_key: String,
+    pub output_file_name: String,
+}
+
+pub(crate) fn resolve_conversion_inputs(
+    conn: &Connection,
+    entry_name: &str,
+) -> AppResult<Option<ConversionInputs>> {
+    let Some(identity) = winner_identity(conn, entry_name)? else {
+        return Ok(None);
+    };
+    let WinnerIdentity {
+        dff,
+        mut txd,
+        mut txd_known,
+    } = identity;
+    let source_id: i64 = conn.query_row(
+        "SELECT source_id FROM img_entries WHERE id = ?1",
+        params![dff.entry_id],
+        |r| r.get(0),
+    )?;
+    let dff_bytes = read_at(
+        Path::new(&dff.archive_path),
+        dff.offset_bytes as u64,
+        dff.size_bytes as u64,
+    )?;
+
+    let mut parsed: Option<dff::Dff> = None;
+    let mut txd_bytes: Option<Vec<u8>> = None;
+    if let Some(candidate) = &txd {
+        txd_bytes = read_at(
+            Path::new(&candidate.archive_path),
+            candidate.offset_bytes as u64,
+            candidate.size_bytes as u64,
+        )
+        .ok();
+    } else if !txd_known {
+        // Content tier: parse the DFF for its texture names, then scan
+        // winning TXDs only.
+        match dff::parse(&dff_bytes) {
+            Ok(p) => {
+                let wanted = dff_texture_names(&p);
+                parsed = Some(p);
+                txd_known = true;
+                if !wanted.is_empty() {
+                    let ctx = ResolverContext::load(conn)?;
+                    if let Some((candidate, bytes, _dict)) =
+                        find_txd_by_content(conn, &ctx, &wanted)?
+                    {
+                        txd = Some(candidate);
+                        txd_bytes = Some(bytes);
+                    }
+                }
+            }
+            Err(_) => {
+                // txd_known stays false: the key is not reliable and
+                // conversion re-parses to surface the real error.
+            }
+        }
+    }
+
+    let dff_sha = sha256_hex(&dff_bytes);
+    let txd_sha = match (&txd, &txd_bytes) {
+        (Some(_), Some(bytes)) => sha256_hex(bytes),
+        (Some(_), None) => "unreadable".to_string(),
+        (None, _) => "-".to_string(),
+    };
+    let cache_key = build_cache_key(&dff, &dff_sha, txd.as_ref(), &txd_sha);
+    let output_file_name = output_file_name(&dff.entry_name, &cache_key);
+    Ok(Some(ConversionInputs {
+        dff,
+        source_id,
+        dff_bytes,
+        parsed,
+        txd,
+        txd_bytes,
+        key_reliable: txd_known,
+        cache_key,
+        output_file_name,
+    }))
+}
+
+/// One `conversion_cache` row with the metadata the viewer shows.
+#[derive(Debug, Clone)]
+pub(crate) struct CacheRow {
+    pub cache_key: String,
+    pub entry_name: String,
+    pub output_path: String,
+    pub output_bytes: i64,
+    pub vertex_count: i64,
+    pub triangle_count: i64,
+    pub material_count: i64,
+    pub texture_count: i64,
+    pub note: String,
+    pub bbox_min: String,
+    pub bbox_max: String,
+    pub dimensions: String,
+    pub has_alpha: i64,
+    pub texture_names: String,
+}
+
+impl CacheRow {
+    /// A row is servable only when it is an ok conversion whose file is
+    /// still present at exactly the recorded size. A truncated or
+    /// replaced file is stale, never served as winner bytes.
+    fn usable(&self) -> bool {
+        if self.output_path.is_empty() || self.output_bytes <= 0 {
+            return false;
+        }
+        std::fs::metadata(&self.output_path)
+            .map(|m| m.is_file() && m.len() as i64 == self.output_bytes)
+            .unwrap_or(false)
+    }
+
+    fn to_result(&self, extra_warning: Option<&str>) -> ConvertResult {
+        let mut warnings: Vec<String> = if self.note.is_empty() {
+            Vec::new()
+        } else {
+            vec![self.note.clone()]
+        };
+        if let Some(warning) = extra_warning {
+            warnings.push(warning.to_string());
+        }
+        ConvertResult {
+            entry_name: self.entry_name.clone(),
+            status: "ok".to_string(),
+            glb_path: self.output_path.clone(),
+            glb_bytes: self.output_bytes,
+            vertex_count: self.vertex_count,
+            triangle_count: self.triangle_count,
+            material_count: self.material_count,
+            texture_count: self.texture_count,
+            geometry_count: 0,
+            frame_count: 0,
+            texture_status: if self.texture_count > 0 {
+                "decoded".to_string()
+            } else {
+                "none".to_string()
+            },
+            duration_ms: 0,
+            cached: true,
+            warnings,
+            bbox_min: parse_triple(&self.bbox_min).unwrap_or([0.0; 3]),
+            bbox_max: parse_triple(&self.bbox_max).unwrap_or([0.0; 3]),
+            dimensions: parse_triple(&self.dimensions).unwrap_or([0.0; 3]),
+            has_alpha: self.has_alpha != 0,
+            texture_names: serde_json::from_str(&self.texture_names).unwrap_or_default(),
+        }
+    }
+}
+
+const CACHE_ROW_SELECT: &str = "SELECT cache_key, entry_name, output_path, output_bytes, \
+     vertex_count, triangle_count, material_count, texture_count, note, \
+     bbox_min, bbox_max, dimensions, has_alpha, texture_names \
+     FROM conversion_cache";
+
+fn cache_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<CacheRow> {
+    Ok(CacheRow {
+        cache_key: row.get(0)?,
+        entry_name: row.get(1)?,
+        output_path: row.get(2)?,
+        output_bytes: row.get(3)?,
+        vertex_count: row.get(4)?,
+        triangle_count: row.get(5)?,
+        material_count: row.get(6)?,
+        texture_count: row.get(7)?,
+        note: row.get(8)?,
+        bbox_min: row.get(9)?,
+        bbox_max: row.get(10)?,
+        dimensions: row.get(11)?,
+        has_alpha: row.get(12)?,
+        texture_names: row.get(13)?,
+    })
+}
+
+fn cache_rows_for_entry(conn: &Connection, entry_name: &str) -> AppResult<Vec<CacheRow>> {
+    let sql = format!("{CACHE_ROW_SELECT} WHERE entry_name = ?1 COLLATE NOCASE AND status = 'ok'");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![entry_name], cache_row_from)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Outcome of looking up the current winner's cached GLB.
+pub(crate) enum CacheSelection {
+    /// Exact key match (winner DFF+TXD identities and content hashes).
+    Exact(CacheRow),
+    /// The source payloads could not be read/verified right now, but
+    /// exactly one versioned row matches the current winner identity
+    /// recorded in the database. Served with a warning, never chosen
+    /// by recency among several candidates.
+    Identity(CacheRow),
+    /// Cache rows exist for the name but none is the current winner's
+    /// (legacy pre-P7-1b rows, a different winner, changed content, a
+    /// missing/truncated file, or an ambiguous identity match). The
+    /// rows and files are left untouched; reconversion is required.
+    Stale { rows: usize },
+    /// No cache row for the name at all.
+    None,
+}
+
+pub(crate) struct CacheLookup {
+    pub selection: CacheSelection,
+    /// Resolved inputs, when the lookup already read them, so a
+    /// following conversion does not resolve (and content-scan) twice.
+    pub inputs: Option<ConversionInputs>,
+}
+
+/// Selects the cached GLB for the *current* resolver winner of
+/// `entry_name` — never the newest row per name and never a legacy
+/// row. Cheap paths first: with no versioned row for the name, no
+/// payload is read and no content scan runs.
+pub(crate) fn select_winner_cache(
+    conn: &Connection,
+    entry_name: &str,
+) -> AppResult<CacheLookup> {
+    let rows = cache_rows_for_entry(conn, entry_name)?;
+    if rows.is_empty() {
+        return Ok(CacheLookup {
+            selection: CacheSelection::None,
+            inputs: None,
+        });
+    }
+    let versioned: Vec<&CacheRow> = rows
+        .iter()
+        .filter(|r| r.cache_key.starts_with(&format!("{CACHE_KEY_PREFIX}|")))
+        .collect();
+    if versioned.is_empty() {
+        return Ok(CacheLookup {
+            selection: CacheSelection::Stale { rows: rows.len() },
+            inputs: None,
+        });
+    }
+
+    match resolve_conversion_inputs(conn, entry_name) {
+        Ok(Some(inputs)) if inputs.key_reliable => {
+            let exact = versioned
+                .iter()
+                .find(|r| r.cache_key == inputs.cache_key)
+                .map(|r| (*r).clone());
+            let selection = match exact {
+                Some(row) if row.usable() => CacheSelection::Exact(row),
+                _ => CacheSelection::Stale { rows: rows.len() },
+            };
+            Ok(CacheLookup {
+                selection,
+                inputs: Some(inputs),
+            })
+        }
+        Ok(inputs) => {
+            // Entry vanished from the index, or the DFF no longer
+            // parses so the content-tier TXD is unproven: fall back to
+            // a unique identity match, otherwise stale.
+            let selection = identity_selection(conn, entry_name, &versioned, rows.len())?;
+            Ok(CacheLookup { selection, inputs })
+        }
+        Err(_) => {
+            // Winner payload unreadable (archive moved/offline): same
+            // unique-identity rule.
+            let selection = identity_selection(conn, entry_name, &versioned, rows.len())?;
+            Ok(CacheLookup {
+                selection,
+                inputs: None,
+            })
+        }
+    }
+}
+
+fn identity_selection(
+    conn: &Connection,
+    entry_name: &str,
+    versioned: &[&CacheRow],
+    total_rows: usize,
+) -> AppResult<CacheSelection> {
+    let Some(identity) = winner_identity(conn, entry_name)? else {
+        return Ok(CacheSelection::Stale { rows: total_rows });
+    };
+    let dff_prefix = dff_identity_prefix(&identity.dff);
+    let txd_segment = txd_identity_segment(identity.txd.as_ref());
+    let matches: Vec<&CacheRow> = versioned
+        .iter()
+        .filter(|r| {
+            r.cache_key.starts_with(&dff_prefix)
+                && (!identity.txd_known || r.cache_key.contains(&txd_segment))
+                && r.usable()
+        })
+        .copied()
+        .collect();
+    Ok(match matches.len() {
+        1 => CacheSelection::Identity(matches[0].clone()),
+        _ => CacheSelection::Stale { rows: total_rows },
+    })
+}
+
+/// DFF identity prefixes of every versioned cache row, for the
+/// explorer list's cached badge (winner-scoped; legacy rows excluded).
+pub(crate) fn cached_dff_identity_prefixes(
+    conn: &Connection,
+) -> AppResult<std::collections::HashSet<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT cache_key FROM conversion_cache WHERE status = 'ok' AND cache_key LIKE ?1",
+    )?;
+    let rows = stmt.query_map(params![format!("{CACHE_KEY_PREFIX}|%")], |r| {
+        r.get::<_, String>(0)
+    })?;
+    let mut out = std::collections::HashSet::new();
+    for row in rows {
+        let key = row?;
+        if let Some(at) = key.find("|sha:") {
+            out.insert(key[..at + 1].to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// Reads the current winner's cached GLB bytes for the WebView.
+/// Legacy/stale/ambiguous cache is an honest error naming the remedy,
+/// never a silent serve of another archive's bytes.
+pub(crate) fn read_winner_glb(conn: &Connection, entry_name: &str) -> Result<Vec<u8>, String> {
+    let lookup = select_winner_cache(conn, entry_name).map_err(|e| e.to_string())?;
+    let row = match lookup.selection {
+        CacheSelection::Exact(row) | CacheSelection::Identity(row) => row,
+        CacheSelection::Stale { rows } => {
+            return Err(format!(
+                "cache GLB untuk '{entry_name}' basi ({rows} baris lama/bukan winner saat ini \
+                 tidak dipakai dan tidak dihapus); jalankan konversi terlebih dahulu"
+            ));
+        }
+        CacheSelection::None => {
+            return Err(format!(
+                "GLB untuk '{entry_name}' belum ada; jalankan konversi terlebih dahulu"
+            ));
+        }
+    };
+    let bytes = std::fs::read(&row.output_path)
+        .map_err(|e| format!("gagal membaca GLB cache '{}': {e}", row.output_path))?;
+    if bytes.len() as i64 != row.output_bytes || !bytes.starts_with(b"glTF") {
+        return Err(format!(
+            "file cache GLB '{}' tidak utuh (ukuran/magic tidak cocok); \
+             jalankan konversi ulang",
+            row.output_path
+        ));
+    }
+    Ok(bytes)
+}
+
+fn cancelled_result(entry_name: &str, started: Instant) -> ConvertResult {
+    let mut res = ConvertResult::empty_cancelled(entry_name);
+    res.duration_ms = started.elapsed().as_millis() as i64;
+    res
+}
+
+/// Converts the resolver-winning DFF entry (plus its winning TXD, when
+/// present) into a GLB file.
 ///
-/// `out_dir` receives `<entry>.glb`. The result is reused when a cached file
-/// exists for the same archive/entry/size.
+/// `archive` is kept for call-site compatibility but is no longer
+/// authoritative: the bytes always come from the resolver winner's
+/// archive (baseline read the winner's offset/size from the caller's
+/// archive, which could be a loser's bytes). `out_dir` receives
+/// `<entry>.<key-hash>.glb`; a cached result is reused only on an
+/// exact winner-identity + content-hash key match (or the documented
+/// unique-identity fallback when the source is unreadable). Legacy
+/// pre-P7-1b cache rows/files are never reused or deleted here.
 pub fn convert_entry(
     conn: &Connection,
     archive: &Path,
@@ -187,25 +791,14 @@ pub fn convert_entry(
     cancel: &AtomicBool,
 ) -> AppResult<ConvertResult> {
     let started = Instant::now();
-    let canonical = archive.to_string_lossy().to_string();
+    let _ = archive;
 
-    let Some((source_id, source_path, offset, size, stored_name)) = find_entry(conn, entry_name)?
-    else {
+    let Some(identity) = winner_identity(conn, entry_name)? else {
         return Err(AppError::InvalidInput(format!(
             "IMG entry '{entry_name}' not found in scanned archives"
         )));
     };
-    if PathBuf::from(&source_path) != archive {
-        // Still allow conversion from the recorded source path when the caller
-        // passed the same archive; otherwise require an explicit match.
-    }
-
-    // P6-3: cache key follows the resolver-winning archive actually
-    // read, so a precedence change cannot reuse a stale GLB silently.
-    let _ = &canonical;
-    let key = cache_key(&source_path, &stored_name, size);
-    let file_name = format!("{}.glb", stored_name.replace('/', "_"));
-    let out_path = out_dir.join(&file_name);
+    let stored_name = identity.dff.entry_name.clone();
 
     // Cancellation is honoured before any work (including a cache lookup) so a
     // cancelled request never reports a completed conversion.
@@ -213,102 +806,43 @@ pub fn convert_entry(
         return Ok(cancelled_result(&stored_name, started));
     }
 
-    // Cache hit: DB record says ok and the file is still present.
-    let cached_row = conn
-        .query_row(
-            "SELECT status, output_path, output_bytes, vertex_count, triangle_count,
-                    material_count, texture_count, note, bbox_min, bbox_max, dimensions,
-                    has_alpha, texture_names
-             FROM conversion_cache WHERE cache_key = ?1",
-            params![key],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, i64>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, i64>(5)?,
-                    r.get::<_, i64>(6)?,
-                    r.get::<_, String>(7)?,
-                    r.get::<_, String>(8)?,
-                    r.get::<_, String>(9)?,
-                    r.get::<_, String>(10)?,
-                    r.get::<_, i64>(11)?,
-                    r.get::<_, String>(12)?,
-                ))
-            },
-        )
-        .ok();
-
-    if let Some((
-        status,
-        path,
-        bytes,
-        vcount,
-        tcount,
-        mcount,
-        texcount,
-        note,
-        bmin,
-        bmax,
-        dims,
-        has_alpha,
-        tex_names_json,
-    )) = cached_row
-    {
-        if status == "ok" && Path::new(&path).exists() {
-            return Ok(ConvertResult {
-                entry_name: stored_name.clone(),
-                status: "ok".to_string(),
-                glb_path: path,
-                glb_bytes: bytes,
-                vertex_count: vcount,
-                triangle_count: tcount,
-                material_count: mcount,
-                texture_count: texcount,
-                geometry_count: 0,
-                frame_count: 0,
-                texture_status: if texcount > 0 {
-                    "decoded".to_string()
-                } else {
-                    "none".to_string()
-                },
-                duration_ms: 0,
-                cached: true,
-                warnings: if note.is_empty() { vec![] } else { vec![note] },
-                bbox_min: parse_triple(&bmin).unwrap_or([0.0; 3]),
-                bbox_max: parse_triple(&bmax).unwrap_or([0.0; 3]),
-                dimensions: parse_triple(&dims).unwrap_or([0.0; 3]),
-                has_alpha: has_alpha != 0,
-                texture_names: serde_json::from_str(&tex_names_json).unwrap_or_default(),
-            });
+    let lookup = select_winner_cache(conn, entry_name)?;
+    match lookup.selection {
+        CacheSelection::Exact(row) => return Ok(row.to_result(None)),
+        CacheSelection::Identity(row) => {
+            return Ok(row.to_result(Some(
+                "arsip sumber winner tidak terbaca saat ini; GLB cache dari \
+                 identitas winner yang sama dipakai",
+            )));
         }
+        CacheSelection::Stale { .. } | CacheSelection::None => {}
     }
-
     if cancel.load(Ordering::Relaxed) {
         return Ok(cancelled_result(&stored_name, started));
     }
 
-    let bytes = read_at(archive, offset, size)?;
-    let parsed = dff::parse(&bytes)?;
+    let inputs = match lookup.inputs {
+        Some(inputs) => inputs,
+        None => resolve_conversion_inputs(conn, entry_name)?.ok_or_else(|| {
+            AppError::InvalidInput(format!(
+                "IMG entry '{entry_name}' not found in scanned archives"
+            ))
+        })?,
+    };
+    let source_id = inputs.source_id;
+    let img_entry_id = inputs.dff.entry_id;
+    let key = inputs.cache_key.clone();
+    let out_path = out_dir.join(&inputs.output_file_name);
+
+    let parsed = match inputs.parsed {
+        Some(parsed) => parsed,
+        None => dff::parse(&inputs.dff_bytes)?,
+    };
     let mut warnings: Vec<String> = parsed.warnings.clone();
+    let tex_names = dff_texture_names(&parsed);
 
-    // Collect the texture names the materials reference.
-    let mut tex_names: Vec<String> = Vec::new();
-    for g in &parsed.geometries {
-        for m in &g.materials {
-            if let Some(name) = &m.texture_name {
-                let lower = name.to_ascii_lowercase();
-                if !lower.is_empty() && !tex_names.contains(&lower) {
-                    tex_names.push(lower);
-                }
-            }
-        }
-    }
-
-    // Resolve and decode TXDs: try `<model>.txd` from the IDE relation first,
-    // then any TXD whose dictionary contains the referenced texture name.
+    // Decode the winning TXD resolved with the inputs (IDE tier, then
+    // basename, then content over winning TXDs only).
     let mut textures: Vec<GlbTexture> = Vec::new();
     let mut texture_index: std::collections::HashMap<String, usize> = Default::default();
     let mut texture_status = if tex_names.is_empty() {
@@ -317,87 +851,50 @@ pub fn convert_entry(
         "missing".to_string()
     };
 
-    let mut texd_archive: Option<(String, u64, u64)> = None;
-    // 1) IDE-declared TXD name for this model.
-    // P6-3: TXD declared by the resolver-winning definition for this
-    // model name (baseline: arbitrary duplicate relation row).
-    let ide_txd: Option<String> = {
-        let base = stored_name
-            .trim_end_matches(".dff")
-            .trim_end_matches(".DFF");
-        crate::resolver::ResolverContext::load(conn)
-            .ok()
-            .and_then(|ctx| crate::resolver::resolve_model_name(conn, &ctx, base).ok())
-            .flatten()
-            .map(|d| d.chosen.txd_name)
-    };
-    if let Some(txd_base) = ide_txd {
-        let file = format!("{}.txd", txd_base.to_ascii_lowercase());
-        if let Some(found) = find_txd(conn, &file)? {
-            texd_archive = Some(found);
-        }
-    }
-    // 2) Fallback: same basename as the DFF.
-    if texd_archive.is_none() {
-        let file = format!(
-            "{}.txd",
-            stored_name
-                .trim_end_matches(".dff")
-                .trim_end_matches(".DFF")
-                .to_ascii_lowercase()
-        );
-        if let Some(found) = find_txd(conn, &file)? {
-            texd_archive = Some(found);
-        }
-    }
-
-    // 3) Content-based fallback: find a dictionary that carries the referenced
-    //    texture names (map models do not declare their TXD in the IDE).
-    if texd_archive.is_none() && !tex_names.is_empty() {
-        if let Some((path, off, size, _dict)) = find_txd_by_content(conn, &tex_names)? {
-            texd_archive = Some((path, off, size));
-        }
-    }
-
     let mut decoded_any = false;
-    if let Some((txd_path, t_off, t_size)) = texd_archive {
-        if let Ok(tbytes) = read_at(Path::new(&txd_path), t_off, t_size) {
-            match txd::parse(&tbytes) {
-                Ok(dict) => {
-                    for tex in &dict.textures {
-                        let key = tex.name.to_ascii_lowercase();
-                        if !tex_names.contains(&key) || texture_index.contains_key(&key) {
-                            continue;
+    match (&inputs.txd, &inputs.txd_bytes) {
+        (Some(_), Some(tbytes)) => match txd::parse(tbytes) {
+            Ok(dict) => {
+                for tex in &dict.textures {
+                    let tex_key = tex.name.to_ascii_lowercase();
+                    if !tex_names.contains(&tex_key) || texture_index.contains_key(&tex_key) {
+                        continue;
+                    }
+                    let Some(raster) = tex.rasters.first() else { continue };
+                    let raw =
+                        &tbytes[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+                    match txd::decode_rgba8(raster, raw) {
+                        Ok(Some(rgba)) => {
+                            let idx = textures.len();
+                            textures.push(GlbTexture {
+                                name: tex.name.clone(),
+                                width: raster.width,
+                                height: raster.height,
+                                rgba,
+                            });
+                            texture_index.insert(tex_key, idx);
+                            decoded_any = true;
                         }
-                        let Some(raster) = tex.rasters.first() else { continue };
-                        let raw = &tbytes
-                            [raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
-                        match txd::decode_rgba8(raster, raw) {
-                            Ok(Some(rgba)) => {
-                                let idx = textures.len();
-                                textures.push(GlbTexture {
-                                    name: tex.name.clone(),
-                                    width: raster.width,
-                                    height: raster.height,
-                                    rgba,
-                                });
-                                texture_index.insert(key, idx);
-                                decoded_any = true;
-                            }
-                            Ok(None) => {
-                                warnings.push(format!(
-                                    "texture '{}' uses unsupported format {}",
-                                    tex.name,
-                                    txd::format_status(raster)
-                                ));
-                            }
-                            Err(err) => warnings.push(format!("texture '{}': {err}", tex.name)),
+                        Ok(None) => {
+                            warnings.push(format!(
+                                "texture '{}' uses unsupported format {}",
+                                tex.name,
+                                txd::format_status(raster)
+                            ));
                         }
+                        Err(err) => warnings.push(format!("texture '{}': {err}", tex.name)),
                     }
                 }
-                Err(err) => warnings.push(format!("TXD parse failed: {err}")),
             }
+            Err(err) => warnings.push(format!("TXD parse failed: {err}")),
+        },
+        (Some(candidate), None) => {
+            warnings.push(format!(
+                "TXD winner '{}' di {} tidak terbaca; tekstur dilewati",
+                candidate.entry_name, candidate.archive_label
+            ));
         }
+        (None, _) => {}
     }
 
     if decoded_any {
@@ -418,9 +915,14 @@ pub fn convert_entry(
     for (gi, geom) in parsed.geometries.iter().enumerate() {
         // Ensure materials exist for every index referenced by the triangles.
         let mut local_mat: Vec<usize> = Vec::new();
-        for m in &geom.materials {
+        for (mi, m) in geom.materials.iter().enumerate() {
             let mat_name = format!("{}_{}", m.texture_name.clone().unwrap_or_else(|| "mat".to_string()), gi);
             let mat_idx = if let Some(existing) = material_lookup.get(&mat_name) {
+                // P7-4 provenance: a deduped GLB material still owns every
+                // DFF material index collapsed into it, so the Studio
+                // preview can map materialindex -> mesh exactly instead
+                // of guessing from GLB order (which dedup distorts).
+                materials[*existing].dff_material_indices.push(mi);
                 *existing
             } else {
                 let tex = m
@@ -431,6 +933,9 @@ pub fn convert_entry(
                 let alpha = m.color[3] < 255 || m.flags & 0x01 != 0;
                 materials.push(GlbMaterial {
                     name: mat_name.clone(),
+                    dff_geometry: Some(gi),
+                    dff_material_indices: vec![mi],
+                    dff_texture_name: m.texture_name.clone(),
                     base_color: [
                         m.color[0] as f32 / 255.0,
                         m.color[1] as f32 / 255.0,
@@ -450,6 +955,11 @@ pub fn convert_entry(
         if local_mat.is_empty() {
             materials.push(GlbMaterial {
                 name: format!("mat_{gi}"),
+                // No DFF material list: no materialindex maps to this
+                // synthetic material (empty indices, stated in extras).
+                dff_geometry: Some(gi),
+                dff_material_indices: vec![],
+                dff_texture_name: None,
                 base_color: [1.0, 1.0, 1.0, 1.0],
                 alpha_blend: false,
                 base_color_texture: None,
@@ -496,6 +1006,7 @@ pub fn convert_entry(
         meshes.push(GlbMesh {
             name: frame_name,
             primitives,
+            dff_geometry: Some(gi),
         });
         let t = parsed
             .frames
@@ -561,8 +1072,11 @@ pub fn convert_entry(
          (cache_key, source_id, img_entry_id, entry_name, format, output_path, output_bytes,
           vertex_count, triangle_count, material_count, texture_count, status, note,
           bbox_min, bbox_max, dimensions, has_alpha, texture_names)
-         VALUES (?1, ?2, NULL, ?3, 'glb', ?4, ?5, ?6, ?7, ?8, ?9, 'ok', ?10, ?11, ?12, ?13, ?14, ?15)
+         VALUES (?1, ?2, ?3, ?4, 'glb', ?5, ?6, ?7, ?8, ?9, ?10, 'ok', ?11, ?12, ?13, ?14, ?15, ?16)
          ON CONFLICT(cache_key) DO UPDATE SET
+           source_id = excluded.source_id,
+           img_entry_id = excluded.img_entry_id,
+           entry_name = excluded.entry_name,
            output_path = excluded.output_path,
            output_bytes = excluded.output_bytes,
            vertex_count = excluded.vertex_count,
@@ -580,6 +1094,7 @@ pub fn convert_entry(
         params![
             key,
             source_id,
+            img_entry_id,
             stored_name,
             out_path.to_string_lossy(),
             glb.len() as i64,

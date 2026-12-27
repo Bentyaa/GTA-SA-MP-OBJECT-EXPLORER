@@ -51,6 +51,7 @@ pub fn run() {
             commands::read_glb_bytes,
             commands::glb_texture_info,
             commands::texture_thumbnail,
+            commands::texture_image,
             commands::texture_browser,
             commands::glb_cache_info,
             commands::clear_glb_cache,

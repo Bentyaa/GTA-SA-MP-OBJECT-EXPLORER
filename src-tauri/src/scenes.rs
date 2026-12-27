@@ -4,6 +4,12 @@
 //! the source asset (`entry_name`, `model_id`, `model_name`) and store their
 //! transform in GTA/SA-MP coordinates (X/Y/Z + rx/ry/rz degrees, ZXY order).
 //! No GLB bytes are stored here: the conversion cache owns the geometry.
+//!
+//! Phase 7 P7-2/P7-3: each object may carry material slots
+//! (`scene_object_materials`, migrations 0012/0013) — texture+color
+//! slots mirroring SetObjectMaterial and text slots mirroring
+//! SetObjectMaterialText. Scenes saved before P7-2 have no material
+//! rows and load with an empty slot list; P7-2 rows load as texture.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -12,6 +18,16 @@ use crate::error::{AppError, AppResult};
 
 const MAX_NAME: usize = 120;
 const MAX_OBJECTS: usize = 10_000;
+/// Material slots per object: materialindex 0-15 (audit §5.1).
+const MAX_MATERIAL_SLOTS: usize = 16;
+const MATERIAL_NAME_MAX: usize = 256;
+const COLOR_ARGB_MAX: i64 = 4_294_967_295;
+/// Material-text limits (audit §5.1): text 2048, fontsize 255.
+const MATERIAL_TEXT_MAX: usize = 2048;
+const MATERIAL_FONT_SIZE_MAX: i64 = 255;
+const MATERIAL_FONT_FACE_MAX: usize = 64;
+/// OBJECT_MATERIAL_SIZE_* values.
+const MATERIAL_SIZES: [i64; 14] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +38,67 @@ pub struct SceneSummary {
     pub object_count: i64,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// One material slot (P7-2 texture+color, P7-3 text). Mirrors
+/// `MaterialSlot` in src/lib/types.ts: `slot` is materialindex 0-15,
+/// unique across both kinds. Texture: `model_id` is the texture-source
+/// model (0 = alpha, -1 = color only), `color_argb` unsigned ARGB
+/// (0 = keep existing color). Text: `text` (<= 2048 chars and UTF-8
+/// bytes), `material_size` an OBJECT_MATERIAL_SIZE_* value, `font_face`,
+/// `font_size` 0-255, `bold`, `font_color_argb`/`back_color_argb` ARGB,
+/// `text_alignment` 0/1/2. Missing fields take the documented defaults,
+/// so pre-P7-3 payloads (no kind/text fields) load as texture slots.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialSlotRow {
+    pub slot: i64,
+    #[serde(default = "texture_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub model_id: i64,
+    #[serde(default)]
+    pub txd_name: String,
+    #[serde(default)]
+    pub texture_name: String,
+    #[serde(default, rename = "colorARGB", alias = "colorArgb")]
+    pub color_argb: i64,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default = "default_material_size")]
+    pub material_size: i64,
+    #[serde(default = "default_font_face")]
+    pub font_face: String,
+    #[serde(default = "default_font_size")]
+    pub font_size: i64,
+    #[serde(default = "yes")]
+    pub bold: bool,
+    #[serde(default = "default_font_color", rename = "fontColorARGB", alias = "fontColorArgb")]
+    pub font_color_argb: i64,
+    #[serde(default, rename = "backColorARGB", alias = "backColorArgb")]
+    pub back_color_argb: i64,
+    #[serde(default)]
+    pub text_alignment: i64,
+}
+
+fn texture_kind() -> String {
+    "texture".to_string()
+}
+
+fn default_material_size() -> i64 {
+    90
+}
+
+fn default_font_face() -> String {
+    "Arial".to_string()
+}
+
+fn default_font_size() -> i64 {
+    24
+}
+
+fn default_font_color() -> i64 {
+    COLOR_ARGB_MAX
 }
 
 /// One placed object. Field names mirror `SceneItem` in the frontend.
@@ -58,6 +135,10 @@ pub struct SceneObjectRow {
     pub visible: bool,
     #[serde(default)]
     pub group_name: String,
+    /// Material slots (P7-2). Defaulted so pre-P7-2 payloads without the
+    /// field still deserialize as "no material".
+    #[serde(default)]
+    pub materials: Vec<MaterialSlotRow>,
 }
 
 fn one() -> f64 {
@@ -155,35 +236,87 @@ pub fn create(conn: &Connection, name: &str, description: &str) -> AppResult<Sce
 pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
     let summary = summary_for(conn, id)?;
     let mut stmt = conn.prepare(
-        "SELECT instance_id, instance_name, entry_name, model_id, model_name,
+        "SELECT id, instance_id, instance_name, entry_name, model_id, model_name,
                 x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name
          FROM scene_objects
          WHERE scene_id = ?1
          ORDER BY sort_order ASC, id ASC",
     )?;
     let rows = stmt.query_map(params![id], |r| {
-        Ok(SceneObjectRow {
-            instance_id: r.get(0)?,
-            instance_name: r.get(1)?,
-            entry_name: r.get(2)?,
-            model_id: r.get(3)?,
-            model_name: r.get(4)?,
-            x: r.get(5)?,
-            y: r.get(6)?,
-            z: r.get(7)?,
-            rx: r.get(8)?,
-            ry: r.get(9)?,
-            rz: r.get(10)?,
-            sx: r.get(11)?,
-            sy: r.get(12)?,
-            sz: r.get(13)?,
-            visible: r.get::<_, i64>(14)? != 0,
-            group_name: r.get(15)?,
-        })
+        Ok((
+            r.get::<_, i64>(0)?,
+            SceneObjectRow {
+                instance_id: r.get(1)?,
+                instance_name: r.get(2)?,
+                entry_name: r.get(3)?,
+                model_id: r.get(4)?,
+                model_name: r.get(5)?,
+                x: r.get(6)?,
+                y: r.get(7)?,
+                z: r.get(8)?,
+                rx: r.get(9)?,
+                ry: r.get(10)?,
+                rz: r.get(11)?,
+                sx: r.get(12)?,
+                sy: r.get(13)?,
+                sz: r.get(14)?,
+                visible: r.get::<_, i64>(15)? != 0,
+                group_name: r.get(16)?,
+                materials: Vec::new(),
+            },
+        ))
     })?;
+    let mut object_ids: Vec<i64> = Vec::new();
     let mut objects = Vec::new();
     for row in rows {
-        objects.push(row?);
+        let (object_id, object) = row?;
+        object_ids.push(object_id);
+        objects.push(object);
+    }
+    drop(stmt);
+
+    // Attach material slots (P7-2), ordered by slot. Scenes saved before
+    // P7-2 have no rows here and keep the empty list.
+    let mut stmt = conn.prepare(
+        "SELECT m.scene_object_id, m.slot, m.kind, m.model_id, m.txd_name, m.texture_name,
+                m.color_argb, m.text, m.material_size, m.font_face, m.font_size, m.bold,
+                m.font_color_argb, m.back_color_argb, m.text_alignment
+         FROM scene_object_materials m
+         JOIN scene_objects o ON o.id = m.scene_object_id
+         WHERE o.scene_id = ?1
+         ORDER BY m.scene_object_id ASC, m.slot ASC",
+    )?;
+    let rows = stmt.query_map(params![id], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            MaterialSlotRow {
+                slot: r.get(1)?,
+                kind: r.get(2)?,
+                model_id: r.get(3)?,
+                txd_name: r.get(4)?,
+                texture_name: r.get(5)?,
+                color_argb: r.get(6)?,
+                text: r.get(7)?,
+                material_size: r.get(8)?,
+                font_face: r.get(9)?,
+                font_size: r.get(10)?,
+                bold: r.get::<_, i64>(11)? != 0,
+                font_color_argb: r.get(12)?,
+                back_color_argb: r.get(13)?,
+                text_alignment: r.get(14)?,
+            },
+        ))
+    })?;
+    let index_by_id: std::collections::HashMap<i64, usize> = object_ids
+        .iter()
+        .enumerate()
+        .map(|(index, object_id)| (*object_id, index))
+        .collect();
+    for row in rows {
+        let (object_id, material) = row?;
+        if let Some(&index) = index_by_id.get(&object_id) {
+            objects[index].materials.push(material);
+        }
     }
     Ok(SceneDetail {
         id: summary.id,
@@ -233,6 +366,130 @@ fn validate_object(o: &SceneObjectRow) -> AppResult<()> {
             )));
         }
     }
+    validate_materials(o)?;
+    Ok(())
+}
+
+/// Material slot validation (P7-2/P7-3), mirroring src/studio/material.ts:
+/// slot 0-15 unique across kinds; texture slots as P7-2; text slots with
+/// text <= 2048 chars and UTF-8 bytes, materialSize an
+/// OBJECT_MATERIAL_SIZE_* value, fontSize 0-255, ARGB colors, alignment
+/// 0-2. Over-limit values are rejected, never truncated silently.
+fn validate_materials(o: &SceneObjectRow) -> AppResult<()> {
+    if o.materials.len() > MAX_MATERIAL_SLOTS {
+        return Err(AppError::InvalidInput(format!(
+            "objek '{}' punya {} slot material (maksimal {MAX_MATERIAL_SLOTS})",
+            o.instance_name,
+            o.materials.len()
+        )));
+    }
+    let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    for m in &o.materials {
+        let fail = |reason: String| {
+            AppError::InvalidInput(format!(
+                "objek '{}' slot material {}: {reason}",
+                o.instance_name, m.slot
+            ))
+        };
+        if !(0..=15).contains(&m.slot) {
+            return Err(fail("slot harus 0-15".to_string()));
+        }
+        if !seen.insert(m.slot) {
+            return Err(fail("slot duplikat".to_string()));
+        }
+        match m.kind.as_str() {
+            "texture" => validate_texture_slot(m, &fail)?,
+            "text" => validate_text_slot(m, &fail)?,
+            other => {
+                return Err(fail(format!("kind material tidak dikenal ({other})")));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_texture_slot(
+    m: &MaterialSlotRow,
+    fail: &dyn Fn(String) -> AppError,
+) -> AppResult<()> {
+    if m.model_id < -1 {
+        return Err(fail(
+            "modelId sumber tekstur harus >= -1 (0 = alpha, -1 = warna saja)".to_string(),
+        ));
+    }
+    for (label, name) in [("txdName", &m.txd_name), ("textureName", &m.texture_name)] {
+        if name.chars().count() > MATERIAL_NAME_MAX {
+            return Err(fail(format!(
+                "{label} melebihi {MATERIAL_NAME_MAX} karakter"
+            )));
+        }
+        if name.chars().any(|c| c.is_control()) {
+            return Err(fail(format!("{label} mengandung karakter kontrol")));
+        }
+        if m.model_id > 0 && name.trim().is_empty() {
+            return Err(fail(format!(
+                "{label} kosong untuk modelId sumber {}",
+                m.model_id
+            )));
+        }
+    }
+    if !(0..=COLOR_ARGB_MAX).contains(&m.color_argb) {
+        return Err(fail("colorARGB harus 0..0xFFFFFFFF (ARGB)".to_string()));
+    }
+    Ok(())
+}
+
+fn validate_text_slot(m: &MaterialSlotRow, fail: &dyn Fn(String) -> AppError) -> AppResult<()> {
+    let chars = m.text.chars().count();
+    let bytes = m.text.len();
+    if chars > MATERIAL_TEXT_MAX || bytes > MATERIAL_TEXT_MAX {
+        return Err(fail(format!(
+            "teks {chars} karakter / {bytes} byte UTF-8 melebihi batas {MATERIAL_TEXT_MAX} \
+             — ditolak, tidak dipotong diam-diam"
+        )));
+    }
+    if m.text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return Err(fail(
+            "teks mengandung karakter kontrol (selain baris baru/tab)".to_string(),
+        ));
+    }
+    if !MATERIAL_SIZES.contains(&m.material_size) {
+        return Err(fail(
+            "materialSize harus salah satu OBJECT_MATERIAL_SIZE_*".to_string(),
+        ));
+    }
+    if m.font_face.trim().is_empty() {
+        return Err(fail("fontFace kosong".to_string()));
+    }
+    if m.font_face.chars().count() > MATERIAL_FONT_FACE_MAX {
+        return Err(fail(format!(
+            "fontFace melebihi {MATERIAL_FONT_FACE_MAX} karakter"
+        )));
+    }
+    if m.font_face.chars().any(|c| c.is_control()) {
+        return Err(fail("fontFace mengandung karakter kontrol".to_string()));
+    }
+    if !(0..=MATERIAL_FONT_SIZE_MAX).contains(&m.font_size) {
+        return Err(fail(format!(
+            "fontSize harus 0-{MATERIAL_FONT_SIZE_MAX} — ditolak, tidak dipotong diam-diam"
+        )));
+    }
+    for (label, color) in [
+        ("fontColorARGB", m.font_color_argb),
+        ("backColorARGB", m.back_color_argb),
+    ] {
+        if !(0..=COLOR_ARGB_MAX).contains(&color) {
+            return Err(fail(format!("{label} harus 0..0xFFFFFFFF (ARGB)")));
+        }
+    }
+    if !(0..=2).contains(&m.text_alignment) {
+        return Err(fail(
+            "textAlignment harus 0 (kiri), 1 (tengah), atau 2 (kanan)".to_string(),
+        ));
+    }
     Ok(())
 }
 
@@ -265,6 +522,13 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
                  x, y, z, rx, ry, rz, sx, sy, sz, visible, group_name, sort_order)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         )?;
+        let mut material_stmt = tx.prepare(
+            "INSERT INTO scene_object_materials
+                (scene_object_id, slot, kind, model_id, txd_name, texture_name, color_argb,
+                 text, material_size, font_face, font_size, bold,
+                 font_color_argb, back_color_argb, text_alignment)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+        )?;
         for (i, o) in objects.iter().enumerate() {
             stmt.execute(params![
                 id,
@@ -286,6 +550,28 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
                 o.group_name,
                 i as i64
             ])?;
+            let object_id = tx.last_insert_rowid();
+            for m in &o.materials {
+                // Texture names/font face are trimmed; material text is
+                // stored verbatim (leading/trailing spaces are content).
+                material_stmt.execute(params![
+                    object_id,
+                    m.slot,
+                    m.kind,
+                    m.model_id,
+                    m.txd_name.trim(),
+                    m.texture_name.trim(),
+                    m.color_argb,
+                    m.text,
+                    m.material_size,
+                    m.font_face.trim(),
+                    m.font_size,
+                    if m.bold { 1 } else { 0 },
+                    m.font_color_argb,
+                    m.back_color_argb,
+                    m.text_alignment
+                ])?;
+            }
         }
     }
     tx.execute(
@@ -344,6 +630,20 @@ pub fn duplicate(conn: &Connection, id: i64) -> AppResult<SceneSummary> {
          FROM scene_objects WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
         params![new_id, id],
     )?;
+    // Materials follow their object (matched by instance_id, unique per scene).
+    tx.execute(
+        "INSERT INTO scene_object_materials
+            (scene_object_id, slot, kind, model_id, txd_name, texture_name, color_argb,
+             text, material_size, font_face, font_size, bold,
+             font_color_argb, back_color_argb, text_alignment)
+         SELECT dst.id, m.slot, m.kind, m.model_id, m.txd_name, m.texture_name, m.color_argb,
+                m.text, m.material_size, m.font_face, m.font_size, m.bold,
+                m.font_color_argb, m.back_color_argb, m.text_alignment
+         FROM scene_object_materials m
+         JOIN scene_objects src ON src.id = m.scene_object_id AND src.scene_id = ?2
+         JOIN scene_objects dst ON dst.scene_id = ?1 AND dst.instance_id = src.instance_id",
+        params![new_id, id],
+    )?;
     tx.execute(
         "UPDATE scenes SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?1",
         params![new_id],
@@ -388,6 +688,34 @@ mod tests {
             sz: 1.0,
             visible: n % 3 != 0,
             group_name: if n < 3 { "gate".to_string() } else { String::new() },
+            materials: Vec::new(),
+        }
+    }
+
+    fn material(slot: i64, model_id: i64, txd: &str, texture: &str, color: i64) -> MaterialSlotRow {
+        MaterialSlotRow {
+            slot,
+            kind: "texture".to_string(),
+            model_id,
+            txd_name: txd.to_string(),
+            texture_name: texture.to_string(),
+            color_argb: color,
+            text: String::new(),
+            material_size: 90,
+            font_face: "Arial".to_string(),
+            font_size: 24,
+            bold: true,
+            font_color_argb: COLOR_ARGB_MAX,
+            back_color_argb: 0,
+            text_alignment: 0,
+        }
+    }
+
+    fn text_material(slot: i64, text: &str) -> MaterialSlotRow {
+        MaterialSlotRow {
+            kind: "text".to_string(),
+            text: text.to_string(),
+            ..material(slot, -1, "", "", 0)
         }
     }
 
@@ -502,5 +830,181 @@ mod tests {
         // In-memory SQLite should stay far below a second for 500 rows.
         assert!(save_ms < 2000, "save took {save_ms} ms");
         assert!(load_ms < 2000, "load took {load_ms} ms");
+    }
+
+    #[test]
+    fn materials_roundtrip_duplicate_and_cascade() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Material", "").expect("create");
+        let mut with_materials = item(1);
+        with_materials.materials = vec![
+            material(0, -1, "", "", 0x80FF_0000),
+            material(1, 0, "", "", 0),
+            material(15, 19379, "mattextures", "wallbrick", 0xFF11_2233),
+        ];
+        save(&conn, scene.id, &[item(0), with_materials.clone()]).expect("save");
+
+        let loaded = load(&conn, scene.id).expect("load");
+        assert_eq!(loaded.objects[0].materials, Vec::new(), "no-material object stays empty");
+        assert_eq!(loaded.objects[1].materials, with_materials.materials);
+
+        // Scene duplicate carries materials; deleting the original cascades.
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        let copy_detail = load(&conn, copy.id).expect("load copy");
+        assert_eq!(copy_detail.objects, loaded.objects);
+        delete(&conn, scene.id).expect("delete original");
+        let orphans: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM scene_object_materials m
+                 LEFT JOIN scene_objects o ON o.id = m.scene_object_id WHERE o.id IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .expect("orphan count");
+        assert_eq!(orphans, 0, "material rows must cascade with their object");
+        assert_eq!(
+            load(&conn, copy.id).expect("load copy after delete").objects[1].materials,
+            with_materials.materials,
+            "copy keeps its own material rows"
+        );
+
+        // Re-saving without materials clears the old slots (replace semantics).
+        save(&conn, copy.id, &[item(1)]).expect("resave plain");
+        assert_eq!(load(&conn, copy.id).expect("load").objects[0].materials, Vec::new());
+    }
+
+    #[test]
+    fn save_rejects_invalid_materials() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Material invalid", "").expect("create");
+        let cases: Vec<Vec<MaterialSlotRow>> = vec![
+            vec![material(0, 100, "a", "b", 0), material(0, 101, "a", "c", 0)],
+            vec![material(16, 100, "a", "b", 0)],
+            vec![material(-1, 100, "a", "b", 0)],
+            vec![material(0, -2, "", "", 0)],
+            vec![material(0, 100, "", "b", 0)],
+            vec![material(0, 100, "a", "  ", 0)],
+            vec![material(0, -1, "", "", 4_294_967_296)],
+            vec![material(0, -1, "", "", -1)],
+            (0..17).map(|slot| material(slot % 16, -1, "", "", 0)).collect(),
+        ];
+        for materials in cases {
+            let mut bad = item(1);
+            bad.materials = materials;
+            assert!(save(&conn, scene.id, &[bad]).is_err());
+        }
+        // Nothing was persisted by the rejected saves.
+        assert_eq!(load(&conn, scene.id).expect("load").objects.len(), 0);
+    }
+
+    #[test]
+    fn material_text_roundtrip_duplicate_and_mixed_kinds() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Material teks", "").expect("create");
+        let mut obj = item(1);
+        let mut text_slot = text_material(3, "  Selamat datang\n\"EVOSTATE\" 100% \\");
+        text_slot.material_size = 140;
+        text_slot.font_face = "Verdana".to_string();
+        text_slot.font_size = 255;
+        text_slot.bold = false;
+        text_slot.font_color_argb = 0xFF11_2233;
+        text_slot.back_color_argb = 0x8000_0000;
+        text_slot.text_alignment = 1;
+        // Mixed kinds on one object, slots unique across kinds; the text
+        // is stored verbatim (spaces/newline/quote/percent/backslash).
+        obj.materials = vec![
+            material(0, 19379, "mattextures", "wallbrick", 0),
+            text_slot,
+            text_material(15, &"a".repeat(2048)),
+        ];
+        save(&conn, scene.id, &[obj.clone()]).expect("save mixed");
+        let loaded = load(&conn, scene.id).expect("load");
+        assert_eq!(loaded.objects[0].materials, obj.materials);
+
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        assert_eq!(
+            load(&conn, copy.id).expect("load copy").objects,
+            loaded.objects,
+            "scene duplicate carries text slots verbatim"
+        );
+    }
+
+    #[test]
+    fn save_rejects_invalid_material_text() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Teks invalid", "").expect("create");
+        let mut cases: Vec<Vec<MaterialSlotRow>> = vec![
+            // 2049 chars: rejected, never truncated.
+            vec![text_material(0, &"a".repeat(2049))],
+            // 1025 two-byte chars = 2050 UTF-8 bytes > 2048.
+            vec![text_material(0, &"\u{e9}".repeat(1025))],
+            vec![text_material(0, "kontrol\u{1}di teks")],
+            // Duplicate slot across kinds.
+            vec![material(0, -1, "", "", 0), text_material(0, "teks")],
+            vec![MaterialSlotRow { kind: "hologram".to_string(), ..text_material(0, "teks") }],
+        ];
+        for patch in [
+            |m: &mut MaterialSlotRow| m.material_size = 91,
+            |m: &mut MaterialSlotRow| m.font_size = 256,
+            |m: &mut MaterialSlotRow| m.font_size = -1,
+            |m: &mut MaterialSlotRow| m.font_face = "  ".to_string(),
+            |m: &mut MaterialSlotRow| m.font_face = "A".repeat(65),
+            |m: &mut MaterialSlotRow| m.font_color_argb = 4_294_967_296,
+            |m: &mut MaterialSlotRow| m.back_color_argb = -1,
+            |m: &mut MaterialSlotRow| m.text_alignment = 3,
+        ] {
+            let mut bad = text_material(0, "teks");
+            patch(&mut bad);
+            cases.push(vec![bad]);
+        }
+        for materials in cases {
+            let mut bad = item(1);
+            bad.materials = materials;
+            assert!(save(&conn, scene.id, &[bad]).is_err());
+        }
+        assert_eq!(load(&conn, scene.id).expect("load").objects.len(), 0);
+        // Boundary values pass: 2048 bytes of two-byte chars, fontSize 0/255.
+        let mut ok = item(1);
+        let mut edge = text_material(0, &"\u{e9}".repeat(1024));
+        edge.font_size = 0;
+        ok.materials = vec![edge];
+        save(&conn, scene.id, &[ok]).expect("boundary text saves");
+    }
+
+    #[test]
+    fn old_payload_texture_slot_without_kind_deserializes() {
+        // Pre-P7-3 frontend payload: texture slot without kind/text fields.
+        let row: SceneObjectRow = serde_json::from_str(
+            r#"{"instanceId":"a","entryName":"flowera.dff","modelId":325,
+                "materials":[{"slot":1,"modelId":-1,"txdName":"","textureName":"","colorARGB":7}]}"#,
+        )
+        .expect("old payload");
+        assert_eq!(row.materials.len(), 1);
+        assert_eq!(row.materials[0].kind, "texture");
+        assert_eq!(row.materials[0].color_argb, 7);
+        assert_eq!(row.materials[0].material_size, 90);
+        assert_eq!(row.materials[0].font_face, "Arial");
+        assert_eq!(row.materials[0].font_size, 24);
+        assert!(row.materials[0].bold);
+        assert_eq!(row.materials[0].font_color_argb, COLOR_ARGB_MAX);
+        // Serialized names must match the frontend exactly (colorARGB,
+        // not serde's camelCase colorArgb), or colors reset across IPC.
+        let json = serde_json::to_string(&row.materials[0]).expect("serialize");
+        assert!(json.contains("\"colorARGB\":7"), "{json}");
+        assert!(json.contains("\"fontColorARGB\":"), "{json}");
+        assert!(json.contains("\"backColorARGB\":0"), "{json}");
+        assert!(!json.contains("colorArgb"), "{json}");
+    }
+
+    #[test]
+    fn old_payload_without_materials_field_deserializes() {
+        // Pre-P7-2 frontend payload: no `materials` key at all.
+        let row: SceneObjectRow = serde_json::from_str(
+            r#"{"instanceId":"a","entryName":"flowera.dff","modelId":325}"#,
+        )
+        .expect("old payload");
+        assert_eq!(row.materials, Vec::new());
+        assert!(row.visible);
+        assert_eq!(row.sx, 1.0);
     }
 }

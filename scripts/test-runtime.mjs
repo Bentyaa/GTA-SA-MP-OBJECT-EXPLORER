@@ -15,27 +15,38 @@
 
 import {
   INVALID_MODEL_PROBES,
+  PAWN_COMPILE_MATERIAL_TEXT,
   RUNTIME_TARGETS,
   VISUAL_BASE,
   VISUAL_DEFAULT_ENTRY,
   VISUAL_DEFAULT_MODEL_ID,
   angleDiff,
+  buildGetterCallLines,
+  buildMaterialRuntimeGamemode,
   buildRuntimeGamemode,
   buildServerCfg,
   buildVisualGamemode,
   compareTransforms,
+  evaluateMaterialTarget,
   evaluateTarget,
   evidenceSummary,
   exitCodeFor,
   firstForbiddenPath,
   fixtureCallLines,
+  fixtureMaterialCallLines,
   fixtureObjects,
   forbiddenPathError,
   laneObjects,
+  materialPreviewSceneObjects,
+  materialSceneObjects,
   overrideOmpConfig,
   parseExportCalls,
+  parseMaterialExport,
+  parseMaterialLog,
+  probeGetterDeclarations,
   parseServerLog,
   parseTargets,
+  pawnCompileSetupExpression,
   splitCallArgs,
   visualSceneObjects,
   visualViewpoints,
@@ -339,6 +350,228 @@ function check(name, condition, detail = "") {
   check("label bukti: visual manual belum dijalankan script", /belum dijalankan/.test(summary.visualManual));
   check("label bukti: open.mp belum teruji bila tidak diminta",
     summary.untested.some((u) => u.includes("open.mp")));
+}
+
+
+// ---------------------------------------------------- material (P7-2..P7-4)
+{
+  const scene = materialSceneObjects(966, { txdName: "cj_barr_set_1", textureName: "gate_tex" });
+  check("material scene 6 objek", scene.length === 6);
+  check("material scene acuan polos", scene[0].materials.length === 0);
+  check("material scene gabungan 4 slot", scene[5].materials.length === 4);
+
+  // Preview scene: demanded slots stay inside the model's material
+  // list (bar_gatebar01 has 2 — Windows evidence 08a1c14); the
+  // unmapped case is one labelled probe, export scene unchanged.
+  const preview2 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 2);
+  check("preview scene 7 objek (6 + probe)", preview2.length === 7);
+  check("preview gabungan slot 0,1 di dalam daftar",
+    JSON.stringify(preview2[5].materials.map((m) => m.slot)) === JSON.stringify([0, 1]) &&
+    JSON.stringify(preview2[5].materials.map((m) => m.kind)) === JSON.stringify(["texture", "text"]));
+  check("preview probe slot 2 berlabel tak terpetakan",
+    preview2[6].expectedUnmappedSlot === 2 &&
+    preview2[6].materials[0].slot === 2 && /tak terpetakan/.test(preview2[6].note));
+  check("preview slot dituntut semua < materialCount",
+    preview2.slice(0, 6).every((o) => o.materials.every((m) => m.slot < 2)));
+  const preview1 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 1);
+  check("preview 1 material: gabungan slot 0, probe slot 1",
+    preview1[5].materials.length === 1 && preview1[6].expectedUnmappedSlot === 1);
+  const preview0 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 0);
+  check("preview 0 material: gabungan kosong, probe slot 0",
+    preview0[5].materials.length === 0 && preview0[6].expectedUnmappedSlot === 0);
+  const preview16 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 16);
+  check("preview 16 material: tanpa probe (semua slot terpetakan)",
+    preview16.length === 6 && preview16.every((o) => o.expectedUnmappedSlot === undefined));
+
+  for (const target of RUNTIME_TARGETS) {
+    const lines = fixtureMaterialCallLines(target, laneObjects(scene, target));
+    const objects = parseMaterialExport(target, lines.join("\n"));
+    check(`${target} fixture material parse 6 objek`, objects.length === 6);
+    check(`${target} objek polos tanpa handle`, objects[0].handle === null && objects[0].slots.length === 0);
+    check(`${target} slot tekstur terbaca`,
+      objects[1].slots[0].kind === "texture" && objects[1].slots[0].modelId === 966 &&
+      objects[1].slots[0].txdName === "cj_barr_set_1" && objects[1].slots[0].textureName === "gate_tex");
+    check(`${target} slot warna -1`, objects[2].slots[0].modelId === -1 && objects[2].slots[0].colorARGB === 0xffff0000);
+    check(`${target} slot alpha 0`, objects[3].slots[0].modelId === 0);
+    check(`${target} slot teks terbaca`,
+      objects[4].slots[0].kind === "text" && objects[4].slots[0].text === "EVOSTATE P7-4" &&
+      objects[4].slots[0].materialSize === 90 && objects[4].slots[0].textAlignment === 1);
+    const combined = objects[5].slots;
+    check(`${target} gabungan urutan slot 0-3`,
+      JSON.stringify(combined.map((x) => x.slot)) === JSON.stringify([0, 1, 2, 3]));
+    check(`${target} teks escaping round-trip`,
+      combined[3].text === 'Validasi "teks" 100% \\ baris\nkedua',
+      JSON.stringify(combined[3].text));
+  }
+  check("splitCallArgs sadar string berkoma",
+    JSON.stringify(splitCallArgs('F(1, "a, b {c}", 2);')) === JSON.stringify(["1", '"a, b {c}"', "2"]));
+
+  // Getter probe: only declared getters are found.
+  const includeText = [
+    "native GetObjectMaterial(objectid, materialindex, &modelid, txdname[], texturename[], &materialcolor, txdname_len = sizeof(txdname), texturename_len = sizeof(texturename));",
+    "native SetObjectMaterial(objectid, materialindex, modelid, const txdname[], const texturename[], materialcolor = 0);",
+  ].join("\n");
+  const getters = probeGetterDeclarations({ "a_samp.inc": includeText, "streamer.inc": "" });
+  check("probe menemukan GetObjectMaterial", Boolean(getters.GetObjectMaterial));
+  check("probe tidak mengarang getter lain",
+    !getters.GetObjectMaterialText && !getters.GetDynamicObjectMaterial);
+  check("probe params reference/array/default",
+    getters.GetObjectMaterial.params[2].reference === true &&
+    getters.GetObjectMaterial.params[3].array === true &&
+    getters.GetObjectMaterial.params[6].hasDefault === true);
+  const getterLines = buildGetterCallLines({
+    target: "samp", objectIndex: 1, slot: 0, kind: "texture", idVar: "id",
+    declaration: getters.GetObjectMaterial,
+  });
+  check("getter call mengomit param default ekor",
+    getterLines.some((l) => l.includes("GetObjectMaterial(id, 0, mg_modelid, mg_txdname, mg_texturename, mg_materialcolor);")),
+    getterLines.join(" | "));
+  check("getter tanpa deklarasi -> null",
+    buildGetterCallLines({ target: "samp", objectIndex: 0, slot: 0, kind: "text", idVar: "id", declaration: undefined }) === null);
+
+  // Runtime gamemode: handles rebound, getter only when probed.
+  const sampObjects = parseMaterialExport("samp", fixtureMaterialCallLines("samp", scene).join("\n"));
+  const gm = buildMaterialRuntimeGamemode(
+    [{ target: "samp", objects: sampObjects }], "test", getters,
+  );
+  check("gamemode material handle rebound ke id",
+    gm.includes("SetObjectMaterial(id, 0, 966") && !gm.includes("obj_1"));
+  check("gamemode material getter dipanggil", gm.includes("GetObjectMaterial(id, 0,"));
+  check("gamemode material MATERIAL_DONE", gm.includes("MATERIAL_DONE"));
+  const gmNoGetter = buildMaterialRuntimeGamemode(
+    [{ target: "samp", objects: sampObjects }], "test", {},
+  );
+  check("gamemode tanpa getter tidak memanggil getter", !gmNoGetter.includes("GetObjectMaterial("));
+
+  // Evaluation: getter match / mismatch / no-getter observation / player.
+  const logText = [
+    ...sampObjects.map((o, i) => `RUNTIME_OBJ samp ${i} ${i + 1} 1 ${o.x} ${o.y} ${o.z} 0 0 0`),
+    "MATERIAL_GET samp 1 0 texture modelid=966 txdname=cj_barr_set_1 texturename=gate_tex materialcolor=0",
+    "MATERIAL_DONE",
+  ].join("\n");
+  const log = parseMaterialLog(logText);
+  check("parseMaterialLog MATERIAL_DONE", log.materialDoneSeen === true);
+  const evaluated = evaluateMaterialTarget("samp", sampObjects, log, getters);
+  check("evaluasi getter cocok untuk slot tekstur objek 1",
+    evaluated.comparisons[1].slots[0].ok === true, JSON.stringify(evaluated.comparisons[1].slots));
+  check("evaluasi slot tanpa getter = observasi tercatat",
+    evaluated.observations.some((o) => o.includes("tidak ada di include")));
+  const badLog = parseMaterialLog(logText.replace("modelid=966", "modelid=123"));
+  const bad = evaluateMaterialTarget("samp", sampObjects, badLog, getters);
+  check("evaluasi getter mismatch = failure", bad.status === "failed" && bad.failures.length > 0);
+  const noGetter = evaluateMaterialTarget("samp", sampObjects, log, {});
+  check("evaluasi tanpa getter tidak diklaim baca-balik material",
+    noGetter.status === "passed-objects-only-material-observed-no-getter");
+  const playerObjects = parseMaterialExport("player", fixtureMaterialCallLines("player", scene).join("\n"));
+  const playerLog = parseMaterialLog(
+    playerObjects.map((o, i) => `RUNTIME_OBJ player ${i} ${i + 1} 1 ${o.x} ${o.y} ${o.z} 0 0 0`).join("\n"),
+  );
+  const playerEval = evaluateMaterialTarget("player", playerObjects, playerLog, {});
+  check("evaluasi player selalu observasi", playerEval.evidence === "observed");
+
+  // Visual gamemode adapts player material lines too.
+  const visual = buildVisualGamemode({
+    sections: [
+      { target: "samp", callLines: fixtureMaterialCallLines("samp", scene) },
+      { target: "player", callLines: fixtureMaterialCallLines("player", laneObjects(scene, "player")) },
+    ],
+    provenance: "test",
+    spawn: { x: 1515, y: -2601, z: 15, angle: 0 },
+    viewpoints: [{ name: "m1", x: 1515, y: -2601, z: 15, angle: 0 }],
+    title: "gtoe-material-visual",
+    commandsText: "/m1 /pos",
+  });
+  check("visual player material playerid diadaptasi",
+    visual.code.includes("SetPlayerObjectMaterial(playerid, obj_") &&
+    visual.code.includes("SetPlayerObjectMaterialText(playerid, obj_") &&
+    !visual.code.includes("SetPlayerObjectMaterial(0,"));
+  check("visual adaptasi terhitung", visual.playerAdaptations >= 6, String(visual.playerAdaptations));
+
+  // Regression (Windows --prepare-visual, pawncc error 021): every
+  // export numbers material handles from obj_1, and the samp +
+  // streamer lanes share OnGameModeInit, so the combined gamemode
+  // redeclared obj_1..obj_5. Handles are renamed per lane; the
+  // single-scene export itself keeps obj_<n> (test-pawn covers it).
+  const sampLines = fixtureMaterialCallLines("samp", scene)
+    .map((l) => l.replace('"EVOSTATE P7-4"', '"obj_1"'));
+  const combined = buildVisualGamemode({
+    sections: [
+      { target: "samp", callLines: sampLines },
+      { target: "streamer", callLines: fixtureMaterialCallLines("streamer", laneObjects(scene, "streamer")) },
+      { target: "player", callLines: fixtureMaterialCallLines("player", laneObjects(scene, "player")) },
+    ],
+    provenance: "test",
+    spawn: { x: 1515, y: -2601, z: 15, angle: 0 },
+    viewpoints: [{ name: "m1", x: 1515, y: -2601, z: 15, angle: 0 }],
+    title: "gtoe-material-visual",
+    commandsText: "/m1 /m2 /m3 /pos",
+  });
+  const declarations = [...combined.code.matchAll(/new (obj_\w+) =/g)].map((m) => m[1]);
+  check("visual gabungan: deklarasi handle unik per lane (tanpa error 021)",
+    declarations.length === 15 && new Set(declarations).size === 15,
+    declarations.join(" "));
+  check("visual gabungan: handle berprefix target lane",
+    declarations.every((d) => /^obj_(samp|streamer|player)_\d+$/.test(d)) &&
+    combined.code.includes("new obj_samp_1 = CreateObject(") &&
+    combined.code.includes("new obj_streamer_1 = CreateDynamicObject(") &&
+    combined.code.includes("new obj_player_1 = CreatePlayerObject(playerid,"));
+  check("visual gabungan: referensi material memakai handle lane-nya",
+    combined.code.includes("SetObjectMaterial(obj_samp_1, 0, 966") &&
+    combined.code.includes("SetDynamicObjectMaterial(obj_streamer_1, 0, 966") &&
+    combined.code.includes("SetPlayerObjectMaterial(playerid, obj_player_1, 0, 966") &&
+    !/Material(?:Text)?\((?:playerid, )?obj_\d+,/.test(combined.code));
+  check("visual gabungan: teks material berisi obj_1 tidak ikut ter-rename",
+    combined.code.includes('SetObjectMaterialText(obj_samp_4, "obj_1", 0,'));
+  check("visual gabungan: create material player ikut playerid variabel",
+    combined.code.includes("new obj_player_1 = CreatePlayerObject(playerid,") &&
+    !combined.code.includes("CreatePlayerObject(0,"));
+  check("visual gabungan: objek polos tetap tanpa handle",
+    combined.code.split("\n").filter((l) => /Create(?:Dynamic|Player)?Object\(/.test(l)).length === 18 &&
+    declarations.length === 15);
+}
+
+// --------------------------------- pawn-compile CDP setup expression
+// Regression (Windows 2026-12-28): the material text was a quoted
+// literal inside a template literal, so \n became a raw newline in a
+// single-quoted string and the WebView rejected the eval with
+// SyntaxError before any app code ran. The builder must produce an
+// expression that parses and delivers the exact text value.
+{
+  const expr = pawnCompileSetupExpression("flowera.dff", 325);
+  let parseError = null;
+  try {
+    new Function(`return ${expr}`);
+  } catch (e) {
+    parseError = e;
+  }
+  check("pawn-compile setup: ekspresi eval ter-parse (tanpa SyntaxError)",
+    parseError === null, parseError ? String(parseError) : "");
+  let capturedMaterials = null;
+  let nextId = 0;
+  globalThis.window = {
+    __objectExplorerStudio: {
+      clearScene() {},
+      async addObject() { nextId += 1; return nextId; },
+      async loadTemplate() {},
+      transform() {},
+      setMaterials(id, materials) { capturedMaterials = materials; return true; },
+      items() { return [{}, {}, {}]; },
+    },
+  };
+  const setup = await eval(expr);
+  delete globalThis.window;
+  check("pawn-compile setup: scene uji 3 objek terbentuk", setup.items.length === 3);
+  check("pawn-compile setup: teks material persis (quote/persen/backslash/newline)",
+    capturedMaterials?.[3]?.text === PAWN_COMPILE_MATERIAL_TEXT &&
+    PAWN_COMPILE_MATERIAL_TEXT.includes("\n") &&
+    PAWN_COMPILE_MATERIAL_TEXT.includes("\\"),
+    JSON.stringify(capturedMaterials?.[3]?.text));
+  check("pawn-compile setup: slot tekstur memakai modelId flag",
+    capturedMaterials?.[0]?.modelId === 325 && capturedMaterials.length === 4);
 }
 
 console.log(`runtime tests: ${passed} passed, ${failures.length} failed`);

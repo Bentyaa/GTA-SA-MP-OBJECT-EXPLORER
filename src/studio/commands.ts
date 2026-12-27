@@ -2,6 +2,7 @@
 // with a minimal delta; visuals and UI are re-synced by the history listener.
 
 import type { Command } from "./history";
+import { cloneMaterials, type MaterialSlot } from "./material";
 import { applyTransform, type SceneDoc, type SceneItem, type TransformValues } from "./model";
 
 export interface IndexedItem {
@@ -11,7 +12,8 @@ export interface IndexedItem {
 
 function cloneForInsert(item: SceneItem): SceneItem {
   // Commands own their copy so redo re-inserts the exact same state.
-  return { ...item };
+  // Materials are deep-copied for the same reason (P7-2).
+  return { ...item, materials: cloneMaterials(item.materials) };
 }
 
 export class AddItemsCommand implements Command {
@@ -213,5 +215,68 @@ export class VisibilityCommand implements Command {
       const item = this.doc.get(c.id);
       if (item) item.visible = c.before;
     }
+  }
+}
+
+export interface MaterialChange {
+  id: string;
+  before: MaterialSlot[];
+  after: MaterialSlot[];
+}
+
+/**
+ * Material slot edit for one or more objects (P7-2). Multi-select bulk
+ * apply is one command with one change per object, so a single undo
+ * restores every object's previous slots. P7-4 viewport preview makes
+ * this a visual change: the history listener partial-syncs affected
+ * ids, which re-applies (or removes) the preview overrides.
+ */
+export class MaterialCommand implements Command {
+  label: string;
+  mergeKey?: string;
+  affectedIds: readonly string[];
+
+  constructor(
+    private doc: SceneDoc,
+    public changes: MaterialChange[],
+    label: string,
+    mergeKey?: string,
+  ) {
+    this.label = label;
+    this.mergeKey = mergeKey;
+    this.changes = changes.map((c) => ({
+      id: c.id,
+      before: cloneMaterials(c.before),
+      after: cloneMaterials(c.after),
+    }));
+    this.affectedIds = this.changes.map((c) => c.id);
+  }
+
+  execute(): void {
+    for (const c of this.changes) {
+      const item = this.doc.get(c.id);
+      if (item) item.materials = cloneMaterials(c.after);
+    }
+  }
+
+  undo(): void {
+    for (const c of this.changes) {
+      const item = this.doc.get(c.id);
+      if (item) item.materials = cloneMaterials(c.before);
+    }
+  }
+
+  absorb(next: Command): boolean {
+    if (!(next instanceof MaterialCommand)) return false;
+    if (next.changes.length !== this.changes.length) return false;
+    const byId = new Map(next.changes.map((c) => [c.id, c]));
+    for (const c of this.changes) {
+      if (!byId.has(c.id)) return false;
+    }
+    for (const c of this.changes) {
+      const n = byId.get(c.id);
+      if (n) c.after = cloneMaterials(n.after);
+    }
+    return true;
   }
 }

@@ -36,6 +36,8 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PrereqError, REPO_ROOT, VALIDATION_DIR, parseFlags, runMain, writeJson } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
+import { classifyCollEntry, knownCorruptProblems } from "./lib-known-corrupt.mjs";
 
 const USAGE = `validate-coll-col4.mjs — validasi korpus COLL v1 + pencarian COL4 (P6-7)
 
@@ -83,6 +85,8 @@ const MAX_SPHERES = 50_000;
 const MAX_BOXES = 50_000;
 const MAX_VERTICES = 200_000;
 const MAX_FACES = 400_000;
+// Batas tunggal P7-1d: 64 MiB, sama persis dengan parser Rust
+// (col::MAX_ENTRY_BYTES), indeks COL, dan pembaca payload entry.
 const MAX_COL_ENTRY_BYTES = 64 * 1024 * 1024;
 const BBOX_SLACK = 0.05;
 
@@ -292,37 +296,6 @@ function findResync(buf, failedOffset, minOffset) {
   return null;
 }
 
-/**
- * Entry korup asli peds.col yang terdokumentasi (COLL_COL4_RESEARCH.md
- * §6): pola masalahnya harus cocok, bukan sekadar namanya, supaya
- * kegagalan parser baru tidak tertutup klasifikasi ini.
- */
-const KNOWN_CORRUPT_PEDS = [
-  { name: "cop", pattern: /array box COLL/, note: "box count 133 korup (0x85) + indeks face korup di file asli" },
-  { name: "playert", pattern: /mereferensikan vertex/, note: "indeks face korup di file asli" },
-  { name: "mwat", pattern: /mereferensikan vertex/, note: "indeks face + material korup di file asli" },
-  // Entry missing-byte: nama terbaca bergeser dan bisa berimbuhan byte
-  // sampah sesudah prefix terdokumentasi (korpus Bent 27 Des 2026:
-  // 'fatmale02\x02xÿÿÿÿ\x80\x070' bounding non-finite), jadi cocokkan
-  // prefix nama + sumber peds.col + pola masalah bounding. Entry sehat
-  // tidak pernah kena: tilingOk dikembalikan "ok" sebelum klasifikasi ini.
-  { name: "male01", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
-  { name: "fatmale02", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
-  { name: "b_wom1", namePrefix: true, pattern: /bounding COLL non-finite|section unknown COLL|tiling|melewati akhir entry/, note: "header kehilangan satu byte di file asli" },
-];
-
-function classifyCollEntry(row) {
-  if (row.tilingOk) return { classification: "ok", classificationNote: "" };
-  const known = KNOWN_CORRUPT_PEDS.find(
-    (k) =>
-      (k.namePrefix ? row.name.startsWith(k.name) : row.name === k.name) &&
-      row.source.toLowerCase().endsWith("peds.col") &&
-      row.problems.some((msg) => k.pattern.test(msg)),
-  );
-  if (known) return { classification: "known-corrupt", classificationNote: known.note };
-  return { classification: "malformed", classificationNote: "" };
-}
-
 /** Walk buffer .col (urutan entry tanpa padding; nol di ekor = padding). */
 function walkColBuffer(buf, sourceLabel) {
   const entries = [];
@@ -499,6 +472,7 @@ function buildMarkdown(report) {
         ["Entry COLL (di dalam IMG)", s.collEntriesInImg],
         ["COLL tiling exact", `${s.collTilingOk} / ${s.collEntriesTotal}`],
         ["COLL known-corrupt (korup asli peds.col, terdokumentasi)", s.collKnownCorrupt],
+        ["Masalah identitas peds.col/known-corrupt (diharapkan 0)", s.knownCorruptIdentityProblems ?? "?"],
         ["COLL malformed di luar pola korup terdokumentasi", s.collMalformed],
         ["Resync walk (desync entry korup)", s.resyncEvents],
         ["Total sphere / box / vertex / face (COLL)", `${s.totalSpheres} / ${s.totalBoxes} / ${s.totalVertices} / ${s.totalFaces}`],
@@ -599,6 +573,7 @@ function buildMarkdown(report) {
 }
 
 await runMain("validate-coll-col4", async () => {
+  assertNoForbiddenPath("--gta-dir", flags["gta-dir"]);
   const gtaDir = flags["gta-dir"];
   if (!existsSync(gtaDir) || !statSync(gtaDir).isDirectory()) {
     throw new PrereqError(`--gta-dir tidak ditemukan / bukan direktori: ${gtaDir}`);
@@ -643,6 +618,11 @@ await runMain("validate-coll-col4", async () => {
   const col4Total =
     legacyCol4.length + archives.reduce((sum, a) => sum + (a.byMagic.COL4 ?? 0), 0);
 
+  // P7-6 (audit 11): assert the proven peds.col identity and the exact
+  // known-corrupt population; an extra same-pattern copy/entry fails
+  // here (or as malformed above) instead of passing silently.
+  const identityProblems = knownCorruptProblems({ fileReports, collEntries });
+  problems.push(...identityProblems);
   for (const entry of collEntries) {
     // Known-corrupt entries are reported in their own section; only
     // malformed entries outside the documented corruption patterns fail
@@ -674,6 +654,7 @@ await runMain("validate-coll-col4", async () => {
       collEntriesTotal: collEntries.length,
       collTilingOk: collEntries.filter((e) => e.tilingOk).length,
       collKnownCorrupt: collEntries.filter((e) => e.classification === "known-corrupt").length,
+      knownCorruptIdentityProblems: identityProblems.length,
       collMalformed: collEntries.filter((e) => e.classification === "malformed").length,
       resyncEvents: resyncEvents.length,
       totalSpheres: sum("spheres"),

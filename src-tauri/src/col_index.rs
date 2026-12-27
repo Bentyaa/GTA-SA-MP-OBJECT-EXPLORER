@@ -3,8 +3,8 @@
 //! Real GTA collision lives in grouped COL archives (`objs.col`,
 //! `barriers.col`, …), so the Phase 2 relation key `<model>.col` almost
 //! never matched an IMG entry and the COL link count stayed 0. This module
-//! persists a header index of every COL model (`col_models`, migration
-//! 0008) and resolves the `model_assets` COL relation from it by model name
+//! persists a body-validated index of every COL model (`col_models`,
+//! migration 0008; entry status migration 0010) and resolves the `model_assets` COL relation from it by model name
 //! and/or header Model ID, with the resolution tier and provenance recorded
 //! on the relation row itself.
 //!
@@ -22,12 +22,31 @@
 //!   entry name, offset); every candidate stays named in provenance.
 //! * only the ID matches (name not found) → `id`, resolved (COL name may
 //!   differ; recorded).
-//! * the chosen name/ID match is COL4 → `unsupported:name|id|name+id` (COLL
-//!   v1 is `header-indexed` since P6-7 and resolves like COL2/COL3),
+//! * the chosen name/ID match is COL4 → `unsupported:name|id|name+id`,
 //!   not counted resolved (the entry exists, the body is not decoded).
 //!   An unsupported name match is never bypassed for a supported ID match:
 //!   name-first means the name match is the model.
 //! * no match → `not-in-index`, not resolved.
+//!
+//! Phase 7 P7-1a body states: indexing validates every model body, so an
+//! index row is body-valid (`ok`), header-only (`unsupported: COL4`, or a
+//! legacy pre-P7-1a `header-indexed` row not yet rescanned/backfilled),
+//! or malformed (`malformed: …`, including the 6 documented known-corrupt
+//! COLL entries and corrupt COL2/COL3 headers). **Resolved counts
+//! body-valid only**; a header-only match resolves as
+//! `header-only:<tier>` and a malformed match as `malformed:<tier>`, both
+//! unresolved with the reason in provenance — reported separately, never
+//! hidden and never bypassed for an ID match (name-first). Among
+//! same-name candidates a body-valid duplicate wins over header-only,
+//! which wins over malformed; losers stay named in provenance. An exact
+//! sibling `<model>.col` with no index rows is classified from its
+//! recorded entry status (migration 0010): empty/corrupt/over-limit →
+//! `malformed:sibling-entry`, never indexed/unreadable →
+//! `header-only:sibling-entry`; neither counts resolved (the Phase 6
+//! `sibling-entry` resolved claim is retired). Link counts are reported
+//! as the pair (body-valid, header-only) plus malformed, against the
+//! Phase 6 baseline of 10,662 header-counted links on Bent's install, so
+//! the change is explained instead of looking like a silent regression.
 //! * several identical matches in different archives: the P6-3 archive
 //!   precedence (gta.dat discovery order, then stable path/entry/offset)
 //!   picks the recorded winner; duplicates stay named in provenance.
@@ -50,10 +69,18 @@ use serde::Serialize;
 use crate::assets::col;
 use crate::error::AppResult;
 
-/// Largest COL entry payload the indexer will read into memory. Grouped COL
-/// archives in a real install are a few MB; anything past this is reported
-/// as not indexed instead of being read unbounded.
-pub const MAX_COL_ENTRY_BYTES: i64 = 64 * 1024 * 1024;
+/// Largest COL entry payload the indexer will read into memory: the
+/// single unified COL limit (P7-1d), identical to the parser's per-model
+/// limit and the validation scripts'. Grouped COL archives in a real
+/// install are a few MB; anything past this is recorded malformed
+/// (over-limit) instead of being read unbounded or indexed as resolved.
+pub const MAX_COL_ENTRY_BYTES: i64 = col::MAX_ENTRY_BYTES as i64;
+
+/// Phase 6 COL link baseline on Bent's install (RESOLVER_REPORT.md):
+/// 10,662 definitions counted resolved when only headers were indexed.
+/// P7-1a reports the (body-valid, header-only) pair against this number;
+/// it is a comparison baseline for that install, not a universal target.
+pub const PHASE6_BASELINE_COL_LINK: i64 = 10_662;
 
 const SAMPLE_CAP: usize = 100;
 const CLASSIFY_CAP: usize = 2000;
@@ -81,6 +108,15 @@ pub struct ColCandidate {
 }
 
 impl ColCandidate {
+    pub fn state(&self) -> col::ColBodyState {
+        col::classify_body_status(&self.body_status)
+    }
+    pub fn is_body_valid(&self) -> bool {
+        self.state() == col::ColBodyState::BodyValid
+    }
+    pub fn is_malformed(&self) -> bool {
+        self.state() == col::ColBodyState::Malformed
+    }
     pub fn is_unsupported(&self) -> bool {
         self.body_status.starts_with("unsupported")
     }
@@ -99,19 +135,37 @@ impl ColCandidate {
     }
 }
 
+/// Exact `<model>.col` entry with no index rows, classified honestly
+/// (P7-1a): `Malformed` when the recorded entry status proves it
+/// empty/corrupt/over-limit, `HeaderOnly` when it was never indexed or
+/// could not be read. Never body-valid — a valid sibling has index rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SiblingEntry {
+    pub entry_id: i64,
+    pub entry_name: String,
+    pub archive_label: String,
+    pub state: col::ColBodyState,
+    pub detail: String,
+}
+
 /// Outcome of resolving one IDE definition against the COL index.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColResolution {
-    /// `name+id` | `name` | `id` | `unsupported:<tier>` | `not-in-index`
-    /// (P6-2 `conflict` rows only survive until the next relink/re-import).
+    /// `name+id` | `name` | `id` (body-valid, resolved) |
+    /// `header-only:<tier>` | `malformed:<tier>` | `unsupported:<tier>` |
+    /// `header-only:sibling-entry` | `malformed:sibling-entry` |
+    /// `not-in-index` (P6-2 `conflict` rows only survive until the next
+    /// relink/re-import).
     pub status: String,
+    /// True only for a body-valid match (P7-1a).
     pub resolved: bool,
+    /// Body state of the chosen match/sibling; `None` when nothing matched.
+    pub body_state: Option<col::ColBodyState>,
     pub chosen: Option<ColCandidate>,
-    /// Exact `<model>.col` entry that exists but has no index rows
-    /// (unreadable/zero payload): legacy Phase 5 link, labelled
-    /// `sibling-entry`, kept only when the index has no match at all.
-    /// (img_entry_id, entry name, archive label)
-    pub sibling_entry: Option<(i64, String, String)>,
+    /// Exact `<model>.col` entry that exists but has no index rows,
+    /// classified header-only or malformed from its entry status and
+    /// kept only when the index has no match at all. Never resolved.
+    pub sibling_entry: Option<SiblingEntry>,
     pub name_matches: Vec<ColCandidate>,
     pub id_matches: Vec<ColCandidate>,
     /// Human-readable audit trail stored on the relation / shown in UI.
@@ -137,17 +191,32 @@ impl ColResolution {
     pub fn is_unsupported(&self) -> bool {
         self.status.starts_with("unsupported")
     }
+    pub fn is_header_only(&self) -> bool {
+        self.body_state == Some(col::ColBodyState::HeaderOnly)
+    }
+    pub fn is_malformed(&self) -> bool {
+        self.body_state == Some(col::ColBodyState::Malformed)
+    }
 }
 
 // ------------------------------------------------------------- resolution
 
+fn state_rank(state: col::ColBodyState) -> u8 {
+    match state {
+        col::ColBodyState::BodyValid => 0,
+        col::ColBodyState::HeaderOnly => 1,
+        col::ColBodyState::Malformed => 2,
+    }
+}
+
 fn sort_candidates(rows: &mut [ColCandidate]) {
-    // P6-3 precedence, recorded as such: supported body first, then
-    // gta.dat archive discovery order, then the stable tiebreak archive
-    // path / entry name / offset. Duplicates stay named in provenance.
+    // P6-3 precedence, recorded as such, with the P7-1a body state first:
+    // body-valid, then header-only, then malformed; then gta.dat archive
+    // discovery order, then the stable tiebreak archive path / entry
+    // name / offset. Duplicates stay named in provenance.
     rows.sort_by(|a, b| {
-        a.is_unsupported()
-            .cmp(&b.is_unsupported())
+        state_rank(a.state())
+            .cmp(&state_rank(b.state()))
             .then_with(|| a.archive_order.cmp(&b.archive_order))
             .then_with(|| a.archive_path.to_ascii_lowercase().cmp(&b.archive_path.to_ascii_lowercase()))
             .then_with(|| a.col_entry_name_lower().cmp(&b.col_entry_name_lower()))
@@ -185,6 +254,7 @@ pub fn resolve_candidates(
         return ColResolution {
             status: "not-in-index".to_string(),
             resolved: false,
+            body_state: None,
             chosen: None,
             sibling_entry: None,
             name_matches,
@@ -237,7 +307,7 @@ pub fn resolve_candidates(
     let mut notes = String::new();
     if pool.len() > 1 {
         notes.push_str(&format!(
-            "; {} kandidat {} di arsip/entry berbeda ({}), pemenang menurut precedence P6-3              (body didukung, urutan discovery arsip gta.dat, lalu path/entry/offset stabil);              kandidat lain tetap tercatat, tidak dihapus",
+            "; {} kandidat {} di arsip/entry berbeda ({}), pemenang menurut precedence P6-3              (body-valid > header-saja > malformed, urutan discovery arsip gta.dat, lalu path/entry/offset stabil);              kandidat lain tetap tercatat, tidak dihapus",
             pool.len(),
             if by_name { "senama" } else { "ber-header sama" },
             describe_list(&pool)
@@ -267,29 +337,53 @@ pub fn resolve_candidates(
         ));
     }
 
-    if chosen.is_unsupported() {
-        return ColResolution {
-            status: format!("unsupported:{tier}"),
-            resolved: false,
-            provenance: format!(
+    // P7-1a: only a body-valid chosen model resolves. Header-only and
+    // malformed matches keep their chosen candidate and provenance, are
+    // reported under their own status, and are never bypassed for an ID
+    // match (name-first) or hidden inside the resolved count.
+    let state = chosen.state();
+    let (status, resolved, provenance) = match state {
+        col::ColBodyState::BodyValid => (
+            tier.to_string(),
+            true,
+            format!(
+                "cocok {tier} ke {} (body valid){notes}",
+                chosen.describe()
+            ),
+        ),
+        col::ColBodyState::HeaderOnly if chosen.is_unsupported() => (
+            format!("unsupported:{tier}"),
+            false,
+            format!(
                 "cocok {tier} ke {} tetapi body {} — entry ada, body tidak ter-decode,                  tidak dihitung resolved{notes}",
                 chosen.describe(),
                 chosen.body_status
             ),
-            chosen: Some(chosen),
-            sibling_entry: None,
-            name_matches,
-            id_matches,
-            header_mismatch,
-            id_points_elsewhere,
-            name_multiple_distinct,
-        };
-    }
-
+        ),
+        col::ColBodyState::HeaderOnly => (
+            format!("header-only:{tier}"),
+            false,
+            format!(
+                "cocok {tier} ke {} tetapi hanya header yang terindeks (status '{}');                  body belum divalidasi — jalankan backfill indeks COL / scan ulang arsip;                  tidak dihitung resolved{notes}",
+                chosen.describe(),
+                chosen.body_status
+            ),
+        ),
+        col::ColBodyState::Malformed => (
+            format!("malformed:{tier}"),
+            false,
+            format!(
+                "cocok {tier} ke {} tetapi body {} — model korup, tidak dihitung resolved                  dan tidak diganti tebakan{notes}",
+                chosen.describe(),
+                chosen.body_status
+            ),
+        ),
+    };
     ColResolution {
-        status: tier.to_string(),
-        resolved: true,
-        provenance: format!("cocok {tier} ke {}{notes}", chosen.describe()),
+        status,
+        resolved,
+        body_state: Some(state),
+        provenance,
         chosen: Some(chosen),
         sibling_entry: None,
         name_matches,
@@ -339,8 +433,10 @@ const CANDIDATE_SELECT: &str = "SELECT c.id, c.img_entry_id, c.col_entry_name, s
      JOIN asset_sources s ON s.id = c.source_id";
 
 /// Number of indexed COL models in the current (latest completed) scans.
-/// Zero means the index was never filled (old DB) and callers may fall back
-/// to the legacy archive scan.
+/// Zero alone does not prove the index was never attempted: every COL
+/// entry may be malformed (zero model rows, entry status recorded).
+/// Callers deciding on the legacy fallback must also check
+/// [`index_attempted`].
 pub fn index_size(conn: &Connection) -> AppResult<i64> {
     let sql = format!(
         "SELECT COUNT(*) FROM col_models c \
@@ -348,6 +444,66 @@ pub fn index_size(conn: &Connection) -> AppResult<i64> {
          JOIN scan_runs r ON r.id = e.scan_id WHERE {LATEST_COMPLETED}"
     );
     Ok(conn.query_row(&sql, [], |r| r.get(0))?)
+}
+
+/// True when any COL entry of the latest completed scans has a recorded
+/// indexing attempt (migration 0010), even if it produced zero models.
+/// The legacy header-scan fallback only runs when this is false and the
+/// index is empty (a pre-P6-2 database that was never backfilled), so a
+/// malformed-only archive cannot resurrect a legacy resolved claim.
+pub fn index_attempted(conn: &Connection) -> AppResult<bool> {
+    let sql = format!(
+        "SELECT COUNT(*) FROM col_entry_status st \
+         JOIN img_entries e ON e.id = st.img_entry_id \
+         JOIN scan_runs r ON r.id = e.scan_id WHERE {LATEST_COMPLETED}"
+    );
+    let count: i64 = conn.query_row(&sql, [], |r| r.get(0))?;
+    Ok(count > 0)
+}
+
+/// Classifies an exact sibling entry with no index rows from its size and
+/// recorded entry status (P7-1a). Empty/over-limit/recorded-malformed is
+/// malformed; never-indexed or unreadable is header-only (body unknown).
+fn classify_sibling(
+    size_bytes: i64,
+    entry_status: Option<&str>,
+    entry_detail: &str,
+) -> (col::ColBodyState, String) {
+    match entry_status {
+        Some("malformed") => (
+            col::ColBodyState::Malformed,
+            if entry_detail.is_empty() {
+                "entry sibling tercatat malformed saat pengindeksan".to_string()
+            } else {
+                entry_detail.to_string()
+            },
+        ),
+        Some("unreadable") => (
+            col::ColBodyState::HeaderOnly,
+            format!("payload sibling tidak terbaca saat pengindeksan: {entry_detail}"),
+        ),
+        Some(other) => (
+            col::ColBodyState::HeaderOnly,
+            format!(
+                "entry sibling berstatus '{other}' tetapi tidak ada baris model di indeks; body tidak terbukti valid"
+            ),
+        ),
+        None if size_bytes <= 0 => (
+            col::ColBodyState::Malformed,
+            "entry sibling kosong (0 byte)".to_string(),
+        ),
+        None if size_bytes > MAX_COL_ENTRY_BYTES => (
+            col::ColBodyState::Malformed,
+            format!(
+                "entry sibling {size_bytes} byte melebihi batas COL {MAX_COL_ENTRY_BYTES} byte"
+            ),
+        ),
+        None => (
+            col::ColBodyState::HeaderOnly,
+            "entry sibling belum pernah diindeks/divalidasi body-nya (jalankan backfill indeks COL)"
+                .to_string(),
+        ),
+    }
 }
 
 /// Resolves one model against the persisted index (two indexed lookups, no
@@ -400,8 +556,9 @@ pub fn resolve_for_model_with_context(
 pub struct ColIndexLookup {
     by_name: HashMap<String, Vec<ColCandidate>>,
     by_id: HashMap<i64, Vec<ColCandidate>>,
-    /// Exact COL entries with no index rows, by entry name_lower.
-    unindexed_entries: HashMap<String, (i64, String, String)>,
+    /// Exact COL entries with no index rows, classified header-only or
+    /// malformed from their entry status, by entry name_lower.
+    unindexed_entries: HashMap<String, SiblingEntry>,
     pub total: i64,
 }
 
@@ -432,13 +589,15 @@ impl ColIndexLookup {
                 by_id.entry(cand.header_model_id).or_default().push(cand);
             }
         }
-        let mut unindexed_entries: HashMap<String, (i64, String, String)> = HashMap::new();
+        let mut unindexed_entries: HashMap<String, SiblingEntry> = HashMap::new();
         {
             let sql = format!(
-                "SELECT e.name_lower, e.id, e.name, s.label, s.path, e.index_no
+                "SELECT e.name_lower, e.id, e.name, s.label, s.path, e.index_no,
+                        e.size_bytes, st.status, st.detail
                  FROM img_entries e
                  JOIN scan_runs r ON r.id = e.scan_id
                  JOIN asset_sources s ON s.id = e.source_id
+                 LEFT JOIN col_entry_status st ON st.img_entry_id = e.id
                  WHERE e.extension = 'col' AND e.bounds_ok = 1 AND {LATEST_COMPLETED}
                    AND NOT EXISTS (SELECT 1 FROM col_models c WHERE c.img_entry_id = e.id)"
             );
@@ -451,27 +610,50 @@ impl ColIndexLookup {
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
                     r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, Option<String>>(7)?,
+                    r.get::<_, Option<String>>(8)?,
                 ))
             })?;
-            // P6-3 entry precedence (discovery order, then stable
-            // path/index), not "newest scan wins".
-            let mut pending: Vec<(String, i64, String, String, String, i64)> = Vec::new();
+            // Best honest state first (header-only before malformed: an
+            // unvalidated sibling might still be valid, a malformed one
+            // is proven not), then P6-3 entry precedence (discovery
+            // order, then stable path/index), not "newest scan wins".
+            let mut pending: Vec<(String, String, i64, SiblingEntry)> = Vec::new();
             for row in rows {
-                pending.push(row?);
+                let (lower, id, name, label, path, index, size, status, detail) = row?;
+                let (state, detail) =
+                    classify_sibling(size, status.as_deref(), detail.as_deref().unwrap_or(""));
+                pending.push((
+                    lower,
+                    path,
+                    index,
+                    SiblingEntry {
+                        entry_id: id,
+                        entry_name: name,
+                        archive_label: label,
+                        state,
+                        detail,
+                    },
+                ));
             }
             pending.sort_by(|a, b| {
-                ctx.archive_order(&a.4)
-                    .unwrap_or(crate::resolver::ORDER_UNKNOWN)
-                    .cmp(
-                        &ctx.archive_order(&b.4)
-                            .unwrap_or(crate::resolver::ORDER_UNKNOWN),
-                    )
-                    .then_with(|| a.4.to_ascii_lowercase().cmp(&b.4.to_ascii_lowercase()))
-                    .then_with(|| a.5.cmp(&b.5))
-                    .then_with(|| a.1.cmp(&b.1))
+                state_rank(a.3.state)
+                    .cmp(&state_rank(b.3.state))
+                    .then_with(|| {
+                        ctx.archive_order(&a.1)
+                            .unwrap_or(crate::resolver::ORDER_UNKNOWN)
+                            .cmp(
+                                &ctx.archive_order(&b.1)
+                                    .unwrap_or(crate::resolver::ORDER_UNKNOWN),
+                            )
+                    })
+                    .then_with(|| a.1.to_ascii_lowercase().cmp(&b.1.to_ascii_lowercase()))
+                    .then_with(|| a.2.cmp(&b.2))
+                    .then_with(|| a.3.entry_id.cmp(&b.3.entry_id))
             });
-            for (lower, id, name, label, _path, _index) in pending {
-                unindexed_entries.entry(lower).or_insert((id, name, label));
+            for (lower, _path, _index, sibling) in pending {
+                unindexed_entries.entry(lower).or_insert(sibling);
             }
         }
         Ok(Self {
@@ -496,13 +678,21 @@ impl ColIndexLookup {
         let mut res = resolve_candidates(model_name, model_id, name_matches, id_matches);
         if res.status == "not-in-index" {
             let key = format!("{}.col", model_name.trim().to_ascii_lowercase());
-            if let Some((entry_id, entry_name, label)) = self.unindexed_entries.get(&key) {
-                res.status = "sibling-entry".to_string();
-                res.resolved = true;
+            if let Some(sibling) = self.unindexed_entries.get(&key) {
+                // P7-1a: a sibling without index rows is never resolved.
+                // Empty/corrupt is malformed; unvalidated is header-only.
+                let state_label = match sibling.state {
+                    col::ColBodyState::Malformed => "malformed",
+                    _ => "header-only",
+                };
+                res.status = format!("{state_label}:sibling-entry");
+                res.resolved = false;
+                res.body_state = Some(sibling.state);
                 res.provenance = format!(
-                    "model tidak ada di indeks COL, tetapi entry sibling persis {entry_name}                      ada di {label} dan belum terindeks (payload tidak terbaca header-nya);                      link legacy Phase 5 dipertahankan dan dicatat terpisah"
+                    "model tidak ada di indeks COL; entry sibling persis {} ada di {}                      tetapi {} — tidak dihitung resolved",
+                    sibling.entry_name, sibling.archive_label, sibling.detail
                 );
-                res.sibling_entry = Some((*entry_id, entry_name.clone(), label.clone()));
+                res.sibling_entry = Some(sibling.clone());
             }
         }
         res
@@ -517,7 +707,7 @@ fn read_payload(path: &Path, offset: i64, size: i64) -> Result<Vec<u8>, String> 
     }
     if size > MAX_COL_ENTRY_BYTES {
         return Err(format!(
-            "entry COL {size} byte melebihi batas indeks {MAX_COL_ENTRY_BYTES} byte; tidak diindeks"
+            "entry COL {size} byte melebihi batas COL {MAX_COL_ENTRY_BYTES} byte; tidak dibaca"
         ));
     }
     let mut file = std::fs::File::open(path).map_err(|e| format!("buka {}: {e}", path.display()))?;
@@ -535,8 +725,69 @@ fn read_payload(path: &Path, offset: i64, size: i64) -> Result<Vec<u8>, String> 
     Ok(buf)
 }
 
-/// Replaces the index rows of one COL entry. Caller owns the transaction
-/// (or autocommit) on `conn`.
+/// Outcome of indexing one COL entry: model counts by validated body
+/// state plus the recorded entry status (migration 0010).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColEntryIndexOutcome {
+    pub models_indexed: i64,
+    pub body_valid_models: i64,
+    pub header_only_models: i64,
+    pub malformed_models: i64,
+    pub unsupported_models: i64,
+    pub by_magic: BTreeMap<String, i64>,
+    /// `ok` | `partial` | `malformed` | `unreadable`.
+    pub entry_status: String,
+    pub warnings: Vec<String>,
+}
+
+fn record_entry_status(
+    conn: &Connection,
+    img_entry_id: i64,
+    source_id: i64,
+    scan_id: i64,
+    col_entry_name: &str,
+    outcome: &ColEntryIndexOutcome,
+    detail: &str,
+) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO col_entry_status
+         (img_entry_id, source_id, scan_id, col_entry_name, status, detail,
+          models_indexed, body_valid_models, header_only_models, malformed_models)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(img_entry_id) DO UPDATE SET
+             source_id = excluded.source_id,
+             scan_id = excluded.scan_id,
+             col_entry_name = excluded.col_entry_name,
+             status = excluded.status,
+             detail = excluded.detail,
+             models_indexed = excluded.models_indexed,
+             body_valid_models = excluded.body_valid_models,
+             header_only_models = excluded.header_only_models,
+             malformed_models = excluded.malformed_models,
+             indexed_at = datetime('now')",
+        params![
+            img_entry_id,
+            source_id,
+            scan_id,
+            col_entry_name,
+            outcome.entry_status,
+            detail,
+            outcome.models_indexed,
+            outcome.body_valid_models,
+            outcome.header_only_models,
+            outcome.malformed_models,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Replaces the index rows of one COL entry and records its entry status,
+/// validating every model body (P7-1a): rows are body-valid (`ok`),
+/// header-only (`unsupported: COL4`) or malformed, never merely
+/// header-indexed. An entry with zero usable models (empty, zero
+/// padding, unknown magic) still gets a `malformed` status row with the
+/// reason, so sibling classification never has to guess. Caller owns the
+/// transaction (or autocommit) on `conn`.
 pub fn index_col_entry(
     conn: &Connection,
     img_entry_id: i64,
@@ -544,42 +795,94 @@ pub fn index_col_entry(
     scan_id: i64,
     col_entry_name: &str,
     payload: &[u8],
-) -> AppResult<i64> {
+) -> AppResult<ColEntryIndexOutcome> {
     conn.execute(
         "DELETE FROM col_models WHERE img_entry_id = ?1",
         params![img_entry_id],
     )?;
-    let headers = col::header_index(payload);
-    let mut stmt = conn.prepare(
-        "INSERT INTO col_models
-         (img_entry_id, source_id, scan_id, col_entry_name, col_entry_name_lower,
-          model_name, model_name_lower, header_model_id, magic, body_status,
-          offset_in_entry, size_bytes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-    )?;
-    for h in &headers {
-        stmt.execute(params![
-            img_entry_id,
-            source_id,
-            scan_id,
-            col_entry_name,
-            col_entry_name.to_ascii_lowercase(),
-            h.name,
-            h.name.trim().to_ascii_lowercase(),
-            h.model_id as i64,
-            h.magic,
-            h.body_status,
-            h.offset_bytes as i64,
-            h.size_bytes as i64,
-        ])?;
+    let report = col::header_index_detailed(payload);
+    let mut outcome = ColEntryIndexOutcome {
+        models_indexed: report.rows.len() as i64,
+        body_valid_models: 0,
+        header_only_models: 0,
+        malformed_models: 0,
+        unsupported_models: 0,
+        by_magic: BTreeMap::new(),
+        entry_status: String::new(),
+        warnings: report.warnings.clone(),
+    };
+    {
+        let mut stmt = conn.prepare(
+            "INSERT INTO col_models
+             (img_entry_id, source_id, scan_id, col_entry_name, col_entry_name_lower,
+              model_name, model_name_lower, header_model_id, magic, body_status,
+              offset_in_entry, size_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        )?;
+        for h in &report.rows {
+            match h.state() {
+                col::ColBodyState::BodyValid => outcome.body_valid_models += 1,
+                col::ColBodyState::HeaderOnly => outcome.header_only_models += 1,
+                col::ColBodyState::Malformed => outcome.malformed_models += 1,
+            }
+            if h.is_unsupported() {
+                outcome.unsupported_models += 1;
+            }
+            *outcome.by_magic.entry(h.magic.clone()).or_insert(0) += 1;
+            stmt.execute(params![
+                img_entry_id,
+                source_id,
+                scan_id,
+                col_entry_name,
+                col_entry_name.to_ascii_lowercase(),
+                h.name,
+                h.name.trim().to_ascii_lowercase(),
+                h.model_id as i64,
+                h.magic,
+                h.body_status,
+                h.offset_bytes as i64,
+                h.size_bytes as i64,
+            ])?;
+        }
     }
-    Ok(headers.len() as i64)
+    outcome.entry_status = if report.rows.is_empty() {
+        "malformed".to_string()
+    } else if outcome.malformed_models > 0
+        || outcome.header_only_models > 0
+        || !report.warnings.is_empty()
+    {
+        "partial".to_string()
+    } else {
+        "ok".to_string()
+    };
+    let mut detail_parts: Vec<String> = report.warnings.clone();
+    if outcome.entry_status != "ok" {
+        detail_parts.push(format!(
+            "{} model terindeks: {} body-valid, {} header-saja, {} malformed",
+            outcome.models_indexed,
+            outcome.body_valid_models,
+            outcome.header_only_models,
+            outcome.malformed_models
+        ));
+    }
+    record_entry_status(
+        conn,
+        img_entry_id,
+        source_id,
+        scan_id,
+        col_entry_name,
+        &outcome,
+        &detail_parts.join("; "),
+    )?;
+    Ok(outcome)
 }
 
-/// Indexes every bounds-ok COL entry of one IMG scan from the archive file.
-/// Returns (models indexed, warnings). A payload that cannot be read is a
-/// warning, never a scan failure: the directory scan already succeeded and
-/// the missing index rows stay visible in the report/backfill.
+/// Indexes every bounds-ok COL entry of one IMG scan from the archive file,
+/// one entry payload at a time. Returns (models indexed, warnings). A
+/// payload that cannot be read is a warning plus a recorded entry status
+/// (`malformed` when over the unified limit, else `unreadable`), never a
+/// scan failure: the directory scan already succeeded and the state stays
+/// visible in the report/backfill instead of posing as a resolved link.
 pub fn index_scan_col_entries(
     conn: &Connection,
     archive_path: &Path,
@@ -602,9 +905,31 @@ pub fn index_scan_col_entries(
     for (entry_id, name, offset, size) in entries {
         match read_payload(archive_path, offset, size) {
             Ok(payload) => {
-                models += index_col_entry(conn, entry_id, source_id, scan_id, &name, &payload)?;
+                let outcome =
+                    index_col_entry(conn, entry_id, source_id, scan_id, &name, &payload)?;
+                models += outcome.models_indexed;
+                for warning in &outcome.warnings {
+                    warnings.push(format!("indeks COL {name}: {warning}"));
+                }
             }
-            Err(reason) => warnings.push(format!("indeks COL {name}: {reason}")),
+            Err(reason) => {
+                let outcome = ColEntryIndexOutcome {
+                    models_indexed: 0,
+                    body_valid_models: 0,
+                    header_only_models: 0,
+                    malformed_models: 0,
+                    unsupported_models: 0,
+                    by_magic: BTreeMap::new(),
+                    entry_status: if size > MAX_COL_ENTRY_BYTES {
+                        "malformed".to_string()
+                    } else {
+                        "unreadable".to_string()
+                    },
+                    warnings: vec![reason.clone()],
+                };
+                record_entry_status(conn, entry_id, source_id, scan_id, &name, &outcome, &reason)?;
+                warnings.push(format!("indeks COL {name}: {reason}"));
+            }
         }
     }
     Ok((models, warnings))
@@ -617,17 +942,31 @@ pub struct ColBackfillSummary {
     pub col_entries_indexed: i64,
     pub col_entries_failed: i64,
     pub models_indexed: i64,
+    /// Validated body-state counts over the models (re)indexed (P7-1a).
+    pub body_valid_models: i64,
+    pub header_only_models: i64,
+    pub malformed_models: i64,
     pub unsupported_models: i64,
     pub by_magic: BTreeMap<String, i64>,
+    /// Recorded entry statuses over the entries (re)indexed.
+    pub entry_status_counts: BTreeMap<String, i64>,
+    /// The unified COL entry size limit applied (P7-1d).
+    pub col_entry_byte_limit: i64,
     pub errors: Vec<String>,
     pub duration_ms: i64,
 }
 
-/// Fills the COL index for archives that were scanned before P6-2 existed,
-/// reading each `.col` entry at the offset/size the scan recorded — no full
-/// IMG rescan and no IDE re-import needed. Idempotent: rows are replaced per
-/// entry, so running it twice yields the same index. An entry whose archive
-/// file cannot be read keeps its previous index rows and is reported failed.
+/// Fills/refreshes the COL index for archives scanned before the index (or
+/// body validation) existed, reading each `.col` entry at the offset/size
+/// the scan recorded — no full IMG rescan and no IDE re-import needed.
+/// Idempotent: rows and entry status are replaced per entry, so running
+/// it twice yields the same index. Entries are processed one payload at
+/// a time inside one transaction (P7-1d): memory holds a single entry
+/// payload (bounded by the unified 64 MiB limit), never every entry of an
+/// archive at once, while a database failure still rolls the whole
+/// backfill back instead of leaving a half-written index. An entry whose
+/// payload cannot be read keeps its previous index rows and status and is
+/// reported failed.
 pub fn backfill(conn: &mut Connection) -> AppResult<ColBackfillSummary> {
     let started = Instant::now();
     let entries: Vec<(i64, i64, i64, String, String, i64, i64)> = {
@@ -654,65 +993,56 @@ pub fn backfill(conn: &mut Connection) -> AppResult<ColBackfillSummary> {
         rows.collect::<Result<Vec<_>, _>>()?
     };
 
-    // Read payloads first (headers only are kept), then replace rows in one
-    // transaction so a failure mid-way cannot leave a half-written index.
-    struct Pending {
-        entry_id: i64,
-        source_id: i64,
-        scan_id: i64,
-        name: String,
-        payload: Vec<u8>,
-    }
-    let mut pending: Vec<Pending> = Vec::new();
-    let mut errors: Vec<String> = Vec::new();
-    for (entry_id, source_id, scan_id, name, path, offset, size) in &entries {
-        match read_payload(Path::new(path), *offset, *size) {
-            Ok(payload) => pending.push(Pending {
-                entry_id: *entry_id,
-                source_id: *source_id,
-                scan_id: *scan_id,
-                name: name.clone(),
-                payload,
-            }),
-            Err(reason) => errors.push(format!("{name} di {path}: {reason}")),
-        }
-    }
-
-    let mut models_indexed = 0i64;
-    let mut unsupported_models = 0i64;
-    let mut by_magic: BTreeMap<String, i64> = BTreeMap::new();
+    let mut summary = ColBackfillSummary {
+        col_entries_checked: entries.len() as i64,
+        col_entries_indexed: 0,
+        col_entries_failed: 0,
+        models_indexed: 0,
+        body_valid_models: 0,
+        header_only_models: 0,
+        malformed_models: 0,
+        unsupported_models: 0,
+        by_magic: BTreeMap::new(),
+        entry_status_counts: BTreeMap::new(),
+        col_entry_byte_limit: MAX_COL_ENTRY_BYTES,
+        errors: Vec::new(),
+        duration_ms: 0,
+    };
     {
         let tx = conn.transaction()?;
-        for item in &pending {
-            for h in col::header_index(&item.payload) {
-                *by_magic.entry(h.magic.clone()).or_insert(0) += 1;
-                if h.is_unsupported() {
-                    unsupported_models += 1;
+        for (entry_id, source_id, scan_id, name, path, offset, size) in &entries {
+            // One payload in memory at a time; it is dropped at the end of
+            // this iteration before the next entry is read.
+            match read_payload(Path::new(path), *offset, *size) {
+                Ok(payload) => {
+                    let outcome =
+                        index_col_entry(&tx, *entry_id, *source_id, *scan_id, name, &payload)?;
+                    summary.col_entries_indexed += 1;
+                    summary.models_indexed += outcome.models_indexed;
+                    summary.body_valid_models += outcome.body_valid_models;
+                    summary.header_only_models += outcome.header_only_models;
+                    summary.malformed_models += outcome.malformed_models;
+                    summary.unsupported_models += outcome.unsupported_models;
+                    for (magic, count) in outcome.by_magic {
+                        *summary.by_magic.entry(magic).or_insert(0) += count;
+                    }
+                    *summary
+                        .entry_status_counts
+                        .entry(outcome.entry_status)
+                        .or_insert(0) += 1;
+                }
+                Err(reason) => {
+                    summary.col_entries_failed += 1;
+                    summary.errors.push(format!("{name} di {path}: {reason}"));
                 }
             }
-            models_indexed += index_col_entry(
-                &tx,
-                item.entry_id,
-                item.source_id,
-                item.scan_id,
-                &item.name,
-                &item.payload,
-            )?;
         }
         tx.commit()?;
     }
-
-    Ok(ColBackfillSummary {
-        col_entries_checked: entries.len() as i64,
-        col_entries_indexed: pending.len() as i64,
-        col_entries_failed: errors.len() as i64,
-        models_indexed,
-        unsupported_models,
-        by_magic,
-        errors,
-        duration_ms: started.elapsed().as_millis() as i64,
-    })
+    summary.duration_ms = started.elapsed().as_millis() as i64;
+    Ok(summary)
 }
+
 
 // ---------------------------------------------------------------- relink
 
@@ -721,7 +1051,21 @@ pub fn backfill(conn: &mut Connection) -> AppResult<ColBackfillSummary> {
 pub struct ColRelinkSummary {
     pub definitions: i64,
     pub col_resolved_before: i64,
+    /// Resolved after relink = body-valid links only (P7-1a).
     pub col_resolved_after: i64,
+    /// The reported link pair (body-valid, header-only) plus malformed,
+    /// so the change from the Phase 6 header-counted baseline is
+    /// explained in the same numbers.
+    pub col_link_body_valid: i64,
+    pub col_link_header_only: i64,
+    pub col_link_malformed: i64,
+    pub phase6_baseline_col_link: i64,
+    /// body-valid minus baseline (expected negative by roughly the
+    /// header-only + malformed counts on Bent's install).
+    pub col_link_body_valid_delta_vs_baseline: i64,
+    /// (body-valid + header-only) minus baseline: links that still have a
+    /// readable header, comparable to the Phase 6 counting rule.
+    pub col_link_pair_delta_vs_baseline: i64,
     pub by_resolution: BTreeMap<String, i64>,
     /// Stored `conflict` rows after relink; name-first (P6-3) makes this
     /// 0 unless a legacy row somehow survives.
@@ -789,8 +1133,8 @@ pub fn relink(conn: &mut Connection) -> AppResult<ColRelinkSummary> {
                     c.col_entry_name.clone(),
                     Some(c.col_model_id),
                 ),
-                (None, Some((entry_id, entry_name, _label))) => {
-                    (Some(*entry_id), entry_name.clone(), None)
+                (None, Some(sibling)) => {
+                    (Some(sibling.entry_id), sibling.entry_name.clone(), None)
                 }
                 (None, None) => (
                     None,
@@ -842,10 +1186,21 @@ pub fn relink(conn: &mut Connection) -> AppResult<ColRelinkSummary> {
             .map(|(_, v)| *v)
             .sum()
     };
+    let col_link_header_only = count_status(&|k| {
+        k.starts_with("header-only") || k.starts_with("unsupported")
+    });
+    let col_link_malformed = count_status(&|k| k.starts_with("malformed"));
     Ok(ColRelinkSummary {
         definitions: definitions.len() as i64,
         col_resolved_before,
         col_resolved_after,
+        col_link_body_valid: col_resolved_after,
+        col_link_header_only,
+        col_link_malformed,
+        phase6_baseline_col_link: PHASE6_BASELINE_COL_LINK,
+        col_link_body_valid_delta_vs_baseline: col_resolved_after - PHASE6_BASELINE_COL_LINK,
+        col_link_pair_delta_vs_baseline: col_resolved_after + col_link_header_only
+            - PHASE6_BASELINE_COL_LINK,
         conflicts: count_status(&|k| k == "conflict"),
         header_mismatch,
         id_points_elsewhere,
@@ -868,6 +1223,9 @@ pub struct ColArchiveIndexReport {
     pub col_entries: i64,
     pub col_entries_indexed: i64,
     pub models_indexed: i64,
+    pub body_valid_models: i64,
+    pub header_only_models: i64,
+    pub malformed_models: i64,
     pub unsupported_models: i64,
 }
 
@@ -917,11 +1275,33 @@ pub struct ColLinkReport {
     pub col_entries_total: i64,
     pub col_entries_indexed: i64,
     pub by_magic: BTreeMap<String, i64>,
+    /// Indexed model population by validated body state (P7-1a); the
+    /// three counts sum to `index_models`.
+    pub index_body_valid_models: i64,
+    pub index_header_only_models: i64,
+    pub index_malformed_models: i64,
     pub unsupported_indexed_models: i64,
+    /// Recorded per-entry indexing statuses (ok/partial/malformed/
+    /// unreadable), including zero-model entries.
+    pub col_entry_status_counts: BTreeMap<String, i64>,
+    /// The unified COL entry size limit applied (P7-1d).
+    pub col_entry_byte_limit: i64,
     pub archives: Vec<ColArchiveIndexReport>,
     pub definitions: i64,
+    /// Stored resolved flag count. After a P7-1a relink/re-import this
+    /// is body-valid links; before that it may still carry the Phase 6
+    /// header-counted claim, which is why the live pair below exists.
     pub col_resolved: i64,
     pub col_unresolved: i64,
+    /// Live link pair re-resolved from the current index (P7-1a):
+    /// body-valid (= resolved), header-only (incl. unsupported), and
+    /// malformed, against the Phase 6 baseline of 10,662.
+    pub col_link_body_valid: i64,
+    pub col_link_header_only: i64,
+    pub col_link_malformed: i64,
+    pub phase6_baseline_col_link: i64,
+    pub col_link_body_valid_delta_vs_baseline: i64,
+    pub col_link_pair_delta_vs_baseline: i64,
     /// Stored relation resolution tiers; `legacy-empty` = frozen before
     /// P6-2 and not yet recomputed by re-import/relink.
     pub by_resolution: BTreeMap<String, i64>,
@@ -936,6 +1316,8 @@ pub struct ColLinkReport {
     pub id_points_elsewhere_total: i64,
     pub name_multiple_distinct_total: i64,
     pub unsupported_sample: Vec<ColRelationSample>,
+    pub header_only_sample: Vec<ColRelationSample>,
+    pub malformed_sample: Vec<ColRelationSample>,
     pub not_in_index_sample: Vec<ColRelationSample>,
     pub unresolved_dff: UnresolvedDffClassification,
 }
@@ -1026,6 +1408,42 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
         }
     }
 
+    let (index_body_valid_models, index_header_only_models, index_malformed_models): (i64, i64, i64) = {
+        let sql = format!(
+            "SELECT
+                    SUM(CASE WHEN c.body_status = 'ok' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN c.body_status != 'ok' AND c.body_status NOT LIKE 'malformed%' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN c.body_status LIKE 'malformed%' THEN 1 ELSE 0 END)
+             FROM col_models c
+             JOIN img_entries e ON e.id = c.img_entry_id
+             JOIN scan_runs r ON r.id = e.scan_id
+             WHERE {LATEST_COMPLETED}"
+        );
+        conn.query_row(&sql, [], |r| {
+            Ok((
+                r.get::<_, Option<i64>>(0)?.unwrap_or(0),
+                r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+            ))
+        })?
+    };
+
+    let mut col_entry_status_counts: BTreeMap<String, i64> = BTreeMap::new();
+    {
+        let sql = format!(
+            "SELECT st.status, COUNT(*) FROM col_entry_status st
+             JOIN img_entries e ON e.id = st.img_entry_id
+             JOIN scan_runs r ON r.id = e.scan_id
+             WHERE {LATEST_COMPLETED} GROUP BY st.status ORDER BY st.status"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (status, count) = row?;
+            col_entry_status_counts.insert(status, count);
+        }
+    }
+
     let archives: Vec<ColArchiveIndexReport> = {
         let sql = format!(
             "SELECT s.path, s.label, COUNT(DISTINCT e.id),
@@ -1036,6 +1454,31 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
                      JOIN img_entries e2 ON e2.id = c2.img_entry_id
                      JOIN scan_runs r2 ON r2.id = e2.scan_id
                      WHERE c2.source_id = s.id AND r2.kind = 'img' AND r2.status = 'completed'
+                       AND r2.id = (SELECT MAX(r3.id) FROM scan_runs r3
+                                    WHERE r3.source_id = r2.source_id AND r3.kind = 'img'
+                                      AND r3.status = 'completed')),
+                    (SELECT COUNT(*) FROM col_models c2
+                     JOIN img_entries e2 ON e2.id = c2.img_entry_id
+                     JOIN scan_runs r2 ON r2.id = e2.scan_id
+                     WHERE c2.source_id = s.id AND c2.body_status = 'ok'
+                       AND r2.kind = 'img' AND r2.status = 'completed'
+                       AND r2.id = (SELECT MAX(r3.id) FROM scan_runs r3
+                                    WHERE r3.source_id = r2.source_id AND r3.kind = 'img'
+                                      AND r3.status = 'completed')),
+                    (SELECT COUNT(*) FROM col_models c2
+                     JOIN img_entries e2 ON e2.id = c2.img_entry_id
+                     JOIN scan_runs r2 ON r2.id = e2.scan_id
+                     WHERE c2.source_id = s.id AND c2.body_status != 'ok'
+                       AND c2.body_status NOT LIKE 'malformed%'
+                       AND r2.kind = 'img' AND r2.status = 'completed'
+                       AND r2.id = (SELECT MAX(r3.id) FROM scan_runs r3
+                                    WHERE r3.source_id = r2.source_id AND r3.kind = 'img'
+                                      AND r3.status = 'completed')),
+                    (SELECT COUNT(*) FROM col_models c2
+                     JOIN img_entries e2 ON e2.id = c2.img_entry_id
+                     JOIN scan_runs r2 ON r2.id = e2.scan_id
+                     WHERE c2.source_id = s.id AND c2.body_status LIKE 'malformed%'
+                       AND r2.kind = 'img' AND r2.status = 'completed'
                        AND r2.id = (SELECT MAX(r3.id) FROM scan_runs r3
                                     WHERE r3.source_id = r2.source_id AND r3.kind = 'img'
                                       AND r3.status = 'completed')),
@@ -1061,7 +1504,10 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
                 col_entries: r.get(2)?,
                 col_entries_indexed: r.get(3)?,
                 models_indexed: r.get(4)?,
-                unsupported_models: r.get(5)?,
+                body_valid_models: r.get(5)?,
+                header_only_models: r.get(6)?,
+                malformed_models: r.get(7)?,
+                unsupported_models: r.get(8)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>()?
@@ -1080,6 +1526,10 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
     for (status, count) in &by_resolution {
         let reason = if status == "conflict" {
             "conflict"
+        } else if status.starts_with("malformed") {
+            "malformed"
+        } else if status.starts_with("header-only") {
+            "header-only"
         } else if status.starts_with("unsupported") {
             "unsupported"
         } else if status == "not-in-index" {
@@ -1098,20 +1548,34 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
         unresolved_by_reason.insert("no-relation-row".to_string(), definitions - col_rows);
     }
 
-    let (header_mismatch_total, id_points_elsewhere_total, name_multiple_distinct_total) = {
+    let (
+        header_mismatch_total,
+        id_points_elsewhere_total,
+        name_multiple_distinct_total,
+        col_link_body_valid,
+        col_link_header_only,
+        col_link_malformed,
+    ) = {
         let lookup = ColIndexLookup::load(conn)?;
         let mut stmt =
             conn.prepare("SELECT model_id, model_name FROM ide_models ORDER BY id")?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
         let (mut hm, mut ipe, mut nmd) = (0i64, 0i64, 0i64);
+        let (mut body_valid, mut header_only, mut malformed) = (0i64, 0i64, 0i64);
         for row in rows {
             let (model_id, model_name) = row?;
             let res = lookup.resolve(&model_name, model_id);
             hm += res.header_mismatch as i64;
             ipe += res.id_points_elsewhere as i64;
             nmd += res.name_multiple_distinct as i64;
+            match res.body_state {
+                Some(col::ColBodyState::BodyValid) => body_valid += 1,
+                Some(col::ColBodyState::HeaderOnly) => header_only += 1,
+                Some(col::ColBodyState::Malformed) => malformed += 1,
+                None => {}
+            }
         }
-        (hm, ipe, nmd)
+        (hm, ipe, nmd, body_valid, header_only, malformed)
     };
 
     Ok(ColLinkReport {
@@ -1120,17 +1584,31 @@ pub fn report(conn: &Connection) -> AppResult<ColLinkReport> {
         col_entries_total,
         col_entries_indexed,
         by_magic,
+        index_body_valid_models,
+        index_header_only_models,
+        index_malformed_models,
         unsupported_indexed_models,
+        col_entry_status_counts,
+        col_entry_byte_limit: MAX_COL_ENTRY_BYTES,
         archives,
         definitions,
         col_resolved,
         col_unresolved: definitions - col_resolved,
+        col_link_body_valid,
+        col_link_header_only,
+        col_link_malformed,
+        phase6_baseline_col_link: PHASE6_BASELINE_COL_LINK,
+        col_link_body_valid_delta_vs_baseline: col_link_body_valid - PHASE6_BASELINE_COL_LINK,
+        col_link_pair_delta_vs_baseline: col_link_body_valid + col_link_header_only
+            - PHASE6_BASELINE_COL_LINK,
         conflict_total: by_resolution.get("conflict").copied().unwrap_or(0),
         conflict_sample: relation_sample(conn, "conflict")?,
         header_mismatch_total,
         id_points_elsewhere_total,
         name_multiple_distinct_total,
         unsupported_sample: relation_sample(conn, "unsupported%")?,
+        header_only_sample: relation_sample(conn, "header-only%")?,
+        malformed_sample: relation_sample(conn, "malformed%")?,
         not_in_index_sample: relation_sample(conn, "not-in-index")?,
         by_resolution,
         unresolved_by_reason,
@@ -1384,48 +1862,54 @@ pub fn classify_unresolved_dff(conn: &Connection) -> AppResult<UnresolvedDffClas
     })
 }
 
-/// True when an exact `<base>.col` entry exists but has no index rows
-/// (unreadable/unindexed payload) — the one case where the legacy sibling
-/// claim is kept while the index is otherwise populated.
-pub fn unindexed_sibling_col(conn: &Connection, base: &str) -> AppResult<Option<String>> {
+/// Exact `<base>.col` entry with no index rows, classified header-only
+/// or malformed from its recorded entry status (P7-1a) — the sibling
+/// claim kept while the index is otherwise populated, now never counted
+/// resolved. Returns `None` when no such entry exists or any same-named
+/// candidate is indexed (an indexed winner/loser must not be bypassed by
+/// an unindexed sibling). Among unindexed duplicates the best honest
+/// state wins (header-only before malformed), then resolver order.
+pub fn unindexed_sibling_col(conn: &Connection, base: &str) -> AppResult<Option<SiblingEntry>> {
     let ctx = crate::resolver::ResolverContext::load(conn)?;
     let name_lower = format!("{}.col", base.to_ascii_lowercase());
-    let decision = crate::resolver::resolve_entry(conn, &ctx, &name_lower)?;
-    match decision {
-        Some(decision) => {
-            let indexed: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM col_models WHERE img_entry_id = ?1",
-                params![decision.chosen.entry_id],
-                |r| r.get(0),
-            )?;
-            if indexed == 0 {
-                return Ok(Some(decision.chosen.entry_name));
-            }
-            // Winner is indexed; a losing unindexed sibling must not pose
-            // as the legacy link. Check losers in resolver order only when
-            // no candidate is indexed at all.
-            let mut any_indexed = indexed > 0;
-            let mut first_unindexed: Option<String> = None;
-            for loser in &decision.losers {
-                let n: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM col_models WHERE img_entry_id = ?1",
-                    params![loser.entry_id],
-                    |r| r.get(0),
-                )?;
-                if n > 0 {
-                    any_indexed = true;
-                } else if first_unindexed.is_none() {
-                    first_unindexed = Some(loser.entry_name.clone());
-                }
-            }
-            if any_indexed {
-                Ok(None)
-            } else {
-                Ok(first_unindexed)
-            }
+    let Some(decision) = crate::resolver::resolve_entry(conn, &ctx, &name_lower)? else {
+        return Ok(None);
+    };
+    let mut candidates = vec![decision.chosen.clone()];
+    candidates.extend(decision.losers.iter().cloned());
+    let mut siblings: Vec<SiblingEntry> = Vec::new();
+    for candidate in &candidates {
+        let indexed: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM col_models WHERE img_entry_id = ?1",
+            params![candidate.entry_id],
+            |r| r.get(0),
+        )?;
+        if indexed > 0 {
+            return Ok(None);
         }
-        None => Ok(None),
+        let (status, detail): (Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT status, detail FROM col_entry_status WHERE img_entry_id = ?1",
+                params![candidate.entry_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap_or((None, None));
+        let (state, detail) = classify_sibling(
+            candidate.size_bytes,
+            status.as_deref(),
+            detail.as_deref().unwrap_or(""),
+        );
+        siblings.push(SiblingEntry {
+            entry_id: candidate.entry_id,
+            entry_name: candidate.entry_name.clone(),
+            archive_label: candidate.archive_label.clone(),
+            state,
+            detail,
+        });
     }
+    // Stable sort: best state first, resolver order preserved within it.
+    siblings.sort_by_key(|sibling| state_rank(sibling.state));
+    Ok(siblings.into_iter().next())
 }
 
 // ------------------------------------------------------------------ tests
@@ -1448,11 +1932,14 @@ mod tests {
         dir
     }
 
-    /// Minimal COL model header (body zero-filled; header walk only).
+    /// Minimal body-valid COL model (zero counts; COLL needs its 0x48
+    /// header plus five zero u32 section counts to tile exactly, COL4
+    /// stays an unsupported placeholder).
     fn col_model(magic: &str, name: &str, model_id: u16) -> Vec<u8> {
         let total = match magic {
             "COL2" => 0x6c,
             "COL3" => 0x78,
+            "COLL" => 0x5c,
             _ => 0x40,
         };
         let mut out = vec![0u8; total];
@@ -1542,18 +2029,22 @@ mod tests {
         let rows = col::header_index(&payload);
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0].magic, "COL3");
-        assert_eq!(rows[0].body_status, "header-indexed");
+        assert_eq!(rows[0].body_status, "ok", "body divalidasi P7-1a");
         assert_eq!(rows[0].offset_bytes, 0);
-        assert_eq!(rows[1].body_status, "header-indexed", "COLL supported sejak P6-7");
+        assert_eq!(rows[1].body_status, "ok", "COLL body-valid sejak P6-7+P7-1a");
         assert_eq!(rows[1].model_id, 7);
         assert_eq!(rows[1].offset_bytes, 0x78);
         assert_eq!(rows[2].body_status, "unsupported: COL4");
         assert_eq!(rows[2].model_id, 0, "COL4 header id offset unverified");
         assert_eq!(rows[3].name, "beta");
-        // Truncated tail stops the walk without inventing a model.
+        assert_eq!(rows[3].body_status, "ok");
+        // Truncated tail stops the walk without inventing a model, and
+        // the detailed report records why.
         let mut truncated = col_model("COL3", "alpha", 10);
         truncated.extend_from_slice(b"COL3\xff\xff");
-        assert_eq!(col::header_index(&truncated).len(), 1);
+        let detailed = col::header_index_detailed(&truncated);
+        assert_eq!(detailed.rows.len(), 1);
+        assert!(detailed.warnings.iter().any(|w| w.contains("terpotong")), "{:?}", detailed.warnings);
         assert!(col::header_index(&[0u8; 2048]).is_empty());
     }
 
@@ -1597,7 +2088,7 @@ mod tests {
         .unwrap();
 
         let version = crate::db::migrations::apply(&mut conn).expect("upgrade");
-        assert_eq!(version, 9);
+        assert_eq!(version, 13);
         assert_eq!(version, crate::db::migrations::LATEST_VERSION);
         // Old rows intact, new columns default empty, index starts empty
         // (backfill is explicit, never a silent migration side effect).
@@ -1632,7 +2123,7 @@ mod tests {
         assert_eq!(entry, "objs.col");
         assert_eq!(archive, "gta3.img");
         assert_eq!(magic, "COL3");
-        assert_eq!(status, "header-indexed");
+        assert_eq!(status, "ok", "body-valid setelah validasi P7-1a");
 
         // Re-scan replaces entries and index rows, never duplicates.
         let img_path = dir.join("gta3.img");
@@ -1656,7 +2147,12 @@ mod tests {
         assert_eq!(first.col_entries_indexed, 2);
         assert_eq!(first.col_entries_failed, 0);
         assert_eq!(first.models_indexed, 3);
-        assert_eq!(first.unsupported_models, 0, "COLL header-indexed sejak P6-7");
+        assert_eq!(first.unsupported_models, 0, "COLL body-valid sejak P6-7+P7-1a");
+        assert_eq!(first.body_valid_models, 3);
+        assert_eq!(first.header_only_models, 0);
+        assert_eq!(first.malformed_models, 0);
+        assert_eq!(first.entry_status_counts.get("ok"), Some(&2));
+        assert_eq!(first.col_entry_byte_limit, MAX_COL_ENTRY_BYTES);
         assert_eq!(first.by_magic.get("COL3"), Some(&1));
         assert_eq!(index_size(&conn).unwrap(), 3);
 
@@ -1734,7 +2230,7 @@ mod tests {
         assert_eq!((resolved, status.as_str()), (1, "id"));
         assert!(provenance.contains("nama COL 'tree'"), "{provenance}");
 
-        // COLL v1 (P6-7): header-indexed, resolves name+id like COL2/COL3.
+        // COLL v1 (P6-7): body-valid, resolves name+id like COL2/COL3.
         let (resolved, status, _, entry) = relation(&conn, "oldped", "col");
         assert_eq!(resolved, 1);
         assert_eq!(status, "name+id");
@@ -1763,6 +2259,14 @@ mod tests {
         assert_eq!(rep.unresolved_by_reason.get("unsupported"), None);
         assert_eq!(rep.unresolved_by_reason.get("not-in-index"), Some(&1));
         assert_eq!(rep.index_models, 3);
+        assert_eq!(rep.index_body_valid_models, 3);
+        assert_eq!(rep.index_header_only_models, 0);
+        assert_eq!(rep.index_malformed_models, 0);
+        assert_eq!(rep.col_link_body_valid, 5);
+        assert_eq!(rep.col_link_header_only, 0);
+        assert_eq!(rep.col_link_malformed, 0);
+        assert_eq!(rep.phase6_baseline_col_link, 10_662);
+        assert_eq!(rep.col_link_pair_delta_vs_baseline, 5 - 10_662);
         assert_eq!(rep.col_entries_indexed, 2);
     }
 
@@ -1816,7 +2320,7 @@ mod tests {
         assert_eq!(details.col_model_name.as_deref(), Some("house"));
         assert_eq!(details.col_header_model_id, Some(100));
         assert_eq!(details.col_magic.as_deref(), Some("COL3"));
-        assert_eq!(details.col_body_status.as_deref(), Some("header-indexed"));
+        assert_eq!(details.col_body_status.as_deref(), Some("ok"));
         assert!(details.col_conflict.is_none());
         assert_eq!(details.dff_archive_label.as_deref(), Some("gta3.img"));
         assert_eq!(details.txd_resolution.as_deref(), Some("ide"));
@@ -1843,9 +2347,11 @@ mod tests {
         let (dir, mut conn) = fixture_db("fallback");
         import_ide_text(&dir, &mut conn, "a.ide", "objs\n100, house, house, 100, 0\nend\n");
         conn.execute("DELETE FROM col_models", []).unwrap();
+        conn.execute("DELETE FROM col_entry_status", []).unwrap();
         assert_eq!(index_size(&conn).unwrap(), 0);
+        assert!(!index_attempted(&conn).unwrap());
 
-        // Grouped archive found by the Phase 5 header scan.
+        // Grouped archive found by the legacy scan, body validated.
         let details = explorer::model_details(&conn, "house.dff").expect("details");
         assert!(details.col_available);
         assert_eq!(details.col_entry.as_deref(), Some("objs.col"));
@@ -1910,10 +2416,10 @@ mod tests {
     }
 
     #[test]
-    fn exact_sibling_entry_without_index_rows_keeps_legacy_link_labelled() {
-        // Phase 5 fixture shape: tree1.col exists but its payload has no
-        // readable COL header. The link survives, labelled sibling-entry,
-        // instead of silently vanishing or posing as an indexed match.
+    fn exact_sibling_entry_states_are_honest_never_resolved() {
+        // P7-1a sibling states: a zero-payload sibling is malformed, an
+        // unindexed sibling is header-only, an empty sibling is
+        // malformed — none counts resolved (Phase 6 counted all three).
         let dir = temp_dir("sibling");
         let img = build_img(&[
             ("tree1.dff", vec![1u8; 8]),
@@ -1926,9 +2432,169 @@ mod tests {
         store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("scan");
         import_ide_text(&dir, &mut conn, "a.ide", "objs\n555, tree1, tree1, 50, 0\nend\n");
         let (resolved, status, provenance, entry) = relation(&conn, "tree1", "col");
-        assert_eq!((resolved, status.as_str()), (1, "sibling-entry"));
+        assert_eq!((resolved, status.as_str()), (0, "malformed:sibling-entry"));
         assert_eq!(entry, "tree1.col");
-        assert!(provenance.contains("belum terindeks"), "{provenance}");
+        assert!(provenance.contains("semua nol"), "{provenance}");
+        assert!(provenance.contains("tidak dihitung resolved"), "{provenance}");
+        // The entry status is recorded even though it produced no models.
+        let (entry_status, models): (String, i64) = conn
+            .query_row(
+                "SELECT status, models_indexed FROM col_entry_status WHERE col_entry_name = 'tree1.col'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((entry_status.as_str(), models), ("malformed", 0));
+
+        // Simulate a never-indexed sibling (pre-0010 DB): header-only.
+        conn.execute("DELETE FROM col_entry_status WHERE col_entry_name = 'tree1.col'", [])
+            .unwrap();
+        let summary = relink(&mut conn).expect("relink header-only sibling");
+        assert_eq!(summary.col_link_header_only, 1);
+        assert_eq!(summary.col_link_body_valid, 0);
+        let (resolved, status, provenance, _) = relation(&conn, "tree1", "col");
+        assert_eq!((resolved, status.as_str()), (0, "header-only:sibling-entry"));
+        assert!(provenance.contains("belum pernah diindeks"), "{provenance}");
+
+        // Empty sibling (0 byte): malformed even without a status row.
+        conn.execute(
+            "UPDATE img_entries SET size_bytes = 0 WHERE name_lower = 'tree1.col'",
+            [],
+        )
+        .unwrap();
+        let summary = relink(&mut conn).expect("relink empty sibling");
+        assert_eq!(summary.col_link_malformed, 1);
+        let (resolved, status, provenance, _) = relation(&conn, "tree1", "col");
+        assert_eq!((resolved, status.as_str()), (0, "malformed:sibling-entry"));
+        assert!(provenance.contains("kosong (0 byte)"), "{provenance}");
+    }
+
+    #[test]
+    fn corrupt_models_index_malformed_neighbours_still_resolve() {
+        // P7-1a/1d integration: a known-corrupt-style COLL (unknown
+        // section non-zero) and a COL3 with a non-finite header inside a
+        // grouped archive index as malformed rows; valid neighbours
+        // resolve; the report pair explains the counts.
+        let dir = temp_dir("corrupt-mixed");
+        let mut cop = col_model("COLL", "cop", 7);
+        cop[0x4c..0x50].copy_from_slice(&1u32.to_le_bytes()); // unknown section
+        let mut broken = col_model("COL3", "broken", 102);
+        broken[0x20..0x24].copy_from_slice(&f32::NAN.to_le_bytes());
+        let img = build_img(&[(
+            "objs.col",
+            col_archive(vec![
+                col_model("COL3", "house", 100),
+                cop,
+                broken,
+                col_model("COL2", "tree", 101),
+            ]),
+        )]);
+        let img_path = write(&dir, "gta3.img", &img);
+        let mut conn = crate::db::open_in_memory().expect("db");
+        let scan = store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("scan");
+        assert_eq!(scan.col_models_indexed, 4, "corrupt models are indexed, not dropped");
+        import_ide_text(
+            &dir,
+            &mut conn,
+            "a.ide",
+            "objs\n100, house, house, 100, 0\n7, cop, cop, 100, 0\n102, broken, broken, 100, 0\n101, tree, tree, 100, 0\nend\n",
+        );
+        assert_eq!(relation(&conn, "house", "col").0, 1);
+        assert_eq!(relation(&conn, "tree", "col").0, 1);
+        let (resolved, status, provenance, _) = relation(&conn, "cop", "col");
+        assert_eq!((resolved, status.as_str()), (0, "malformed:name+id"));
+        assert!(provenance.contains("section unknown COLL"), "{provenance}");
+        let (resolved, status, provenance, _) = relation(&conn, "broken", "col");
+        assert_eq!((resolved, status.as_str()), (0, "malformed:name+id"));
+        assert!(provenance.contains("non-finite"), "{provenance}");
+
+        let rep = report(&conn).expect("report");
+        assert_eq!(rep.index_models, 4);
+        assert_eq!(rep.index_body_valid_models, 2);
+        assert_eq!(rep.index_header_only_models, 0);
+        assert_eq!(rep.index_malformed_models, 2);
+        assert_eq!(
+            rep.index_body_valid_models + rep.index_header_only_models + rep.index_malformed_models,
+            rep.index_models,
+            "state counts sum to the index population"
+        );
+        assert_eq!(rep.col_link_body_valid, 2);
+        assert_eq!(rep.col_link_header_only, 0);
+        assert_eq!(rep.col_link_malformed, 2);
+        assert_eq!(rep.col_resolved, 2, "stored resolved is body-valid only");
+        assert_eq!(rep.unresolved_by_reason.get("malformed"), Some(&2));
+        assert_eq!(rep.malformed_sample.len(), 2);
+        assert_eq!(rep.col_entry_status_counts.get("partial"), Some(&1));
+        assert_eq!(rep.archives[0].body_valid_models, 2);
+        assert_eq!(rep.archives[0].malformed_models, 2);
+
+        // Relink reports the same pair against the Phase 6 baseline.
+        let summary = relink(&mut conn).expect("relink");
+        assert_eq!(summary.col_link_body_valid, 2);
+        assert_eq!(summary.col_link_header_only, 0);
+        assert_eq!(summary.col_link_malformed, 2);
+        assert_eq!(summary.phase6_baseline_col_link, 10_662);
+        assert_eq!(summary.col_link_body_valid_delta_vs_baseline, 2 - 10_662);
+    }
+
+    #[test]
+    fn legacy_header_indexed_rows_are_header_only_until_backfill() {
+        // Upgrade path: a Phase 6 database has header-indexed rows and
+        // resolved relations. P7-1a counts them header-only (not
+        // resolved) until backfill revalidates the bodies, then relink
+        // restores the body-valid link — no silent claim either way.
+        let (dir, mut conn) = fixture_db("legacy-header-only");
+        conn.execute("UPDATE col_models SET body_status = 'header-indexed'", [])
+            .unwrap();
+        conn.execute("DELETE FROM col_entry_status", []).unwrap();
+        import_ide_text(&dir, &mut conn, "a.ide", "objs\n100, house, house, 100, 0\nend\n");
+        let (resolved, status, provenance, _) = relation(&conn, "house", "col");
+        assert_eq!((resolved, status.as_str()), (0, "header-only:name+id"));
+        assert!(provenance.contains("backfill"), "{provenance}");
+        let rep = report(&conn).expect("report legacy");
+        assert_eq!(rep.index_header_only_models, 3);
+        assert_eq!(rep.col_link_body_valid, 0);
+        assert_eq!(rep.col_link_header_only, 1);
+
+        let backfill = backfill(&mut conn).expect("backfill revalidates");
+        assert_eq!(backfill.body_valid_models, 3);
+        assert_eq!(backfill.header_only_models, 0);
+        let summary = relink(&mut conn).expect("relink after backfill");
+        assert_eq!(summary.col_link_body_valid, 1);
+        assert_eq!(summary.col_link_header_only, 0);
+        let (resolved, status, _, _) = relation(&conn, "house", "col");
+        assert_eq!((resolved, status.as_str()), (1, "name+id"));
+    }
+
+    #[test]
+    fn backfill_over_limit_entry_fails_and_keeps_old_index() {
+        // P7-1d unified limit: an entry over 64 MiB is not read; the
+        // previous index rows stay and the failure names the limit.
+        let (_dir, mut conn) = fixture_db("backfill-over-limit");
+        conn.execute(
+            "UPDATE img_entries SET size_bytes = ?1 WHERE name_lower = 'objs.col'",
+            params![MAX_COL_ENTRY_BYTES + 1],
+        )
+        .unwrap();
+        let summary = backfill(&mut conn).expect("backfill");
+        assert_eq!(summary.col_entries_failed, 1);
+        assert_eq!(summary.col_entries_indexed, 1, "legacy.col still processed per entry");
+        assert!(
+            summary.errors.iter().any(|e| e.contains("melebihi batas COL")),
+            "{:?}",
+            summary.errors
+        );
+        assert_eq!(index_size(&conn).unwrap(), 3, "old index kept for the failed entry");
+    }
+
+    #[test]
+    fn sibling_classification_covers_empty_over_limit_and_unreadable() {
+        use col::ColBodyState::*;
+        assert_eq!(classify_sibling(0, None, "").0, Malformed);
+        assert_eq!(classify_sibling(MAX_COL_ENTRY_BYTES + 1, None, "").0, Malformed);
+        assert_eq!(classify_sibling(2048, None, "").0, HeaderOnly);
+        assert_eq!(classify_sibling(2048, Some("unreadable"), "gone").0, HeaderOnly);
+        assert_eq!(classify_sibling(2048, Some("malformed"), "semua nol").0, Malformed);
     }
 
     #[test]
@@ -1986,8 +2652,8 @@ mod p63_name_first_tests {
     fn name_first_header_shifted_and_id_elsewhere() {
         // The P6-2 Windows pattern: name exact, header shifted by -40,
         // Model ID points at another model. Resolved by name.
-        let name = vec![cand(1, "las_house", 960, "models/gta3.img", 1, "header-indexed")];
-        let id = vec![cand(2, "other", 1000, "models/gta3.img", 1, "header-indexed")];
+        let name = vec![cand(1, "las_house", 960, "models/gta3.img", 1, "ok")];
+        let id = vec![cand(2, "other", 1000, "models/gta3.img", 1, "ok")];
         let res = resolve_candidates("las_house", 1000, name, id);
         assert!(res.resolved);
         assert_eq!(res.status, "name");
@@ -2000,7 +2666,7 @@ mod p63_name_first_tests {
 
     #[test]
     fn header_id_only_when_name_not_found() {
-        let id = vec![cand(1, "tree", 101, "models/gta3.img", 1, "header-indexed")];
+        let id = vec![cand(1, "tree", 101, "models/gta3.img", 1, "ok")];
         let res = resolve_candidates("renamed_tree", 101, vec![], id);
         assert!(res.resolved);
         assert_eq!(res.status, "id");
@@ -2017,8 +2683,8 @@ mod p63_name_first_tests {
         // Same name, different headers, different archives: gta.dat
         // discovery order decides; all candidates recorded.
         let name = vec![
-            cand(1, "house", 100, "models/gta3.img", 1, "header-indexed"),
-            cand(2, "house", 555, "models/gta_int.img", 0, "header-indexed"),
+            cand(1, "house", 100, "models/gta3.img", 1, "ok"),
+            cand(2, "house", 555, "models/gta_int.img", 0, "ok"),
         ];
         let res = resolve_candidates("house", 100, name, vec![]);
         assert!(res.resolved);
@@ -2032,7 +2698,7 @@ mod p63_name_first_tests {
     #[test]
     fn unsupported_name_match_is_not_bypassed_for_supported_id() {
         let name = vec![cand(1, "oldped", 7, "models/gta3.img", 1, "unsupported: COL4")];
-        let id = vec![cand(2, "other", 100, "models/gta3.img", 1, "header-indexed")];
+        let id = vec![cand(2, "other", 100, "models/gta3.img", 1, "ok")];
         let res = resolve_candidates("oldped", 100, name, id);
         assert!(!res.resolved);
         assert_eq!(res.status, "unsupported:name");
@@ -2040,10 +2706,63 @@ mod p63_name_first_tests {
     }
 
     #[test]
+    fn header_only_and_malformed_matches_never_resolve() {
+        // Legacy pre-P7-1a row: header readable, body never validated.
+        let name = vec![cand(1, "house", 100, "models/gta3.img", 1, "header-indexed")];
+        let res = resolve_candidates("house", 100, name, vec![]);
+        assert!(!res.resolved);
+        assert_eq!(res.status, "header-only:name+id");
+        assert!(res.is_header_only());
+        assert!(res.provenance.contains("backfill"), "{}", res.provenance);
+        // Known-corrupt style malformed row: chosen, named, unresolved.
+        let name = vec![cand(
+            1,
+            "cop",
+            7,
+            "models/gta3.img",
+            1,
+            "malformed: array box COLL melewati akhir entry",
+        )];
+        let id = vec![cand(2, "other", 100, "models/gta3.img", 1, "ok")];
+        let res = resolve_candidates("cop", 100, name, id);
+        assert!(!res.resolved, "malformed name match is not bypassed for ID");
+        assert_eq!(res.status, "malformed:name");
+        assert!(res.is_malformed());
+        assert!(res.id_points_elsewhere);
+        assert!(res.provenance.contains("array box COLL"), "{}", res.provenance);
+    }
+
+    #[test]
+    fn body_valid_duplicate_beats_header_only_and_malformed() {
+        // Same name in three archives: body-valid wins even from the
+        // last archive in discovery order; losers stay in provenance.
+        let name = vec![
+            cand(1, "house", 100, "models/a.img", 0, "malformed: tiling gagal"),
+            cand(2, "house", 100, "models/b.img", 1, "header-indexed"),
+            cand(3, "house", 100, "models/c.img", 2, "ok"),
+        ];
+        let res = resolve_candidates("house", 100, name, vec![]);
+        assert!(res.resolved);
+        assert_eq!(res.status, "name+id");
+        assert_eq!(res.chosen.unwrap().archive_label, "c.img");
+        assert!(res.provenance.contains("a.img"), "{}", res.provenance);
+        assert!(res.provenance.contains("b.img"), "{}", res.provenance);
+        // Header-only beats malformed when no body-valid duplicate exists.
+        let name = vec![
+            cand(1, "house", 100, "models/a.img", 0, "malformed: tiling gagal"),
+            cand(2, "house", 100, "models/b.img", 1, "header-indexed"),
+        ];
+        let res = resolve_candidates("house", 100, name, vec![]);
+        assert!(!res.resolved);
+        assert_eq!(res.status, "header-only:name+id");
+        assert_eq!(res.chosen.unwrap().archive_label, "b.img");
+    }
+
+    #[test]
     fn supported_name_match_beats_unsupported_same_name() {
         let name = vec![
             cand(1, "house", 100, "models/gta_int.img", 0, "unsupported: COL4"),
-            cand(2, "house", 100, "models/gta3.img", 1, "header-indexed"),
+            cand(2, "house", 100, "models/gta3.img", 1, "ok"),
         ];
         let res = resolve_candidates("house", 100, name, vec![]);
         assert!(res.resolved);

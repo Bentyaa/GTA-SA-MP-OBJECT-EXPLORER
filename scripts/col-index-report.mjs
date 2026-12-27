@@ -1,4 +1,4 @@
-// Phase 6 (P6-2) — COL content index + asset relation report (Windows, CDP).
+// Phase 6 (P6-2) + Phase 7 (P7-1a/1d) — COL content index report (Windows, CDP).
 //
 // Flow: col_link_report (before) -> backfill_col_index -> relink_col_relations
 // -> col_link_report (after) -> validation/col-index.json + COL_INDEX_REPORT.md.
@@ -7,6 +7,12 @@
 // re-import needed, though re-import also works). Both are idempotent.
 // GTA assets are only read; the app database changes (index + relations).
 // Scenes are never touched. --report-only performs no mutation.
+// P7-1a: indexing validates every model body; resolved counts body-valid
+// only and links are reported as the pair (body-valid, header-only) plus
+// malformed against the Phase 6 baseline of 10,662 header-counted links.
+// P7-1d: one corrupt header is a per-model malformed row, the COL entry
+// size limit is a single stated 64 MiB everywhere, and backfill holds
+// one entry payload in memory at a time.
 //
 // Usage:
 //   node scripts/col-index-report.mjs [--report-only] [--skip-relink]
@@ -32,8 +38,9 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
-const USAGE = `col-index-report.mjs — indeks isi COL + relasi aset Phase 6 P6-2 (CDP)
+const USAGE = `col-index-report.mjs — indeks isi COL + relasi aset P6-2/P7-1a (CDP)
 
 Usage:
   node scripts/col-index-report.mjs [flags]
@@ -81,16 +88,31 @@ function countsText(map) {
   return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(" · ") : "-";
 }
 
+function pairText(r) {
+  if (!r) return "-";
+  const bodyValid = r.colLinkBodyValid ?? r.colResolved ?? 0;
+  const headerOnly = r.colLinkHeaderOnly ?? 0;
+  const malformed = r.colLinkMalformed ?? 0;
+  const baseline = r.phase6BaselineColLink ?? 10662;
+  return (
+    `(body-valid, header-saja) = (${bodyValid}, ${headerOnly}) + malformed ${malformed}; ` +
+    `baseline Phase 6 ${baseline} (body-valid ${bodyValid - baseline}, pasangan ${bodyValid + headerOnly - baseline})`
+  );
+}
+
 function reportSection(title, r) {
   if (!r) return [`## ${title}`, "", "Tidak dijalankan.", ""];
   const lines = [`## ${title}`, ""];
   lines.push(
     `- Indeks COL: **${r.indexModels} model** dari ${r.colEntriesIndexed}/${r.colEntriesTotal} entry .col` +
       `${r.indexEmpty ? " (**KOSONG**)" : ""}; per magic: ${countsText(r.byMagic)}; ` +
-      `unsupported terindeks: ${r.unsupportedIndexedModels}`,
+      `body-valid ${r.indexBodyValidModels ?? "-"}, header-saja ${r.indexHeaderOnlyModels ?? "-"}, ` +
+      `malformed ${r.indexMalformedModels ?? "-"} (unsupported ${r.unsupportedIndexedModels}); ` +
+      `status entry: ${countsText(r.colEntryStatusCounts)}; batas entry COL ${r.colEntryByteLimit ?? 64 * 1024 * 1024} byte (64 MiB, tunggal P7-1d)`,
   );
   lines.push(
-    `- Link COL: **${r.colResolved}/${r.definitions} definisi resolved**, unresolved ${r.colUnresolved}`,
+    `- Link COL live: **${pairText(r)}** dari ${r.definitions} definisi; ` +
+      `resolved tersimpan ${r.colResolved}, unresolved ${r.colUnresolved}`,
   );
   lines.push(`- Tingkat resolusi COL: ${countsText(r.byResolution)}`);
   lines.push(`- Unresolved per alasan: ${countsText(r.unresolvedByReason)}`);
@@ -100,12 +122,15 @@ function reportSection(title, r) {
   lines.push("");
   lines.push(
     mdTable(
-      ["Arsip", "Entry .col", "Terindeks", "Model", "Unsupported"],
+      ["Arsip", "Entry .col", "Terindeks", "Model", "Body-valid", "Header-saja", "Malformed", "Unsupported"],
       (r.archives ?? []).map((a) => [
         a.archiveLabel || a.archivePath,
         a.colEntries,
         a.colEntriesIndexed,
         a.modelsIndexed,
+        a.bodyValidModels ?? "-",
+        a.headerOnlyModels ?? "-",
+        a.malformedModels ?? "-",
         a.unsupportedModels,
       ]),
     ),
@@ -128,6 +153,8 @@ function reportSection(title, r) {
     );
   };
   sample(`Konflik nama-vs-ID (total ${r.conflictTotal})`, r.conflictSample);
+  sample("Header-saja (belum divalidasi body-nya)", r.headerOnlySample);
+  sample("Malformed (header/body korup, termasuk known-corrupt)", r.malformedSample);
   sample("Unsupported (COL4)", r.unsupportedSample);
   sample("Tidak ada di indeks", r.notInIndexSample);
 
@@ -157,7 +184,7 @@ function reportSection(title, r) {
 
 function buildMarkdown(report) {
   const lines = [];
-  lines.push("# COL_INDEX_REPORT.md — Indeks isi COL & relasi aset (Phase 6 P6-2)");
+  lines.push("# COL_INDEX_REPORT.md — Indeks isi COL & relasi aset (P6-2, status body P7-1a)");
   lines.push("");
   lines.push(
     `> Status: **dijalankan** ${report.generatedAt} lewat CDP (aplikasi Tauri di Windows). ` +
@@ -178,15 +205,20 @@ function buildMarkdown(report) {
   if (report.backfill) {
     const b = report.backfill;
     lines.push(
-      `- Backfill: ${b.modelsIndexed} model dari ${b.colEntriesIndexed}/${b.colEntriesChecked} entry .col, ` +
-        `gagal ${b.colEntriesFailed}, unsupported ${b.unsupportedModels}, per magic ${countsText(b.byMagic)}, ${b.durationMs} ms`,
+      `- Backfill: ${b.modelsIndexed} model dari ${b.colEntriesIndexed}/${b.colEntriesChecked} entry .col ` +
+        `(body-valid ${b.bodyValidModels ?? "-"}, header-saja ${b.headerOnlyModels ?? "-"}, malformed ${b.malformedModels ?? "-"}), ` +
+        `gagal ${b.colEntriesFailed}, unsupported ${b.unsupportedModels}, per magic ${countsText(b.byMagic)}, ` +
+        `status entry ${countsText(b.entryStatusCounts)}, batas ${b.colEntryByteLimit ?? 64 * 1024 * 1024} byte, ${b.durationMs} ms`,
     );
     for (const e of b.errors ?? []) lines.push(`  - error backfill: ${e}`);
   }
   if (report.relink) {
     const s = report.relink;
     lines.push(
-      `- Relink: link COL ${s.colResolvedBefore} → ${s.colResolvedAfter} dari ${s.definitions} definisi; ` +
+      `- Relink: link COL body-valid ${s.colResolvedBefore} → ${s.colResolvedAfter} dari ${s.definitions} definisi; ` +
+        `pasangan (body-valid, header-saja) = (${s.colLinkBodyValid ?? s.colResolvedAfter}, ${s.colLinkHeaderOnly ?? 0}) ` +
+        `+ malformed ${s.colLinkMalformed ?? 0} terhadap baseline Phase 6 ${s.phase6BaselineColLink ?? 10662} ` +
+        `(pasangan ${s.colLinkPairDeltaVsBaseline ?? "-"}); ` +
         `konflik ${s.conflicts}, unsupported ${s.unsupported}, tidak di indeks ${s.notInIndex}, ${s.durationMs} ms`,
     );
   }
@@ -248,11 +280,15 @@ async function timedModelDetails(cdp, entryName) {
 }
 
 await runMain("col-index-report", async () => {
+  assertNoForbiddenPath("--gta-dat", flags["gta-dat"]);
   const cdp = await connectCdp({ host: flags["cdp-host"], port: flags["cdp-port"] });
   try {
     let ideDiscovery = null;
     if (flags["gta-dat"]) {
       ideDiscovery = await cdp.invoke("ide_discover", { path: flags["gta-dat"] });
+      for (const file of ideDiscovery.files ?? []) {
+        assertNoForbiddenPath("file IDE discovery", file.path);
+      }
       console.log(
         `discovery IDE disegarkan: ${ideDiscovery.files?.length ?? 0} file kandidat (snapshot #${ideDiscovery.id})`,
       );
@@ -260,7 +296,7 @@ await runMain("col-index-report", async () => {
 
     const before = await cdp.invoke("col_link_report");
     console.log(
-      `sebelum: indeks ${before.indexModels} model, link COL ${before.colResolved}/${before.definitions}, ` +
+      `sebelum: indeks ${before.indexModels} model, link COL ${pairText(before)}/${before.definitions} definisi, ` +
         `konflik ${before.conflictTotal}, DFF tanpa IDE ${before.unresolvedDff.total}`,
     );
 
@@ -283,7 +319,8 @@ await runMain("col-index-report", async () => {
     if (!flags["report-only"]) {
       backfill = await cdp.invoke("backfill_col_index");
       console.log(
-        `backfill: ${backfill.modelsIndexed} model dari ${backfill.colEntriesIndexed}/${backfill.colEntriesChecked} entry .col, ` +
+        `backfill: ${backfill.modelsIndexed} model dari ${backfill.colEntriesIndexed}/${backfill.colEntriesChecked} entry .col ` +
+          `(body-valid ${backfill.bodyValidModels ?? "-"}, header-saja ${backfill.headerOnlyModels ?? "-"}, malformed ${backfill.malformedModels ?? "-"}), ` +
           `gagal ${backfill.colEntriesFailed}, ${backfill.durationMs} ms`,
       );
       for (const e of backfill.errors ?? []) console.log(`  error: ${e}`);
@@ -293,18 +330,24 @@ await runMain("col-index-report", async () => {
       if (!flags["skip-relink"]) {
         relink = await cdp.invoke("relink_col_relations");
         console.log(
-          `relink: link COL ${relink.colResolvedBefore} -> ${relink.colResolvedAfter}/${relink.definitions}, ` +
+          `relink: link COL body-valid ${relink.colResolvedBefore} -> ${relink.colResolvedAfter}/${relink.definitions} ` +
+            `(header-saja ${relink.colLinkHeaderOnly ?? 0}, malformed ${relink.colLinkMalformed ?? 0}, baseline ${relink.phase6BaselineColLink ?? 10662}), ` +
             `konflik ${relink.conflicts}, unsupported ${relink.unsupported}, tidak di indeks ${relink.notInIndex}`,
         );
       }
       after = await cdp.invoke("col_link_report");
       console.log(
-        `sesudah: indeks ${after.indexModels} model, link COL ${after.colResolved}/${after.definitions}, ` +
+        `sesudah: indeks ${after.indexModels} model, link COL ${pairText(after)}/${after.definitions} definisi, ` +
           `konflik ${after.conflictTotal}, DFF tanpa IDE ${after.unresolvedDff.total} ` +
           `(${countsText(after.unresolvedDff.byClass)})`,
       );
-      if (after.definitions > 0 && after.colResolved === 0 && !flags["skip-relink"]) {
-        console.log("PERINGATAN: link COL tetap 0 padahal ada definisi IDE");
+      if (
+        after.definitions > 0 &&
+        (after.colLinkBodyValid ?? after.colResolved) === 0 &&
+        (after.colLinkHeaderOnly ?? 0) === 0 &&
+        !flags["skip-relink"]
+      ) {
+        console.log("PERINGATAN: link COL body-valid+header-saja tetap 0 padahal ada definisi IDE");
         errors += 1;
       }
     }
@@ -357,6 +400,8 @@ await runMain("col-index-report", async () => {
           indexModelsAfter: after?.indexModels ?? null,
           colResolvedBefore: before.colResolved,
           colResolvedAfter: after?.colResolved ?? null,
+          colLinkPairBefore: pairText(before),
+          colLinkPairAfter: after ? pairText(after) : null,
           definitions: (after ?? before).definitions,
           conflicts: (after ?? before).conflictTotal,
           unresolvedByReason: (after ?? before).unresolvedByReason,

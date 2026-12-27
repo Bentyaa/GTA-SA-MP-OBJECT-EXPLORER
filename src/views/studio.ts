@@ -5,7 +5,7 @@
 // All scene mutations go through commands (undo/redo) and the SceneDoc model;
 // visuals are derived from the doc via Studio3D + src/lib/coords.ts.
 
-import { ensureGlb, modelDetails, readGlbBytes } from "../lib/api";
+import { ensureGlb, modelDetails, readGlbBytes, textureBrowser, textureImage } from "../lib/api";
 import type { ViewContext } from "../lib/context";
 import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
 import {
@@ -32,6 +32,7 @@ import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset,
 import {
   AddItemsCommand,
   GroupCommand,
+  MaterialCommand,
   RemoveItemsCommand,
   RenameCommand,
   TransformCommand,
@@ -40,6 +41,20 @@ import {
   type TransformChange,
 } from "../studio/commands";
 import { History } from "../studio/history";
+import {
+  MATERIAL_SIZES,
+  MATERIAL_TEXT_MAX,
+  cloneMaterials,
+  colorARGBText,
+  defaultTextSlot,
+  isTextSlot,
+  materialsEqual,
+  nextFreeMaterialSlot,
+  parseColorARGB,
+  utf8ByteLength,
+  validateMaterials,
+  type MaterialSlot,
+} from "../studio/material";
 import {
   buildHierarchyList,
   clampHierarchyScrollTop,
@@ -408,7 +423,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         onError(message: string) {
           toast(message, "error");
         },
+        onMaterialPreviewChange(id: string) {
+          // Texture arrival / mapping change: refresh the preview
+          // status block when the affected object is selected. Guard
+          // against refresh loops while the inspector is being edited.
+          if (disposed || !doc.selection.has(id)) return;
+          const active = document.activeElement;
+          if (active && inspectorHost.contains(active)) return;
+          refreshInspector();
+        },
       },
+      // P7-4 preview texture source: full-resolution TXD raster from
+      // the app index (resolver winner), "" when the raster is absent.
+      (txdEntry: string, textureName: string) => textureImage(txdEntry, textureName),
     );
     studio.setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
     studio.setAxesVisible(prefs.axesVisible);
@@ -636,6 +663,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sz: 1,
       visible: true,
       group: "",
+      materials: [],
     };
   }
 
@@ -708,6 +736,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         instanceName: doc.uniqueName(item.instanceName),
         x: item.x + 2,
         y: item.y + 2,
+        // Deep copy: editing the duplicate's slots must not edit the original.
+        materials: cloneMaterials(item.materials),
       };
       cloneIds.push(clone.instanceId);
       return { item: clone, index: base + i };
@@ -999,6 +1029,605 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
   }
 
+  // ------------------------------------------ material editor (P7-2/P7-3)
+  /** Validates then records a material edit as one undoable command. */
+  function commitMaterials(item: SceneItem, next: MaterialSlot[], label: string): void {
+    const errors = validateMaterials(next);
+    if (errors.length > 0) {
+      toast(`Material tidak valid: ${errors[0]}`, "error");
+      refreshInspector();
+      return;
+    }
+    if (materialsEqual(item.materials, next)) {
+      refreshInspector();
+      return;
+    }
+    history.execute(
+      new MaterialCommand(doc, [{ id: item.instanceId, before: item.materials, after: next }], label),
+    );
+  }
+
+  function addMaterialSlot(item: SceneItem, kind: "texture" | "text" = "texture"): void {
+    const slot = nextFreeMaterialSlot(item.materials);
+    if (slot === null) {
+      toast("Semua 16 slot material (0-15) sudah terpakai", "info");
+      return;
+    }
+    // Defaults are valid immediately: color-only texture slot (modelId
+    // -1), or a text slot with the documented SetObjectMaterialText
+    // defaults. The mapper then edits the fields.
+    const fresh: MaterialSlot =
+      kind === "text"
+        ? defaultTextSlot(slot)
+        : { slot, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0 };
+    commitMaterials(
+      item,
+      [...item.materials, fresh],
+      `Tambah slot material ${kind === "text" ? "teks " : ""}${slot} ${item.instanceName}`,
+    );
+  }
+
+  function patchMaterialSlot(
+    item: SceneItem,
+    slot: number,
+    patch: Partial<MaterialSlot>,
+    label: string,
+  ): void {
+    commitMaterials(
+      item,
+      item.materials.map((m) => (m.slot === slot ? { ...m, ...patch } : m)),
+      label,
+    );
+  }
+
+  /**
+   * Catalog picker for one slot: search the app catalogue for a texture
+   * source model (fills modelId + txdName from the IDE definition), then
+   * list that TXD's textures via textureBrowser. Manual inputs above stay
+   * available when the catalogue has no match (validated on commit).
+   */
+  function materialCatalogPanel(item: SceneItem, slot: MaterialSlot): HTMLElement {
+    const host = el("div", { class: "studio-material-catalog" });
+    const resultsHost = el("div", { class: "studio-material-catalog-results" });
+    const searchInput = el("input", {
+      class: "input input--compact",
+      type: "search",
+      placeholder: "Cari model sumber tekstur (nama / Model ID)…",
+      "aria-label": `Cari model sumber slot ${slot.slot}`,
+    });
+    const runSearch = async (): Promise<void> => {
+      const query = searchInput.value.trim();
+      if (!query) return;
+      replace(resultsHost, el("div", { class: "inspector-empty", text: "Mencari katalog…" }));
+      try {
+        const page = await searchLibrary(query, 0, 25);
+        const candidates = page.items.filter((m) => m.modelId !== null && m.txdName);
+        if (candidates.length === 0) {
+          replace(
+            resultsHost,
+            el("div", {
+              class: "inspector-empty",
+              text: "Tidak ada model ber-TXD di katalog untuk pencarian ini — isi manual di atas.",
+            }),
+          );
+          return;
+        }
+        const modelSelect = el(
+          "select",
+          { class: "select select--compact", "aria-label": "Pilih model sumber dari katalog" },
+          el("option", { value: "", text: "— pilih model sumber —" }),
+          ...candidates.map((m, i) =>
+            el("option", {
+              value: String(i),
+              text: `#${m.modelId} ${m.modelName ?? m.entryName} → ${m.txdName}.txd`,
+            }),
+          ),
+        );
+        const textureHost = el("div", {});
+        modelSelect.addEventListener("change", () => {
+          const chosen = candidates[Number(modelSelect.value)];
+          if (!chosen || chosen.modelId === null || !chosen.txdName) return;
+          const chosenModelId = chosen.modelId;
+          const chosenTxdName = chosen.txdName;
+          void (async () => {
+            replace(textureHost, el("div", { class: "inspector-empty", text: "Memuat tekstur TXD…" }));
+            try {
+              const textures = await textureBrowser(
+                `${chosenTxdName.toLowerCase()}.txd`,
+                "",
+                200,
+                0,
+              );
+              if (textures.items.length === 0) {
+                replace(
+                  textureHost,
+                  el("div", {
+                    class: "inspector-empty",
+                    text: `TXD ${chosenTxdName}.txd tidak memuat raster terbaca — isi nama tekstur manual.`,
+                  }),
+                );
+                return;
+              }
+              const textureSelect = el(
+                "select",
+                { class: "select select--compact", "aria-label": "Pilih tekstur dari TXD" },
+                el("option", { value: "", text: "— pilih tekstur —" }),
+                ...textures.items.map((t) =>
+                  el("option", { value: t.name, text: `${t.name} (${t.width}×${t.height})` }),
+                ),
+              );
+              textureSelect.addEventListener("change", () => {
+                if (!textureSelect.value) return;
+                patchMaterialSlot(
+                  item,
+                  slot.slot,
+                  {
+                    modelId: chosenModelId,
+                    txdName: chosenTxdName,
+                    textureName: textureSelect.value,
+                  },
+                  `Material slot ${slot.slot} ${item.instanceName} dari katalog`,
+                );
+              });
+              replace(
+                textureHost,
+                el(
+                  "label",
+                  { class: "studio-field studio-field--wide" },
+                  el("span", { text: `Tekstur di ${chosenTxdName}.txd (${textures.total})` }),
+                  textureSelect,
+                ),
+              );
+            } catch (error) {
+              replace(
+                textureHost,
+                el("div", {
+                  class: "inspector-empty",
+                  text: `Gagal memuat TXD: ${error instanceof Error ? error.message : String(error)}`,
+                }),
+              );
+            }
+          })();
+        });
+        replace(
+          resultsHost,
+          el(
+            "label",
+            { class: "studio-field studio-field--wide" },
+            el("span", { text: `Model sumber (${candidates.length})` }),
+            modelSelect,
+          ),
+          textureHost,
+        );
+      } catch (error) {
+        replace(
+          resultsHost,
+          el("div", {
+            class: "inspector-empty",
+            text: `Katalog tidak tersedia: ${error instanceof Error ? error.message : String(error)} — isi manual di atas.`,
+          }),
+        );
+      }
+    };
+    searchInput.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key === "Enter") void runSearch();
+    });
+    replace(
+      host,
+      el(
+        "div",
+        { class: "studio-material-catalog-row" },
+        searchInput,
+        el("button", {
+          class: "btn btn--ghost btn--compact",
+          type: "button",
+          text: "Cari",
+          onclick: () => void runSearch(),
+        }),
+      ),
+      resultsHost,
+    );
+    return host;
+  }
+
+  function materialSlotEditor(item: SceneItem, slot: MaterialSlot): HTMLElement {
+    const catalogHost = el("div", {});
+    let catalogOpen = false;
+    const text = isTextSlot(slot);
+    const numField = (
+      label: string,
+      value: number,
+      apply: (v: number) => Partial<MaterialSlot>,
+      opts: { min?: string; max?: string } = {},
+    ): HTMLElement => {
+      const input = el("input", {
+        class: "input input--compact studio-num",
+        type: "number",
+        step: "1",
+        min: opts.min,
+        max: opts.max,
+        value: String(value),
+        "aria-label": `${label} slot ${slot.slot}`,
+        onchange: () => {
+          const raw = Number(input.value);
+          if (!Number.isInteger(raw)) {
+            toast(`${label} harus bilangan bulat`, "error");
+            refreshInspector();
+            return;
+          }
+          patchMaterialSlot(item, slot.slot, apply(raw), `Ubah material slot ${slot.slot} ${item.instanceName}`);
+        },
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") input.blur();
+        },
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), input);
+    };
+    const textField = (
+      label: string,
+      value: string,
+      apply: (v: string) => Partial<MaterialSlot>,
+      placeholder: string,
+    ): HTMLElement => {
+      const input = el("input", {
+        class: "input input--compact",
+        type: "text",
+        value,
+        placeholder,
+        "aria-label": `${label} slot ${slot.slot}`,
+        onchange: () =>
+          patchMaterialSlot(
+            item,
+            slot.slot,
+            apply(input.value.trim()),
+            `Ubah material slot ${slot.slot} ${item.instanceName}`,
+          ),
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") input.blur();
+        },
+      });
+      return el("label", { class: "studio-field" }, el("span", { text: label }), input);
+    };
+    /** ARGB text input + RGB picker (alpha preserved) for one color field. */
+    const colorRow = (
+      label: string,
+      value: number,
+      apply: (v: number) => Partial<MaterialSlot>,
+      extra?: HTMLElement,
+    ): HTMLElement => {
+      const colorText = el("input", {
+        class: "input input--compact studio-num",
+        type: "text",
+        value: colorARGBText(value),
+        placeholder: "0xAARRGGBB",
+        "aria-label": `${label} slot ${slot.slot}`,
+        onchange: () => {
+          const parsed = parseColorARGB(colorText.value);
+          if (parsed === null) {
+            toast("Warna harus ARGB: 0xAARRGGBB, #RRGGBB, atau 0", "error");
+            refreshInspector();
+            return;
+          }
+          patchMaterialSlot(item, slot.slot, apply(parsed), `${label} slot ${slot.slot} ${item.instanceName}`);
+        },
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") colorText.blur();
+        },
+      });
+      const rgbHex = `#${(value & 0xffffff).toString(16).padStart(6, "0")}`;
+      const colorPick = el("input", {
+        class: "studio-color-pick",
+        type: "color",
+        value: rgbHex,
+        title: "Pilih warna RGB (alpha ARGB dipertahankan)",
+        "aria-label": `Pilih ${label} slot ${slot.slot}`,
+        onchange: () => {
+          const rgb = Number.parseInt(colorPick.value.slice(1), 16);
+          const alpha = value === 0 ? 0xff000000 : value & 0xff000000;
+          patchMaterialSlot(
+            item,
+            slot.slot,
+            apply((alpha | rgb) >>> 0),
+            `${label} slot ${slot.slot} ${item.instanceName}`,
+          );
+        },
+      });
+      return el(
+        "div",
+        { class: "studio-material-color-row" },
+        el("label", { class: "studio-field" }, el("span", { text: label }), colorText),
+        colorPick,
+        extra ?? null,
+      );
+    };
+
+    const kindSelect = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": `Jenis slot ${slot.slot}`,
+        onchange: () => {
+          const kind = kindSelect.value === "text" ? "text" : "texture";
+          if ((kind === "text") === text) return;
+          // Switching kind replaces the slot with that kind's valid
+          // default (one undoable command; undo restores the old slot).
+          const fresh: MaterialSlot =
+            kind === "text"
+              ? defaultTextSlot(slot.slot)
+              : { slot: slot.slot, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0 };
+          commitMaterials(
+            item,
+            item.materials.map((m) => (m.slot === slot.slot ? fresh : m)),
+            `Ubah jenis slot ${slot.slot} ${item.instanceName} menjadi ${kind === "text" ? "teks" : "tekstur"}`,
+          );
+        },
+      },
+      el("option", { value: "texture", text: "Tekstur + warna", selected: !text ? true : undefined }),
+      el("option", { value: "text", text: "Teks", selected: text ? true : undefined }),
+    );
+
+    const head = el(
+      "div",
+      { class: "studio-material-slot-head" },
+      el("strong", { text: `Slot ${slot.slot}` }),
+      el("span", {
+        class: "studio-material-slot-kind",
+        text: text
+          ? `teks "${(slot.text ?? "").replace(/\s+/g, " ").slice(0, 32)}"`
+          : slot.modelId === -1
+            ? "warna saja"
+            : slot.modelId === 0
+              ? "alpha (transparan)"
+              : `tekstur dari model #${slot.modelId}`,
+      }),
+      kindSelect,
+      el("button", {
+        class: "btn btn--danger btn--compact",
+        type: "button",
+        text: "Hapus slot",
+        onclick: () =>
+          commitMaterials(
+            item,
+            item.materials.filter((m) => m.slot !== slot.slot),
+            `Hapus slot material ${slot.slot} ${item.instanceName}`,
+          ),
+      }),
+    );
+
+    if (!text) {
+      return el(
+        "div",
+        { class: "studio-material-slot" },
+        head,
+        el(
+          "div",
+          { class: "studio-grid-2" },
+          numField("Slot 0-15", slot.slot, (v) => ({ slot: v }), { min: "0", max: "15" }),
+          numField("Model sumber (-1/0/id)", slot.modelId, (v) => ({ modelId: v }), { min: "-1" }),
+          textField("TXD name", slot.txdName, (v) => ({ txdName: v }), "mis. mattextures"),
+          textField("Texture name", slot.textureName, (v) => ({ textureName: v }), "mis. wallbrick"),
+        ),
+        colorRow("Warna ARGB (0 = lama)", slot.colorARGB, (v) => ({ colorARGB: v }),
+          el("button", {
+            class: "btn btn--ghost btn--compact",
+            type: "button",
+            text: "Katalog TXD…",
+            onclick: () => {
+              catalogOpen = !catalogOpen;
+              replace(catalogHost, ...(catalogOpen ? [materialCatalogPanel(item, slot)] : []));
+            },
+          }),
+        ),
+        catalogHost,
+      );
+    }
+
+    // Text slot editor (P7-3). No maxlength on the textarea: over-limit
+    // text is rejected with a recorded reason, never truncated silently.
+    const slotText = slot.text ?? "";
+    const counter = el("span", {
+      class: "studio-material-text-count",
+      text: `${[...slotText].length} karakter / ${utf8ByteLength(slotText)} byte (maks ${MATERIAL_TEXT_MAX})`,
+    });
+    const area = el("textarea", {
+      class: "input studio-material-text",
+      rows: "3",
+      value: slotText,
+      placeholder: "Teks material (maks 2048)",
+      "aria-label": `Teks slot ${slot.slot}`,
+      oninput: () => {
+        counter.textContent =
+          `${[...area.value].length} karakter / ${utf8ByteLength(area.value)} byte (maks ${MATERIAL_TEXT_MAX})`;
+      },
+      onchange: () =>
+        patchMaterialSlot(
+          item,
+          slot.slot,
+          { text: area.value },
+          `Teks slot ${slot.slot} ${item.instanceName}`,
+        ),
+    });
+    const sizeSelect = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": `Ukuran material slot ${slot.slot}`,
+        onchange: () =>
+          patchMaterialSlot(
+            item,
+            slot.slot,
+            { materialSize: Number(sizeSelect.value) },
+            `Ukuran teks slot ${slot.slot} ${item.instanceName}`,
+          ),
+      },
+      ...MATERIAL_SIZES.map((size) =>
+        el("option", {
+          value: String(size.value),
+          text: `${size.label} (${size.name.replace("OBJECT_MATERIAL_SIZE_", "")})`,
+          selected: size.value === slot.materialSize ? true : undefined,
+        }),
+      ),
+    );
+    const alignSelect = el(
+      "select",
+      {
+        class: "select select--compact",
+        "aria-label": `Alignment teks slot ${slot.slot}`,
+        onchange: () =>
+          patchMaterialSlot(
+            item,
+            slot.slot,
+            { textAlignment: Number(alignSelect.value) },
+            `Alignment teks slot ${slot.slot} ${item.instanceName}`,
+          ),
+      },
+      el("option", { value: "0", text: "Kiri (0)", selected: slot.textAlignment === 0 ? true : undefined }),
+      el("option", { value: "1", text: "Tengah (1)", selected: slot.textAlignment === 1 ? true : undefined }),
+      el("option", { value: "2", text: "Kanan (2)", selected: slot.textAlignment === 2 ? true : undefined }),
+    );
+    const boldBox = el("input", {
+      type: "checkbox",
+      checked: slot.bold === true,
+      "aria-label": `Bold slot ${slot.slot}`,
+      onchange: () =>
+        patchMaterialSlot(
+          item,
+          slot.slot,
+          { bold: boldBox.checked },
+          `Bold teks slot ${slot.slot} ${item.instanceName}`,
+        ),
+    });
+    return el(
+      "div",
+      { class: "studio-material-slot" },
+      head,
+      el(
+        "label",
+        { class: "studio-field studio-field--wide" },
+        el("span", { text: "Teks" }),
+        area,
+        counter,
+      ),
+      el(
+        "div",
+        { class: "studio-grid-2" },
+        numField("Slot 0-15", slot.slot, (v) => ({ slot: v }), { min: "0", max: "15" }),
+        el("label", { class: "studio-field" }, el("span", { text: "Ukuran material" }), sizeSelect),
+        textField("Font", slot.fontFace ?? "Arial", (v) => ({ fontFace: v }), "mis. Arial"),
+        numField("Font size 0-255", slot.fontSize ?? 24, (v) => ({ fontSize: v }), { min: "0", max: "255" }),
+        el("label", { class: "studio-field" }, el("span", { text: "Alignment" }), alignSelect),
+        el("label", { class: "studio-field studio-material-bold" }, boldBox, el("span", { text: "Bold" })),
+      ),
+      colorRow("Warna font ARGB", slot.fontColorARGB ?? 0xffffffff, (v) => ({ fontColorARGB: v })),
+      colorRow("Warna latar ARGB (0 = transparan)", slot.backColorARGB ?? 0, (v) => ({ backColorARGB: v })),
+    );
+  }
+
+  /**
+   * P7-4 preview status per slot: mapping basis (provenance DFF /
+   * asumsi flatten multi-geometry / GLB tanpa provenance / tidak
+   * terpetakan) and what the viewport actually shows, including the
+   * honest fallbacks (tekstur tidak di indeks, teks aproksimasi).
+   */
+  function materialPreviewStatusBlock(item: SceneItem): HTMLElement {
+    if (item.materials.length === 0) {
+      return el("div", {
+        class: "inspector-empty studio-material-preview-status",
+        text: "Preview: tanpa material — tampilan asli model.",
+      });
+    }
+    const status = studio?.materialPreviewStatus(item.instanceId) ?? null;
+    if (!status) {
+      return el("div", {
+        class: "inspector-empty studio-material-preview-status",
+        text: "Preview: menunggu viewport/template…",
+      });
+    }
+    const basisText =
+      status.mappingBasis === "dff-single-geometry"
+        ? `pemetaan slot dari provenance DFF (${status.materialCount} material, 1 geometry)`
+        : status.mappingBasis === "dff-flattened-multi-geometry"
+          ? `pemetaan slot asumsi flatten ${status.geometryCount} geometry ` +
+            `(${status.materialCount} material) — belum terbukti di game`
+          : status.mappingBasis === "unprovenanced-order"
+            ? "GLB tanpa provenance DFF — pemetaan urutan material, belum terbukti"
+            : "template belum termuat";
+    return el(
+      "div",
+      { class: "studio-material-preview-status" },
+      el("div", { class: "inspector-empty", text: `Preview viewport: ${basisText}.` }),
+      ...status.slots.map((slot) =>
+        el("div", {
+          class: "inspector-empty",
+          text: `${slot.applied ? "✓" : "—"} ${slot.status} (${slot.note})`,
+        }),
+      ),
+    );
+  }
+
+  function materialSection(item: SceneItem): HTMLElement {
+    return el(
+      "section",
+      { class: "inspector-block" },
+      el("h3", { class: "inspector-title", text: `Material tekstur/warna + teks (${item.materials.length}/16)` }),
+      el("div", {
+        class: "inspector-empty",
+        text:
+          "Slot 0-15 unik per objek, jenis tekstur+warna atau teks. Model sumber 0 = alpha, " +
+          "-1 = warna saja. Diekspor sebagai Set…Material / Set…MaterialText per target; " +
+          "teks maks 2048, font size maks 255 (lebih ditolak, tidak dipotong). " +
+          "Preview slot tampil langsung di viewport (P7-4); status pemetaan per slot di bawah.",
+      }),
+      ...cloneMaterials(item.materials).map((slot) => materialSlotEditor(item, slot)),
+      materialPreviewStatusBlock(item),
+      el(
+        "div",
+        { class: "studio-btn-row" },
+        el("button", {
+          class: "btn btn--compact",
+          type: "button",
+          text: "+ Tambah slot tekstur",
+          disabled: item.materials.length >= 16,
+          onclick: () => addMaterialSlot(item, "texture"),
+        }),
+        el("button", {
+          class: "btn btn--compact",
+          type: "button",
+          text: "+ Tambah slot teks",
+          disabled: item.materials.length >= 16,
+          onclick: () => addMaterialSlot(item, "text"),
+        }),
+      ),
+    );
+  }
+
+  /** Multi-select: copy the first selected object's slots to all selected. */
+  function applyMaterialsToSelection(): void {
+    const selected = doc.selectedItems();
+    if (selected.length < 2) return;
+    const source = selected[0];
+    const changes = selected
+      .slice(1)
+      .filter((item) => !materialsEqual(item.materials, source.materials))
+      .map((item) => ({
+        id: item.instanceId,
+        before: item.materials,
+        after: cloneMaterials(source.materials),
+      }));
+    if (changes.length === 0) {
+      toast("Semua objek terpilih sudah punya material yang sama", "info");
+      return;
+    }
+    history.execute(
+      new MaterialCommand(
+        doc,
+        changes,
+        `Terapkan material ${source.instanceName} ke ${changes.length} objek`,
+      ),
+    );
+    toast(`Material ${source.instanceName} diterapkan ke ${changes.length} objek`, "ok");
+  }
+
   function refreshInspector(): void {
     inspectorInputs = {};
     inspectorCurrentLine = null;
@@ -1022,6 +1651,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
     if (selected.length > 1) {
       const names = selected.slice(0, 6).map((item) => item.instanceName).join(", ");
+      const materialSummary = selected
+        .map((item) => `${item.instanceName}: ${item.materials.length} slot`)
+        .join(" · ");
       replace(
         inspectorHost,
         el(
@@ -1029,9 +1661,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           { class: "inspector-block" },
           el("h3", { class: "inspector-title", text: `Multi-selection (${selected.length})` }),
           el("div", { class: "inspector-empty", text: names + (selected.length > 6 ? ", …" : "") }),
+          el("div", { class: "inspector-empty", text: `Material — ${materialSummary}` }),
           el(
             "div",
             { class: "studio-btn-row" },
+            el("button", {
+              class: "btn btn--compact",
+              type: "button",
+              text: `Terapkan material ${selected[0].instanceName} ke semua`,
+              title: "Salin slot material objek terpilih pertama ke semua objek terpilih (satu undo)",
+              onclick: applyMaterialsToSelection,
+            }),
             el("button", { class: "btn btn--compact", type: "button", text: "Group", onclick: groupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Ungroup", onclick: ungroupSelection }),
             el("button", { class: "btn btn--compact", type: "button", text: "Duplicate", onclick: duplicateSelection }),
@@ -1174,7 +1814,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
     }
 
-    replace(inspectorHost, headerSection, transformSection, modelSection);
+    replace(inspectorHost, headerSection, transformSection, materialSection(item), modelSection);
   }
 
   // -------------------------------------------------------------- persistence
@@ -1500,6 +2140,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       visible: item.visible,
       groupName: item.group,
       entryName: item.entryName,
+      materials: cloneMaterials(item.materials),
     }));
   }
 
@@ -1547,7 +2188,18 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         areaId: state.areaId,
         priority: state.priority,
       };
-      lastResult = exportPawn(buildExportItems(state.scope), options);
+      try {
+        lastResult = exportPawn(buildExportItems(state.scope), options);
+      } catch (error) {
+        // Rejected global parameter (non-finite / outside Pawn cell or
+        // Float range): show the reason instead of stale preview code.
+        lastResult = null;
+        const message = error instanceof Error ? error.message : String(error);
+        preview.textContent = `// Ekspor ditolak: ${message}`;
+        summary.textContent = "Ekspor ditolak — perbaiki parameter di atas";
+        replace(warningHost, el("div", { class: "studio-warning", text: message }));
+        return;
+      }
       preview.textContent = lastResult.code;
       summary.textContent = `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ${lastResult.warnings.length} peringatan`;
       replace(
@@ -1696,9 +2348,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("div", {
         class: "studio-export-summary",
         text:
-          "Material/collision belum didukung ekspor ini (tidak diekspor). " +
+          "Material tekstur+warna dan teks diekspor per slot (Set…Material/Set…MaterialText " +
+          "per target, handle obj_<n> hanya untuk objek bermaterial); " +
+          "collision belum didukung ekspor ini. " +
           "Target player menulis playerid literal sesuai field di atas. " +
-          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan OnGameModeInit.",
+          "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
+          "(OnGameModeInit, atau konteks player untuk target player).",
       }),
       summary,
       warningHost,
@@ -2128,6 +2783,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           sz: 1,
           visible: true,
           group: "",
+          materials: [],
         };
         entries.push({ item, index: base + i });
       }
@@ -2137,6 +2793,18 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     select: (ids: string[]) => selectIds(ids),
     transform: (id: string, patch: Partial<TransformValues>) => patchTransform(id, patch, "Debug transform"),
     duplicateSelected: () => duplicateSelection(),
+    materials: (id: string) => {
+      const item = doc.get(id);
+      return item ? cloneMaterials(item.materials) : null;
+    },
+    setMaterials: (id: string, materials: MaterialSlot[]) => {
+      const item = doc.get(id);
+      if (!item) return false;
+      const errors = validateMaterials(materials);
+      if (errors.length > 0) return false;
+      commitMaterials(item, cloneMaterials(materials), `Set material ${item.instanceName}`);
+      return true;
+    },
     deleteSelected: () => deleteSelection(),
     groupSelected: () => groupSelection(),
     ungroupSelected: () => ungroupSelection(),
@@ -2208,12 +2876,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     pickAt: (clientX: number, clientY: number) =>
       studio ? studio.pickAt(clientX, clientY) : null,
     instancedInfo: () => (studio ? studio.instancedInfo() : null),
+    materialPreview: (id: string) => studio?.materialPreviewStatus(id) ?? null,
+    materialPreviewInfo: () => studio?.materialPreviewInfo() ?? null,
     flushInstanced: () => studio?.flushInstanced(),
     listScenes: () => sceneList(),
     deleteScene: (id: number) => sceneDelete(id),
     openExportDialog: () => openExportDialog(),
     frame: () => ensureStudio().frameSelection(),
     templateStats: (entryName: string) => studio?.templateStats(entryName) ?? null,
+    templateMaterials: (entryName: string) =>
+      studio?.templateMaterialInfo(entryName) ?? null,
     loadTemplate: async (entryName: string) => {
       const s = ensureStudio();
       const tpl = await s.ensureTemplate(entryName);

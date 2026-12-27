@@ -21,9 +21,33 @@ fn file_label(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().to_string())
 }
 
+/// Collapses repeated path separators so the same file imported through
+/// differently-spelled paths reuses one source row instead of creating a
+/// duplicate that no later import ever touches (observed: `D:\\GTA\\...`
+/// next to `D:\GTA\...` for default.ide). A leading UNC `\\` is kept.
+fn collapse_separators(path: &str) -> String {
+    let (prefix, rest) = if let Some(rest) = path.strip_prefix("\\\\") {
+        ("\\\\", rest)
+    } else {
+        ("", path)
+    };
+    let mut out = String::with_capacity(path.len());
+    out.push_str(prefix);
+    let mut prev_sep = false;
+    for c in rest.chars() {
+        let sep = c == '\\' || c == '/';
+        if sep && prev_sep {
+            continue;
+        }
+        out.push(c);
+        prev_sep = sep;
+    }
+    out
+}
+
 /// Inserts or reuses an `asset_sources` row for the given path + kind.
 pub fn ensure_source(conn: &Connection, path: &Path, kind: &str, label: &str) -> AppResult<i64> {
-    let path_text = path.to_string_lossy().to_string();
+    let path_text = collapse_separators(&path.to_string_lossy());
     conn.execute(
         "INSERT INTO asset_sources (path, kind, label) VALUES (?1, ?2, ?3)
          ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, label = excluded.label",
@@ -106,7 +130,7 @@ fn finish_run(
 /// entries are staged in memory first and the previous completed scan's
 /// rows stay fully intact while the new scan runs. Only a scan that
 /// finishes uncancelled and untruncated replaces the active rows, inside
-/// one transaction together with the COL header index. A cancelled,
+/// one transaction together with the validated COL index. A cancelled,
 /// truncated, empty, or failed scan discards its staging, records its
 /// run honestly, and leaves the old entries, `col_models`, resolver
 /// decisions, and frozen relations exactly as they were.
@@ -251,7 +275,7 @@ pub(crate) fn import_img_hooked(
     }
 
     // Completed and validated: swap the active rows and rebuild the COL
-    // header index in one transaction. Any failure rolls back to the
+    // validated COL index in one transaction. Any failure rolls back to the
     // previous completed scan, index included.
     let accepted = staged.len() as i64;
     let swap = (|| -> AppResult<(i64, Vec<String>)> {
@@ -281,7 +305,8 @@ pub(crate) fn import_img_hooked(
                 ])?;
             }
         }
-        // Phase 6 P6-2: header-index the COL entries of this scan inside
+        // Phase 6 P6-2 + Phase 7 P7-1a: index the COL entries of this scan
+        // (validating every model body) inside
         // the same transaction, so the index can never point at entries
         // that were rolled back.
         let (indexed, index_warnings) =
@@ -342,10 +367,10 @@ pub(crate) fn import_img_hooked(
     warnings.extend(index_warnings);
     let duration = started.elapsed().as_millis() as i64;
 
-    // Phase 6 P6-1: relations were frozen against the previous archive set,
-    // so coverage is stale until IDE files are re-imported after this scan
-    // (the ordered batch clears the marker). Only a completed swap marks
-    // stale; a cancelled scan changed nothing.
+    // Phase 6 P6-1 + P7-1c: relations were frozen against the previous
+    // archive set, so every category holding definitions is stale until
+    // all its IDE files are re-imported after this scan. Only a completed
+    // swap marks stale; a cancelled scan changed nothing.
     crate::img_discovery::mark_coverage_stale(
         conn,
         "arsip IMG di-scan setelah impor IDE terakhir; coverage perlu dihitung ulang",
@@ -485,6 +510,8 @@ pub(crate) fn import_ide_hooked(
             col_linked: 0,
             col_conflicts: 0,
             col_unsupported: 0,
+            col_header_only: 0,
+            col_malformed: 0,
             col_not_in_index: 0,
             duration_ms: duration,
             warnings: vec![],
@@ -500,8 +527,9 @@ pub(crate) fn import_ide_hooked(
     // precedence and the category/discovery evidence recorded per row.
     let resolver_ctx = crate::resolver::ResolverContext::load(conn)?;
     let lookup = img_name_lookup(conn, &resolver_ctx)?;
-    // Phase 6 P6-2: COL relations resolve from the persisted header index
+    // Phase 6 P6-2: COL relations resolve from the persisted COL index
     // name-first (P6-3), not from a `<model>.col` entry-name guess.
+    // Phase 7 P7-1a: only body-valid matches count as linked.
     let col_lookup = crate::col_index::ColIndexLookup::load_with_context(conn, &resolver_ctx)?;
     let (import_category, _category_source, import_order) =
         resolver_ctx.ide_evidence(&path_text, "", None);
@@ -531,6 +559,8 @@ pub(crate) fn import_ide_hooked(
     let mut col_linked: i64 = 0;
     let mut col_conflicts: i64 = 0;
     let mut col_unsupported: i64 = 0;
+    let mut col_header_only: i64 = 0;
+    let mut col_malformed: i64 = 0;
     let mut col_not_in_index: i64 = 0;
     let mut cancelled = false;
 
@@ -592,7 +622,7 @@ pub(crate) fn import_ide_hooked(
             col_model_id: None,
         });
 
-        // COL: from the header index, name-first (P6-3). Header
+        // COL: from the validated index, name-first (P6-3). Header
         // discrepancies are counted and recorded, not unresolved.
         let col_res = col_lookup.resolve(&model.model_name, model.model_id);
         if col_res.has_discrepancy() {
@@ -602,6 +632,14 @@ pub(crate) fn import_ide_hooked(
             "not-in-index" => col_not_in_index += 1,
             s if s.starts_with("unsupported") => col_unsupported += 1,
             _ => {}
+        }
+        // P7-1a: col_linked counts body-valid only (col_res.resolved);
+        // header-only and malformed matches are counted separately.
+        if col_res.is_header_only() {
+            col_header_only += 1;
+        }
+        if col_res.is_malformed() {
+            col_malformed += 1;
         }
         if col_res.resolved {
             col_linked += 1;
@@ -613,8 +651,8 @@ pub(crate) fn import_ide_hooked(
                     c.col_entry_name.clone(),
                     Some(c.col_model_id),
                 ),
-                (None, Some((entry_id, entry_name, _label))) => {
-                    (Some(*entry_id), entry_name.clone(), None)
+                (None, Some(sibling)) => {
+                    (Some(sibling.entry_id), sibling.entry_name.clone(), None)
                 }
                 (None, None) => (None, col_key, None),
             };
@@ -679,6 +717,8 @@ pub(crate) fn import_ide_hooked(
             col_linked: 0,
             col_conflicts: 0,
             col_unsupported: 0,
+            col_header_only: 0,
+            col_malformed: 0,
             col_not_in_index: 0,
             duration_ms: duration,
             warnings,
@@ -782,7 +822,7 @@ pub(crate) fn import_ide_hooked(
             Some(scan_id),
             "info",
             &format!(
-                "import completed: {models_imported} models, {} invalid lines, dff={dff_linked} txd={txd_linked} col={col_linked} col_conflict={col_conflicts} col_unsupported={col_unsupported} col_not_in_index={col_not_in_index}",
+                "import completed: {models_imported} models, {} invalid lines, dff={dff_linked} txd={txd_linked} col={col_linked} col_header_only={col_header_only} col_malformed={col_malformed} col_conflict={col_conflicts} col_unsupported={col_unsupported} col_not_in_index={col_not_in_index}",
                 parsed.errors.len()
             ),
         )?;
@@ -796,6 +836,12 @@ pub(crate) fn import_ide_hooked(
         write_log(conn, Some(scan_id), "error", &err.to_string())?;
         return Err(err);
     }
+
+    // P7-1c: this import may complete the re-import of its category
+    // (every source in it now has a completed import newer than the
+    // stale watermark); clear exactly the categories that recovered.
+    // A lone subset import clears nothing else.
+    crate::img_discovery::refresh_stale_clearing(conn);
 
     Ok(IdeImportSummary {
         scan_id,
@@ -811,6 +857,8 @@ pub(crate) fn import_ide_hooked(
         col_linked,
         col_conflicts,
         col_unsupported,
+        col_header_only,
+        col_malformed,
         col_not_in_index,
         duration_ms: started.elapsed().as_millis() as i64,
         warnings,

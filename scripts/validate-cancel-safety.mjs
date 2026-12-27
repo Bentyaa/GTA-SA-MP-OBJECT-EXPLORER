@@ -49,6 +49,7 @@ import {
   runMain,
   writeJson,
 } from "./lib-cdp.mjs";
+import { assertNoForbiddenPath } from "./lib-guard.mjs";
 
 const DEFAULT_IMG = "D:\\GTA\\GTA SAMP ORI\\models\\gta3.img";
 
@@ -90,10 +91,11 @@ const flags = parseFlags(
   USAGE,
 );
 
+// Shared canonical guard (P7-6): exact segment, junction/symlink-aware,
+// exit 2 (previously a plain Error here exited 1). Applied to --img,
+// --ide-file, and the DB-recorded target paths before any rescan/import.
 function guardPath(label, path) {
-  if (/SERVER_SAMP_CEF/i.test(path)) {
-    throw new Error(`${label} menunjuk D:\\SERVER_SAMP_CEF (produksi) — ditolak: ${path}`);
-  }
+  assertNoForbiddenPath(label, path);
 }
 
 const normPath = (p) => String(p).replace(/\\/g, "/").toLowerCase();

@@ -47,7 +47,7 @@ fn build_img(entries: &[(u32, u32, &str)], declared: Option<u32>, total_sectors:
 }
 
 fn sample_img() -> Vec<u8> {
-    build_img(
+    let mut buf = build_img(
         &[
             (1, 1, "tree1.dff"),
             (2, 1, "tree1.txd"),
@@ -56,7 +56,16 @@ fn sample_img() -> Vec<u8> {
         ],
         None,
         5,
-    )
+    );
+    // tree1.col payload (sector 3): a body-valid empty COL3 model named
+    // tree1, header ID 100 (P7-1a: a zero payload is malformed and would
+    // no longer count as a resolved COL link).
+    let at = 3 * 2048;
+    buf[at..at + 4].copy_from_slice(b"COL3");
+    buf[at + 4..at + 8].copy_from_slice(&((0x78 - 8) as u32).to_le_bytes());
+    buf[at + 8..at + 13].copy_from_slice(b"tree1");
+    buf[at + 0x1e..at + 0x20].copy_from_slice(&100u16.to_le_bytes());
+    buf
 }
 
 // ------------------------------------------------------------------ IMG parser

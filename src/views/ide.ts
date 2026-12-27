@@ -380,7 +380,13 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
           el("td", { text: def.modelName }),
           el("td", { text: def.txdName }),
           el("td", { class: "mono", text: def.category }),
-          el("td", { class: "mono", text: `${def.completeness}/3` }),
+          el("td", {
+            class: "mono",
+            text: def.relationsStale ? `${def.completeness}/3 (basi)` : `${def.completeness}/3`,
+            title: def.relationsStale
+              ? "Relasi frozen kategori ini basi (stale): belum diimpor ulang sejak scan IMG terakhir"
+              : "",
+          }),
           el("td", { text: idx === 0 ? `${decision.decidingFactor} — ${decision.reason}` : "" }),
         ),
       );
@@ -782,7 +788,7 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
           totals.failed += 1;
         } else {
           row.state = "ok";
-          row.detail = `${formatNumber(res.modelsImported)} model · DFF ${formatNumber(res.dffLinked)} · TXD ${formatNumber(res.txdLinked)} · COL ${formatNumber(res.colLinked)} · invalid ${formatNumber(res.invalidLines)} · ${res.durationMs} ms`;
+          row.detail = `${formatNumber(res.modelsImported)} model · DFF ${formatNumber(res.dffLinked)} · TXD ${formatNumber(res.txdLinked)} · COL ${formatNumber(res.colLinked)} (header-saja ${formatNumber(res.colHeaderOnly)}, malformed ${formatNumber(res.colMalformed)}) · invalid ${formatNumber(res.invalidLines)} · ${res.durationMs} ms`;
           totals.ok += 1;
           totals.models += res.modelsImported;
           totals.dff += res.dffLinked;

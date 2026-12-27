@@ -357,14 +357,20 @@ fn col_rejects_bad_magic_and_truncated_entry() {
     let err = col::parse(b"COL9\x00\x00\x00\x00").expect_err("bad magic");
     assert!(err.to_string().contains("COL9"), "error was {err}");
 
+    // P7-1d: a truncated entry is a per-model malformed result, not an
+    // archive failure.
     let mut bytes = build_col_entry(b"COL3", "x", 0x60);
     bytes.truncate(0x30);
-    assert!(col::parse(&bytes).is_err());
+    let archive = col::parse(&bytes).expect("truncated entry is per-model");
+    assert_eq!(archive.models.len(), 1);
+    assert!(archive.models[0].body_status.starts_with("malformed:"), "{}", archive.models[0].body_status);
+    assert!(!archive.models[0].body_supported);
 
-    // Size field that claims more than the buffer.
+    // Size field that claims more than the buffer: same per-model rule.
     let mut bytes = build_col_entry(b"COL3", "x", 0x60);
     bytes[4..8].copy_from_slice(&0xFFFFu32.to_le_bytes());
-    assert!(col::parse(&bytes).is_err());
+    let archive = col::parse(&bytes).expect("over-declared entry is per-model");
+    assert!(archive.models[0].body_status.starts_with("malformed: entry terpotong"), "{}", archive.models[0].body_status);
 }
 
 // --------------------------------------------------------------------- GLB
@@ -381,6 +387,7 @@ fn glb_writes_valid_container_with_mesh_and_texture() {
                 indices: vec![0, 1, 2],
                 material: 0,
             }],
+            dff_geometry: None,
         }],
         materials: vec![glb::GlbMaterial {
             name: "mat0".to_string(),
@@ -388,6 +395,9 @@ fn glb_writes_valid_container_with_mesh_and_texture() {
             alpha_blend: false,
             base_color_texture: Some(0),
             double_sided: true,
+            dff_geometry: None,
+            dff_material_indices: vec![],
+            dff_texture_name: None,
         }],
         textures: vec![glb::GlbTexture {
             name: "tex0".to_string(),
@@ -433,6 +443,7 @@ fn glb_rejects_empty_mesh() {
         meshes: vec![glb::GlbMesh {
             name: "empty".to_string(),
             primitives: vec![],
+            dff_geometry: None,
         }],
         materials: vec![],
         textures: vec![],

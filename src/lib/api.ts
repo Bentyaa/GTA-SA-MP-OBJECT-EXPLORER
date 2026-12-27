@@ -208,6 +208,11 @@ export function textureThumbnail(txdEntry: string, rasterName: string): Promise<
   return call<string>("texture_thumbnail", { txdEntry, rasterName });
 }
 
+/** P7-4: full-resolution TXD raster PNG data URI ("" = raster absent). */
+export function textureImage(txdEntry: string, rasterName: string): Promise<string> {
+  return call<string>("texture_image", { txdEntry, rasterName });
+}
+
 export function textureBrowser(
   txdEntry: string,
   query: string,
@@ -300,7 +305,7 @@ export function imgDiscoveryReport(
 
 // ------------------------------------------- Phase 6: COL index (P6-2)
 
-/** Fill the COL header index for already-scanned archives. Idempotent. */
+/** Fill/refresh the validated COL index for already-scanned archives. Idempotent. */
 export function backfillColIndex(): Promise<ColBackfillSummary> {
   return call<ColBackfillSummary>("backfill_col_index");
 }

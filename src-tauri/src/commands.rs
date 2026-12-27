@@ -589,31 +589,16 @@ pub fn ensure_glb(
 }
 
 /// Returns the raw GLB bytes for the WebView (Tauri 2 raw IPC response).
-/// The bytes are read from the conversion cache file; no filesystem plugin or
-/// network access is involved.
+/// P7-1b: the bytes come from the cache row of the *current* resolver
+/// winner (exact identity+hash key, or the unique-identity fallback
+/// when the source is unreadable) — never the newest row per name and
+/// never a legacy pre-P7-1b row. No filesystem plugin or network
+/// access is involved.
 #[tauri::command]
 pub fn read_glb_bytes(state: DbState<'_>, entry_name: String) -> Result<tauri::ipc::Response, String> {
     let db = database(&state).map_err(|e| e.to_string())?;
     let conn = db.lock().map_err(|_| "database mutex poisoned".to_string())?;
-
-    let path: Option<String> = conn
-        .query_row(
-            "SELECT output_path FROM conversion_cache
-             WHERE entry_name = ?1 COLLATE NOCASE AND status = 'ok'
-             ORDER BY id DESC LIMIT 1",
-            rusqlite::params![entry_name],
-            |r| r.get(0),
-        )
-        .ok()
-        .flatten()
-        .filter(|p: &String| !p.is_empty());
-    let Some(path) = path else {
-        return Err(format!(
-            "GLB untuk '{entry_name}' belum ada; jalankan konversi terlebih dahulu"
-        ));
-    };
-    let bytes = std::fs::read(&path)
-        .map_err(|e| format!("gagal membaca GLB cache '{path}': {e}"))?;
+    let bytes = convert::read_winner_glb(&conn, &entry_name)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -639,6 +624,17 @@ pub fn texture_thumbnail(
     let db = database(&state)?;
     let conn = db.lock()?;
     explorer::texture_thumbnail(&conn, &txd_entry, &raster_name)
+}
+
+#[tauri::command]
+pub fn texture_image(
+    state: DbState<'_>,
+    txd_entry: String,
+    raster_name: String,
+) -> AppResult<String> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    explorer::texture_image(&conn, &txd_entry, &raster_name)
 }
 
 #[tauri::command]
@@ -882,7 +878,9 @@ pub fn img_discover(
 }
 
 /// Ordered batch: scan selected IMG archives first, then (re-)import IDE
-/// files. A scan failure stops before IDE import and marks coverage stale.
+/// files. A scan failure stops before IDE import. P7-1c: a stale category
+/// clears only when all its IDE files were really re-imported; a subset
+/// batch leaves the other categories stale.
 // async: runs off the main thread so cancel_import can land mid-run;
 // synchronous Tauri commands block the main thread (cancel-safety).
 #[tauri::command(async)]
@@ -915,8 +913,9 @@ pub fn img_scan_batch(
     )
 }
 
-/// Discovery report from current DB state (per-archive extensions, missing
-/// DFF/TXD with IDE origin, cross-archive name conflicts, stale marker).
+/// Discovery report from current DB state (per-archive status/extensions,
+/// missing DFF/TXD with IDE origin, cross-archive name conflicts, and
+/// per-category stale markers; counts cover the selected categories only).
 #[tauri::command]
 pub fn img_discovery_report(
     state: DbState<'_>,
@@ -937,11 +936,11 @@ pub fn ide_coverage(state: DbState<'_>) -> AppResult<crate::ide_catalog::IdeCove
     crate::ide_catalog::coverage(&conn)
 }
 
-// -------------------------------------- Phase 6 IPC (COL index, P6-2)
+// -------------------------------------- Phase 6/7 IPC (COL index, P6-2/P7-1a)
 
-/// Fills the COL header index for archives scanned before P6-2, reading
-/// each `.col` entry at its recorded offset/size. Idempotent; no IMG
-/// rescan and no IDE re-import.
+/// Fills/refreshes the validated COL index for archives scanned before
+/// P6-2/P7-1a, reading each `.col` entry at its recorded offset/size,
+/// one payload at a time. Idempotent; no IMG rescan and no IDE re-import.
 #[tauri::command]
 pub fn backfill_col_index(
     state: DbState<'_>,
@@ -952,7 +951,8 @@ pub fn backfill_col_index(
 }
 
 /// Recomputes COL relations from the current index without re-importing
-/// IDE files. Conflicts/unsupported are recorded, never silently resolved.
+/// IDE files. Only body-valid matches resolve; header-only/malformed/
+/// unsupported are recorded separately, never silently resolved.
 #[tauri::command]
 pub fn relink_col_relations(
     state: DbState<'_>,

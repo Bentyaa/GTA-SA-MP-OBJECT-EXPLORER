@@ -71,6 +71,19 @@ function near(a, b, eps = 1e-4) {
   // Legacy form still returns centre + target along the axis.
   const legacy = s.gizmoProbe("x", 45);
   check("probe legacy form", Boolean(legacy && legacy.tx !== legacy.cx));
+  // Regression (validate-studio Windows failure): the legacy tx/ty is the
+  // drag TARGET, 45px beyond the handle-shaft press point — pressing there
+  // misses the picker. Scripts must press at spec pressX/pressY, which sits
+  // on the shaft between centre and drag target.
+  const specX = s.gizmoProbe({ mode: "translate", axis: "x", pixels: 45 });
+  check(
+    "probe legacy tx/ty is drag target beyond the shaft press point",
+    near(legacy.tx, specX.dragX, 0.01) &&
+      near(legacy.ty, specX.dragY, 0.01) &&
+      Math.hypot(specX.pressX - specX.cx, specX.pressY - specX.cy) <
+        Math.hypot(specX.dragX - specX.cx, specX.dragY - specX.cy),
+    JSON.stringify({ legacy, specX }),
+  );
 
   for (const axis of ["x", "y", "z"]) {
     const p = s.gizmoProbe({ mode: "rotate", axis, angleDeg: 35 });
@@ -128,6 +141,18 @@ function near(a, b, eps = 1e-4) {
   s.templates = new Map();
   s.instanced = new Map();
   s.entryCounts = new Map([["bistrobar.dff", 70]]);
+  // P7-4 material preview fields (all items plain in this harness).
+  s.plainEntryCounts = new Map([["bistrobar.dff", 70]]);
+  s.instancedItemIds = new Set();
+  s.itemMaterials = new Map();
+  s.itemPreviewStatuses = new Map();
+  s.overrideMaterials = new Map();
+  s.previewTextures = new Map();
+  s.textureStates = new Map();
+  s.texturePromises = new Map();
+  s.textureWaiters = new Map();
+  s.loadTexture = null;
+  s.events = { onError() {} };
   s.dirtyInstanced = new Set();
   s.instancedFlushQueued = false;
   s.selection = [];
@@ -153,6 +178,13 @@ function near(a, b, eps = 1e-4) {
     primitives: [{ geometry, material, localMatrix }],
     localBox: new THREE.Box3(new THREE.Vector3(0, -1, -1), new THREE.Vector3(2, 1, 1)),
     hasMaterialArray: false,
+    materials: [material],
+    slotMap: {
+      basis: "dff-single-geometry",
+      geometryCount: 1,
+      materialCount: 1,
+      bySlot: new Map([[0, [0]]]),
+    },
   });
 
   for (let i = 0; i < 70; i += 1) {

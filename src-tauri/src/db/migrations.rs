@@ -46,9 +46,25 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 9,
         sql: include_str!("../../migrations/0009_phase6_resolver.sql"),
     },
+    Migration {
+        version: 10,
+        sql: include_str!("../../migrations/0010_phase7_col_status.sql"),
+    },
+    Migration {
+        version: 11,
+        sql: include_str!("../../migrations/0011_phase7_coverage_stale_categories.sql"),
+    },
+    Migration {
+        version: 12,
+        sql: include_str!("../../migrations/0012_phase7_scene_materials.sql"),
+    },
+    Migration {
+        version: 13,
+        sql: include_str!("../../migrations/0013_phase7_scene_material_text.sql"),
+    },
 ];
 
-pub const LATEST_VERSION: i64 = 9;
+pub const LATEST_VERSION: i64 = 13;
 
 fn current_version(conn: &Connection) -> AppResult<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)
@@ -101,6 +117,196 @@ mod tests {
             )
             .expect("count indexes");
         assert_eq!(indexes, 3);
+    }
+
+    #[test]
+    fn migration_0009_to_0010_keeps_existing_data() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..9] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        conn.execute(
+            "INSERT INTO asset_sources (id, path, kind, label) VALUES (1, 'C:/gta3.img', 'img', 'gta3.img')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (1, 1, 'img', 'completed')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO img_entries (id, scan_id, source_id, name, name_lower, extension,
+                                      offset_sector, size_sector, offset_bytes, size_bytes, bounds_ok)
+             VALUES (1, 1, 1, 'objs.col', 'objs.col', 'col', 1, 1, 2048, 2048, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO col_models (img_entry_id, source_id, scan_id, col_entry_name,
+                                     col_entry_name_lower, model_name, model_name_lower,
+                                     header_model_id, magic, body_status, offset_in_entry, size_bytes)
+             VALUES (1, 1, 1, 'objs.col', 'objs.col', 'house', 'house', 100, 'COL3',
+                     'header-indexed', 0, 120)",
+            [],
+        )
+        .unwrap();
+
+        let version = apply(&mut conn).expect("upgrade to latest");
+        assert_eq!(version, 13);
+        assert_eq!(version, LATEST_VERSION);
+        // Legacy header-indexed row is preserved as-is (header-only until
+        // backfill; the migration backfills nothing silently) and the new
+        // entry-status table starts empty.
+        let status: String = conn
+            .query_row("SELECT body_status FROM col_models WHERE model_name = 'house'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(status, "header-indexed");
+        let entry_status_rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM col_entry_status", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(entry_status_rows, 0);
+        // Idempotent at the runner level.
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0010_to_0011_seeds_per_category_stale_from_global() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..10] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // Legacy global stale marker + one run (the watermark source).
+        conn.execute(
+            "UPDATE coverage_state SET stale = 1, reason = 'scan lama' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO asset_sources (id, path, kind, label) VALUES (1, 'C:/gta3.img', 'img', 'gta3.img')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (7, 1, 'img', 'completed')",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to latest"), LATEST_VERSION);
+        // Every known category seeded stale (affected set was not recorded),
+        // reason names the legacy origin, watermark = max run id. The
+        // migration clears nothing silently.
+        let rows: Vec<(String, i64, String, i64)> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT category, stale, reason, stale_after_run_id
+                     FROM coverage_stale_categories ORDER BY category",
+                )
+                .unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(rows.len(), 6, "{rows:?}");
+        assert!(rows.iter().all(|(_, stale, reason, wm)| {
+            *stale == 1 && reason.contains("pra-P7-1c") && reason.contains("scan lama") && *wm == 7
+        }), "{rows:?}");
+        // Global row untouched for downgrade compatibility.
+        let global: i64 = conn
+            .query_row("SELECT stale FROM coverage_state WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(global, 1);
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0011_to_0012_keeps_scenes_and_adds_materials_table() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..11] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // A scene saved before P7-2: no material rows can exist yet.
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, model_id)
+             VALUES (1, 1, 'inst-1', 'flowera.dff', 325)",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to latest"), LATEST_VERSION);
+        let objects: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scene_objects", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(objects, 1, "pre-P7-2 scene objects are preserved");
+        let materials: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scene_object_materials", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(materials, 0, "migration backfills no materials silently");
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0012_to_0013_keeps_texture_materials_as_texture_kind() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..12] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // A P7-2 scene with a texture material row.
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Material')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, model_id)
+             VALUES (1, 1, 'inst-1', 'flowera.dff', 325)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scene_object_materials
+                (scene_object_id, slot, model_id, txd_name, texture_name, color_argb)
+             VALUES (1, 2, 19379, 'mattextures', 'wallbrick', 4279309363)",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to 0013"), 13);
+        let (kind, txd, text, size, font, font_size, bold, font_color, back, align): (
+            String, String, String, i64, String, i64, i64, i64, i64, i64,
+        ) = conn
+            .query_row(
+                "SELECT kind, txd_name, text, material_size, font_face, font_size,
+                        bold, font_color_argb, back_color_argb, text_alignment
+                 FROM scene_object_materials WHERE scene_object_id = 1 AND slot = 2",
+                [],
+                |r| {
+                    Ok((
+                        r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?,
+                        r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(kind, "texture", "pre-P7-3 rows stay texture slots");
+        assert_eq!(txd, "mattextures", "texture data preserved");
+        assert_eq!(
+            (text.as_str(), size, font.as_str(), font_size, bold, font_color, back, align),
+            ("", 90, "Arial", 24, 1, 4_294_967_295, 0, 0),
+            "text columns take documented defaults, no backfill of content"
+        );
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
     }
 
     #[test]

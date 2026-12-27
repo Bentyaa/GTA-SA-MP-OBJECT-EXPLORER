@@ -21,9 +21,11 @@
 //                          IN_GAME_VALIDATION_PROTOCOL.md count; nothing
 //                          in this module claims visual proof.
 //
-// Safety fence (Phase 5, kept whole): every path that comes from a flag
-// is refused when it contains SERVER_SAMP_CEF, before any platform or
-// existence check, so the refusal is testable on any OS.
+// Safety fence (Phase 5, kept whole; P7-6 canonicalised in
+// lib-guard.mjs): every path that comes from a flag is refused when a
+// canonical segment is SERVER_SAMP_CEF (junction/symlink included),
+// before any platform or existence check, so the refusal is testable
+// on any OS. Re-exported here for the existing importers/tests.
 
 export const RUNTIME_TARGETS = ["samp", "player", "streamer", "streamer-ex"];
 
@@ -37,30 +39,7 @@ export const TARGET_FN = {
 /** Targets that need the streamer plugin (DLL) + streamer.inc. */
 export const STREAMER_TARGETS = ["streamer", "streamer-ex"];
 
-/**
- * Forbidden-path refusal for ANY flag-supplied path (server dir, streamer
- * plugin/include, open.mp dir, ...). Returns an error message string when
- * the path is forbidden, null when it is allowed (or empty/absent).
- */
-export function forbiddenPathError(label, path) {
-  if (path === undefined || path === null || path === "") return null;
-  if (/SERVER_SAMP_CEF/i.test(String(path))) {
-    return (
-      `${label} mengandung SERVER_SAMP_CEF (${path}) — path itu tidak boleh ` +
-      "disentuh sama sekali. Pakai folder server lain, mis. D:\\Projects\\GM_MAPPING."
-    );
-  }
-  return null;
-}
-
-/** Check a {label: path} map; returns the first refusal message or null. */
-export function firstForbiddenPath(pathsByLabel) {
-  for (const [label, path] of Object.entries(pathsByLabel)) {
-    const error = forbiddenPathError(label, path);
-    if (error) return error;
-  }
-  return null;
-}
+export { firstForbiddenPath, forbiddenPathError } from "./lib-guard.mjs";
 
 /**
  * Parse --targets csv into an ordered, de-duplicated target list.
@@ -232,7 +211,11 @@ export function fixtureCallLines(target, objects, precision = 3) {
   });
 }
 
-/** Split a Pawn call's top-level arguments (braces/parens nest). */
+/**
+ * Split a Pawn call's top-level arguments (braces/parens nest, string
+ * literals with escapes are skipped so commas/braces inside material
+ * text do not split arguments — P7-3/P7-4).
+ */
 export function splitCallArgs(callLine) {
   const open = callLine.indexOf("(");
   const close = callLine.lastIndexOf(")");
@@ -242,8 +225,19 @@ export function splitCallArgs(callLine) {
   const args = [];
   let depth = 0;
   let current = "";
-  for (const ch of inner) {
-    if (ch === "{" || ch === "(") depth += 1;
+  let inString = false;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (inString) {
+      current += ch;
+      if (ch === "\\" && i + 1 < inner.length) {
+        current += inner[i + 1];
+        i += 1;
+      } else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "(") depth += 1;
     else if (ch === "}" || ch === ")") depth -= 1;
     if (ch === "," && depth === 0) {
       args.push(current.trim());
@@ -599,14 +593,39 @@ export function overrideOmpConfig(sourceConfig, { port, rconPassword, gamemode =
 }
 
 /**
+ * Rename one lane's material handles for the combined visual
+ * gamemode. Each single-target export numbers its handles from
+ * obj_1, so merging lanes into one function (samp + streamer share
+ * OnGameModeInit) redeclared obj_1..obj_N — pawncc error 021 on
+ * Bent's Windows run. Handles become obj_<target>_<n> per lane.
+ * Only the declaration and the handle argument of material calls
+ * are rewritten (anchored patterns), so material text that happens
+ * to contain "obj_1" is never touched. The exporter itself is
+ * unchanged: a single-scene export keeps obj_<n> byte-identical.
+ */
+function renameLaneHandles(callLines, target) {
+  const prefix = `obj_${String(target).replace(/[^\w]/g, "_")}_`;
+  return callLines.map((call) =>
+    call
+      .replace(/^new\s+obj_(\d+)\s*=/, `new ${prefix}$1 =`)
+      .replace(
+        /^(Set(?:Player|Dynamic)?ObjectMaterial(?:Text)?\(\s*(?:-?\d+\s*,\s*)?)obj_(\d+)\s*,/,
+        `$1${prefix}$2,`,
+      ),
+  );
+}
+
+/**
  * Visual-protocol gamemode (--prepare-visual): the same exported call
  * lines, one lane per target, player objects created in OnPlayerConnect
  * with the `playerid` variable (the literal-0 export is adapted to the
  * connect context and the adaptation is counted/recorded — audit A3).
+ * Material handles are renamed per lane (renameLaneHandles) because
+ * every export numbers them from obj_1 and lanes share a function.
  * Viewpoint commands /v1../v5, /far, /near, /pos only teleport the
  * connected player inside the isolated copy; no client automation.
  */
-export function buildVisualGamemode({ sections, provenance, spawn, viewpoints }) {
+export function buildVisualGamemode({ sections, provenance, spawn, viewpoints, title = "gtoe-visual-validation", commandsText = "/v1 /v2 /v3 /v4 /v5 /far /near /pos" }) {
   const needsStreamer = sections.some((s) => STREAMER_TARGETS.includes(s.target));
   const lines = [
     `// validate-runtime visual gamemode (P6-6) — ${provenance}`,
@@ -625,21 +644,31 @@ export function buildVisualGamemode({ sections, provenance, spawn, viewpoints })
   for (const section of sections) {
     if (section.target === "player") continue;
     lines.push(`\t// --- lane ${section.target} (y offset ${VISUAL_LANES[section.target] ?? 0}) ---`);
-    for (const call of section.callLines) lines.push(`\t${call}`);
+    for (const call of renameLaneHandles(section.callLines, section.target)) {
+      lines.push(`\t${call}`);
+    }
   }
   lines.push("\treturn 1;", "}", "", "public OnPlayerConnect(playerid)", "{");
   const playerSection = sections.find((s) => s.target === "player");
   let playerAdaptations = 0;
   if (playerSection) {
     lines.push("\t// --- lane player (y offset 40): literal playerid ekspor diganti variabel playerid ---");
-    for (const call of playerSection.callLines) {
-      const adapted = call.replace(/^CreatePlayerObject\(\s*-?\d+\s*,/, "CreatePlayerObject(playerid,");
+    for (const call of renameLaneHandles(playerSection.callLines, playerSection.target)) {
+      // Create + material lines alike: literal playerid -> connect var.
+      // Material creates carry a handle declaration prefix
+      // (`new obj_player_1 = CreatePlayerObject(0, …)`); without
+      // allowing it the adaptation missed exactly the material
+      // objects and they were created for literal player 0.
+      const adapted = call.replace(
+        /^((?:new\s+obj_\w+\s*=\s*)?(?:CreatePlayerObject|SetPlayerObjectMaterialText|SetPlayerObjectMaterial))\(\s*-?\d+\s*,/,
+        "$1(playerid,",
+      );
       if (adapted !== call) playerAdaptations += 1;
       lines.push(`\t${adapted}`);
     }
   }
   lines.push(
-    '\tSendClientMessage(playerid, 0xFFFFFFFF, "[gtoe] Scene uji visual P6-6. Perintah: /v1 /v2 /v3 /v4 /v5 /far /near /pos");',
+    `\tSendClientMessage(playerid, 0xFFFFFFFF, "[gtoe] Scene uji visual. Perintah: ${commandsText}");`,
     '\tSendClientMessage(playerid, 0xFFFFFFFF, "[gtoe] Ikuti checklist IN_GAME_VALIDATION_PROTOCOL.md; screenshot + catatan adalah bukti.");',
     "\treturn 1;",
     "}",
@@ -762,4 +791,644 @@ export function evidenceSummary(targetResults, { openMpStatus = "not-requested" 
         : []),
     ],
   };
+}
+
+// ---------------------------------------------------------- material (P7-2..P7-4)
+
+export const MATERIAL_FN = {
+  samp: "SetObjectMaterial",
+  player: "SetPlayerObjectMaterial",
+  streamer: "SetDynamicObjectMaterial",
+  "streamer-ex": "SetDynamicObjectMaterial",
+};
+export const MATERIAL_TEXT_FN = {
+  samp: "SetObjectMaterialText",
+  player: "SetPlayerObjectMaterialText",
+  streamer: "SetDynamicObjectMaterialText",
+  "streamer-ex": "SetDynamicObjectMaterialText",
+};
+/** Getter natives that MAY exist in Bent's includes (open.mp/streamer
+ * additions). Presence is probed from the include text on disk, never
+ * assumed: without a declaration the read-back is an observation. */
+export const MATERIAL_GETTER_FN = {
+  samp: { texture: "GetObjectMaterial", text: "GetObjectMaterialText" },
+  player: { texture: "GetPlayerObjectMaterial", text: "GetPlayerObjectMaterialText" },
+  streamer: { texture: "GetDynamicObjectMaterial", text: "GetDynamicObjectMaterialText" },
+  "streamer-ex": { texture: "GetDynamicObjectMaterial", text: "GetDynamicObjectMaterialText" },
+};
+
+/** Unquote a Pawn string literal argument (escapes the exporter emits). */
+export function unquotePawnString(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text.startsWith('"') || !text.endsWith('"') || text.length < 2) return null;
+  return text
+    .slice(1, -1)
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, "\\");
+}
+
+const parsePawnInt = (raw) => {
+  const text = String(raw ?? "").trim();
+  if (/^-?0x[0-9a-fA-F]+$/.test(text)) {
+    const sign = text.startsWith("-") ? -1 : 1;
+    return sign * Number.parseInt(text.replace("-", ""), 16);
+  }
+  return /^-?\d+$/.test(text) ? Number(text) : null;
+};
+
+/**
+ * Parse a material export (any target) into objects with their slots.
+ * Create lines may capture a handle (`new obj_1 = Create...;`); material
+ * lines attach to the object whose handle they reference. Returns
+ * [{ createLine, handle, modelId, x, y, z, rx, ry, rz, materialLines,
+ *    slots: [{ kind, slot, modelId?, txdName?, textureName?, colorARGB?,
+ *              text?, materialSize?, fontFace?, fontSize?, bold?,
+ *              fontColorARGB?, backColorARGB?, textAlignment?, line }] }].
+ * Throws on a malformed material line instead of guessing.
+ */
+export function parseMaterialExport(target, code) {
+  const createFn = TARGET_FN[target];
+  if (!createFn) throw new Error(`target tidak dikenal: ${target}`);
+  const objects = [];
+  const byHandle = new Map();
+  for (const rawLine of String(code).split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const createMatch = new RegExp(
+      `^(?:new\\s+(obj_\\d+)\\s*=\\s*)?${createFn}\\(`,
+    ).exec(line);
+    if (createMatch) {
+      const parsed = parseExportCalls(target, line.replace(/^new\s+obj_\d+\s*=\s*/, ""))[0];
+      const object = {
+        createLine: line,
+        handle: createMatch[1] ?? null,
+        modelId: parsed.modelId,
+        x: parsed.x, y: parsed.y, z: parsed.z,
+        rx: parsed.rx, ry: parsed.ry, rz: parsed.rz,
+        materialLines: [],
+        slots: [],
+      };
+      objects.push(object);
+      if (object.handle) byHandle.set(object.handle, object);
+      continue;
+    }
+    const isText = line.startsWith(`${MATERIAL_TEXT_FN[target]}(`);
+    const isTexture = !isText && line.startsWith(`${MATERIAL_FN[target]}(`);
+    if (!isText && !isTexture) continue;
+    const args = splitCallArgs(line);
+    if (!args) throw new Error(`${target} baris material tidak bisa di-parse: ${line}`);
+    const player = target === "player";
+    const handle = player ? args[1] : args[0];
+    const object = byHandle.get(handle);
+    if (!object) {
+      throw new Error(`${target} baris material tanpa handle create yang cocok: ${line}`);
+    }
+    let slot;
+    if (isTexture) {
+      const base = player ? 2 : 1;
+      slot = {
+        kind: "texture",
+        slot: parsePawnInt(args[base]),
+        modelId: parsePawnInt(args[base + 1]),
+        txdName: unquotePawnString(args[base + 2]),
+        textureName: unquotePawnString(args[base + 3]),
+        colorARGB: (parsePawnInt(args[base + 4]) ?? 0) >>> 0,
+        line,
+      };
+    } else if (target === "streamer" || target === "streamer-ex") {
+      // Dynamic order: materialindex BEFORE text.
+      slot = {
+        kind: "text",
+        slot: parsePawnInt(args[1]),
+        text: unquotePawnString(args[2]),
+        materialSize: parsePawnInt(args[3]),
+        fontFace: unquotePawnString(args[4]),
+        fontSize: parsePawnInt(args[5]),
+        bold: parsePawnInt(args[6]),
+        fontColorARGB: (parsePawnInt(args[7]) ?? 0) >>> 0,
+        backColorARGB: (parsePawnInt(args[8]) ?? 0) >>> 0,
+        textAlignment: parsePawnInt(args[9]),
+        line,
+      };
+    } else {
+      const base = player ? 1 : 0;
+      slot = {
+        kind: "text",
+        text: unquotePawnString(args[base + 1]),
+        slot: parsePawnInt(args[base + 2]),
+        materialSize: parsePawnInt(args[base + 3]),
+        fontFace: unquotePawnString(args[base + 4]),
+        fontSize: parsePawnInt(args[base + 5]),
+        bold: parsePawnInt(args[base + 6]),
+        fontColorARGB: (parsePawnInt(args[base + 7]) ?? 0) >>> 0,
+        backColorARGB: (parsePawnInt(args[base + 8]) ?? 0) >>> 0,
+        textAlignment: parsePawnInt(args[base + 9]),
+        line,
+      };
+    }
+    if (!Number.isInteger(slot.slot)) {
+      throw new Error(`${target} slot material bukan bilangan: ${line}`);
+    }
+    object.materialLines.push(line);
+    object.slots.push(slot);
+  }
+  for (const object of objects) object.slots.sort((a, b) => a.slot - b.slot);
+  return objects;
+}
+
+/**
+ * Standard material test scene (one lane per target at VISUAL_BASE):
+ * plain reference, texture, color-only, alpha, text, and a combined
+ * 4-slot object. `textureSource` must come from proven data (the app
+ * template's own DFF texture name + its IDE TXD in CDP mode; clearly
+ * labelled fixture names otherwise) — never invented here.
+ */
+export function materialSceneObjects(modelId, textureSource) {
+  const { x: bx, y: by, groundZ } = VISUAL_BASE;
+  const z = groundZ + 0.5;
+  const textureSlot = (slot, colorARGB = 0) => ({
+    slot, kind: "texture", modelId,
+    txdName: textureSource.txdName, textureName: textureSource.textureName,
+    colorARGB,
+  });
+  return [
+    { modelId, x: bx, y: by, z, rx: 0, ry: 0, rz: 0, materials: [],
+      note: "acuan polos tanpa material" },
+    { modelId, x: bx + 10, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [textureSlot(0)],
+      note: "slot 0 tekstur pengganti dari TXD model ini sendiri" },
+    { modelId, x: bx + 20, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [{ slot: 0, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0xffff0000 }],
+      note: "slot 0 warna saja merah (modelId -1)" },
+    { modelId, x: bx + 30, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [{ slot: 0, kind: "texture", modelId: 0, txdName: "", textureName: "", colorARGB: 0 }],
+      note: "slot 0 alpha (modelId 0, transparan)" },
+    { modelId, x: bx + 40, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [{
+        slot: 0, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+        text: "EVOSTATE P7-4", materialSize: 90, fontFace: "Arial", fontSize: 48,
+        bold: true, fontColorARGB: 0xffffffff, backColorARGB: 0xff000000, textAlignment: 1,
+      }],
+      note: "slot 0 material-text" },
+    { modelId, x: bx + 50, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [
+        textureSlot(0, 0xff112233),
+        { slot: 1, kind: "texture", modelId: -1, txdName: "", textureName: "", colorARGB: 0x80ff0000 },
+        { slot: 2, kind: "texture", modelId: 0, txdName: "", textureName: "", colorARGB: 0 },
+        {
+          slot: 3, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+          text: 'Validasi "teks" 100% \\ baris\nkedua', materialSize: 90, fontFace: "Arial",
+          fontSize: 24, bold: true, fontColorARGB: 0xffffffff, backColorARGB: 0, textAlignment: 0,
+        },
+      ],
+      note: "gabungan 4 slot tekstur+warna/alpha/teks (escaping)" },
+  ];
+}
+
+/**
+ * Studio-preview variant of the material scene. The export/runtime
+ * scene above deliberately uses slots 0-3 (valid SA-MP material
+ * indices regardless of the DFF), but preview can only apply a slot
+ * that maps to a material the model actually has — bar_gatebar01
+ * has 2, so demanding preview application of slots 2/3 failed the
+ * first Windows run (evidence 08a1c14) even though export/runtime
+ * passed. This variant keeps the first five objects, makes the
+ * combined object use only slots inside `materialCount`
+ * (texture+tint on slot 0, escaping text on slot 1 when present),
+ * and adds one explicit unmapped probe at slot == materialCount
+ * (when <= 15) whose expected preview behaviour is the labelled
+ * "di luar daftar material" non-application — asserted as such by
+ * the caller, never silently accepted for demanded slots.
+ */
+export function materialPreviewSceneObjects(modelId, textureSource, materialCount) {
+  const count = Number.isInteger(materialCount) && materialCount >= 0 ? materialCount : 0;
+  const scene = materialSceneObjects(modelId, textureSource).slice(0, 5);
+  const { x: bx, y: by, groundZ } = VISUAL_BASE;
+  const z = groundZ + 0.5;
+  const combined = [];
+  if (count >= 1) {
+    combined.push({
+      slot: 0, kind: "texture", modelId,
+      txdName: textureSource.txdName, textureName: textureSource.textureName,
+      colorARGB: 0xff112233,
+    });
+  }
+  if (count >= 2) {
+    combined.push({
+      slot: 1, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+      text: 'Validasi "teks" 100% \\ baris\nkedua', materialSize: 90, fontFace: "Arial",
+      fontSize: 24, bold: true, fontColorARGB: 0xffffffff, backColorARGB: 0, textAlignment: 0,
+    });
+  }
+  scene.push({
+    modelId, x: bx + 50, y: by, z, rx: 0, ry: 0, rz: 0,
+    materials: combined,
+    note: `gabungan preview ${combined.length} slot di dalam daftar material model (${count} material)`,
+  });
+  if (count <= 15) {
+    scene.push({
+      modelId, x: bx + 60, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [{
+        slot: count, kind: "texture", modelId: -1, txdName: "", textureName: "",
+        colorARGB: 0xffff00ff,
+      }],
+      note: `probe slot ${count} tak terpetakan (model ${count} material): ` +
+        "preview berlabel tidak menerapkan, ekspor tetap menulis apa adanya",
+      expectedUnmappedSlot: count,
+    });
+  }
+  return scene;
+}
+
+const escapePawn = (raw) => String(raw)
+  .replace(/\\/g, "\\\\")
+  .replace(/"/g, '\\"')
+  .replace(/\n/g, "\\n")
+  .replace(/\r/g, "\\r")
+  .replace(/\t/g, "\\t");
+const argbLiteral = (v) => (v === 0 ? "0" : `0x${(v >>> 0).toString(16).toUpperCase().padStart(8, "0")}`);
+
+/**
+ * Fixture material call lines in exporter shape (handle capture only
+ * for material objects). Hand-written fixture for the no-CDP fallback,
+ * labelled as such by the caller — never presented as app export.
+ */
+export function fixtureMaterialCallLines(target, objects) {
+  const creates = fixtureCallLines(target, objects);
+  const lines = [];
+  let handleCounter = 0;
+  objects.forEach((object, i) => {
+    const materials = [...(object.materials ?? [])].sort((a, b) => a.slot - b.slot);
+    if (materials.length === 0) {
+      lines.push(creates[i]);
+      return;
+    }
+    handleCounter += 1;
+    const handle = `obj_${handleCounter}`;
+    lines.push(`new ${handle} = ${creates[i]}`);
+    for (const m of materials) {
+      if (m.kind === "text") {
+        const tail = `${m.materialSize}, "${escapePawn(m.fontFace)}", ${m.fontSize}, ${m.bold ? 1 : 0}, ` +
+          `${argbLiteral(m.fontColorARGB)}, ${argbLiteral(m.backColorARGB)}, ${m.textAlignment}`;
+        if (target === "player") {
+          lines.push(`${MATERIAL_TEXT_FN[target]}(0, ${handle}, "${escapePawn(m.text)}", ${m.slot}, ${tail});`);
+        } else if (target === "samp") {
+          lines.push(`${MATERIAL_TEXT_FN[target]}(${handle}, "${escapePawn(m.text)}", ${m.slot}, ${tail});`);
+        } else {
+          lines.push(`${MATERIAL_TEXT_FN[target]}(${handle}, ${m.slot}, "${escapePawn(m.text)}", ${tail});`);
+        }
+      } else {
+        const tail = `${m.slot}, ${m.modelId}, "${escapePawn(m.txdName)}", "${escapePawn(m.textureName)}", ${argbLiteral(m.colorARGB)}`;
+        lines.push(target === "player"
+          ? `${MATERIAL_FN[target]}(0, ${handle}, ${tail});`
+          : `${MATERIAL_FN[target]}(${handle}, ${tail});`);
+      }
+    }
+  });
+  return lines;
+}
+
+/**
+ * Probe include texts for material getter declarations. Returns
+ * { [fn]: { params: [{ name, reference, array, hasDefault }], declaration } }
+ * for every getter actually declared; absent getters stay absent.
+ */
+export function probeGetterDeclarations(includeTexts) {
+  const found = {};
+  const wanted = new Set(
+    Object.values(MATERIAL_GETTER_FN).flatMap((g) => [g.texture, g.text]),
+  );
+  for (const text of Object.values(includeTexts ?? {})) {
+    if (!text) continue;
+    for (const fn of wanted) {
+      if (found[fn]) continue;
+      const match = new RegExp(
+        `(?:native|forward|stock)\\s+(?:[A-Za-z_][\\w:]*\\s*:\\s*)?${fn}\\s*\\(([^;]*?)\\)\\s*;`,
+      ).exec(text);
+      if (!match) continue;
+      const params = match[1].trim() === ""
+        ? []
+        : splitCallArgs(`F(${match[1]})`).map((raw) => {
+            const param = raw.trim();
+            const hasDefault = param.includes("=");
+            const decl = param.split("=")[0].trim();
+            const reference = decl.startsWith("&");
+            const array = /\[\s*\]\s*$/.test(decl) || /\[\s*\d+\s*\]\s*$/.test(decl);
+            const name = decl
+              .replace(/^&/, "")
+              .replace(/^[A-Za-z_][\w]*\s*:\s*/, "")
+              .replace(/\[.*\]$/, "")
+              .trim();
+            return { name, reference, array, hasDefault };
+          });
+      found[fn] = { params, declaration: match[0].trim() };
+    }
+  }
+  return found;
+}
+
+/**
+ * Generate read-back lines for one slot from a probed getter
+ * declaration. Parameter roles are matched by name (objectid/playerid/
+ * materialindex); reference params get a variable, arrays a buffer,
+ * defaulted params are omitted. Printed as
+ * `MATERIAL_GET <target> <objectIndex> <slot> <kind> name=value ...`.
+ * Returns null when the declaration cannot drive a call (no objectid
+ * or materialindex parameter) — the caller records an observation.
+ */
+export function buildGetterCallLines({ target, objectIndex, slot, kind, idVar, declaration }) {
+  if (!declaration) return null;
+  const names = declaration.params.map((p) => p.name.toLowerCase());
+  if (!names.some((n) => /object/.test(n)) || !names.some((n) => /materialindex|index|slot/.test(n))) {
+    return null;
+  }
+  const fn = MATERIAL_GETTER_FN[target][kind];
+  const decls = [];
+  const callArgs = [];
+  const printed = [];
+  declaration.params.forEach((param, i) => {
+    const lower = param.name.toLowerCase();
+    if (/player/.test(lower) && !/object/.test(lower)) {
+      callArgs.push("0");
+      return;
+    }
+    if (/object/.test(lower)) {
+      callArgs.push(idVar);
+      return;
+    }
+    if (/materialindex|index|slot/.test(lower)) {
+      callArgs.push(String(slot));
+      return;
+    }
+    if (param.hasDefault && !param.reference && !param.array) {
+      // Trailing defaulted size/length params: omit only when every
+      // later param is also defaulted; otherwise pass the default-ish 0
+      // would change semantics, so pass sizeof of nothing is wrong too.
+      const restDefaulted = declaration.params
+        .slice(i)
+        .every((p) => p.hasDefault && !p.reference && !p.array);
+      if (restDefaulted) return;
+    }
+    const varName = `mg_${param.name.replace(/[^\w]/g, "_")}`;
+    if (param.array) {
+      decls.push(`\t\tnew ${varName}[128];`);
+      callArgs.push(varName);
+      printed.push({ name: param.name, varName, format: "%s" });
+    } else if (param.reference) {
+      decls.push(`\t\tnew ${varName};`);
+      callArgs.push(varName);
+      printed.push({ name: param.name, varName, format: "%d" });
+    } else {
+      callArgs.push("0");
+    }
+  });
+  const format = printed.map((p) => `${p.name}=${p.format}`).join(" ");
+  const values = printed.map((p) => p.varName).join(", ");
+  return [
+    "\t\t{",
+    ...decls,
+    `\t\t\t${fn}(${callArgs.join(", ")});`,
+    `\t\t\tprintf("MATERIAL_GET ${target} ${objectIndex} ${slot} ${kind} ${format}"${values ? `, ${values}` : ""});`,
+    "\t\t}",
+  ];
+}
+
+/**
+ * Isolated runtime gamemode for the material scene. Sections carry
+ * parsed objects (parseMaterialExport shape); create handles are
+ * rebound to a local id, material lines run verbatim, position/valid
+ * read back, and getter read-back lines run only for getters probed
+ * in Bent's includes. MATERIAL_DONE prints before the exit timer.
+ */
+export function buildMaterialRuntimeGamemode(sections, provenance, getters = {}) {
+  const needsStreamer = sections.some((s) => STREAMER_TARGETS.includes(s.target));
+  const lines = [
+    `// validate-material runtime gamemode (P7-4) — ${provenance}`,
+    "// Server salinan terisolasi saja. Getter material hanya dipanggil bila",
+    "// deklarasinya ditemukan di include Bent (probe); tanpa getter hasil",
+    "// baca-balik material adalah observasi, bukan lulus.",
+    "#include <a_samp>",
+    ...(needsStreamer ? ["#include <streamer>"] : []),
+    "",
+    "forward MaterialExit();",
+    "public MaterialExit()",
+    "{",
+    '\tSendRconCommand("exit");',
+    "}",
+    "",
+    "main() {}",
+    "",
+    "public OnGameModeInit()",
+    "{",
+  ];
+  for (const section of sections) {
+    lines.push(`\t// --- target ${section.target} (${section.objects.length} objek) ---`);
+    if (section.target === "player") {
+      lines.push(
+        '\tprintf("RUNTIME_PLAYER_CONNECTED %d", IsPlayerConnected(0));',
+        "\t// Player object tanpa client terhubung: observasi, bukan asersi.",
+      );
+    }
+    section.objects.forEach((object, index) => {
+      const createBody = object.createLine
+        .replace(/^new\s+obj_\d+\s*=\s*/, "")
+        .replace(/;\s*$/, "");
+      lines.push("\t{", `\t\tnew id = ${createBody};`);
+      for (const materialLine of object.materialLines) {
+        lines.push(`\t\t${object.handle ? materialLine.replaceAll(object.handle, "id") : materialLine}`);
+      }
+      lines.push(...reportLines(section.target, index, "id"));
+      for (const slot of object.slots) {
+        const declaration = getters[MATERIAL_GETTER_FN[section.target][slot.kind]];
+        const getterLines = buildGetterCallLines({
+          target: section.target,
+          objectIndex: index,
+          slot: slot.slot,
+          kind: slot.kind,
+          idVar: "id",
+          declaration,
+        });
+        if (getterLines) lines.push(...getterLines);
+      }
+      lines.push("\t}");
+    });
+  }
+  lines.push(
+    '\tprint("MATERIAL_DONE");',
+    '\tSetTimer("MaterialExit", 1000, false);',
+    "\treturn 1;",
+    "}",
+    "",
+  );
+  return lines.join("\n");
+}
+
+/** Parse MATERIAL_GET / RUNTIME_OBJ lines from a material server log. */
+export function parseMaterialLog(logText) {
+  const base = parseServerLog(logText);
+  const gets = new Map();
+  const re = /MATERIAL_GET\s+(samp|player|streamer-ex|streamer)\s+(\d+)\s+(\d+)\s+(texture|text)\s*(.*)/g;
+  let m;
+  while ((m = re.exec(logText)) !== null) {
+    const values = {};
+    for (const pair of m[5].trim().split(/\s+/).filter(Boolean)) {
+      const eq = pair.indexOf("=");
+      if (eq > 0) values[pair.slice(0, eq).toLowerCase()] = pair.slice(eq + 1);
+    }
+    gets.set(`${m[1]}:${Number(m[2])}:${Number(m[3])}:${m[4]}`, values);
+  }
+  return { ...base, gets, materialDoneSeen: logText.includes("MATERIAL_DONE") };
+}
+
+/**
+ * Evaluate one target's material runtime read-back. Object acceptance
+ * follows evaluateTarget labels (player = observed). Getter values,
+ * when a getter was probed and printed, are compared for texture
+ * slots (modelid/txd/texture/color, colour unsigned-normalised);
+ * text getter values are recorded as observations (encoding/truncation
+ * semantics unproven). Without a getter, material read-back is
+ * explicitly "observed-no-getter", never a pass.
+ */
+export function evaluateMaterialTarget(target, objects, log, getters = {}) {
+  const asserted = target !== "player";
+  const failures = [];
+  const observations = [];
+  const comparisons = objects.map((object, index) => {
+    const reported = log.objects.get(`${target}:${index}`) ?? null;
+    const row = { index, handle: object.handle, reported, slots: [], ok: false };
+    if (!reported) {
+      if (asserted) failures.push(`${target} objek ${index}: tidak ada baris RUNTIME_OBJ`);
+      return row;
+    }
+    row.ok = reported.valid;
+    if (asserted && !reported.valid) {
+      failures.push(`${target} objek ${index}: valid=0 (returnedId=${reported.returnedId})`);
+    }
+    for (const slot of object.slots) {
+      const getterFn = MATERIAL_GETTER_FN[target][slot.kind];
+      const hasGetter = Boolean(getters[getterFn]);
+      const values = log.gets.get(`${target}:${index}:${slot.slot}:${slot.kind}`) ?? null;
+      const slotRow = {
+        slot: slot.slot,
+        kind: slot.kind,
+        getter: hasGetter ? getterFn : null,
+        values,
+        ok: null,
+      };
+      if (!hasGetter) {
+        slotRow.ok = null;
+        observations.push(
+          `${target} objek ${index} slot ${slot.slot}: getter ${getterFn} tidak ada di include — ` +
+            "material tidak dibaca balik (observasi, bukan lulus)",
+        );
+      } else if (!values) {
+        slotRow.ok = false;
+        if (asserted) {
+          failures.push(`${target} objek ${index} slot ${slot.slot}: getter ada tapi tidak mencetak MATERIAL_GET`);
+        } else {
+          observations.push(`${target} objek ${index} slot ${slot.slot}: getter tidak mencetak nilai (observasi player)`);
+        }
+      } else if (slot.kind === "texture") {
+        const pick = (...names) => {
+          for (const name of names) if (values[name] !== undefined) return values[name];
+          return undefined;
+        };
+        const gotModel = pick("modelid", "model");
+        const gotTxd = pick("txdname", "txd");
+        const gotTexture = pick("texturename", "texture");
+        const gotColor = pick("materialcolor", "color");
+        const checks = [];
+        if (gotModel !== undefined) checks.push(Number(gotModel) === slot.modelId);
+        if (gotTxd !== undefined) checks.push(gotTxd.toLowerCase() === slot.txdName.toLowerCase());
+        if (gotTexture !== undefined) checks.push(gotTexture.toLowerCase() === slot.textureName.toLowerCase());
+        if (gotColor !== undefined) checks.push((Number(gotColor) >>> 0) === (slot.colorARGB >>> 0));
+        slotRow.ok = checks.length > 0 && checks.every(Boolean);
+        slotRow.checks = checks.length;
+        if (!slotRow.ok && asserted) {
+          failures.push(
+            `${target} objek ${index} slot ${slot.slot}: getter ${JSON.stringify(values)} != ekspor ` +
+              `(modelId=${slot.modelId} txd=${slot.txdName} texture=${slot.textureName} color=0x${(slot.colorARGB >>> 0).toString(16)})`,
+          );
+        }
+      } else {
+        slotRow.ok = null;
+        observations.push(
+          `${target} objek ${index} slot ${slot.slot}: nilai getter teks dicatat apa adanya ` +
+            `${JSON.stringify(values)} (semantik encoding/pemotongan belum terbukti)`,
+        );
+      }
+      row.slots.push(slotRow);
+    }
+    return row;
+  });
+  const anyGetter = objects.some((o) =>
+    o.slots.some((slot) => getters[MATERIAL_GETTER_FN[target][slot.kind]]),
+  );
+  let status;
+  let evidence;
+  if (!asserted) {
+    status = "observed-player-without-client";
+    evidence = "observed";
+  } else if (failures.length > 0) {
+    status = "failed";
+    evidence = "server-side-automatic";
+  } else if (anyGetter) {
+    status = "passed-with-getter-readback";
+    evidence = "server-side-automatic";
+  } else {
+    status = "passed-objects-only-material-observed-no-getter";
+    evidence = "server-side-automatic";
+  }
+  return { target, status, evidence, comparisons, failures, observations, anyGetter };
+}
+
+/**
+ * Material-text value used by the validate-pawn-compile CDP scene. It
+ * deliberately contains a quote, a percent sign, a backslash and a real
+ * newline so the exporter escaping is exercised end to end.
+ */
+export const PAWN_COMPILE_MATERIAL_TEXT = 'Validasi "teks" 100% \\ baris\nkedua';
+
+/**
+ * CDP setup expression for validate-pawn-compile: builds the 3-object
+ * test scene (material object a, scaled object b, model-less object c)
+ * in the running studio and returns their ids plus the item list.
+ *
+ * Every interpolated value goes through JSON.stringify. Writing the
+ * material text as a quoted literal inside this template literal was
+ * the Windows failure of 2026-12-28: the template turned \n into a raw
+ * newline inside a single-quoted string in the sent expression, so the
+ * WebView rejected the whole eval with "SyntaxError: Invalid or
+ * unexpected token" before any app code ran (app version irrelevant).
+ */
+export function pawnCompileSetupExpression(entry, modelId) {
+  return `(async () => {
+        const d = window.__objectExplorerStudio;
+        d.clearScene();
+        const a = await d.addObject(${JSON.stringify(entry)}, { modelId: ${JSON.stringify(modelId)}, at: [12.5, -34.25, 1.5] });
+        const b = await d.addObject(${JSON.stringify(entry)}, { modelId: ${JSON.stringify(modelId)}, at: [-100.125, 200.5, 3.25] });
+        const c = await d.addObject(${JSON.stringify(entry)}, { modelId: null, at: [0, 0, 1] });
+        await d.loadTemplate(${JSON.stringify(entry)});
+        d.transform(a, { x: 12.5, y: -34.25, z: 1.5, rx: 0, ry: 0, rz: -90 });
+        d.transform(b, { x: -100.125, y: 200.5, z: 3.25, rx: -15.5, ry: 10.25, rz: 270, sx: 1.5 });
+        if (typeof d.setMaterials !== "function") {
+          throw new Error("debug hook setMaterials tidak ada — build aplikasi belum P7-2/P7-3");
+        }
+        const materialOk = d.setMaterials(a, [
+          { slot: 0, modelId: ${JSON.stringify(modelId)}, txdName: "validationtxd", textureName: "validationtexture", colorARGB: 0xFF112233 },
+          { slot: 1, modelId: -1, txdName: "", textureName: "", colorARGB: 0x80FF0000 },
+          { slot: 2, modelId: 0, txdName: "", textureName: "", colorARGB: 0 },
+          { slot: 3, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+            text: ${JSON.stringify(PAWN_COMPILE_MATERIAL_TEXT)}, materialSize: 90, fontFace: "Arial",
+            fontSize: 24, bold: true, fontColorARGB: 0xFFFFFFFF, backColorARGB: 0, textAlignment: 0 },
+        ]);
+        if (!materialOk) throw new Error("setMaterials objek uji ditolak");
+        if (typeof d.groupSelected === "function") {
+          d.select([a, b]);
+          d.groupSelected();
+        }
+        return { a, b, c, items: d.items() };
+      })()`;
 }

@@ -15,6 +15,24 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { gtaTransformToThree, threeToGtaTransform, threeToGtaPosition } from "../lib/coords";
 import type { SceneItem, TransformValues } from "../studio/model";
+import {
+  cloneMaterials,
+  validateMaterials,
+  type MaterialSlot,
+} from "../studio/material";
+import {
+  argbParts,
+  buildTemplateSlotMap,
+  layoutMaterialText,
+  mapSlot,
+  materialSizeDims,
+  materialsSignature,
+  planSlotPreview,
+  provenanceFromUserData,
+  type SlotMappingBasis,
+  type TemplateSlotMap,
+  type TextureLoadState,
+} from "../studio/material-preview";
 
 export type GizmoMode = "translate" | "rotate" | "scale";
 export type TransformSpaceMode = "world" | "local";
@@ -75,6 +93,8 @@ export interface StudioEvents {
   /** Drag finished; `before` holds GTA-space values captured at drag start. */
   onTransformCommit(ids: string[], label: string, before: Map<string, TransformValues>): void;
   onError(message: string): void;
+  /** Material preview status changed (texture arrived, mapping, …). */
+  onMaterialPreviewChange?(id: string): void;
 }
 
 interface TemplatePrimitive {
@@ -93,6 +113,42 @@ interface Template {
   localBox: THREE.Box3;
   /** InstancedMesh cannot carry material arrays/groups; such templates stay per-instance. */
   hasMaterialArray: boolean;
+  /** Unique materials in primitive traversal order (P7-4 preview). */
+  materials: THREE.Material[];
+  /** SA-MP materialindex -> template material mapping (P7-4). */
+  slotMap: TemplateSlotMap;
+}
+
+/** Per-slot preview outcome for one item (inspector + validation). */
+export interface MaterialPreviewSlotStatus {
+  slot: number;
+  kind: string;
+  basis: SlotMappingBasis;
+  /** Mapping note (provenance / assumption / unmapped reason). */
+  note: string;
+  /** What the preview shows for this slot. */
+  status: string;
+  applied: boolean;
+}
+
+export interface MaterialPreviewStatus {
+  itemId: string;
+  entryName: string;
+  signature: string;
+  templateLoaded: boolean;
+  mappingBasis: SlotMappingBasis | null;
+  geometryCount: number;
+  materialCount: number;
+  slots: MaterialPreviewSlotStatus[];
+}
+
+export interface MaterialPreviewInfo {
+  itemsWithMaterials: number;
+  overrideMaterials: number;
+  previewTextures: number;
+  texturesLoaded: number;
+  texturesMissing: number;
+  texturesPending: number;
 }
 
 interface InstancedEntryState {
@@ -164,14 +220,26 @@ function templatePrimitivesOf(root: THREE.Group): {
   primitives: TemplatePrimitive[];
   localBox: THREE.Box3;
   hasMaterialArray: boolean;
+  materials: THREE.Material[];
 } {
   root.updateMatrixWorld(true);
   const rootInverse = root.matrixWorld.clone().invert();
   const primitives: TemplatePrimitive[] = [];
   const localBox = new THREE.Box3();
   let hasMaterialArray = false;
+  const materials: THREE.Material[] = [];
+  const seenMaterials = new Set<THREE.Material>();
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
+    // P7-4: unique materials in traversal order, including material
+    // arrays (preview overrides apply per mesh material either way).
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!seenMaterials.has(m)) {
+        seenMaterials.add(m);
+        materials.push(m);
+      }
+    }
     const geometry = obj.geometry as THREE.BufferGeometry;
     if (!geometry.getAttribute("position")) return;
     if (Array.isArray(obj.material)) {
@@ -185,7 +253,7 @@ function templatePrimitivesOf(root: THREE.Group): {
       localBox.union(geometry.boundingBox.clone().applyMatrix4(localMatrix));
     }
   });
-  return { primitives, localBox, hasMaterialArray };
+  return { primitives, localBox, hasMaterialArray, materials };
 }
 
 export class Studio3D {
@@ -199,6 +267,8 @@ export class Studio3D {
   private grid: THREE.GridHelper;
   private axes: THREE.AxesHelper;
   private loadGlb: (entryName: string) => Promise<ArrayBuffer>;
+  /** P7-4: TXD raster -> PNG data URI ("" = raster not in the index). */
+  private loadTexture: ((txdEntry: string, textureName: string) => Promise<string>) | null;
   private events: StudioEvents;
 
   private templates = new Map<string, Template>();
@@ -206,6 +276,21 @@ export class Studio3D {
   private items = new Map<string, THREE.Group>();
   private instanced = new Map<string, InstancedEntryState>();
   private entryCounts = new Map<string, number>();
+  /** Items without material slots per entry (only those may instance). */
+  private plainEntryCounts = new Map<string, number>();
+  /** Item ids currently rendered through an InstancedMesh slot. */
+  private instancedItemIds = new Set<string>();
+  /** Material slots per item (clone), the preview source of truth. */
+  private itemMaterials = new Map<string, MaterialSlot[]>();
+  private itemPreviewStatuses = new Map<string, MaterialPreviewStatus>();
+  /** Shared preview override materials, keyed entry|signature|templateMat. */
+  private overrideMaterials = new Map<string, THREE.Material>();
+  /** Replacement/canvas textures by source key, shared across items. */
+  private previewTextures = new Map<string, THREE.Texture>();
+  private textureStates = new Map<string, TextureLoadState>();
+  private texturePromises = new Map<string, Promise<THREE.Texture | null>>();
+  /** Override materials waiting for a replacement texture to arrive. */
+  private textureWaiters = new Map<string, Set<THREE.Material>>();
   private dirtyInstanced = new Set<string>();
   private instancedFlushQueued = false;
   private helpers: THREE.BoxHelper[] = [];
@@ -240,10 +325,12 @@ export class Studio3D {
     container: HTMLElement,
     loadGlb: (entryName: string) => Promise<ArrayBuffer>,
     events: StudioEvents,
+    loadTexture?: (txdEntry: string, textureName: string) => Promise<string>,
   ) {
     this.container = container;
     this.loadGlb = loadGlb;
     this.events = events;
+    this.loadTexture = loadTexture ?? null;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(BACKGROUND);
@@ -491,9 +578,8 @@ export class Studio3D {
       for (const id of this.selection) {
         const group = this.items.get(id);
         if (!group || !group.visible) continue;
-        const entry = group.userData.entryName as string;
         let helper: THREE.BoxHelper;
-        if (this.instanced.has(entry)) {
+        if (this.instancedItemIds.has(id)) {
           // Clone children are hidden/removed; outline from template AABB.
           helper = new THREE.Box3Helper(this.itemBox(group), new THREE.Color(SELECT_COLOR)) as unknown as THREE.BoxHelper;
         } else {
@@ -558,9 +644,11 @@ export class Studio3D {
     this.raycaster.setFromCamera(ndc, this.camera);
 
     const targets: THREE.Object3D[] = [];
-    for (const group of this.items.values()) {
-      const entry = group.userData.entryName as string;
-      if (group.visible && !this.instanced.has(entry)) targets.push(group);
+    for (const [id, group] of this.items) {
+      // Material-bearing items keep per-instance clones even when plain
+      // duplicates of the same entry are instanced (P7-4), so picking
+      // must test the item, not the entry.
+      if (group.visible && !this.instancedItemIds.has(id)) targets.push(group);
     }
     for (const state of this.instanced.values()) {
       targets.push(...state.meshes);
@@ -622,7 +710,8 @@ export class Studio3D {
             obj.receiveShadow = false;
           }
         });
-        const { primitives, localBox, hasMaterialArray } = templatePrimitivesOf(root);
+        const { primitives, localBox, hasMaterialArray, materials } =
+          templatePrimitivesOf(root);
         const tpl: Template = {
           root,
           stats: templateStatsOf(root),
@@ -631,6 +720,10 @@ export class Studio3D {
           primitives,
           localBox,
           hasMaterialArray,
+          materials,
+          slotMap: buildTemplateSlotMap(
+            materials.map((m) => provenanceFromUserData(m.userData)),
+          ),
         };
         this.templates.set(entryName, tpl);
         this.evictTemplates();
@@ -732,8 +825,17 @@ export class Studio3D {
 
   private rebuildInstanced(entryName: string): void {
     const ids: string[] = [];
+    const plainIds: string[] = [];
+    const materialIds: string[] = [];
     for (const [id, group] of this.items) {
-      if (group.userData.entryName === entryName) ids.push(id);
+      if (group.userData.entryName !== entryName) continue;
+      ids.push(id);
+      // P7-4: only material-free items may share an InstancedMesh (one
+      // material for every slot). Material-bearing items always keep a
+      // per-instance clone with override materials, so a large plain
+      // scene keeps the Phase 5/6 draw-call profile unchanged.
+      if ((this.itemMaterials.get(id) ?? []).length === 0) plainIds.push(id);
+      else materialIds.push(id);
     }
     const tpl = this.templates.get(entryName);
     const existing = this.instanced.get(entryName);
@@ -742,18 +844,24 @@ export class Studio3D {
         !tpl.disposed &&
         !tpl.hasMaterialArray &&
         tpl.primitives.length > 0 &&
-        (existing ? ids.length >= INSTANCED_RELEASE : ids.length >= INSTANCED_THRESHOLD),
+        (existing
+          ? plainIds.length >= INSTANCED_RELEASE
+          : plainIds.length >= INSTANCED_THRESHOLD),
     );
 
     if (!shouldInstance) {
       if (existing) {
+        for (const id of existing.slotToId) this.instancedItemIds.delete(id);
         this.disposeInstancedMeshes(existing);
         this.instanced.delete(entryName);
         // Restore per-instance clones (shared geometry/materials, no re-parse).
         if (tpl && !tpl.disposed) {
           for (const id of ids) {
             const group = this.items.get(id);
-            if (group && group.children.length === 0) group.add(tpl.root.clone(true));
+            if (group && group.children.length === 0) {
+              group.add(tpl.root.clone(true));
+              this.applyMaterialPreview(id);
+            }
           }
         }
         this.requestRender();
@@ -761,11 +869,12 @@ export class Studio3D {
       return;
     }
     if (!tpl) return;
+    const instancedIds = plainIds;
 
     let state = existing;
-    if (!state || state.capacity < ids.length) {
+    if (!state || state.capacity < instancedIds.length) {
       let capacity = Math.max(INSTANCED_THRESHOLD, state?.capacity ?? 0);
-      while (capacity < ids.length) capacity *= 2;
+      while (capacity < instancedIds.length) capacity *= 2;
       if (state) this.disposeInstancedMeshes(state);
       const meshes = tpl.primitives.map((prim) => {
         const mesh = new THREE.InstancedMesh(prim.geometry, prim.material, capacity);
@@ -783,14 +892,16 @@ export class Studio3D {
       this.instanced.set(entryName, state);
     }
 
-    state.slotToId = ids;
+    for (const id of state.slotToId) this.instancedItemIds.delete(id);
+    state.slotToId = instancedIds;
+    for (const id of instancedIds) this.instancedItemIds.add(id);
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const tmp = new THREE.Matrix4();
     for (const [primIndex, prim] of tpl.primitives.entries()) {
       const mesh = state.meshes[primIndex];
-      mesh.count = ids.length;
-      for (let slot = 0; slot < ids.length; slot += 1) {
-        const group = this.items.get(ids[slot]);
+      mesh.count = instancedIds.length;
+      for (let slot = 0; slot < instancedIds.length; slot += 1) {
+        const group = this.items.get(instancedIds[slot]);
         if (!group || !group.visible) {
           mesh.setMatrixAt(slot, zero);
           continue;
@@ -802,10 +913,18 @@ export class Studio3D {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
-    // Instanced items carry no clone children.
-    for (const id of ids) {
+    // Instanced items carry no clone children; material items keep
+    // theirs (restored here when an item just gained material slots).
+    for (const id of instancedIds) {
       const group = this.items.get(id);
       if (group && group.children.length > 0) group.clear();
+    }
+    for (const id of materialIds) {
+      const group = this.items.get(id);
+      if (group && group.children.length === 0) {
+        group.add(tpl.root.clone(true));
+        this.applyMaterialPreview(id);
+      }
     }
     this.requestRender();
   }
@@ -889,6 +1008,13 @@ export class Studio3D {
     this.scene.add(group);
     this.items.set(item.instanceId, group);
     this.entryCounts.set(item.entryName, (this.entryCounts.get(item.entryName) ?? 0) + 1);
+    this.itemMaterials.set(item.instanceId, cloneMaterials(item.materials));
+    if ((item.materials ?? []).length === 0) {
+      this.plainEntryCounts.set(
+        item.entryName,
+        (this.plainEntryCounts.get(item.entryName) ?? 0) + 1,
+      );
+    }
     this.applyItemTransform(group, item);
     group.visible = item.visible;
     this.attachTemplate(group, item);
@@ -896,29 +1022,47 @@ export class Studio3D {
     this.requestRender();
   }
 
+  /** Records an item's slots; returns true when plain/material flipped. */
+  private recordItemMaterials(item: SceneItem): boolean {
+    const before = this.itemMaterials.get(item.instanceId) ?? [];
+    const after = cloneMaterials(item.materials);
+    const wasPlain = before.length === 0;
+    const isPlain = after.length === 0;
+    this.itemMaterials.set(item.instanceId, after);
+    if (wasPlain !== isPlain) {
+      const delta = isPlain ? 1 : -1;
+      this.plainEntryCounts.set(
+        item.entryName,
+        Math.max(0, (this.plainEntryCounts.get(item.entryName) ?? 0) + delta),
+      );
+      return true;
+    }
+    return false;
+  }
+
   /** Instance = template.clone(true): geometry and materials stay shared. */
   private attachTemplate(group: THREE.Group, item: SceneItem): void {
+    const willInstance = (): boolean =>
+      (this.itemMaterials.get(item.instanceId) ?? []).length === 0 &&
+      (this.instanced.has(item.entryName) ||
+        (this.plainEntryCounts.get(item.entryName) ?? 0) >= INSTANCED_THRESHOLD);
     const cached = this.templates.get(item.entryName);
     if (cached && !cached.disposed) {
-      const willInstance =
-        this.instanced.has(item.entryName) ||
-        (this.entryCounts.get(item.entryName) ?? 0) >= INSTANCED_THRESHOLD;
-      if (!willInstance) group.add(cached.root.clone(true));
+      if (!willInstance()) group.add(cached.root.clone(true));
       group.userData.template = cached;
       cached.refs += 1;
-      if (willInstance) this.markInstancedDirty(item.entryName);
+      this.applyMaterialPreview(item.instanceId);
+      if (willInstance()) this.markInstancedDirty(item.entryName);
       return;
     }
     void this.ensureTemplate(item.entryName).then((loaded) => {
       if (!loaded || loaded.disposed) return;
       const current = this.items.get(item.instanceId);
       if (current !== group || group.userData.template) return;
-      const willInstance =
-        this.instanced.has(item.entryName) ||
-        (this.entryCounts.get(item.entryName) ?? 0) >= INSTANCED_THRESHOLD;
-      if (!willInstance) group.add(loaded.root.clone(true));
+      if (!willInstance()) group.add(loaded.root.clone(true));
       group.userData.template = loaded;
       loaded.refs += 1;
+      this.applyMaterialPreview(item.instanceId);
       this.markInstancedDirty(item.entryName);
       this.requestRender();
     });
@@ -934,6 +1078,15 @@ export class Studio3D {
     const entry = group.userData.entryName as string;
     this.scene.remove(group);
     this.items.delete(id);
+    if ((this.itemMaterials.get(id) ?? []).length === 0) {
+      this.plainEntryCounts.set(
+        entry,
+        Math.max(0, (this.plainEntryCounts.get(entry) ?? 1) - 1),
+      );
+    }
+    this.itemMaterials.delete(id);
+    this.itemPreviewStatuses.delete(id);
+    this.instancedItemIds.delete(id);
     this.entryCounts.set(entry, Math.max(0, (this.entryCounts.get(entry) ?? 1) - 1));
     this.markInstancedDirty(entry);
     if (this.selection.includes(id)) {
@@ -956,6 +1109,17 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
+    this.recordItemMaterials(item);
+    // Material items need their clone back if instancing cleared it;
+    // the instanced rebuild restores it, and the preview applies then.
+    if (
+      (item.materials ?? []).length > 0 &&
+      group.children.length === 0 &&
+      group.userData.template
+    ) {
+      group.add((group.userData.template as Template).root.clone(true));
+    }
+    this.applyMaterialPreview(item.instanceId);
     this.markInstancedDirty(item.entryName);
     this.requestRender();
   }
@@ -976,8 +1140,23 @@ export class Studio3D {
     group.name = item.instanceName;
     this.applyItemTransform(group, item);
     group.visible = item.visible;
-    if (this.instanced.has(item.entryName)) {
-      this.updateInstancedItem(item.instanceId);
+    const flipped = this.recordItemMaterials(item);
+    if (flipped) {
+      // Plain <-> material changes instancing membership (P7-4).
+      if (
+        (item.materials ?? []).length > 0 &&
+        group.children.length === 0 &&
+        group.userData.template
+      ) {
+        group.add((group.userData.template as Template).root.clone(true));
+      }
+      this.applyMaterialPreview(item.instanceId);
+      this.markInstancedDirty(item.entryName);
+    } else {
+      this.applyMaterialPreview(item.instanceId);
+      if (this.instancedItemIds.has(item.instanceId)) {
+        this.updateInstancedItem(item.instanceId);
+      }
     }
     this.requestRender();
   }
@@ -1001,6 +1180,424 @@ export class Studio3D {
   /** Model stats for an entry once its template is loaded (null = not loaded). */
   templateStats(entryName: string): TemplateStats | null {
     return this.templates.get(entryName)?.stats ?? null;
+  }
+
+  /**
+   * P7-4 template material provenance for the inspector/validation:
+   * mapping basis plus each unique material's DFF geometry/indices/
+   * texture name (null provenance = GLB without extras).
+   */
+  templateMaterialInfo(entryName: string): {
+    basis: SlotMappingBasis;
+    geometryCount: number;
+    materialCount: number;
+    materials: { name: string; provenance: ReturnType<typeof provenanceFromUserData> }[];
+  } | null {
+    const tpl = this.templates.get(entryName);
+    if (!tpl || tpl.disposed) return null;
+    return {
+      basis: tpl.slotMap.basis,
+      geometryCount: tpl.slotMap.geometryCount,
+      materialCount: tpl.slotMap.materialCount,
+      materials: tpl.materials.map((m) => ({
+        name: m.name,
+        provenance: provenanceFromUserData(m.userData),
+      })),
+    };
+  }
+
+
+  // ------------------------------------------------- material preview (P7-4)
+
+  /** Preview outcome for one item (null when the item is unknown). */
+  materialPreviewStatus(id: string): MaterialPreviewStatus | null {
+    if (!this.items.has(id)) return null;
+    return this.itemPreviewStatuses.get(id) ?? null;
+  }
+
+  materialPreviewInfo(): MaterialPreviewInfo {
+    let itemsWithMaterials = 0;
+    for (const mats of this.itemMaterials.values()) {
+      if (mats.length > 0) itemsWithMaterials += 1;
+    }
+    let loaded = 0;
+    let missing = 0;
+    let pending = 0;
+    for (const state of this.textureStates.values()) {
+      if (state === "loaded") loaded += 1;
+      else if (state === "missing" || state === "error") missing += 1;
+      else if (state === "pending") pending += 1;
+    }
+    return {
+      itemsWithMaterials,
+      overrideMaterials: this.overrideMaterials.size,
+      previewTextures: this.previewTextures.size,
+      texturesLoaded: loaded,
+      texturesMissing: missing,
+      texturesPending: pending,
+    };
+  }
+
+  private textureKey(txdEntry: string, textureName: string): string {
+    return `${txdEntry.toLowerCase()}|${textureName.toLowerCase()}`;
+  }
+
+  /**
+   * Starts (once) loading a replacement texture from the app index.
+   * Returns the current state; on completion waiting override
+   * materials get the texture and affected item statuses refresh.
+   * A missing raster is a labelled fallback, never a substitute.
+   */
+  private ensurePreviewTexture(txdEntry: string, textureName: string): TextureLoadState {
+    const key = this.textureKey(txdEntry, textureName);
+    const known = this.textureStates.get(key);
+    if (known) return known;
+    if (!this.loadTexture || typeof Image === "undefined") {
+      this.textureStates.set(key, "missing");
+      return "missing";
+    }
+    this.textureStates.set(key, "pending");
+    const promise = (async (): Promise<THREE.Texture | null> => {
+      try {
+        const dataUri = await this.loadTexture!(txdEntry, textureName);
+        if (!dataUri) {
+          this.textureStates.set(key, "missing");
+          return null;
+        }
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("gambar tekstur gagal dimuat"));
+          img.src = dataUri;
+        });
+        const texture = new THREE.Texture(image);
+        // Same orientation/wrap as the GLB's own textures: the converter
+        // flips V into glTF space and GLTFLoader uses flipY=false, and
+        // GTA UVs tile beyond 0..1.
+        texture.flipY = false;
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        this.previewTextures.set(key, texture);
+        this.textureStates.set(key, "loaded");
+        return texture;
+      } catch {
+        this.textureStates.set(key, "error");
+        return null;
+      }
+    })();
+    this.texturePromises.set(key, promise);
+    void promise.then((texture) => {
+      if (texture) {
+        for (const material of this.textureWaiters.get(key) ?? []) {
+          (material as THREE.MeshStandardMaterial).map = texture;
+          material.needsUpdate = true;
+        }
+      }
+      this.textureWaiters.delete(key);
+      // Refresh statuses of items whose slots reference this texture.
+      for (const [id, mats] of this.itemMaterials) {
+        const uses = mats.some(
+          (m) =>
+            m.kind !== "text" &&
+            m.modelId > 0 &&
+            this.textureKey(
+              m.txdName.toLowerCase().endsWith(".txd")
+                ? m.txdName.toLowerCase()
+                : `${m.txdName.toLowerCase()}.txd`,
+              m.textureName,
+            ) === key,
+        );
+        if (uses) this.applyMaterialPreview(id);
+      }
+      this.requestRender();
+    });
+    return "pending";
+  }
+
+  /** Canvas texture for a material-text slot (shared by signature). */
+  private canvasTextureFor(slot: MaterialSlot, signature: string): THREE.Texture | null {
+    const key = `text|${signature}|${slot.slot}`;
+    const cached = this.previewTextures.get(key);
+    if (cached) return cached;
+    if (typeof document === "undefined") return null;
+    const dims = materialSizeDims(slot.materialSize ?? 90) ?? { width: 256, height: 128 };
+    const canvas = document.createElement("canvas");
+    canvas.width = dims.width;
+    canvas.height = dims.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const back = argbParts(slot.backColorARGB ?? 0);
+    if ((slot.backColorARGB ?? 0) !== 0) {
+      ctx.fillStyle = `rgba(${back.r}, ${back.g}, ${back.b}, ${back.opacity})`;
+      ctx.fillRect(0, 0, dims.width, dims.height);
+    }
+    const fontSize = slot.fontSize && slot.fontSize > 0 ? slot.fontSize : 24;
+    ctx.font = `${slot.bold ? "bold " : ""}${fontSize}px ${slot.fontFace ?? "Arial"}`;
+    ctx.textBaseline = "top";
+    const font = argbParts(slot.fontColorARGB ?? 0xffffffff);
+    const layout = layoutMaterialText(slot.text ?? "", {
+      width: dims.width,
+      height: dims.height,
+      fontSize,
+      textAlignment: slot.textAlignment ?? 0,
+      measure: (text) => ctx.measureText(text).width,
+    });
+    for (const op of layout.ops) {
+      ctx.fillStyle =
+        op.colorHex !== null
+          ? `#${op.colorHex.toString(16).padStart(6, "0")}`
+          : `rgba(${font.r}, ${font.g}, ${font.b}, ${font.opacity})`;
+      ctx.fillText(op.text, op.x, op.y);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.flipY = false;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    this.previewTextures.set(key, texture);
+    return texture;
+  }
+
+  /**
+   * Shared override material for (entry, signature, template material).
+   * Items with identical slots share one material, so duplicate
+   * material objects cost no extra programs/textures.
+   */
+  private overrideFor(
+    entryName: string,
+    tpl: Template,
+    templateMaterialIndex: number,
+    slot: MaterialSlot,
+    signature: string,
+  ): THREE.Material {
+    // Slot is part of the key: two deduped DFF slots can share one
+    // template material but need different overrides.
+    const key = `${entryName}|${signature}|${templateMaterialIndex}|${slot.slot}`;
+    const cached = this.overrideMaterials.get(key);
+    if (cached) return cached;
+    const base = tpl.materials[templateMaterialIndex] as THREE.MeshStandardMaterial;
+    const override = base.clone() as THREE.MeshStandardMaterial;
+    override.name = `${base.name} [preview slot ${slot.slot}]`;
+    override.userData.gtoeBaseMaterial = base;
+    const plan = planSlotPreview(slot, "not-needed");
+    if (plan.kind === "alpha") {
+      override.transparent = true;
+      override.opacity = 0;
+      override.depthWrite = false;
+    } else if (plan.kind === "text") {
+      const texture = this.canvasTextureFor(slot, signature);
+      if (texture) override.map = texture;
+      override.color.setHex(0xffffff);
+      override.opacity = 1;
+      override.transparent = argbParts(slot.backColorARGB ?? 0).a < 255;
+      override.alphaTest = 0;
+    } else {
+      if (plan.textureSource) {
+        const state = this.ensurePreviewTexture(
+          plan.textureSource.txdEntry,
+          plan.textureSource.textureName,
+        );
+        const texKey = this.textureKey(
+          plan.textureSource.txdEntry,
+          plan.textureSource.textureName,
+        );
+        const texture = this.previewTextures.get(texKey);
+        if (texture) {
+          override.map = texture;
+        } else if (state === "pending") {
+          const waiters = this.textureWaiters.get(texKey) ?? new Set();
+          waiters.add(override);
+          this.textureWaiters.set(texKey, waiters);
+        }
+        // missing/error: keep the original map (labelled in status).
+      }
+      if (plan.tintARGB !== 0) {
+        const tint = argbParts(plan.tintARGB);
+        override.color.setHex(tint.rgbHex);
+        override.opacity = tint.opacity;
+        override.transparent = tint.a < 255 || base.transparent;
+        if (tint.a < 255) override.alphaTest = 0;
+      }
+    }
+    override.needsUpdate = true;
+    this.overrideMaterials.set(key, override);
+    // Bound growth from long edit sessions; disposing a material only
+    // releases its GPU program, a later render recompiles it.
+    if (this.overrideMaterials.size > 512) {
+      const oldest = this.overrideMaterials.keys().next().value as string;
+      if (oldest !== key) {
+        this.overrideMaterials.get(oldest)?.dispose();
+        this.overrideMaterials.delete(oldest);
+      }
+    }
+    return override;
+  }
+
+  /** Restores template materials on an item clone (no-material state). */
+  private restoreBaseMaterials(group: THREE.Group): void {
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const restore = (m: THREE.Material): THREE.Material =>
+        (m.userData?.gtoeBaseMaterial as THREE.Material | undefined) ?? m;
+      obj.material = Array.isArray(obj.material)
+        ? obj.material.map(restore)
+        : restore(obj.material);
+    });
+  }
+
+  /**
+   * Applies the material preview for one item from its recorded slots.
+   * No slots (or invalid slots) restore the exact template materials,
+   * so a material-free object renders identically to before P7-4.
+   * Unmapped slots change nothing and are labelled in the status.
+   */
+  private setPreviewStatus(status: MaterialPreviewStatus): void {
+    const previous = this.itemPreviewStatuses.get(status.itemId);
+    this.itemPreviewStatuses.set(status.itemId, status);
+    // Notify only on an actual change: bulk plain syncs (addMany,
+    // full undo sync) must not refresh the inspector per item.
+    if (JSON.stringify(previous) !== JSON.stringify(status)) {
+      this.events.onMaterialPreviewChange?.(status.itemId);
+    }
+  }
+
+  applyMaterialPreview(id: string): void {
+    const group = this.items.get(id);
+    if (!group) return;
+    const entryName = group.userData.entryName as string;
+    const materials = this.itemMaterials.get(id) ?? [];
+    const signature = materialsSignature(materials);
+    const tpl = group.userData.template as Template | null;
+    if (materials.length === 0) {
+      const previous = this.itemPreviewStatuses.get(id);
+      if (
+        previous &&
+        previous.signature === signature &&
+        previous.templateLoaded === Boolean(tpl) &&
+        previous.slots.length === 0
+      ) {
+        return; // already plain; bulk syncs stay cheap
+      }
+      this.restoreBaseMaterials(group);
+      this.setPreviewStatus({
+        itemId: id,
+        entryName,
+        signature,
+        templateLoaded: Boolean(tpl),
+        mappingBasis: tpl?.slotMap.basis ?? null,
+        geometryCount: tpl?.slotMap.geometryCount ?? 0,
+        materialCount: tpl?.slotMap.materialCount ?? 0,
+        slots: [],
+      });
+      return;
+    }
+    if (!tpl || tpl.disposed) {
+      this.setPreviewStatus({
+        itemId: id,
+        entryName,
+        signature,
+        templateLoaded: false,
+        mappingBasis: null,
+        geometryCount: 0,
+        materialCount: 0,
+        slots: materials.map((m) => ({
+          slot: m.slot,
+          kind: m.kind === "text" ? "text" : "texture",
+          basis: "unmapped" as SlotMappingBasis,
+          note: "template GLB belum termuat — preview menunggu",
+          status: `slot ${m.slot}: menunggu template`,
+          applied: false,
+        })),
+      });
+      return;
+    }
+    const errors = validateMaterials(materials);
+    if (errors.length > 0) {
+      this.restoreBaseMaterials(group);
+      this.setPreviewStatus({
+        itemId: id,
+        entryName,
+        signature,
+        templateLoaded: true,
+        mappingBasis: tpl.slotMap.basis,
+        geometryCount: tpl.slotMap.geometryCount,
+        materialCount: tpl.slotMap.materialCount,
+        slots: materials.map((m) => ({
+          slot: m.slot,
+          kind: m.kind === "text" ? "text" : "texture",
+          basis: "unmapped" as SlotMappingBasis,
+          note: `material tidak valid: ${errors[0]}`,
+          status: `slot ${m.slot}: tidak diterapkan (material tidak valid)`,
+          applied: false,
+        })),
+      });
+      return;
+    }
+    const overrides = new Map<number, { material: THREE.Material; slot: number }>();
+    const slotStatuses: MaterialPreviewSlotStatus[] = [];
+    for (const slot of materials) {
+      const mapping = mapSlot(tpl.slotMap, slot.slot);
+      const plan0 = planSlotPreview(slot, "not-needed");
+      const textureState = plan0.textureSource
+        ? this.ensurePreviewTexture(
+            plan0.textureSource.txdEntry,
+            plan0.textureSource.textureName,
+          )
+        : "not-needed";
+      const plan = planSlotPreview(slot, textureState);
+      let note = mapping.note;
+      let applied = false;
+      for (const templateMaterialIndex of mapping.templateMaterials) {
+        const previous = overrides.get(templateMaterialIndex);
+        if (previous && previous.slot !== slot.slot) {
+          note +=
+            `; slot ${previous.slot} dan ${slot.slot} berbagi material mesh yang sama ` +
+            `(dedup tekstur sama di converter) — preview menampilkan slot ${slot.slot}`;
+        }
+        overrides.set(templateMaterialIndex, {
+          material: this.overrideFor(entryName, tpl, templateMaterialIndex, slot, signature),
+          slot: slot.slot,
+        });
+        applied = true;
+      }
+      slotStatuses.push({
+        slot: slot.slot,
+        kind: plan.kind,
+        basis: mapping.basis,
+        note,
+        status: plan.status,
+        applied,
+      });
+    }
+    if (group.children.length > 0) {
+      const indexByMaterial = new Map(tpl.materials.map((m, i) => [m, i]));
+      group.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const swap = (m: THREE.Material): THREE.Material => {
+          const base =
+            (m.userData?.gtoeBaseMaterial as THREE.Material | undefined) ?? m;
+          const index = indexByMaterial.get(base);
+          if (index === undefined) return m;
+          return overrides.get(index)?.material ?? base;
+        };
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map(swap)
+          : swap(obj.material);
+      });
+    }
+    this.setPreviewStatus({
+      itemId: id,
+      entryName,
+      signature,
+      templateLoaded: true,
+      mappingBasis: tpl.slotMap.basis,
+      geometryCount: tpl.slotMap.geometryCount,
+      materialCount: tpl.slotMap.materialCount,
+      slots: slotStatuses,
+    });
   }
 
   // ------------------------------------------------------------- gizmo drag
@@ -1350,8 +1947,19 @@ export class Studio3D {
       this.disposeTemplate(tpl);
     }
     this.templates.clear();
+    for (const material of this.overrideMaterials.values()) material.dispose();
+    this.overrideMaterials.clear();
+    for (const texture of this.previewTextures.values()) texture.dispose();
+    this.previewTextures.clear();
+    this.textureStates.clear();
+    this.texturePromises.clear();
+    this.textureWaiters.clear();
+    this.itemMaterials.clear();
+    this.itemPreviewStatuses.clear();
+    this.instancedItemIds.clear();
     this.items.clear();
     this.entryCounts.clear();
+    this.plainEntryCounts.clear();
     this.grid.geometry.dispose();
     (this.grid.material as THREE.Material).dispose();
     this.axes.geometry.dispose();

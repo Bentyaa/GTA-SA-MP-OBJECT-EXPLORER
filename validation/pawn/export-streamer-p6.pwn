@@ -1,4 +1,4 @@
-// validate-pawn-compile gamemode — kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati)
+// validate-pawn-compile gamemode — kode ekspor nyata dari debug hook exportPawn lewat CDP (scene uji: rz=-90 membuktikan normalisasi rotasi, objek skala 1.5, 1 objek tanpa Model ID dilewati, objek a bermaterial 4 slot tekstur/warna/alpha/teks P7-2/P7-3)
 // Disusun mengikuti instruksi header ekspor: Bagian 1 include di atas,
 // Bagian 2 panggilan di dalam OnGameModeInit.
 #include <a_samp>
@@ -12,14 +12,18 @@ public OnGameModeInit()
 // Scene: Untitled Scene
 // Target: CreateDynamicObject (streamer) (streamer)
 // Objects: exported 2, skipped 1, warnings 3
-// Material/collision: belum didukung ekspor ini — material, material-text, dan collision toggle tidak diekspor. Tambahkan SetObjectMaterial/SetDynamicObjectMaterial manual bila perlu, setelah menangkap return value panggilan di bawah sendiri.
+// Material: slot tekstur+warna diekspor sebagai SetDynamicObjectMaterial, slot teks sebagai SetDynamicObjectMaterialText (objek bermaterial menangkap handle obj_<n>; modelId sumber 0 = alpha, -1 = warna saja, warna ARGB, 0 = warna lama; teks maks 2048, fontSize maks 255). Collision toggle belum didukung ekspor ini.
 // Catatan streamer: world/interior/player/area/priority bersifat global untuk semua objek ekspor ini.
 // --- Bagian 1: include — taruh di atas file gamemode, di luar fungsi apa pun ---
 // --- Bagian 2: panggilan objek — tempel di dalam OnGameModeInit (atau callback init lain), JANGAN tempel #include di atas ke dalam fungsi ---
 
 // Group: Group 1
 // flowera — flowera
-CreateDynamicObject(325, 12.500000, -34.250000, 1.500000, 0.000000, 0.000000, 270.000000, -1, -1, -1, 300.000000, 0.000000);
+new obj_1 = CreateDynamicObject(325, 12.500000, -34.250000, 1.500000, 0.000000, 0.000000, 270.000000, -1, -1, -1, 300.000000, 0.000000);
+SetDynamicObjectMaterial(obj_1, 0, 325, "validationtxd", "validationtexture", 0xFF112233);
+SetDynamicObjectMaterial(obj_1, 1, -1, "", "", 0x80FF0000);
+SetDynamicObjectMaterial(obj_1, 2, 0, "", "", 0);
+SetDynamicObjectMaterialText(obj_1, 3, "Validasi \"teks\" 100% \\ baris\nkedua", 90, "Arial", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128
 // flowera 2 — flowera [scale preview-only]
 CreateDynamicObject(325, -100.125000, 200.500000, 3.250000, 344.500000, 10.250000, 270.000000, -1, -1, -1, 300.000000, 0.000000);
 
