@@ -43,7 +43,8 @@
     "test:transform": "node scripts/test-transform.mjs",
     "validate:advanced-transform": "node scripts/validate-advanced-transform.mjs",
     "test:arrange": "node scripts/test-arrange.mjs",
-    "validate:arrangement": "node scripts/validate-arrangement.mjs"
+    "validate:arrangement": "node scripts/validate-arrangement.mjs",
+    "validate:advanced-groups": "node scripts/validate-advanced-groups.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

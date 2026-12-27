@@ -297,6 +297,67 @@ export class MaterialCommand implements Command {
   }
 }
 
+/**
+ * Document reorder from hierarchy drag (P9-4): one undo restores the
+ * previous order and group tag. The order arrays are full id lists;
+ * ids missing at apply time (deleted since) are skipped and unknown
+ * current items keep their relative place at the end, so undo/redo in
+ * LIFO history is exact. Group changes still skip locked items.
+ * Visuals do not change (order/group only), so no 3D sync is needed.
+ */
+export class ReorderCommand implements Command {
+  label: string;
+  affectedIds: readonly string[];
+  affectsVisuals = false;
+
+  constructor(
+    private doc: SceneDoc,
+    public beforeOrder: string[],
+    public afterOrder: string[],
+    public groupChanges: GroupChange[],
+    label: string,
+  ) {
+    this.label = label;
+    this.beforeOrder = [...beforeOrder];
+    this.afterOrder = [...afterOrder];
+    this.groupChanges = groupChanges.map((c) => ({ ...c }));
+    const moved = new Set<string>(groupChanges.map((c) => c.id));
+    const beforeIndex = new Map(beforeOrder.map((id, i) => [id, i]));
+    afterOrder.forEach((id, i) => {
+      if (beforeIndex.get(id) !== i) moved.add(id);
+    });
+    this.affectedIds = Array.from(moved);
+  }
+
+  private apply(order: string[], groupSide: "before" | "after"): void {
+    const byId = new Map(this.doc.items.map((item) => [item.instanceId, item]));
+    const next: SceneItem[] = [];
+    for (const id of order) {
+      const item = byId.get(id);
+      if (item) {
+        next.push(item);
+        byId.delete(id);
+      }
+    }
+    for (const item of this.doc.items) {
+      if (byId.has(item.instanceId)) next.push(item);
+    }
+    this.doc.items = next;
+    for (const c of this.groupChanges) {
+      const item = this.doc.get(c.id);
+      if (item && !item.locked) item.group = groupSide === "after" ? c.after : c.before;
+    }
+  }
+
+  execute(): void {
+    this.apply(this.afterOrder, "after");
+  }
+
+  undo(): void {
+    this.apply(this.beforeOrder, "before");
+  }
+}
+
 export interface LockChange {
   id: string;
   before: boolean;

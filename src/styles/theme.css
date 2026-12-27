@@ -1874,6 +1874,56 @@ svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* P9-4 advanced groups: collapse chevron, hover actions, drag marks.
+   Header height stays 26px (HIERARCHY_GROUP_HEIGHT). */
+.studio-group-head {
+  cursor: grab;
+  user-select: none;
+}
+.studio-group-chevron {
+  flex: none;
+  width: 16px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-violet);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0;
+}
+.studio-group-chevron:hover {
+  background: rgba(141, 125, 255, 0.16);
+}
+.studio-group-name[data-hier-action="group-select"] {
+  cursor: pointer;
+}
+.studio-group-name[data-hier-action="group-select"]:hover {
+  text-decoration: underline;
+}
+.studio-group-actions {
+  flex: none;
+  display: none;
+  gap: 2px;
+}
+.studio-group-head:hover .studio-group-actions {
+  display: inline-flex;
+}
+.studio-tree-row[draggable="true"] {
+  cursor: grab;
+}
+.studio-hier-drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent-cyan);
+}
+.studio-hier-drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent-cyan);
+}
+.studio-hier-drop-into {
+  box-shadow: inset 0 0 0 1px var(--accent-cyan);
+  background: rgba(53, 224, 214, 0.12);
+}
 
 /* -------------------------------------------------- Mapping Studio: inspector */
 .studio-inspector {

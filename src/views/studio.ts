@@ -37,6 +37,7 @@ import {
   MaterialCommand,
   RemoveItemsCommand,
   RenameCommand,
+  ReorderCommand,
   TransformCommand,
   VisibilityCommand,
   type IndexedItem,
@@ -59,13 +60,25 @@ import {
 } from "../studio/material";
 import {
   EMPTY_HIERARCHY_FILTER,
+  buildGroupVisibilityChanges,
   buildHierarchyList,
+  buildRenameGroupChanges,
+  buildUngroupChanges,
   clampHierarchyScrollTop,
+  computeGroupDrop,
+  computeItemDrop,
+  computeItemDropOnGroup,
+  dropPositionFromOffset,
+  groupMembers,
+  groupSummaries,
   hierarchyFilterActive,
   hierarchyGroupHead,
   hierarchyItemRow,
   hierarchyScrollTopToReveal,
   hierarchyWindow,
+  uniqueGroupCopyName,
+  validateGroupRename,
+  type DropPosition,
   type HierarchyFilter,
   type HierarchyList,
   type HierarchyRowHandlers,
@@ -346,6 +359,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // P9-1 hierarchy search/filter. View state only: filtering never
   // touches the document, selection, or undo history.
   const hierarchyFilter: HierarchyFilter = { ...EMPTY_HIERARCHY_FILTER };
+  // P9-4 collapsed groups. View state only: never saved with the
+  // scene, never in undo history, and ignored while a filter is
+  // active so search matches stay visible.
+  const collapsedGroups = new Set<string>();
   const hierarchyFilterCount = el("span", { class: "panel-hint studio-hier-filter-count", text: "" });
   const hierarchySearch = el("input", {
     class: "input input--compact studio-hier-search",
@@ -1083,6 +1100,211 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
   }
 
+  // ------------------------------------------------- P9-4 group actions
+  // Every group action is one command (one undo) and skips locked
+  // members, reporting how many were skipped. Select/collapse are
+  // view state and deliberately not undoable.
+  function lockedSkippedNote(count: number): string {
+    return count > 0 ? ` · ${count} terkunci dilewati` : "";
+  }
+
+  function toggleGroupCollapsed(group: string): void {
+    if (collapsedGroups.has(group)) collapsedGroups.delete(group);
+    else collapsedGroups.add(group);
+    refreshHierarchy();
+  }
+
+  function selectGroup(group: string): void {
+    const members = groupMembers(doc.items, group).filter((item) => !item.locked);
+    if (members.length === 0) {
+      toast(`Grup ${group}: tidak ada anggota tidak terkunci untuk dipilih`, "info");
+      return;
+    }
+    selectIds(members.map((item) => item.instanceId));
+  }
+
+  function renameGroup(group: string, rawName: string): boolean {
+    const error = validateGroupRename(doc.items, group, rawName);
+    if (error) {
+      toast(error, "error");
+      return false;
+    }
+    const next = rawName.trim();
+    const { changes, lockedSkippedIds } = buildRenameGroupChanges(doc.items, group, next);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang di-rename`, "info");
+      return false;
+    }
+    if (collapsedGroups.delete(group)) collapsedGroups.add(next);
+    history.execute(
+      new GroupCommand(doc, changes, `Rename grup ${group} → ${next}`),
+    );
+    toast(
+      `Grup ${group} → ${next} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+    return true;
+  }
+
+  async function renameGroupFlow(group: string): Promise<void> {
+    const value = await promptText({
+      title: "Rename Grup",
+      label: `Nama baru untuk grup ${group}`,
+      value: group,
+      confirmLabel: "Rename",
+      validate: (v) => validateGroupRename(doc.items, group, v),
+    });
+    if (value !== null) renameGroup(group, value);
+  }
+
+  function toggleGroupVisibility(group: string): void {
+    const { changes, lockedSkippedIds, after } = buildGroupVisibilityChanges(doc.items, group);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: tidak ada anggota tidak terkunci yang berubah`, "info");
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(
+        doc,
+        changes,
+        `${after ? "Tampilkan" : "Sembunyikan"} grup ${group}`,
+      ),
+    );
+    toast(
+      `Grup ${group} ${after ? "ditampilkan" : "disembunyikan"} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+  }
+
+  function duplicateGroup(group: string): string[] {
+    const members = groupMembers(doc.items, group);
+    const sources = members.filter((item) => !item.locked);
+    if (sources.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang diduplikat`, "info");
+      return [];
+    }
+    const copyName = uniqueGroupCopyName(doc.items, group);
+    const base = doc.items.length;
+    const cloneIds: string[] = [];
+    const entries: IndexedItem[] = sources.map((item, i) => {
+      const clone: SceneItem = {
+        ...item,
+        instanceId: newInstanceId(),
+        instanceName: doc.uniqueName(item.instanceName),
+        locked: false,
+        group: copyName,
+        x: item.x + 2,
+        y: item.y + 2,
+        materials: cloneMaterials(item.materials),
+      };
+      cloneIds.push(clone.instanceId);
+      return { item: clone, index: base + i };
+    });
+    history.execute(new AddItemsCommand(doc, entries));
+    doc.selection = new Set(cloneIds);
+    ensureStudio().setSelection(cloneIds);
+    refreshHierarchy(cloneIds.length === 1 ? cloneIds[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(
+      `Grup ${group} diduplikat → ${copyName} (${entries.length} objek${lockedSkippedNote(members.length - sources.length)})`,
+      "ok",
+    );
+    return cloneIds;
+  }
+
+  function deleteGroup(group: string): void {
+    const members = groupMembers(doc.items, group);
+    const entries: IndexedItem[] = members
+      .filter((item) => !item.locked)
+      .map((item) => ({ item, index: doc.indexOf(item.instanceId) }));
+    if (entries.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang dihapus`, "info");
+      return;
+    }
+    history.execute(new RemoveItemsCommand(doc, entries));
+    toast(
+      `Grup ${group} dihapus (${entries.length} objek${lockedSkippedNote(members.length - entries.length)})`,
+      "ok",
+    );
+  }
+
+  function ungroupGroup(group: string): void {
+    const { changes, lockedSkippedIds } = buildUngroupChanges(doc.items, group);
+    if (changes.length === 0) {
+      toast(`Grup ${group}: semua anggota terkunci, tetap bergrup`, "info");
+      return;
+    }
+    history.execute(new GroupCommand(doc, changes, `Ungroup ${group}`));
+    toast(
+      `Grup ${group} dilepas (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      "ok",
+    );
+  }
+
+  /**
+   * Applies a hierarchy drag result as one ReorderCommand. Selection
+   * is preserved (dragging never selects/deselects); scroll is kept
+   * by refreshHierarchy inside the history listener.
+   */
+  function applyReorder(
+    order: string[],
+    groupChange: { id: string; before: string; after: string } | null,
+    label: string,
+  ): boolean {
+    const beforeOrder = doc.items.map((item) => item.instanceId);
+    const orderChanged = order.some((id, i) => id !== beforeOrder[i]);
+    if (!orderChanged && (!groupChange || groupChange.before === groupChange.after)) {
+      return false;
+    }
+    history.execute(
+      new ReorderCommand(
+        doc,
+        beforeOrder,
+        order,
+        groupChange && groupChange.before !== groupChange.after ? [groupChange] : [],
+        label,
+      ),
+    );
+    return true;
+  }
+
+  function moveItemInHierarchy(
+    draggedId: string,
+    target: { itemId: string } | { group: string },
+    position: DropPosition,
+  ): boolean {
+    const dragged = doc.get(draggedId);
+    if (!dragged || lockedToast(dragged, "memindahkannya di hierarchy")) return false;
+    const result =
+      "itemId" in target
+        ? computeItemDrop(doc.items, draggedId, target.itemId, position)
+        : computeItemDropOnGroup(doc.items, draggedId, target.group);
+    if (!result) return false;
+    return applyReorder(
+      result.order,
+      { id: draggedId, before: dragged.group, after: result.group },
+      `Pindah ${dragged.instanceName} di hierarchy`,
+    );
+  }
+
+  function moveGroupInHierarchy(
+    group: string,
+    target: { group: string } | { itemId: string },
+    position: DropPosition,
+  ): boolean {
+    const result = computeGroupDrop(doc.items, group, target, position);
+    if (!result) return false;
+    if (result.lockedMemberIds.length > 0) {
+      toast(
+        `Grup ${group} tidak bisa dipindah: ${result.lockedMemberIds.length} anggota terkunci tidak boleh ikut bergerak`,
+        "info",
+      );
+      return false;
+    }
+    return applyReorder(result.order, null, `Pindah grup ${group}`);
+  }
+
   function toggleVisibility(id: string): void {
     const item = doc.get(id);
     if (!item || lockedToast(item, "mengubah visibility")) return;
@@ -1126,6 +1348,81 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let hierarchyScrollRaf = 0;
   let hierarchyLastClientHeight = 0;
 
+  // P9-4 drag state. The payload lives here (dataTransfer.getData is
+  // unavailable during dragover); dataTransfer only carries a label so
+  // the drag is a real HTML5 drag in WebView2.
+  type HierarchyDrag =
+    | { kind: "item"; id: string }
+    | { kind: "group"; group: string };
+  let hierarchyDrag: HierarchyDrag | null = null;
+  let hierarchyDropMark: HTMLElement | null = null;
+
+  function clearHierarchyDropMark(): void {
+    hierarchyDropMark?.classList.remove(
+      "studio-hier-drop-before",
+      "studio-hier-drop-after",
+      "studio-hier-drop-into",
+    );
+    hierarchyDropMark = null;
+  }
+
+  function markHierarchyDrop(
+    event: DragEvent,
+    position: DropPosition | "into",
+  ): void {
+    const node = event.currentTarget as HTMLElement;
+    if (hierarchyDropMark !== node) clearHierarchyDropMark();
+    node.classList.remove(
+      "studio-hier-drop-before",
+      "studio-hier-drop-after",
+      "studio-hier-drop-into",
+    );
+    node.classList.add(`studio-hier-drop-${position}`);
+    hierarchyDropMark = node;
+  }
+
+  function hierarchyDragPosition(event: DragEvent): DropPosition {
+    const node = event.currentTarget as HTMLElement;
+    const rect = node.getBoundingClientRect();
+    return dropPositionFromOffset(event.clientY - rect.top, rect.height);
+  }
+
+  /** Auto-scroll the virtual list while dragging near its edges. */
+  function hierarchyDragAutoScroll(event: DragEvent): void {
+    const rect = hierarchyHost.getBoundingClientRect();
+    const edge = 28;
+    if (event.clientY < rect.top + edge) hierarchyHost.scrollTop -= 18;
+    else if (event.clientY > rect.bottom - edge) hierarchyHost.scrollTop += 18;
+  }
+
+  function beginHierarchyDrag(drag: HierarchyDrag, event: DragEvent): void {
+    hierarchyDrag = drag;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      try {
+        event.dataTransfer.setData(
+          "text/plain",
+          drag.kind === "item" ? `item:${drag.id}` : `group:${drag.group}`,
+        );
+      } catch {
+        // Internal state above is authoritative either way.
+      }
+    }
+  }
+
+  function endHierarchyDrag(): void {
+    hierarchyDrag = null;
+    clearHierarchyDropMark();
+  }
+
+  function hierarchyDragOver(event: DragEvent, position: DropPosition | "into"): void {
+    if (!hierarchyDrag) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    markHierarchyDrop(event, position);
+    hierarchyDragAutoScroll(event);
+  }
+
   const hierarchyHandlers: HierarchyRowHandlers = {
     onSelect: (id, additive) => {
       // Clicking a locked row changes nothing (and keeps the current
@@ -1146,6 +1443,27 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     },
     onToggleVisibility: (id) => toggleVisibility(id),
     onToggleLock: (id) => toggleLock(id),
+    onDragStart: (id, event) => {
+      if (doc.get(id)?.locked) {
+        event.preventDefault();
+        return;
+      }
+      beginHierarchyDrag({ kind: "item", id }, event);
+    },
+    onDragOver: (id, event) => {
+      if (hierarchyDrag?.kind === "item" && hierarchyDrag.id === id) return;
+      hierarchyDragOver(event, hierarchyDragPosition(event));
+    },
+    onDrop: (id, event) => {
+      event.preventDefault();
+      const drag = hierarchyDrag;
+      const position = hierarchyDragPosition(event);
+      endHierarchyDrag();
+      if (!drag) return;
+      if (drag.kind === "item") moveItemInHierarchy(drag.id, { itemId: id }, position);
+      else moveGroupInHierarchy(drag.group, { itemId: id }, position);
+    },
+    onDragEnd: () => endHierarchyDrag(),
   };
 
   function hierarchyViewportHeight(): number {
@@ -1204,13 +1522,52 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     for (let i = win.start; i < win.end; i += 1) {
       const row = hierarchyList.rows[i];
       if (row.kind === "group") {
-        const members = doc.items.filter((item) => item.group === row.group);
+        const members = groupMembers(doc.items, row.group);
         const lockedCount = members.filter((item) => item.locked).length;
         blocks.push(
-          hierarchyGroupHead(row.group, row.count, {
-            state: lockedCount === 0 ? "none" : lockedCount === members.length ? "all" : "some",
-            onToggle: () => toggleGroupLock(row.group),
-          }),
+          hierarchyGroupHead(
+            row.group,
+            row.count,
+            {
+              state: lockedCount === 0 ? "none" : lockedCount === members.length ? "all" : "some",
+              onToggle: () => toggleGroupLock(row.group),
+            },
+            {
+              collapsed: row.collapsed,
+              anyVisible: members.some((item) => !item.locked && item.visible),
+              onToggleCollapse: () => toggleGroupCollapsed(row.group),
+              onSelectGroup: () => selectGroup(row.group),
+              onRenameGroup: () => void renameGroupFlow(row.group),
+              onToggleVisibility: () => toggleGroupVisibility(row.group),
+              onDuplicateGroup: () => duplicateGroup(row.group),
+              onUngroup: () => ungroupGroup(row.group),
+              onDeleteGroup: () => deleteGroup(row.group),
+              onDragStart: (event) =>
+                beginHierarchyDrag({ kind: "group", group: row.group }, event),
+              onDragOver: (event) => {
+                if (hierarchyDrag?.kind === "group" && hierarchyDrag.group === row.group) return;
+                // Item onto a header joins the group; group onto a
+                // header reorders before/after by pointer half.
+                hierarchyDragOver(
+                  event,
+                  hierarchyDrag?.kind === "item" ? "into" : hierarchyDragPosition(event),
+                );
+              },
+              onDrop: (event) => {
+                event.preventDefault();
+                const drag = hierarchyDrag;
+                const position = hierarchyDragPosition(event);
+                endHierarchyDrag();
+                if (!drag) return;
+                if (drag.kind === "item") {
+                  moveItemInHierarchy(drag.id, { group: row.group }, position);
+                } else {
+                  moveGroupInHierarchy(drag.group, { group: row.group }, position);
+                }
+              },
+              onDragEnd: () => endHierarchyDrag(),
+            },
+          ),
         );
       } else {
         blocks.push(
@@ -1237,7 +1594,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
    * item's row into view (viewport picking / single selection).
    */
   function refreshHierarchy(revealId: string | null = null): void {
-    hierarchyList = buildHierarchyList(doc.items, hierarchyFilter);
+    // Revealing a single item expands its group (view state) so the
+    // row exists; multi-selection never touches collapse or scroll.
+    if (revealId !== null) {
+      const item = doc.get(revealId);
+      if (item?.group) collapsedGroups.delete(item.group);
+    }
+    hierarchyList = buildHierarchyList(doc.items, hierarchyFilter, collapsedGroups);
     hierarchyFilterCount.textContent = hierarchyFilterActive(hierarchyFilter)
       ? `${hierarchyList.filteredCount}/${doc.items.length}`
       : "";
@@ -2298,6 +2661,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // -------------------------------------------------------------- persistence
   function applySceneDetail(detail: SceneDetail): void {
     doc.replaceAll(detail.objects.map(itemFromRow));
+    collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
     sceneMeta = {
@@ -2372,6 +2736,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       if (!ok) return;
     }
     doc.replaceAll([]);
+    collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
     sceneMeta = null;
@@ -3504,6 +3869,42 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     setLocked: (ids: string[], locked: boolean) => setLocked(ids, locked),
     lockSelected: () => lockSelection(),
     toggleGroupLock: (group: string) => toggleGroupLock(group),
+    // P9-4 advanced groups introspection/control for validation.
+    groupInfo: () => ({
+      groups: groupSummaries(doc.items),
+      collapsedGroups: Array.from(collapsedGroups),
+      order: doc.items.map((item) => item.instanceId),
+      selected: selectedIds(),
+    }),
+    renameGroup: (group: string, name: string) => renameGroup(group, name),
+    toggleGroupCollapsed: (group: string) => {
+      toggleGroupCollapsed(group);
+      return debugApi.groupInfo();
+    },
+    setGroupCollapsed: (group: string, collapsed: boolean) => {
+      if (collapsed) collapsedGroups.add(group);
+      else collapsedGroups.delete(group);
+      refreshHierarchy();
+      return debugApi.groupInfo();
+    },
+    selectGroup: (group: string) => {
+      selectGroup(group);
+      return debugApi.groupInfo();
+    },
+    toggleGroupVisibility: (group: string) => toggleGroupVisibility(group),
+    duplicateGroup: (group: string) => duplicateGroup(group),
+    deleteGroup: (group: string) => deleteGroup(group),
+    ungroupGroup: (group: string) => ungroupGroup(group),
+    moveItemInHierarchy: (
+      draggedId: string,
+      target: { itemId: string } | { group: string },
+      position: DropPosition,
+    ) => moveItemInHierarchy(draggedId, target, position),
+    moveGroupInHierarchy: (
+      group: string,
+      target: { group: string } | { itemId: string },
+      position: DropPosition,
+    ) => moveGroupInHierarchy(group, target, position),
     hierarchyFilter: () => ({ ...hierarchyFilter }),
     setHierarchyFilter: (patch: Partial<HierarchyFilter>) => {
       if (patch.query !== undefined) {
@@ -3538,6 +3939,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     newScene: () => newSceneFlow(),
     clearScene: () => {
       doc.replaceAll([]);
+      collapsedGroups.clear();
       doc.selection.clear();
       history.clear();
       syncVisuals();
@@ -3629,6 +4031,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       filteredItems: hierarchyList.filteredCount,
       filter: { ...hierarchyFilter },
       lockedCount: doc.items.filter((item) => item.locked).length,
+      collapsedGroups: Array.from(collapsedGroups),
+      groups: groupSummaries(doc.items),
       logicalRows: hierarchyList.rows.length,
       renderedRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
       renderedGroupHeads: hierarchyHost.querySelectorAll(".studio-group-head").length,
