@@ -21,6 +21,7 @@ import type {
   ResolverPage,
 } from "../lib/types";
 import { el, icon, replace } from "../ui/dom";
+import { exportWithOverwriteDialog } from "../lib/export-file";
 import { queueViewerEntry } from "../lib/pending-viewer";
 
 interface ProgressRow {
@@ -450,8 +451,11 @@ export function renderIdeCatalog(container: HTMLElement, ctx: ViewContext): void
           onclick: () => {
             void (async () => {
               try {
-                const path = await exportResolverReport();
-                state.resolverNote = `Laporan resolver lengkap ditulis ke ${path}`;
+                const path = await exportWithOverwriteDialog("resolver-report.json",
+                  (name, ow, sz, ms) => exportResolverReport(name, ow, sz, ms));
+                state.resolverNote = path === null
+                  ? "Ekspor dibatalkan, file lama tidak diubah."
+                  : `Laporan resolver lengkap ditulis ke ${path}`;
               } catch (error) {
                 state.resolverNote = `Ekspor gagal: ${error instanceof Error ? error.message : String(error)}`;
               }

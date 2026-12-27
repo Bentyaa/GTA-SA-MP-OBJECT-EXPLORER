@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -33,7 +33,9 @@
     "validate:cancel-safety": "node scripts/validate-cancel-safety.mjs",
     "validate:p7-1": "node scripts/validate-p7-1.mjs",
     "test:material-preview": "node scripts/test-material-preview.mjs",
-    "validate:material": "node scripts/validate-material.mjs"
+    "validate:material": "node scripts/validate-material.mjs",
+    "test:export": "node scripts/test-export.mjs",
+    "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

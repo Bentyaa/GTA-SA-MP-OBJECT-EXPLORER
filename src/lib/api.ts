@@ -36,6 +36,7 @@ import type {
   TexturePage,
   TxdSummary,
 } from "./types";
+import type { ExportFileResult } from "./export-file";
 
 /** Error surfaced when the UI runs outside the Tauri shell (plain browser). */
 export class BackendUnavailableError extends Error {
@@ -338,7 +339,14 @@ export function resolverReport(): Promise<ResolverReport> {
   return call<ResolverReport>("resolver_report");
 }
 
-/** Write the full resolver report JSON to Documents exports; returns path. */
-export function exportResolverReport(): Promise<string> {
-  return call<string>("export_resolver_report");
+/** Guarded resolver report export (P0-1): conflict unless overwrite confirmed. */
+export function exportResolverReport(
+  fileName: string | null = null,
+  overwrite = false,
+  expectedSize: number | null = null,
+  expectedModifiedMs: number | null = null,
+): Promise<ExportFileResult> {
+  return call<ExportFileResult>("export_resolver_report", {
+    fileName, overwrite, expectedSize, expectedModifiedMs,
+  });
 }
