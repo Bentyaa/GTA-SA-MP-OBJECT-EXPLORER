@@ -786,6 +786,58 @@ pub fn scene_delete(state: DbState<'_>, scene_id: i64) -> AppResult<i64> {
     crate::scenes::delete(&conn, scene_id)
 }
 
+// ------------------------------------------------- Phase 9 P9-6 environment
+
+#[tauri::command]
+pub fn scene_bookmarks_save(
+    state: DbState<'_>,
+    scene_id: i64,
+    bookmarks: Vec<crate::scenes::SceneBookmarkRow>,
+) -> AppResult<Vec<crate::scenes::SceneBookmarkRow>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::save_bookmarks(&conn, scene_id, &bookmarks)
+}
+
+#[tauri::command]
+pub fn scene_draft_save(
+    state: DbState<'_>,
+    scene_id: Option<i64>,
+    scene_name: String,
+    base_updated_at: String,
+    objects: Vec<crate::scenes::SceneObjectRow>,
+) -> AppResult<crate::scenes::SceneDraftSummary> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::draft_save(&conn, scene_id, &scene_name, &base_updated_at, &objects)
+}
+
+#[tauri::command]
+pub fn scene_draft_list(
+    state: DbState<'_>,
+) -> AppResult<Vec<crate::scenes::SceneDraftSummary>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::draft_list(&conn)
+}
+
+#[tauri::command]
+pub fn scene_draft_load(
+    state: DbState<'_>,
+    draft_key: String,
+) -> AppResult<Option<crate::scenes::SceneDraft>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::draft_load(&conn, &draft_key)
+}
+
+#[tauri::command]
+pub fn scene_draft_clear(state: DbState<'_>, draft_key: String) -> AppResult<i64> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::draft_clear(&conn, &draft_key)
+}
+
 
 // ------------------------------------------------- Phase 8 P0-1 export safety
 

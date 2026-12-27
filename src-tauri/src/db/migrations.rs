@@ -66,9 +66,13 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 14,
         sql: include_str!("../../migrations/0014_phase9_scene_object_locked.sql"),
     },
+    Migration {
+        version: 15,
+        sql: include_str!("../../migrations/0015_phase9_bookmarks_drafts.sql"),
+    },
 ];
 
-pub const LATEST_VERSION: i64 = 14;
+pub const LATEST_VERSION: i64 = 15;
 
 fn current_version(conn: &Connection) -> AppResult<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)
@@ -339,6 +343,38 @@ mod tests {
         assert!(conn
             .execute("UPDATE scene_objects SET locked = 2 WHERE id = 1", [])
             .is_err());
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0014_to_0015_bookmarks_drafts_keep_scenes() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..14] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // A scene saved before P9-6: no bookmark/draft tables yet.
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, model_id, locked)
+             VALUES (1, 1, 'inst-1', 'flowera.dff', 325, 1)",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to latest"), LATEST_VERSION);
+        let locked: i64 = conn
+            .query_row("SELECT locked FROM scene_objects WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(locked, 1, "existing scene data survives the additive migration");
+        for table in ["scene_bookmarks", "scene_drafts"] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(count, 0, "{table} starts empty, nothing backfilled");
+        }
         assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
     }
 

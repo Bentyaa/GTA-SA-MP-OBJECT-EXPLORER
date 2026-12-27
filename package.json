@@ -46,7 +46,9 @@
     "validate:arrangement": "node scripts/validate-arrangement.mjs",
     "validate:advanced-groups": "node scripts/validate-advanced-groups.mjs",
     "test:placement": "node scripts/test-placement.mjs",
-    "validate:placement": "node scripts/validate-placement.mjs"
+    "validate:placement": "node scripts/validate-placement.mjs",
+    "test:environment": "node scripts/test-environment.mjs",
+    "validate:environment": "node scripts/validate-environment.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

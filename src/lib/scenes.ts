@@ -2,7 +2,14 @@
 
 import { call } from "./api";
 import type { ExportFileResult } from "./export-file";
-import type { SceneDetail, SceneObjectRow, SceneSummary } from "./types";
+import type {
+  SceneBookmark,
+  SceneDetail,
+  SceneDraft,
+  SceneDraftSummary,
+  SceneObjectRow,
+  SceneSummary,
+} from "./types";
 
 export function sceneList(): Promise<SceneSummary[]> {
   return call<SceneSummary[]>("scene_list");
@@ -30,6 +37,44 @@ export function sceneDuplicate(sceneId: number): Promise<SceneSummary> {
 
 export function sceneDelete(sceneId: number): Promise<number> {
   return call<number>("scene_delete", { sceneId });
+}
+
+/** Replaces a scene's camera bookmarks (P9-6); returns persisted list. */
+export function sceneBookmarksSave(
+  sceneId: number,
+  bookmarks: SceneBookmark[],
+): Promise<SceneBookmark[]> {
+  return call<SceneBookmark[]>("scene_bookmarks_save", { sceneId, bookmarks });
+}
+
+/**
+ * Writes the autosave draft (P9-6) for a scene, or for never-saved
+ * work when sceneId is null. Never touches the manual save rows.
+ */
+export function sceneDraftSave(
+  sceneId: number | null,
+  sceneName: string,
+  baseUpdatedAt: string,
+  objects: SceneObjectRow[],
+): Promise<SceneDraftSummary> {
+  return call<SceneDraftSummary>("scene_draft_save", {
+    sceneId,
+    sceneName,
+    baseUpdatedAt,
+    objects,
+  });
+}
+
+export function sceneDraftList(): Promise<SceneDraftSummary[]> {
+  return call<SceneDraftSummary[]>("scene_draft_list");
+}
+
+export function sceneDraftLoad(draftKey: string): Promise<SceneDraft | null> {
+  return call<SceneDraft | null>("scene_draft_load", { draftKey });
+}
+
+export function sceneDraftClear(draftKey: string): Promise<number> {
+  return call<number>("scene_draft_clear", { draftKey });
 }
 
 /** Guarded `.pwn` export (P0-1): conflict unless overwrite is confirmed. */

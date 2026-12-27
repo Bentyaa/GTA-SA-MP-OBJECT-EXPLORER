@@ -10,15 +10,26 @@ import type { ViewContext } from "../lib/context";
 import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
 import {
   exportPawnFile,
+  sceneBookmarksSave,
   sceneCreate,
   sceneDelete,
+  sceneDraftClear,
+  sceneDraftList,
+  sceneDraftLoad,
+  sceneDraftSave,
   sceneDuplicate,
   sceneList,
   sceneLoad,
   sceneRename,
   sceneSave,
 } from "../lib/scenes";
-import type { ModelDetails, SceneDetail, SceneSummary } from "../lib/types";
+import type {
+  ModelDetails,
+  SceneBookmark,
+  SceneDetail,
+  SceneDraftSummary,
+  SceneSummary,
+} from "../lib/types";
 import { exportWithOverwriteDialog } from "../lib/export-file";
 import { el, icon, replace } from "../ui/dom";
 import {
@@ -129,6 +140,18 @@ import {
   type PlacementHit,
 } from "../studio/placement";
 import {
+  autosaveDelayMs,
+  autosaveDue,
+  defaultBookmarkName,
+  draftIsRecoverable,
+  draftKeyForScene,
+  jumpCoordinateFromFields,
+  parseJumpCoordinate,
+  uniqueBookmarkName,
+  validateBookmark,
+  type Vec3 as GtaVec3,
+} from "../studio/environment";
+import {
   exportPawn,
   TARGET_LABELS,
   type PawnExportOptions,
@@ -150,6 +173,10 @@ interface StudioPrefs {
   mode: GizmoMode;
   /** P9-2 uniform-scale lock in the inspector (proportional axes). */
   uniformScale: boolean;
+  /** P9-6 grid centre follows the orbit target (snapped to steps). */
+  gridFollow: boolean;
+  /** P9-6 autosave draft on/off (draft never overwrites manual save). */
+  autosaveEnabled: boolean;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -168,6 +195,8 @@ const DEFAULT_PREFS: StudioPrefs = {
   space: "world",
   mode: "translate",
   uniformScale: false,
+  gridFollow: true,
+  autosaveEnabled: true,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -268,6 +297,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let placementRotationDeg = 0;
   let placementCount = 0;
   let placementHit: PlacementHit | null = null;
+  // P9-6 environment: camera bookmarks for the open scene (persisted
+  // per scene; held in memory until an unsaved scene is first saved),
+  // jump-to-coordinate field state (survives toolbar rebuilds), and
+  // autosave draft bookkeeping. The draft lives in its own table and
+  // never overwrites the manual save.
+  let bookmarks: SceneBookmark[] = [];
+  let selectedBookmarkName = "";
+  const jumpFields = { x: "", y: "", z: "" };
+  let autosaveTimer = 0;
+  let firstDirtyAt: number | null = null;
+  let lastChangeAt: number | null = null;
+  let lastAutosavedAt: string | null = null;
+  let autosaveInFlight = false;
 
   const detailCache = new Map<string, ModelDetails>();
   const detailPromises = new Map<string, Promise<ModelDetails | null>>();
@@ -537,6 +579,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             if (item && t && !item.locked) applyTransform(item, t);
           }
           dirty = true;
+          scheduleAutosave();
           updateInspectorValues();
           refreshStatus();
         },
@@ -578,6 +621,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       (txdEntry: string, textureName: string) => textureImage(txdEntry, textureName),
     );
     studio.setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+    studio.setGridFollow(prefs.gridFollow);
     studio.setAxesVisible(prefs.axesVisible);
     studio.setMode(prefs.mode);
     studio.setSpace(prefs.space);
@@ -623,6 +667,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const history = new History((cmd) => {
     doc.pruneSelection();
     dirty = true;
+    scheduleAutosave();
     if (!liveDragging && cmd.affectsVisuals !== false) {
       if (cmd.affectedIds && cmd.affectedIds.length <= PARTIAL_SYNC_MAX_IDS) {
         syncVisualsPartial(cmd.affectedIds);
@@ -2973,6 +3018,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
+    bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
+    selectedBookmarkName = bookmarks[0]?.name ?? "";
+    resetAutosaveBookkeeping();
     sceneMeta = {
       id: detail.id,
       name: detail.name,
@@ -2998,7 +3046,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sceneMeta = summary;
       sceneName = summary.name;
       dirty = false;
+      resetAutosaveBookkeeping();
       rememberSceneId(summary.id);
+      await persistBookmarks();
       refreshAll();
       toast(`Scene "${summary.name}" tersimpan (${summary.objectCount} objek)`, "ok");
       return true;
@@ -3024,7 +3074,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       sceneMeta = saved;
       sceneName = saved.name;
       dirty = false;
+      resetAutosaveBookkeeping();
       rememberSceneId(saved.id);
+      await persistBookmarks();
+      // The never-saved draft is now superseded by this manual save.
+      await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
       refreshAll();
       toast(`Tersimpan sebagai "${saved.name}"`, "ok");
       return true;
@@ -3044,11 +3098,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
       if (!ok) return;
     }
+    if (dirty) {
+      // Explicit discard: the autosave draft of the abandoned work
+      // goes with it, so it is not offered again at next launch.
+      await sceneDraftClear(draftKeyForScene(sceneMeta?.id ?? null)).catch(() => 0);
+    }
     void cancelPlacement();
     doc.replaceAll([]);
     collapsedGroups.clear();
     doc.selection.clear();
     history.clear();
+    bookmarks = [];
+    selectedBookmarkName = "";
+    resetAutosaveBookkeeping();
     sceneMeta = null;
     sceneName = "Untitled Scene";
     dirty = false;
@@ -3063,6 +3125,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   async function loadSceneById(id: number): Promise<boolean> {
     try {
+      if (dirty && sceneMeta?.id !== id) {
+        await sceneDraftClear(draftKeyForScene(sceneMeta?.id ?? null)).catch(() => 0);
+      }
       const detail = await sceneLoad(id);
       applySceneDetail(detail);
       toast(`Scene "${detail.name}" dibuka`, "ok");
@@ -3096,6 +3161,293 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       // ignore: start with an empty unsaved scene
     }
     refreshAll();
+  }
+
+  // ------------------------------------------------- P9-6 environment
+  function resetAutosaveBookkeeping(): void {
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+    firstDirtyAt = null;
+    lastChangeAt = null;
+    lastAutosavedAt = null;
+  }
+
+  /**
+   * Schedules an autosave draft write (debounced, max-wait capped).
+   * The draft is separate from the manual save and labelled as such;
+   * it only ever becomes the scene through explicit recovery.
+   */
+  function scheduleAutosave(): void {
+    if (disposed || !prefs.autosaveEnabled) return;
+    const now = Date.now();
+    if (firstDirtyAt === null) firstDirtyAt = now;
+    lastChangeAt = now;
+    window.clearTimeout(autosaveTimer);
+    const delay = autosaveDelayMs({ now, firstDirtyAt, lastChangeAt });
+    autosaveTimer = window.setTimeout(() => {
+      if (
+        autosaveDue({
+          enabled: prefs.autosaveEnabled,
+          dirty,
+          now: Date.now(),
+          firstDirtyAt,
+          lastChangeAt,
+        })
+      ) {
+        void autosaveNow();
+      } else if (dirty && prefs.autosaveEnabled) {
+        scheduleAutosave();
+      }
+    }, delay);
+  }
+
+  async function autosaveNow(force = false): Promise<SceneDraftSummary | null> {
+    if (autosaveInFlight || (!dirty && !force)) return null;
+    autosaveInFlight = true;
+    try {
+      const summary = await sceneDraftSave(
+        sceneMeta?.id ?? null,
+        sceneMeta?.name ?? sceneName,
+        sceneMeta?.updatedAt ?? "",
+        doc.toRows(),
+      );
+      lastAutosavedAt = summary.updatedAt;
+      firstDirtyAt = null;
+      lastChangeAt = null;
+      refreshStatus();
+      return summary;
+    } catch (error) {
+      toast(
+        `Autosave draft gagal: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      return null;
+    } finally {
+      autosaveInFlight = false;
+    }
+  }
+
+  async function persistBookmarks(): Promise<void> {
+    if (!sceneMeta) return;
+    try {
+      bookmarks = await sceneBookmarksSave(sceneMeta.id, bookmarks);
+      if (!bookmarks.some((b) => b.name === selectedBookmarkName)) {
+        selectedBookmarkName = bookmarks[0]?.name ?? "";
+      }
+    } catch (error) {
+      toast(
+        `Bookmark gagal tersimpan: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+    }
+  }
+
+  async function addBookmark(name?: string): Promise<SceneBookmark | null> {
+    const state = ensureStudio().cameraStateGta();
+    const bookmark: SceneBookmark = {
+      id: null,
+      name: uniqueBookmarkName(
+        bookmarks.map((b) => b.name),
+        name?.trim() || defaultBookmarkName(bookmarks.map((b) => b.name)),
+      ),
+      camera: state.camera,
+      target: state.target,
+    };
+    const problem = validateBookmark(bookmark);
+    if (problem) {
+      toast(problem, "error");
+      return null;
+    }
+    bookmarks = [...bookmarks, bookmark];
+    selectedBookmarkName = bookmark.name;
+    await persistBookmarks();
+    refreshToolbar();
+    toast(
+      sceneMeta
+        ? `Bookmark "${bookmark.name}" tersimpan`
+        : `Bookmark "${bookmark.name}" dibuat (tersimpan saat scene disimpan)`,
+      "ok",
+    );
+    return bookmarks.find((b) => b.name === bookmark.name) ?? bookmark;
+  }
+
+  function goBookmark(name: string): boolean {
+    const bookmark = bookmarks.find((b) => b.name === name);
+    if (!bookmark) return false;
+    selectedBookmarkName = bookmark.name;
+    ensureStudio().setCameraStateGta(bookmark.camera, bookmark.target);
+    refreshStatus();
+    return true;
+  }
+
+  async function deleteBookmark(name: string): Promise<boolean> {
+    const before = bookmarks.length;
+    bookmarks = bookmarks.filter((b) => b.name !== name);
+    if (bookmarks.length === before) return false;
+    if (selectedBookmarkName === name) {
+      selectedBookmarkName = bookmarks[0]?.name ?? "";
+    }
+    await persistBookmarks();
+    refreshToolbar();
+    return true;
+  }
+
+  function jumpToPoint(point: GtaVec3): boolean {
+    ensureStudio().jumpToGta(point);
+    jumpFields.x = String(point[0]);
+    jumpFields.y = String(point[1]);
+    jumpFields.z = String(point[2]);
+    refreshStatus();
+    return true;
+  }
+
+  function jumpFromFields(): boolean {
+    // A pasted "x, y, z" in the X field is accepted as a whole.
+    const pasted =
+      jumpFields.y.trim() === "" && jumpFields.z.trim() === ""
+        ? parseJumpCoordinate(jumpFields.x)
+        : null;
+    const point =
+      pasted ?? jumpCoordinateFromFields(jumpFields.x, jumpFields.y, jumpFields.z);
+    if (!point) {
+      toast("Koordinat lompat tidak valid — isi X, Y, Z angka (maks ±20000)", "error");
+      return false;
+    }
+    jumpToPoint(point);
+    toast(`Kamera lompat ke ${fmtVec(point)}`, "ok");
+    return true;
+  }
+
+  /**
+   * Applies a recovered draft as the current document. The manual
+   * save is untouched until Bent explicitly saves; the draft itself
+   * stays until that manual save clears it.
+   */
+  async function recoverDraft(draftKey: string): Promise<boolean> {
+    try {
+      const draft = await sceneDraftLoad(draftKey);
+      if (!draft) return false;
+      void cancelPlacement();
+      if (draft.sceneId !== null) {
+        const detail = await sceneLoad(draft.sceneId);
+        sceneMeta = {
+          id: detail.id,
+          name: detail.name,
+          description: detail.description,
+          objectCount: detail.objectCount,
+          createdAt: detail.createdAt,
+          updatedAt: detail.updatedAt,
+        };
+        sceneName = detail.name;
+        bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
+        rememberSceneId(detail.id);
+      } else {
+        sceneMeta = null;
+        sceneName = draft.sceneName || "Untitled Scene";
+        bookmarks = [];
+      }
+      selectedBookmarkName = bookmarks[0]?.name ?? "";
+      doc.replaceAll(draft.objects.map(itemFromRow));
+      collapsedGroups.clear();
+      doc.selection.clear();
+      history.clear();
+      dirty = true;
+      resetAutosaveBookkeeping();
+      lastAutosavedAt = draft.updatedAt;
+      firstDirtyAt = Date.now();
+      lastChangeAt = Date.now();
+      syncVisuals();
+      ensureStudio().frameSelection();
+      refreshAll();
+      toast(
+        `Draft autosave dipulihkan (${draft.objectCount} objek, ${formatTimestamp(draft.updatedAt)}). ` +
+          "Simpan manual untuk menjadikannya permanen.",
+        "ok",
+      );
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    }
+  }
+
+  /**
+   * Finds drafts worth offering (newer than the manual save they were
+   * based on). With prompt=true the newest one is offered in a modal:
+   * Pulihkan / Buang draft / Nanti. Nothing is applied silently.
+   */
+  async function checkRecovery(
+    prompt = true,
+  ): Promise<SceneDraftSummary[]> {
+    let drafts: SceneDraftSummary[] = [];
+    try {
+      const [listed, scenes] = await Promise.all([sceneDraftList(), sceneList()]);
+      const updatedById = new Map(scenes.map((sc) => [sc.id, sc.updatedAt]));
+      drafts = listed.filter((draft) =>
+        draftIsRecoverable(
+          draft,
+          draft.sceneId !== null ? (updatedById.get(draft.sceneId) ?? null) : null,
+        ),
+      );
+    } catch {
+      return [];
+    }
+    if (!prompt || drafts.length === 0 || disposed) return drafts;
+    const draft = drafts[0];
+    // Identical to what is already open: not a recovery, just clear it.
+    if (draft.sceneId !== null && draft.sceneId === sceneMeta?.id && !dirty) {
+      const loaded = await sceneDraftLoad(draft.draftKey).catch(() => null);
+      if (
+        loaded &&
+        JSON.stringify(loaded.objects) === JSON.stringify(doc.toRows())
+      ) {
+        await sceneDraftClear(draft.draftKey).catch(() => 0);
+        return drafts.slice(1);
+      }
+    }
+    const body = el(
+      "div",
+      { class: "modal-text" },
+      `Draft autosave "${draft.sceneName || "Untitled Scene"}" ditemukan ` +
+        `(${formatNumber(draft.objectCount)} objek, ${formatTimestamp(draft.updatedAt)}). ` +
+        "Draft ini belum tersimpan manual — kemungkinan aplikasi tertutup/crash " +
+        "sebelum sempat menyimpan. Scene tersimpan tidak berubah.",
+    );
+    const handle = openModal({
+      title: "Pulihkan draft autosave?",
+      body,
+      width: 520,
+      actions: [
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: "Nanti",
+          onclick: () => handle.close(),
+        }),
+        el("button", {
+          class: "btn btn--danger",
+          type: "button",
+          text: "Buang draft",
+          onclick: () => {
+            void (async () => {
+              await sceneDraftClear(draft.draftKey).catch(() => 0);
+              handle.close();
+              toast("Draft autosave dibuang", "info");
+            })();
+          },
+        }),
+        el("button", {
+          class: "btn btn--accent",
+          type: "button",
+          text: "Pulihkan draft",
+          onclick: () => {
+            handle.close();
+            void recoverDraft(draft.draftKey);
+          },
+        }),
+      ],
+    });
+    return drafts;
   }
 
   // ----------------------------------------------------------- scene manager
@@ -3818,7 +4170,140 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       }),
     );
 
-    replace(toolbar, row1, row2, row3, row4);
+    // P9-6 environment row: camera bookmarks, jump-to-coordinate,
+    // grid follow, autosave draft status. Jump field state lives
+    // outside the DOM so toolbar rebuilds never eat typed values.
+    const bookmarkSel = el(
+      "select",
+      {
+        class: "select select--compact studio-bookmark-select",
+        "aria-label": "Bookmark kamera",
+        title: "Bookmark kamera scene ini",
+        onchange: (event: Event) => {
+          selectedBookmarkName = (event.target as HTMLSelectElement).value;
+        },
+      },
+      ...(bookmarks.length > 0
+        ? bookmarks.map((b) =>
+            el("option", {
+              value: b.name,
+              text: `${b.name} (${fmtVec(b.target, 0)})`,
+              selected: b.name === selectedBookmarkName,
+            }),
+          )
+        : [el("option", { value: "", text: "Belum ada bookmark" })]),
+    );
+    const jumpInput = (label: string, key: "x" | "y" | "z"): HTMLElement => {
+      const input = el("input", {
+        class: "input input--compact studio-snap-num",
+        type: "text",
+        inputmode: "decimal",
+        value: jumpFields[key],
+        placeholder: label,
+        title: `Koordinat GTA ${label} tujuan lompat`,
+        "aria-label": `Koordinat ${label}`,
+        "data-jump-field": key,
+        oninput: (event: Event) => {
+          jumpFields[key] = (event.target as HTMLInputElement).value;
+        },
+        onkeydown: (event: KeyboardEvent) => {
+          if (event.key === "Enter") jumpFromFields();
+        },
+      });
+      return el("label", { class: "studio-inline-field" },
+        el("span", { class: "control-label", text: label }), input);
+    };
+    const row5 = el(
+      "div",
+      { class: "control-row studio-action-row" },
+      el("span", { class: "control-label", text: "Area" }),
+      bookmarkSel,
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Ke Bookmark",
+        title: "Pindahkan kamera persis ke bookmark terpilih",
+        disabled: bookmarks.length === 0,
+        onclick: () => {
+          if (!goBookmark(selectedBookmarkName)) {
+            toast("Pilih bookmark dulu", "info");
+          }
+        },
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "+ Bookmark",
+        title: "Simpan posisi + target kamera sekarang sebagai bookmark scene",
+        onclick: () => {
+          void (async () => {
+            const name = await promptText({
+              title: "Bookmark Kamera",
+              label: "Nama area",
+              value: defaultBookmarkName(bookmarks.map((b) => b.name)),
+              confirmLabel: "Simpan Bookmark",
+              validate: (v) => (v.trim() ? null : "Nama tidak boleh kosong"),
+            });
+            if (name !== null) await addBookmark(name);
+          })();
+        },
+      }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Hapus Bookmark",
+        title: "Hapus bookmark terpilih",
+        disabled: bookmarks.length === 0,
+        onclick: () => void deleteBookmark(selectedBookmarkName),
+      }),
+      el("span", { class: "control-label", text: "Lompat" }),
+      jumpInput("X", "x"),
+      jumpInput("Y", "y"),
+      jumpInput("Z", "z"),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Lompat",
+        title: "Pindahkan target kamera ke koordinat GTA X/Y/Z (sudut pandang tetap)",
+        onclick: () => jumpFromFields(),
+      }),
+      segButton(
+        prefs.gridFollow ? "Grid Ikuti Kamera" : "Grid di Origin",
+        prefs.gridFollow,
+        "Grid mengikuti target kamera, ter-snap ke langkah grid",
+        () => {
+          prefs.gridFollow = !prefs.gridFollow;
+          savePrefs(prefs);
+          ensureStudio().setGridFollow(prefs.gridFollow);
+          refreshToolbar();
+        },
+      ),
+      segButton(
+        prefs.autosaveEnabled ? "Autosave On" : "Autosave Off",
+        prefs.autosaveEnabled,
+        "Draft autosave terpisah dari simpan manual; ditawarkan untuk dipulihkan setelah crash",
+        () => {
+          prefs.autosaveEnabled = !prefs.autosaveEnabled;
+          savePrefs(prefs);
+          if (!prefs.autosaveEnabled) {
+            window.clearTimeout(autosaveTimer);
+            autosaveTimer = 0;
+          } else if (dirty) {
+            scheduleAutosave();
+          }
+          refreshToolbar();
+        },
+      ),
+      el("span", {
+        class: "panel-hint",
+        text: lastAutosavedAt
+          ? `draft ${formatTimestamp(lastAutosavedAt)}`
+          : "draft —",
+        title: "Autosave draft terakhir (bukan simpan manual)",
+      }),
+    );
+
+    replace(toolbar, row1, row2, row3, row4, row5);
   }
 
 
@@ -3851,9 +4336,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         perf += ` · RAM ${formatBytes(memory.usedJSHeapSize)}`;
       }
     }
+    const draftPart =
+      dirty && lastAutosavedAt
+        ? ` · draft autosave ${formatTimestamp(lastAutosavedAt)}`
+        : "";
     statusCenter.textContent = placementEntry
       ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
-      : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${perf}`;
+      : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${draftPart}${perf}`;
     statusRight.textContent = lastExportPath ? `Export: ${lastExportPath}` : "Export: —";
     refreshSceneLabel();
   }
@@ -4030,7 +4519,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       mode: prefs.mode,
       space: prefs.space,
       snap: prefs.snapEnabled,
-      grid: { visible: prefs.gridVisible, size: prefs.gridSize, step: prefs.gridStep },
+      grid: {
+        visible: prefs.gridVisible,
+        size: prefs.gridSize,
+        step: prefs.gridStep,
+        follow: prefs.gridFollow,
+      },
+      bookmarks: bookmarks.map((b) => ({ ...b })),
+      autosave: { enabled: prefs.autosaveEnabled, lastAutosavedAt },
     }),
     items: () => doc.items.map(rowFromItem),
     addObject: async (
@@ -4356,6 +4852,64 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       refreshHierarchy();
       return debugApi.hierarchyInfo();
     },
+    // P9-6 environment introspection/control for validation.
+    environmentInfo: () => ({
+      bookmarks: bookmarks.map((b) => ({ ...b })),
+      selectedBookmarkName,
+      camera: studio ? studio.cameraStateGta() : null,
+      grid: studio ? studio.gridInfo() : null,
+      gridFollow: prefs.gridFollow,
+      autosave: {
+        enabled: prefs.autosaveEnabled,
+        dirty,
+        lastAutosavedAt,
+        draftKey: draftKeyForScene(sceneMeta?.id ?? null),
+      },
+      jumpFields: { ...jumpFields },
+    }),
+    addBookmark: (name?: string) => addBookmark(name),
+    goBookmark: (name: string) => {
+      const ok = goBookmark(name);
+      return { ok, ...debugApi.environmentInfo() };
+    },
+    deleteBookmark: (name: string) => deleteBookmark(name),
+    jumpTo: (x: number, y: number, z: number) => {
+      const point = jumpCoordinateFromFields(String(x), String(y), String(z));
+      if (!point) return { ok: false, ...debugApi.environmentInfo() };
+      jumpToPoint(point);
+      return { ok: true, ...debugApi.environmentInfo() };
+    },
+    jumpToText: (text: string) => {
+      const point = parseJumpCoordinate(text);
+      if (!point) return { ok: false, ...debugApi.environmentInfo() };
+      jumpToPoint(point);
+      return { ok: true, ...debugApi.environmentInfo() };
+    },
+    setGridFollow: (enabled: boolean) => {
+      prefs.gridFollow = enabled;
+      savePrefs(prefs);
+      ensureStudio().setGridFollow(enabled);
+      refreshToolbar();
+      return debugApi.environmentInfo();
+    },
+    setAutosave: (enabled: boolean) => {
+      prefs.autosaveEnabled = enabled;
+      savePrefs(prefs);
+      if (!enabled) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = 0;
+      } else if (dirty) {
+        scheduleAutosave();
+      }
+      refreshToolbar();
+      return debugApi.environmentInfo();
+    },
+    autosaveNow: (force = false) => autosaveNow(force),
+    draftList: () => sceneDraftList(),
+    loadDraft: (draftKey: string) => sceneDraftLoad(draftKey),
+    clearDraft: (draftKey: string) => sceneDraftClear(draftKey),
+    recoverDraft: (draftKey: string) => recoverDraft(draftKey),
+    checkRecovery: (prompt = false) => checkRecovery(prompt),
     undo: () => history.undo(),
     redo: () => history.redo(),
     save: () => saveScene(),
@@ -4366,7 +4920,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         sceneMeta = saved;
         sceneName = saved.name;
         dirty = false;
+        resetAutosaveBookkeeping();
         rememberSceneId(saved.id);
+        await persistBookmarks();
+        await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
         refreshAll();
         return saved;
       } catch (error) {
@@ -4524,6 +5081,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   void loadLibrary();
   void (async () => {
     await bootstrapScene();
+    // Offer crash-recovery draft explicitly; never applied silently.
+    if (!disposed) await checkRecovery(true);
     // Object handed over from the 3D Explorer ("Tambah ke Mapping Studio").
     const queued = takeQueuedStudioEntry();
     if (queued && !disposed) {
@@ -4542,6 +5101,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);
     window.clearTimeout(libTimer);
+    window.clearTimeout(autosaveTimer);
     if (studio) {
       studio.dispose();
       studio = null;

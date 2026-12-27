@@ -14,6 +14,11 @@
 //! Phase 9 P9-1: each object carries a hierarchy safety `locked` flag
 //! (migration 0014, default 0). Scenes saved before P9-1 load
 //! unlocked; the flag round-trips through save/load/duplicate.
+//!
+//! Phase 9 P9-6: camera bookmarks per scene plus one autosave draft
+//! per scene (migration 0015). A draft is stored separately from the
+//! scene rows and never overwrites the manual save; a manual save
+//! deletes that scene's draft in the same transaction.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -32,6 +37,11 @@ const MATERIAL_FONT_SIZE_MAX: i64 = 255;
 const MATERIAL_FONT_FACE_MAX: usize = 64;
 /// OBJECT_MATERIAL_SIZE_* values.
 const MATERIAL_SIZES: [i64; 14] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140];
+/// Camera bookmarks per scene (P9-6) and their name/coordinate limits,
+/// mirroring src/studio/environment.ts.
+const MAX_BOOKMARKS: usize = 100;
+const BOOKMARK_NAME_MAX: usize = 80;
+const COORD_LIMIT: f64 = 20_000.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,6 +167,45 @@ fn yes() -> bool {
     true
 }
 
+/// One named camera bookmark (P9-6): camera position + orbit target
+/// in GTA coordinates. `id` is None until persisted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneBookmarkRow {
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub name: String,
+    pub camera: [f64; 3],
+    pub target: [f64; 3],
+}
+
+/// Autosave draft metadata (P9-6), without the object payload.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneDraftSummary {
+    pub draft_key: String,
+    pub scene_id: Option<i64>,
+    pub scene_name: String,
+    /// Scene `updated_at` the draft was based on ("" = unsaved scene).
+    pub base_updated_at: String,
+    pub object_count: i64,
+    pub updated_at: String,
+}
+
+/// One autosave draft with its objects (P9-6). Separate from the
+/// scene rows: recovering it is an explicit user choice.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneDraft {
+    pub draft_key: String,
+    pub scene_id: Option<i64>,
+    pub scene_name: String,
+    pub base_updated_at: String,
+    pub object_count: i64,
+    pub updated_at: String,
+    pub objects: Vec<SceneObjectRow>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneDetail {
@@ -167,6 +216,8 @@ pub struct SceneDetail {
     pub created_at: String,
     pub updated_at: String,
     pub objects: Vec<SceneObjectRow>,
+    /// Camera bookmarks (P9-6); empty for pre-P9-6 scenes.
+    pub bookmarks: Vec<SceneBookmarkRow>,
 }
 
 fn clean_name(raw: &str) -> AppResult<String> {
@@ -327,6 +378,8 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
             objects[index].materials.push(material);
         }
     }
+    drop(stmt);
+    let bookmarks = load_bookmarks(conn, id)?;
     Ok(SceneDetail {
         id: summary.id,
         name: summary.name,
@@ -335,6 +388,7 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
         created_at: summary.created_at,
         updated_at: summary.updated_at,
         objects,
+        bookmarks,
     })
 }
 
@@ -502,15 +556,15 @@ fn validate_text_slot(m: &MaterialSlotRow, fail: &dyn Fn(String) -> AppError) ->
     Ok(())
 }
 
-/// Replaces the scene's objects inside one transaction and bumps `updated_at`.
-pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult<SceneSummary> {
+/// Shared object-list validation for manual save and autosave draft:
+/// the draft is held to exactly the same standard, so a recovered
+/// draft can always be saved manually afterwards.
+fn validate_objects(objects: &[SceneObjectRow]) -> AppResult<()> {
     if objects.len() > MAX_OBJECTS {
         return Err(AppError::InvalidInput(format!(
             "scene melebihi batas {MAX_OBJECTS} objek"
         )));
     }
-    summary_for(conn, id)?;
-
     let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for o in objects {
         validate_object(o)?;
@@ -521,6 +575,16 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
             )));
         }
     }
+    Ok(())
+}
+
+/// Replaces the scene's objects inside one transaction and bumps `updated_at`.
+/// A manual save also deletes the scene's autosave draft in the same
+/// transaction (P9-6): the saved state is now the newest truth, so a
+/// stale draft must never be offered over it.
+pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult<SceneSummary> {
+    validate_objects(objects)?;
+    summary_for(conn, id)?;
 
     let tx = conn.unchecked_transaction()?;
     tx.execute("DELETE FROM scene_objects WHERE scene_id = ?1", params![id])?;
@@ -588,6 +652,10 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
         "UPDATE scenes SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?1",
         params![id],
     )?;
+    tx.execute(
+        "DELETE FROM scene_drafts WHERE draft_key = ?1",
+        params![draft_key_for(Some(id))],
+    )?;
     tx.commit()?;
     summary_for(conn, id)
 }
@@ -654,12 +722,263 @@ pub fn duplicate(conn: &Connection, id: i64) -> AppResult<SceneSummary> {
          JOIN scene_objects dst ON dst.scene_id = ?1 AND dst.instance_id = src.instance_id",
         params![new_id, id],
     )?;
+    // Camera bookmarks follow the scene copy (P9-6); drafts do not —
+    // a draft belongs to the editing session of its own scene.
+    tx.execute(
+        "INSERT INTO scene_bookmarks
+            (scene_id, name, cam_x, cam_y, cam_z, target_x, target_y, target_z, sort_order)
+         SELECT ?1, name, cam_x, cam_y, cam_z, target_x, target_y, target_z, sort_order
+         FROM scene_bookmarks WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
+        params![new_id, id],
+    )?;
     tx.execute(
         "UPDATE scenes SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?1",
         params![new_id],
     )?;
     tx.commit()?;
     summary_for(conn, new_id)
+}
+
+// ------------------------------------------------- P9-6 bookmarks/drafts
+
+fn load_bookmarks(conn: &Connection, scene_id: i64) -> AppResult<Vec<SceneBookmarkRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, cam_x, cam_y, cam_z, target_x, target_y, target_z
+         FROM scene_bookmarks WHERE scene_id = ?1
+         ORDER BY sort_order ASC, id ASC",
+    )?;
+    let rows = stmt.query_map(params![scene_id], |r| {
+        Ok(SceneBookmarkRow {
+            id: Some(r.get(0)?),
+            name: r.get(1)?,
+            camera: [r.get(2)?, r.get(3)?, r.get(4)?],
+            target: [r.get(5)?, r.get(6)?, r.get(7)?],
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+fn validate_bookmarks(bookmarks: &[SceneBookmarkRow]) -> AppResult<Vec<SceneBookmarkRow>> {
+    if bookmarks.len() > MAX_BOOKMARKS {
+        return Err(AppError::InvalidInput(format!(
+            "bookmark melebihi batas {MAX_BOOKMARKS} per scene"
+        )));
+    }
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut cleaned = Vec::with_capacity(bookmarks.len());
+    for b in bookmarks {
+        let name = b.name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::InvalidInput(
+                "nama bookmark tidak boleh kosong".to_string(),
+            ));
+        }
+        if name.chars().count() > BOOKMARK_NAME_MAX {
+            return Err(AppError::InvalidInput(format!(
+                "nama bookmark maksimal {BOOKMARK_NAME_MAX} karakter"
+            )));
+        }
+        if !seen.insert(name.to_lowercase()) {
+            return Err(AppError::InvalidInput(format!(
+                "nama bookmark duplikat '{name}'"
+            )));
+        }
+        for (label, v) in [("kamera", &b.camera), ("target", &b.target)] {
+            if v.iter().any(|n| !n.is_finite() || n.abs() > COORD_LIMIT) {
+                return Err(AppError::InvalidInput(format!(
+                    "bookmark '{name}' punya koordinat {label} tidak valid"
+                )));
+            }
+        }
+        cleaned.push(SceneBookmarkRow { name, ..b.clone() });
+    }
+    Ok(cleaned)
+}
+
+/// Replaces a scene's camera bookmarks inside one transaction.
+/// Returns the persisted list (with database ids).
+pub fn save_bookmarks(
+    conn: &Connection,
+    scene_id: i64,
+    bookmarks: &[SceneBookmarkRow],
+) -> AppResult<Vec<SceneBookmarkRow>> {
+    let cleaned = validate_bookmarks(bookmarks)?;
+    summary_for(conn, scene_id)?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM scene_bookmarks WHERE scene_id = ?1",
+        params![scene_id],
+    )?;
+    {
+        let mut stmt = tx.prepare(
+            "INSERT INTO scene_bookmarks
+                (scene_id, name, cam_x, cam_y, cam_z, target_x, target_y, target_z, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )?;
+        for (i, b) in cleaned.iter().enumerate() {
+            stmt.execute(params![
+                scene_id,
+                b.name,
+                b.camera[0],
+                b.camera[1],
+                b.camera[2],
+                b.target[0],
+                b.target[1],
+                b.target[2],
+                i as i64
+            ])?;
+        }
+    }
+    tx.commit()?;
+    load_bookmarks(conn, scene_id)
+}
+
+/// Draft storage key: one draft per saved scene, one for unsaved work.
+pub fn draft_key_for(scene_id: Option<i64>) -> String {
+    match scene_id {
+        Some(id) => format!("scene:{id}"),
+        None => "unsaved".to_string(),
+    }
+}
+
+/// Writes (or replaces) the autosave draft for a scene / unsaved work.
+/// The scene rows themselves are never touched. Objects are validated
+/// to the manual-save standard before anything is stored.
+pub fn draft_save(
+    conn: &Connection,
+    scene_id: Option<i64>,
+    scene_name: &str,
+    base_updated_at: &str,
+    objects: &[SceneObjectRow],
+) -> AppResult<SceneDraftSummary> {
+    validate_objects(objects)?;
+    if let Some(id) = scene_id {
+        summary_for(conn, id)?;
+    }
+    let key = draft_key_for(scene_id);
+    let objects_json = serde_json::to_string(objects)
+        .map_err(|e| AppError::InvalidInput(format!("draft tidak bisa diserialisasi: {e}")))?;
+    conn.execute(
+        "INSERT INTO scene_drafts
+            (draft_key, scene_id, scene_name, base_updated_at, objects_json, object_count, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+         ON CONFLICT(draft_key) DO UPDATE SET
+            scene_id = excluded.scene_id,
+            scene_name = excluded.scene_name,
+            base_updated_at = excluded.base_updated_at,
+            objects_json = excluded.objects_json,
+            object_count = excluded.object_count,
+            updated_at = excluded.updated_at",
+        params![
+            key,
+            scene_id,
+            scene_name.trim(),
+            base_updated_at,
+            objects_json,
+            objects.len() as i64
+        ],
+    )?;
+    draft_summary(conn, &key)?
+        .ok_or_else(|| AppError::InvalidInput("draft gagal tersimpan".to_string()))
+}
+
+fn draft_summary(conn: &Connection, key: &str) -> AppResult<Option<SceneDraftSummary>> {
+    let row = conn
+        .query_row(
+            "SELECT draft_key, scene_id, scene_name, base_updated_at, object_count, updated_at
+             FROM scene_drafts WHERE draft_key = ?1",
+            params![key],
+            |r| {
+                Ok(SceneDraftSummary {
+                    draft_key: r.get(0)?,
+                    scene_id: r.get(1)?,
+                    scene_name: r.get(2)?,
+                    base_updated_at: r.get(3)?,
+                    object_count: r.get(4)?,
+                    updated_at: r.get(5)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row)
+}
+
+/// All autosave drafts, newest first (metadata only).
+pub fn draft_list(conn: &Connection) -> AppResult<Vec<SceneDraftSummary>> {
+    let mut stmt = conn.prepare(
+        "SELECT draft_key, scene_id, scene_name, base_updated_at, object_count, updated_at
+         FROM scene_drafts ORDER BY updated_at DESC, draft_key ASC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(SceneDraftSummary {
+            draft_key: r.get(0)?,
+            scene_id: r.get(1)?,
+            scene_name: r.get(2)?,
+            base_updated_at: r.get(3)?,
+            object_count: r.get(4)?,
+            updated_at: r.get(5)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+/// Loads one draft with its objects. A corrupt payload is an honest
+/// error, never a silently emptied scene.
+pub fn draft_load(conn: &Connection, key: &str) -> AppResult<Option<SceneDraft>> {
+    let row = conn
+        .query_row(
+            "SELECT draft_key, scene_id, scene_name, base_updated_at, objects_json,
+                    object_count, updated_at
+             FROM scene_drafts WHERE draft_key = ?1",
+            params![key],
+            |r| {
+                Ok((
+                    SceneDraftSummary {
+                        draft_key: r.get(0)?,
+                        scene_id: r.get(1)?,
+                        scene_name: r.get(2)?,
+                        base_updated_at: r.get(3)?,
+                        object_count: r.get(5)?,
+                        updated_at: r.get(6)?,
+                    },
+                    r.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((summary, objects_json)) = row else {
+        return Ok(None);
+    };
+    let objects: Vec<SceneObjectRow> = serde_json::from_str(&objects_json).map_err(|e| {
+        AppError::InvalidInput(format!("draft '{}' rusak dan tidak bisa dipulihkan: {e}", summary.draft_key))
+    })?;
+    validate_objects(&objects)?;
+    Ok(Some(SceneDraft {
+        draft_key: summary.draft_key,
+        scene_id: summary.scene_id,
+        scene_name: summary.scene_name,
+        base_updated_at: summary.base_updated_at,
+        object_count: summary.object_count,
+        updated_at: summary.updated_at,
+        objects,
+    }))
+}
+
+/// Deletes one draft. Returns rows removed.
+pub fn draft_clear(conn: &Connection, key: &str) -> AppResult<i64> {
+    let changed = conn.execute(
+        "DELETE FROM scene_drafts WHERE draft_key = ?1",
+        params![key],
+    )?;
+    Ok(changed as i64)
 }
 
 /// Deletes a scene and its objects (ON DELETE CASCADE). Returns rows removed.
@@ -1005,6 +1324,137 @@ mod tests {
         assert!(json.contains("\"fontColorARGB\":"), "{json}");
         assert!(json.contains("\"backColorARGB\":0"), "{json}");
         assert!(!json.contains("colorArgb"), "{json}");
+    }
+
+    fn bookmark(name: &str, camera: [f64; 3], target: [f64; 3]) -> SceneBookmarkRow {
+        SceneBookmarkRow { id: None, name: name.to_string(), camera, target }
+    }
+
+    #[test]
+    fn bookmarks_roundtrip_duplicate_and_cascade() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Area", "").expect("create");
+        assert_eq!(load(&conn, scene.id).expect("load").bookmarks, Vec::new(),
+            "pre-P9-6 scene loads with no bookmarks");
+
+        let saved = save_bookmarks(&conn, scene.id, &[
+            bookmark("  Dermaga  ", [1500.5, -2600.25, 40.0], [1500.0, -2593.0, 13.5]),
+            bookmark("Bukit", [-100.0, 200.0, 90.0], [0.0, 0.0, 0.0]),
+        ]).expect("save bookmarks");
+        assert_eq!(saved.len(), 2);
+        assert!(saved.iter().all(|b| b.id.is_some()), "persisted bookmarks carry ids");
+        assert_eq!(saved[0].name, "Dermaga", "name is trimmed");
+        assert_eq!(saved[0].camera, [1500.5, -2600.25, 40.0]);
+        assert_eq!(load(&conn, scene.id).expect("load").bookmarks, saved);
+
+        // Replace-all semantics: saving one bookmark drops the other.
+        let one = save_bookmarks(&conn, scene.id, &[bookmark("Satu", [1.0, 2.0, 3.0], [0.0, 0.0, 0.0])])
+            .expect("resave");
+        assert_eq!(load(&conn, scene.id).expect("load").bookmarks, one);
+
+        // Scene duplicate carries bookmarks; deleting the original cascades.
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        let copy_bookmarks = load(&conn, copy.id).expect("load copy").bookmarks;
+        assert_eq!(copy_bookmarks.len(), 1);
+        assert_eq!(copy_bookmarks[0].name, "Satu");
+        assert_ne!(copy_bookmarks[0].id, one[0].id);
+        delete(&conn, scene.id).expect("delete original");
+        let orphans: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM scene_bookmarks WHERE scene_id = ?1",
+                params![scene.id],
+                |r| r.get(0),
+            )
+            .expect("orphan count");
+        assert_eq!(orphans, 0, "bookmarks cascade with their scene");
+        assert_eq!(load(&conn, copy.id).expect("load copy").bookmarks.len(), 1);
+    }
+
+    #[test]
+    fn save_bookmarks_rejects_invalid() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Bookmark invalid", "").expect("create");
+        let cases: Vec<Vec<SceneBookmarkRow>> = vec![
+            vec![bookmark("   ", [0.0; 3], [0.0; 3])],
+            vec![bookmark(&"a".repeat(81), [0.0; 3], [0.0; 3])],
+            vec![bookmark("Area", [0.0; 3], [0.0; 3]), bookmark("area", [1.0; 3], [0.0; 3])],
+            vec![bookmark("Area", [f64::NAN, 0.0, 0.0], [0.0; 3])],
+            vec![bookmark("Area", [0.0; 3], [20_001.0, 0.0, 0.0])],
+            (0..101).map(|i| bookmark(&format!("Area {i}"), [0.0; 3], [0.0; 3])).collect(),
+        ];
+        for bookmarks in cases {
+            assert!(save_bookmarks(&conn, scene.id, &bookmarks).is_err());
+        }
+        assert!(save_bookmarks(&conn, 9_999, &[]).is_err(), "unknown scene rejected");
+        assert_eq!(load(&conn, scene.id).expect("load").bookmarks, Vec::new(),
+            "rejected saves persist nothing");
+    }
+
+    #[test]
+    fn draft_roundtrip_never_touches_scene_and_manual_save_clears_it() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Draft", "").expect("create");
+        save(&conn, scene.id, &[item(0)]).expect("manual save");
+        let base = load(&conn, scene.id).expect("load").updated_at;
+
+        // Autosave a changed document: scene rows stay at the manual save.
+        let summary = draft_save(&conn, Some(scene.id), "Draft", &base, &[item(0), item(1)])
+            .expect("draft save");
+        assert_eq!(summary.draft_key, format!("scene:{}", scene.id));
+        assert_eq!(summary.object_count, 2);
+        assert_eq!(load(&conn, scene.id).expect("load").objects.len(), 1,
+            "autosave must not overwrite the manual save");
+        let listed = draft_list(&conn).expect("list drafts");
+        assert_eq!(listed.len(), 1);
+        let draft = draft_load(&conn, &summary.draft_key).expect("load draft").expect("draft exists");
+        assert_eq!(draft.objects, vec![item(0), item(1)]);
+        assert_eq!(draft.base_updated_at, base);
+
+        // Replacing the draft keeps one row per scene.
+        draft_save(&conn, Some(scene.id), "Draft", &base, &[item(2)]).expect("draft replace");
+        assert_eq!(draft_list(&conn).expect("list").len(), 1);
+        assert_eq!(
+            draft_load(&conn, &summary.draft_key).expect("load").expect("exists").objects,
+            vec![item(2)]
+        );
+
+        // Manual save clears the draft atomically.
+        save(&conn, scene.id, &[item(2)]).expect("manual save 2");
+        assert_eq!(draft_list(&conn).expect("list").len(), 0,
+            "manual save deletes the scene draft");
+        assert!(draft_load(&conn, &summary.draft_key).expect("load").is_none());
+    }
+
+    #[test]
+    fn unsaved_draft_and_validation_and_clear() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let summary = draft_save(&conn, None, "Untitled Scene", "", &[item(3)])
+            .expect("unsaved draft");
+        assert_eq!(summary.draft_key, "unsaved");
+        assert_eq!(summary.scene_id, None);
+        assert_eq!(
+            draft_load(&conn, "unsaved").expect("load").expect("exists").objects,
+            vec![item(3)]
+        );
+
+        // Draft objects are held to the manual-save standard.
+        let mut bad = item(0);
+        bad.x = f64::INFINITY;
+        assert!(draft_save(&conn, None, "X", "", &[bad]).is_err());
+        assert!(draft_save(&conn, Some(9_999), "X", "", &[item(0)]).is_err(),
+            "draft for unknown scene rejected");
+        // The good unsaved draft survived the rejected writes.
+        assert_eq!(draft_list(&conn).expect("list").len(), 1);
+
+        assert_eq!(draft_clear(&conn, "unsaved").expect("clear"), 1);
+        assert_eq!(draft_clear(&conn, "unsaved").expect("clear again"), 0);
+        assert!(draft_load(&conn, "unsaved").expect("load").is_none());
+
+        // Deleting a scene cascades its draft.
+        let scene = create(&conn, "Hapus", "").expect("create");
+        draft_save(&conn, Some(scene.id), "Hapus", "", &[item(0)]).expect("draft");
+        delete(&conn, scene.id).expect("delete scene");
+        assert_eq!(draft_list(&conn).expect("list").len(), 0);
     }
 
     #[test]

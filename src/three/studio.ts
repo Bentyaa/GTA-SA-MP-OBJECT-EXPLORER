@@ -20,6 +20,7 @@ import {
   type PlacementHit,
 } from "../studio/placement";
 import type { SceneItem, TransformValues } from "../studio/model";
+import { gridFollowCenter, type Vec3 as GtaVec3 } from "../studio/environment";
 import {
   cloneMaterials,
   validateMaterials,
@@ -355,6 +356,8 @@ export class Studio3D {
   private gridVisible = true;
   private gridSize = 100;
   private gridStep = 1;
+  /** P9-6: grid centre follows the orbit target, snapped to steps. */
+  private gridFollow = true;
   private r3fIdle = true;
   private rafHandle = 0;
   private resizeObserver: ResizeObserver;
@@ -403,7 +406,10 @@ export class Studio3D {
     this.orbit.minDistance = 0.2;
     this.orbit.maxDistance = 9000;
     this.orbit.target.set(0, 0, 0);
-    this.orbit.addEventListener("change", () => this.requestRender());
+    this.orbit.addEventListener("change", () => {
+      this.updateGridFollow();
+      this.requestRender();
+    });
 
     // Lighting — no shadow maps so hundreds of instances stay cheap.
     const ambient = new THREE.AmbientLight(0xffffff, 0.75);
@@ -521,8 +527,52 @@ export class Studio3D {
       this.rebuildGrid();
     } else {
       this.grid.visible = visible;
-      this.requestRender();
     }
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  /**
+   * P9-6 grid follow: the grid centre tracks the orbit target,
+   * snapped to whole grid steps in GTA X/Y so lines stay on
+   * world-coordinate multiples of the step (no drift relative to
+   * snapping). Turning follow off recentres the grid on the origin.
+   * Guards keep headless Object.create harnesses working.
+   */
+  setGridFollow(enabled: boolean): void {
+    this.gridFollow = enabled;
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  private updateGridFollow(): void {
+    if (!this.grid || !this.orbit) return;
+    if (!(this.gridFollow ?? true)) {
+      this.grid.position.set(0, 0, 0);
+      return;
+    }
+    const target = this.viewTargetGta();
+    const [cx, cy] = gridFollowCenter(target, this.gridStep ?? 1);
+    // GTA (cx, cy, 0) -> Three (cx, 0, -cy).
+    this.grid.position.set(cx, 0, -cy);
+  }
+
+  /** Grid state for validation: centre in GTA X/Y. */
+  gridInfo(): {
+    visible: boolean;
+    size: number;
+    step: number;
+    follow: boolean;
+    centerGta: [number, number];
+  } {
+    const pos = this.grid?.position;
+    return {
+      visible: this.gridVisible ?? true,
+      size: this.gridSize ?? 100,
+      step: this.gridStep ?? 1,
+      follow: this.gridFollow ?? true,
+      centerGta: pos ? [round6(pos.x), round6(-pos.z)] : [0, 0],
+    };
   }
 
   setAxesVisible(visible: boolean): void {
@@ -2013,6 +2063,7 @@ export class Studio3D {
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(center);
     this.orbit.update();
+    this.updateGridFollow();
     this.requestRender();
   }
 
@@ -2024,6 +2075,7 @@ export class Studio3D {
       this.camera.position.set(26, 20, 30);
       this.camera.lookAt(0, 0, 0);
       this.orbit.update();
+      this.updateGridFollow();
       this.requestRender();
       return;
     }
@@ -2035,6 +2087,58 @@ export class Studio3D {
     const t = this.orbit.target;
     const g = threeToGtaPosition([t.x, t.y, t.z]);
     return [round6(g[0]), round6(g[1]), round6(g[2])];
+  }
+
+  /** Full camera state in GTA coordinates (P9-6 bookmarks). */
+  cameraStateGta(): { camera: GtaVec3; target: GtaVec3 } {
+    const c = this.camera.position;
+    const cam = threeToGtaPosition([c.x, c.y, c.z]);
+    return {
+      camera: [round6(cam[0]), round6(cam[1]), round6(cam[2])],
+      target: this.viewTargetGta(),
+    };
+  }
+
+  /**
+   * Restores a bookmarked camera state exactly (P9-6): camera
+   * position and orbit target in GTA coordinates. Near/far follow
+   * the camera distance so far bookmarks stay visible.
+   */
+  setCameraStateGta(camera: GtaVec3, target: GtaVec3): void {
+    const camThree = gtaToThreePosition(camera);
+    const targetThree = gtaToThreePosition(target);
+    this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
+    this.camera.position.set(camThree[0], camThree[1], camThree[2]);
+    const distance = this.camera.position.distanceTo(this.orbit.target);
+    this.camera.near = Math.max(distance * 0.001, 0.05);
+    this.camera.far = Math.max(distance * 200, 5000);
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.orbit.target);
+    this.orbit.update();
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  /**
+   * Jump-to-coordinate (P9-6): moves the orbit target to the GTA
+   * point, keeping the current camera offset (direction + distance)
+   * so the view angle does not change.
+   */
+  jumpToGta(point: GtaVec3): { camera: GtaVec3; target: GtaVec3 } {
+    const offset = this.camera.position.clone().sub(this.orbit.target);
+    if (offset.lengthSq() < 0.01) offset.set(26, 20, 30);
+    const targetThree = gtaToThreePosition(point);
+    this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
+    this.camera.position.copy(this.orbit.target).add(offset);
+    const distance = offset.length();
+    this.camera.near = Math.max(distance * 0.001, 0.05);
+    this.camera.far = Math.max(distance * 200, 5000);
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.orbit.target);
+    this.orbit.update();
+    this.updateGridFollow();
+    this.requestRender();
+    return this.cameraStateGta();
   }
 
   /**

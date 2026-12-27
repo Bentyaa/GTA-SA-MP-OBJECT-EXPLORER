@@ -1638,6 +1638,10 @@ svg {
   padding: 4px 6px;
   font-size: 11px;
 }
+/* P9-6 environment row: bookmark picker stays compact in the toolbar. */
+.studio-bookmark-select {
+  max-width: 220px;
+}
 .studio-canvas-wrap {
   position: relative;
   flex: 1;
