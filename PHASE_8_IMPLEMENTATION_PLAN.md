@@ -1,11 +1,17 @@
 # PHASE_8_IMPLEMENTATION_PLAN.md
 
-Berdasarkan `PHASE_8_AUDIT_REPORT.md`. Belum ada yang diimplementasikan;
-menunggu persetujuan Bent per item.
+Berdasarkan `PHASE_8_AUDIT_REPORT.md`.
+
+Status akhir: P0-1, P1-1, P1-2, P1-3, dan P2-2 selesai serta
+tervalidasi sesuai bukti pada `PHASE_8_REPORT.md`. Merge Phase 8 ke
+`main` menyusul. P2-1 open.mp dan P2-3 COL4 menunggu prasyarat;
+seluruh P3 ditunda.
 
 ## P0 — Critical correctness and safety
 
 ### P0-1 Konfirmasi overwrite ekspor
+- Status: **selesai, tervalidasi Windows** — dialog Timpa / nama baru /
+  Batal, 12 cek lulus, 0 gagal.
 - Tujuan: ekspor `.pwn` dan `resolver-report.json` tidak menimpa file senama
   tanpa sepengetahuan pengguna.
 - File: `src-tauri/src/commands.rs` (`export_pawn_file`,
@@ -20,6 +26,8 @@ menunggu persetujuan Bent per item.
 ## P1 — Core functionality
 
 ### P1-1 Verifikasi backend Rust berulang
+- Status: **selesai, tervalidasi Windows** — `cargo test --lib`
+  165 passed, 0 failed, 26 ignored; jalur Linux stub dapat diulang.
 - Tujuan: `cargo test` dapat dijalankan di lingkungan audit/CI tanpa stub rapuh.
 - File: dokumentasi build, `src-tauri/Cargo.toml` bila perlu feature.
 - Risiko regresi: rendah bila hanya dokumentasi/tooling.
@@ -28,6 +36,8 @@ menunggu persetujuan Bent per item.
 - Dependency: izin memasang pustaka sistem bila dipilih jalur itu.
 
 ### P1-2 README status Phase 7/8
+- Status: **selesai** — status, roadmap, validasi, dan limitations
+  diselaraskan; merge Phase 8 dinyatakan menyusul.
 - Tujuan: hapus status "belum di-merge, P7-6 berjalan", samakan roadmap.
 - File: `README.md`.
 - Risiko regresi: tidak ada (dokumentasi).
@@ -36,6 +46,8 @@ menunggu persetujuan Bent per item.
 - Dependency: tidak ada.
 
 ### P1-3 Benchmark Windows pasca-merge
+- Status: **selesai, tervalidasi Windows** — exit 0; 5.000 objek
+  hierarchy 2,0 ms, DOM 154, draw calls 13, 28 fps.
 - Tujuan: angka 500/1.000/5.000 objek, selection, undo, render, memory di main.
 - File: `scripts/validate-hierarchy.mjs`, `scripts/validate-studio.mjs` (pakai ulang).
 - Risiko regresi: tidak ada (validasi saja, scene sekali pakai).
@@ -46,6 +58,7 @@ menunggu persetujuan Bent per item.
 ## P2 — Compatibility and advanced features
 
 ### P2-1 open.mp validation
+- Status: **belum terbukti, menunggu prasyarat** perkakas open.mp.
 - Tujuan: compile qawno + runtime open.mp terisolasi untuk ekspor yang sama.
 - File: `scripts/validate-pawn-compile.mjs`, `scripts/validate-runtime.mjs`.
 - Risiko regresi: rendah; jalur SA-MP tidak berubah.
@@ -54,6 +67,9 @@ menunggu persetujuan Bent per item.
 - Dependency: Bent menyediakan qawno/include/server open.mp atau menyetujui unduhan.
 
 ### P2-2 Preview multi-geometry terbukti
+- Status: **selesai untuk kasus tervalidasi** — preview
+  `a51_radar_scan.dff` lulus dan visual in-game cocok menurut Bent;
+  bukan klaim universal untuk semua model.
 - Tujuan: buktikan atau koreksi pemetaan slot flatten dengan model multi-geometry asli.
 - File: `src/studio/material-preview.ts`, `src-tauri/src/assets/convert.rs`.
 - Risiko regresi: preview single-geometry tidak boleh berubah.
@@ -63,6 +79,7 @@ menunggu persetujuan Bent per item.
 - Dependency: model multi-geometry pilihan dari korpus Bent.
 
 ### P2-3 COL4 (menunggu sampel)
+- Status: **belum didukung, menunggu sampel nyata**.
 - Tujuan: parser COL4 hanya bila sampel nyata ditemukan.
 - File: `src-tauri/src/assets/col.rs`.
 - Risiko regresi: indeks COL lain tidak berubah.
@@ -73,6 +90,7 @@ menunggu persetujuan Bent per item.
 ## P3 — Optional improvements
 
 ### P3-1 Folder tujuan ekspor pilihan pengguna
+- Status: **ditunda**.
 - Tujuan: dialog simpan dengan guard path produksi.
 - File: `src-tauri/src/commands.rs`, `src/views/studio.ts`.
 - Risiko regresi: sanitasi dan guard harus tetap; default lama dipertahankan.
@@ -81,6 +99,7 @@ menunggu persetujuan Bent per item.
 - Dependency: P0-1 selesai dulu.
 
 ### P3-2 Code-splitting chunk JS
+- Status: **ditunda**.
 - Tujuan: hilangkan peringatan chunk 923 kB.
 - File: konfigurasi Vite, entry views.
 - Risiko regresi: lazy load view bisa mengubah perilaku navigasi.
@@ -89,5 +108,6 @@ menunggu persetujuan Bent per item.
 - Dependency: tidak ada.
 
 ### P3-3 Keputusan terbuka lama
+- Status: **ditunda, ditinjau satu per satu**.
 - Player literal vs `playerid`, ekspos `skipInvisible` di UI, komentar migrasi
   0008. Masing-masing keputusan Bent sebelum implementasi.

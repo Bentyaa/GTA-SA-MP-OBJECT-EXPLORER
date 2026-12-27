@@ -35,7 +35,10 @@
     "test:material-preview": "node scripts/test-material-preview.mjs",
     "validate:material": "node scripts/validate-material.mjs",
     "test:export": "node scripts/test-export.mjs",
-    "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs"
+    "test:rust-linux": "node scripts/cargo-test-linux.mjs",
+    "validate:export-overwrite": "node scripts/validate-export-overwrite.mjs",
+    "benchmark:windows": "node scripts/benchmark-windows.mjs",
+    "validate:multi-geometry": "node scripts/validate-multi-geometry.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

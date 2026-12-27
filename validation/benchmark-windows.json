@@ -1,0 +1,225 @@
+{
+  "generatedAt": "2026-12-27T19:52:05.754Z",
+  "entry": "bistrobar.dff",
+  "counts": [
+    500,
+    1000,
+    5000
+  ],
+  "method": "Median pengulangan di WebView2 nyata, virtualisasi aktif; undo dan redo diukur terpisah. Perbandingan informasional terhadap hierarchy-validation.json repo (mesin/beban bisa berbeda); kegagalan hanya dari asersi struktural. Scene dibersihkan, tidak disimpan.",
+  "baseline": {
+    "file": "validation/hierarchy-validation.json",
+    "generatedAt": "2026-12-27T17:38:31.523Z"
+  },
+  "rows": [
+    {
+      "count": 500,
+      "failures": [],
+      "added": 500,
+      "logicalItems": 500,
+      "hierarchyRenderMs": 0.8999999985098839,
+      "renderedRows": 19,
+      "renderedElements": 154,
+      "selectMs": 3.399999998509884,
+      "undoMs": 4.700000002980232,
+      "redoMs": 4.599999997764826,
+      "renderFrameMs": 0.743333333482345,
+      "drawCalls": 13,
+      "triangles": 318500,
+      "fps": 100.60362172937685,
+      "heapMB": 20.65827178955078,
+      "comparison": {
+        "hierarchyRenderMs": {
+          "before": 1.2999999970197678,
+          "now": 0.8999999985098839,
+          "deltaPct": -30.769230725144492
+        },
+        "renderedRows": {
+          "before": 19,
+          "now": 19,
+          "deltaPct": 0
+        },
+        "renderedElements": {
+          "before": 154,
+          "now": 154,
+          "deltaPct": 0
+        },
+        "selectMs": {
+          "before": 2.600000001490116,
+          "now": 3.399999998509884,
+          "deltaPct": 30.769230636971944
+        },
+        "undoMs": {
+          "before": 2.800000000745058,
+          "now": 4.700000002980232,
+          "deltaPct": 67.85714291891425
+        },
+        "redoMs": {
+          "before": null,
+          "now": 4.599999997764826,
+          "deltaPct": null
+        },
+        "renderFrameMs": {
+          "before": 0.6800000003228585,
+          "now": 0.743333333482345,
+          "deltaPct": 9.31372546020829
+        },
+        "drawCalls": {
+          "before": 13,
+          "now": 13,
+          "deltaPct": 0
+        },
+        "fps": {
+          "before": 97.43423189394345,
+          "now": 100.60362172937685,
+          "deltaPct": 3.2528504344174105
+        },
+        "heapMB": {
+          "before": 14.876622200012207,
+          "now": 20.65827178955078,
+          "deltaPct": 38.86399420383096
+        }
+      }
+    },
+    {
+      "count": 1000,
+      "failures": [],
+      "added": 1000,
+      "logicalItems": 1000,
+      "hierarchyRenderMs": 1,
+      "renderedRows": 19,
+      "renderedElements": 154,
+      "selectMs": 2.599999997764826,
+      "undoMs": 4.600000001490116,
+      "redoMs": 3.899999998509884,
+      "renderFrameMs": 0.7133333329111338,
+      "drawCalls": 13,
+      "triangles": 637000,
+      "fps": 72.41129616207108,
+      "heapMB": 17.031472206115723,
+      "comparison": {
+        "hierarchyRenderMs": {
+          "before": 1,
+          "now": 1,
+          "deltaPct": 0
+        },
+        "renderedRows": {
+          "before": 19,
+          "now": 19,
+          "deltaPct": 0
+        },
+        "renderedElements": {
+          "before": 154,
+          "now": 154,
+          "deltaPct": 0
+        },
+        "selectMs": {
+          "before": 2.300000000745058,
+          "now": 2.599999997764826,
+          "deltaPct": 13.043478127068969
+        },
+        "undoMs": {
+          "before": 3.5,
+          "now": 4.600000001490116,
+          "deltaPct": 31.428571471146178
+        },
+        "redoMs": {
+          "before": null,
+          "now": 3.899999998509884,
+          "deltaPct": null
+        },
+        "renderFrameMs": {
+          "before": 0.5966666661202907,
+          "now": 0.7133333329111338,
+          "deltaPct": 19.553072664415026
+        },
+        "drawCalls": {
+          "before": 13,
+          "now": 13,
+          "deltaPct": 0
+        },
+        "fps": {
+          "before": 70.37297677679467,
+          "now": 72.41129616207108,
+          "deltaPct": 2.89645184648284
+        },
+        "heapMB": {
+          "before": 20.399056434631348,
+          "now": 17.031472206115723,
+          "deltaPct": -16.5085293984407
+        }
+      }
+    },
+    {
+      "count": 5000,
+      "failures": [],
+      "added": 5000,
+      "logicalItems": 5000,
+      "hierarchyRenderMs": 2,
+      "renderedRows": 19,
+      "renderedElements": 154,
+      "selectMs": 4.100000001490116,
+      "undoMs": 4.399999998509884,
+      "redoMs": 4.199999999254942,
+      "renderFrameMs": 1.5499999997516474,
+      "drawCalls": 13,
+      "triangles": 3185000,
+      "fps": 27.736686390494334,
+      "heapMB": 43.65554141998291,
+      "comparison": {
+        "hierarchyRenderMs": {
+          "before": 1,
+          "now": 2,
+          "deltaPct": 100
+        },
+        "renderedRows": {
+          "before": 19,
+          "now": 19,
+          "deltaPct": 0
+        },
+        "renderedElements": {
+          "before": 154,
+          "now": 154,
+          "deltaPct": 0
+        },
+        "selectMs": {
+          "before": 2.899999998509884,
+          "now": 4.100000001490116,
+          "deltaPct": 41.379310468856275
+        },
+        "undoMs": {
+          "before": 3.5,
+          "now": 4.399999998509884,
+          "deltaPct": 25.714285671710968
+        },
+        "redoMs": {
+          "before": null,
+          "now": 4.199999999254942,
+          "deltaPct": null
+        },
+        "renderFrameMs": {
+          "before": 1.2899999997268121,
+          "now": 1.5499999997516474,
+          "deltaPct": 20.15503876588344
+        },
+        "drawCalls": {
+          "before": 13,
+          "now": 13,
+          "deltaPct": 0
+        },
+        "fps": {
+          "before": 27.56086357372531,
+          "now": 27.736686390494334,
+          "deltaPct": 0.6379437868436091
+        },
+        "heapMB": {
+          "before": 43.67187786102295,
+          "now": 43.65554141998291,
+          "deltaPct": -0.03740723284679109
+        }
+      }
+    }
+  ],
+  "failureCount": 0,
+  "failures": []
+}

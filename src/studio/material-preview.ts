@@ -143,7 +143,8 @@ export function mapSlot(map: TemplateSlotMap, slot: number): SlotMapping {
       ? `slot ${slot} = material DFF #${slot} geometry 0 (provenance GLB)`
       : map.basis === "dff-flattened-multi-geometry"
         ? `slot ${slot} = material DFF urutan flatten ${map.geometryCount} geometry ` +
-          "(asumsi pemetaan multi-geometry, belum terbukti di game)"
+          "(asumsi pemetaan flatten multi-geometry, belum terbukti di game; " +
+          "alternatif penomoran per-atomic juga belum terbukti)"
         : `slot ${slot} = material GLB urutan ke-${slot} ` +
           "(GLB tanpa provenance DFF — pemetaan belum terbukti)";
   return { slot, templateMaterials: [...templateMaterials], basis: map.basis, note };

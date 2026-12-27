@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-27T17:20:30.797Z",
+  "generatedAt": "2026-12-27T20:18:16.263Z",
   "mode": "prepare-visual-material",
   "provenance": "ekspor nyata debug hook exportPawn lewat CDP (scene Studio dibersihkan script)",
   "fixture": false,
-  "entry": "bar_gatebar01.dff",
-  "modelId": 966,
+  "entry": "a51_radar_scan.dff",
+  "modelId": 16782,
   "textureSource": {
     "txdName": "cj_barr_set_1",
-    "textureName": "redband_64Ha",
-    "provenance": "nama tekstur dari provenance DFF template bar_gatebar01.dff (aplikasi), TXD cj_barr_set_1 dari flag"
+    "textureName": "a51_radarscan_m",
+    "provenance": "nama tekstur dari provenance DFF template a51_radar_scan.dff (aplikasi), TXD cj_barr_set_1 dari flag"
   },
   "base": {
     "name": "landasan pacu selatan (09R/27L) Los Santos International Airport",
@@ -18,7 +18,7 @@
     "source": "ujung landasan 09R (1396,-2593,14) dan 27L (2074,-2593,14), lebar 35 m, landasan utara y=-2494 https://basdon.net/article.php?title=Los_Santos_Airport&from=SALS; checkpoint bandara LS (1789.4841,-2593.2522,13.5469) di garis tengah yang sama https://sampforum.blast.hk/archive/index.php?thread-154745.html; gedung terminal sekitar y=-2286 (penempatan IPL airpurt2_las 1756.09,-2286.5 https://citwiki.com/CITtools/Objects/4831/), >250 m di utara base; base (1500,-2593) di garis tengah landasan selatan, groundZ 13.5, tinggi tanah persis tiap offset tidak diklaim, margin +0.5 objek / +1.5 pemain"
   },
   "serverDir": "D:\\Projects\\GM_MAPPING",
-  "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-visual-25716",
+  "tempDir": "C:\\Users\\Pongo\\AppData\\Local\\Temp\\gtoe-material-visual-WmQIVr",
   "connect": "127.0.0.1:7912",
   "targets": [
     "samp",
@@ -32,7 +32,7 @@
       "target": "samp",
       "objects": [
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2593,
           "z": 14,
@@ -43,7 +43,7 @@
           "note": "acuan polos tanpa material"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2593,
           "z": 14,
@@ -54,16 +54,16 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0
             }
           ],
           "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2593,
           "z": 14,
@@ -83,7 +83,7 @@
           "note": "slot 0 warna saja merah (modelId -1)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2593,
           "z": 14,
@@ -103,7 +103,7 @@
           "note": "slot 0 alpha (modelId 0, transparan)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2593,
           "z": 14,
@@ -131,7 +131,7 @@
           "note": "slot 0 material-text"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2593,
           "z": 14,
@@ -142,9 +142,9 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947
             },
             {
@@ -185,9 +185,9 @@
       ],
       "exportedObjects": [
         {
-          "createLine": "CreateObject(966, 1500.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "CreateObject(16782, 1500.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": null,
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2593,
           "z": 14,
@@ -198,9 +198,9 @@
           "slots": []
         },
         {
-          "createLine": "new obj_1 = CreateObject(966, 1510.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_1 = CreateObject(16782, 1510.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_1",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2593,
           "z": 14,
@@ -208,24 +208,24 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            "SetObjectMaterial(obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
           ],
           "slots": [
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0,
-              "line": "SetObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+              "line": "SetObjectMaterial(obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
             }
           ]
         },
         {
-          "createLine": "new obj_2 = CreateObject(966, 1520.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_2 = CreateObject(16782, 1520.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_2",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2593,
           "z": 14,
@@ -248,9 +248,9 @@
           ]
         },
         {
-          "createLine": "new obj_3 = CreateObject(966, 1530.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_3 = CreateObject(16782, 1530.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_3",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2593,
           "z": 14,
@@ -273,9 +273,9 @@
           ]
         },
         {
-          "createLine": "new obj_4 = CreateObject(966, 1540.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_4 = CreateObject(16782, 1540.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_4",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2593,
           "z": 14,
@@ -302,9 +302,9 @@
           ]
         },
         {
-          "createLine": "new obj_5 = CreateObject(966, 1550.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_5 = CreateObject(16782, 1550.000, -2593.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_5",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2593,
           "z": 14,
@@ -312,7 +312,7 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetObjectMaterial(obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);",
             "SetObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
             "SetObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);",
             "SetObjectMaterialText(obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
@@ -321,11 +321,11 @@
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947,
-              "line": "SetObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+              "line": "SetObjectMaterial(obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);"
             },
             {
               "kind": "texture",
@@ -366,7 +366,7 @@
       "target": "player",
       "objects": [
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2553,
           "z": 14,
@@ -377,7 +377,7 @@
           "note": "acuan polos tanpa material"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2553,
           "z": 14,
@@ -388,16 +388,16 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0
             }
           ],
           "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2553,
           "z": 14,
@@ -417,7 +417,7 @@
           "note": "slot 0 warna saja merah (modelId -1)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2553,
           "z": 14,
@@ -437,7 +437,7 @@
           "note": "slot 0 alpha (modelId 0, transparan)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2553,
           "z": 14,
@@ -465,7 +465,7 @@
           "note": "slot 0 material-text"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2553,
           "z": 14,
@@ -476,9 +476,9 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947
             },
             {
@@ -519,9 +519,9 @@
       ],
       "exportedObjects": [
         {
-          "createLine": "CreatePlayerObject(0, 966, 1500.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "CreatePlayerObject(0, 16782, 1500.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": null,
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2553,
           "z": 14,
@@ -532,9 +532,9 @@
           "slots": []
         },
         {
-          "createLine": "new obj_1 = CreatePlayerObject(0, 966, 1510.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_1 = CreatePlayerObject(0, 16782, 1510.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_1",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2553,
           "z": 14,
@@ -542,24 +542,24 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetPlayerObjectMaterial(0, obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            "SetPlayerObjectMaterial(0, obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
           ],
           "slots": [
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0,
-              "line": "SetPlayerObjectMaterial(0, obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+              "line": "SetPlayerObjectMaterial(0, obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
             }
           ]
         },
         {
-          "createLine": "new obj_2 = CreatePlayerObject(0, 966, 1520.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_2 = CreatePlayerObject(0, 16782, 1520.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_2",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2553,
           "z": 14,
@@ -582,9 +582,9 @@
           ]
         },
         {
-          "createLine": "new obj_3 = CreatePlayerObject(0, 966, 1530.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_3 = CreatePlayerObject(0, 16782, 1530.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_3",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2553,
           "z": 14,
@@ -607,9 +607,9 @@
           ]
         },
         {
-          "createLine": "new obj_4 = CreatePlayerObject(0, 966, 1540.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_4 = CreatePlayerObject(0, 16782, 1540.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_4",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2553,
           "z": 14,
@@ -636,9 +636,9 @@
           ]
         },
         {
-          "createLine": "new obj_5 = CreatePlayerObject(0, 966, 1550.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
+          "createLine": "new obj_5 = CreatePlayerObject(0, 16782, 1550.000, -2553.000, 14.000, 0.000, 0.000, 0.000);",
           "handle": "obj_5",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2553,
           "z": 14,
@@ -646,7 +646,7 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetPlayerObjectMaterial(0, obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetPlayerObjectMaterial(0, obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);",
             "SetPlayerObjectMaterial(0, obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
             "SetPlayerObjectMaterial(0, obj_5, 2, 0, \"\", \"\", 0);",
             "SetPlayerObjectMaterialText(0, obj_5, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 3, 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
@@ -655,11 +655,11 @@
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947,
-              "line": "SetPlayerObjectMaterial(0, obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+              "line": "SetPlayerObjectMaterial(0, obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);"
             },
             {
               "kind": "texture",
@@ -700,7 +700,7 @@
       "target": "streamer",
       "objects": [
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2573,
           "z": 14,
@@ -711,7 +711,7 @@
           "note": "acuan polos tanpa material"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2573,
           "z": 14,
@@ -722,16 +722,16 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0
             }
           ],
           "note": "slot 0 tekstur pengganti dari TXD model ini sendiri"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2573,
           "z": 14,
@@ -751,7 +751,7 @@
           "note": "slot 0 warna saja merah (modelId -1)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2573,
           "z": 14,
@@ -771,7 +771,7 @@
           "note": "slot 0 alpha (modelId 0, transparan)"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2573,
           "z": 14,
@@ -799,7 +799,7 @@
           "note": "slot 0 material-text"
         },
         {
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2573,
           "z": 14,
@@ -810,9 +810,9 @@
             {
               "slot": 0,
               "kind": "texture",
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947
             },
             {
@@ -853,9 +853,9 @@
       ],
       "exportedObjects": [
         {
-          "createLine": "CreateDynamicObject(966, 1500.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "CreateDynamicObject(16782, 1500.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": null,
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1500,
           "y": -2573,
           "z": 14,
@@ -866,9 +866,9 @@
           "slots": []
         },
         {
-          "createLine": "new obj_1 = CreateDynamicObject(966, 1510.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "new obj_1 = CreateDynamicObject(16782, 1510.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": "obj_1",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1510,
           "y": -2573,
           "z": 14,
@@ -876,24 +876,24 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetDynamicObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+            "SetDynamicObjectMaterial(obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
           ],
           "slots": [
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 0,
-              "line": "SetDynamicObjectMaterial(obj_1, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0);"
+              "line": "SetDynamicObjectMaterial(obj_1, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0);"
             }
           ]
         },
         {
-          "createLine": "new obj_2 = CreateDynamicObject(966, 1520.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "new obj_2 = CreateDynamicObject(16782, 1520.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": "obj_2",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1520,
           "y": -2573,
           "z": 14,
@@ -916,9 +916,9 @@
           ]
         },
         {
-          "createLine": "new obj_3 = CreateDynamicObject(966, 1530.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "new obj_3 = CreateDynamicObject(16782, 1530.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": "obj_3",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1530,
           "y": -2573,
           "z": 14,
@@ -941,9 +941,9 @@
           ]
         },
         {
-          "createLine": "new obj_4 = CreateDynamicObject(966, 1540.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "new obj_4 = CreateDynamicObject(16782, 1540.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": "obj_4",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1540,
           "y": -2573,
           "z": 14,
@@ -970,9 +970,9 @@
           ]
         },
         {
-          "createLine": "new obj_5 = CreateDynamicObject(966, 1550.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
+          "createLine": "new obj_5 = CreateDynamicObject(16782, 1550.000, -2573.000, 14.000, 0.000, 0.000, 0.000, -1, -1, -1, 300.000, 0.000);",
           "handle": "obj_5",
-          "modelId": 966,
+          "modelId": 16782,
           "x": 1550,
           "y": -2573,
           "z": 14,
@@ -980,7 +980,7 @@
           "ry": 0,
           "rz": 0,
           "materialLines": [
-            "SetDynamicObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);",
+            "SetDynamicObjectMaterial(obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);",
             "SetDynamicObjectMaterial(obj_5, 1, -1, \"\", \"\", 0x80FF0000);",
             "SetDynamicObjectMaterial(obj_5, 2, 0, \"\", \"\", 0);",
             "SetDynamicObjectMaterialText(obj_5, 3, \"Validasi \\\"teks\\\" 100% \\\\ baris\\nkedua\", 90, \"Arial\", 24, 1, 0xFFFFFFFF, 0, 0); // OBJECT_MATERIAL_SIZE_256x128"
@@ -989,11 +989,11 @@
             {
               "kind": "texture",
               "slot": 0,
-              "modelId": 966,
+              "modelId": 16782,
               "txdName": "cj_barr_set_1",
-              "textureName": "redband_64Ha",
+              "textureName": "a51_radarscan_m",
               "colorARGB": 4279312947,
-              "line": "SetDynamicObjectMaterial(obj_5, 0, 966, \"cj_barr_set_1\", \"redband_64Ha\", 0xFF112233);"
+              "line": "SetDynamicObjectMaterial(obj_5, 0, 16782, \"cj_barr_set_1\", \"a51_radarscan_m\", 0xFF112233);"
             },
             {
               "kind": "texture",
