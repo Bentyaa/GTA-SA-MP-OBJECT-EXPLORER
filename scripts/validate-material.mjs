@@ -80,6 +80,7 @@ import {
   firstForbiddenPath,
   fixtureMaterialCallLines,
   laneObjects,
+  materialPreviewSceneObjects,
   materialSceneObjects,
   parseMaterialExport,
   parseMaterialLog,
@@ -255,10 +256,20 @@ async function cdpSection(targets) {
         : "template tanpa nama tekstur provenance — nama fixture validationtexture (preview akan berlabel tidak ditemukan)",
     };
     const scene = materialSceneObjects(flags["model-id"], textureSource);
+    // Preview demands only slots the model actually has; the export
+    // scene keeps slots 0-3 (valid SA-MP indices, proven by compile
+    // + getter read-back). The preview scene adds one labelled
+    // unmapped probe instead of demanding impossible application.
+    const materialCount =
+      setup.templateMaterials?.materialCount ??
+      setup.templateMaterials?.materials?.length ?? 0;
+    const previewScene = materialPreviewSceneObjects(
+      flags["model-id"], textureSource, materialCount,
+    );
 
     const preview = await cdp.eval(`(async () => {
       const d = window.__objectExplorerStudio;
-      const scene = ${JSON.stringify(scene)};
+      const scene = ${JSON.stringify(previewScene)};
       const ids = [];
       for (const object of scene) {
         const id = await d.addObject(${JSON.stringify(flags.entry)}, {
@@ -280,13 +291,14 @@ async function cdpSection(targets) {
       const info = d.materialPreviewInfo();
       const statsBefore = d.stats();
       // Undo/redo of the last material edit must restore preview state.
-      const combinedBefore = d.materials(ids[5]);
+      const undoIndex = scene.length - 1;
+      const combinedBefore = d.materials(ids[undoIndex]);
       d.undo();
-      const afterUndo = d.materials(ids[5]);
-      const previewAfterUndo = d.materialPreview(ids[5]);
+      const afterUndo = d.materials(ids[undoIndex]);
+      const previewAfterUndo = d.materialPreview(ids[undoIndex]);
       d.redo();
-      const afterRedo = d.materials(ids[5]);
-      const previewAfterRedo = d.materialPreview(ids[5]);
+      const afterRedo = d.materials(ids[undoIndex]);
+      const previewAfterRedo = d.materialPreview(ids[undoIndex]);
       const selection = d.state().selected;
       return {
         ids, statuses, info, statsBefore,
@@ -334,7 +346,7 @@ async function cdpSection(targets) {
       d.clearScene();
       return { stats, hierarchy, measure, after };
     })()`);
-    return { textureSource, templateMaterials: setup.templateMaterials, preview, screenshot, exportsByTarget, scale };
+    return { textureSource, templateMaterials: setup.templateMaterials, materialCount, previewScene, preview, screenshot, exportsByTarget, scale };
   } finally {
     cdp.close();
   }
@@ -552,11 +564,37 @@ await runMain("validate-material", async () => {
     if (!statuses[0] || statuses[0].slots.length !== 0) {
       previewFailures.push("preview objek polos harus tanpa slot");
     }
-    for (let i = 1; i < 6; i += 1) {
+    // Demanded slots are exactly those inside the model's material
+    // list; the final preview object is the labelled unmapped probe
+    // (slot == materialCount) whose non-application must be stated
+    // in its note — anything else not applied is a failure.
+    const materialCount = cdpResult.materialCount ?? 0;
+    const previewScene = cdpResult.previewScene ?? [];
+    if (statuses.length !== previewScene.length) {
+      previewFailures.push(
+        `preview ${statuses.length} status, diharapkan ${previewScene.length} objek scene preview`,
+      );
+    }
+    let expectedUnmapped = null;
+    for (let i = 1; i < previewScene.length; i += 1) {
       const status = statuses[i];
       if (!status?.templateLoaded) previewFailures.push(`preview objek ${i}: template belum termuat`);
+      const probeSlot = previewScene[i]?.expectedUnmappedSlot;
       for (const slot of status?.slots ?? []) {
-        if (!slot.applied) {
+        if (probeSlot !== undefined && slot.slot === probeSlot) {
+          expectedUnmapped = { object: i, slot: slot.slot, applied: slot.applied, note: slot.note };
+          if (slot.applied || !/di luar daftar material/.test(slot.note ?? "")) {
+            previewFailures.push(
+              `preview probe tak terpetakan objek ${i} slot ${slot.slot} harus berlabel ` +
+                `tidak diterapkan (di luar daftar material ${materialCount}), dapat applied=${slot.applied}: ${slot.note}`,
+            );
+          }
+        } else if (slot.slot >= materialCount) {
+          previewFailures.push(
+            `preview objek ${i} slot ${slot.slot} di luar daftar material (${materialCount}) ` +
+              "tetapi bukan probe berlabel — scene uji salah desain",
+          );
+        } else if (!slot.applied) {
           previewFailures.push(`preview objek ${i} slot ${slot.slot} tidak diterapkan: ${slot.note}`);
         }
       }
@@ -571,8 +609,10 @@ await runMain("validate-material", async () => {
     if (JSON.stringify(preview.afterRedo) !== JSON.stringify(preview.combinedBefore)) {
       previewFailures.push("redo material tidak memulihkan slot objek gabungan");
     }
-    if (preview.selection.length !== 6) {
-      previewFailures.push(`seleksi sesudah undo/redo ${preview.selection.length}, diharapkan 6`);
+    if (preview.selection.length !== previewScene.length) {
+      previewFailures.push(
+        `seleksi sesudah undo/redo ${preview.selection.length}, diharapkan ${previewScene.length}`,
+      );
     }
     const drawCalls = scale.after?.renderer?.calls ?? null;
     if (drawCalls === null || drawCalls >= 200) {
@@ -588,6 +628,13 @@ await runMain("validate-material", async () => {
       status: previewFailures.length > 0 ? "failed" : "passed",
       evidence: "cdp-studio",
       templateMaterials: cdpResult.templateMaterials,
+      materialCount,
+      previewScene: previewScene.map((o) => ({
+        note: o.note,
+        slots: o.materials.map((m) => m.slot),
+        expectedUnmappedSlot: o.expectedUnmappedSlot ?? null,
+      })),
+      expectedUnmapped,
       statuses,
       info: preview.info,
       undoRedo: {
@@ -609,7 +656,9 @@ await runMain("validate-material", async () => {
     };
     console.log(
       `${previewFailures.length === 0 ? "ok  " : "FAIL"} preview Studio: basis=${statuses[1]?.mappingBasis} ` +
-        `drawCalls1000=${drawCalls} screenshot=${screenshot?.file ?? "-"}`,
+        `drawCalls1000=${drawCalls} materialModel=${materialCount} ` +
+        `probeTakTerpetakan=${expectedUnmapped ? `slot ${expectedUnmapped.slot} berlabel` : "tidak ada"} ` +
+        `screenshot=${screenshot?.file ?? "-"}`,
     );
   }
 

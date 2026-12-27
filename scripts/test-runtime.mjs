@@ -36,6 +36,7 @@ import {
   fixtureObjects,
   forbiddenPathError,
   laneObjects,
+  materialPreviewSceneObjects,
   materialSceneObjects,
   overrideOmpConfig,
   parseExportCalls,
@@ -356,6 +357,33 @@ function check(name, condition, detail = "") {
   check("material scene 6 objek", scene.length === 6);
   check("material scene acuan polos", scene[0].materials.length === 0);
   check("material scene gabungan 4 slot", scene[5].materials.length === 4);
+
+  // Preview scene: demanded slots stay inside the model's material
+  // list (bar_gatebar01 has 2 — Windows evidence 08a1c14); the
+  // unmapped case is one labelled probe, export scene unchanged.
+  const preview2 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 2);
+  check("preview scene 7 objek (6 + probe)", preview2.length === 7);
+  check("preview gabungan slot 0,1 di dalam daftar",
+    JSON.stringify(preview2[5].materials.map((m) => m.slot)) === JSON.stringify([0, 1]) &&
+    JSON.stringify(preview2[5].materials.map((m) => m.kind)) === JSON.stringify(["texture", "text"]));
+  check("preview probe slot 2 berlabel tak terpetakan",
+    preview2[6].expectedUnmappedSlot === 2 &&
+    preview2[6].materials[0].slot === 2 && /tak terpetakan/.test(preview2[6].note));
+  check("preview slot dituntut semua < materialCount",
+    preview2.slice(0, 6).every((o) => o.materials.every((m) => m.slot < 2)));
+  const preview1 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 1);
+  check("preview 1 material: gabungan slot 0, probe slot 1",
+    preview1[5].materials.length === 1 && preview1[6].expectedUnmappedSlot === 1);
+  const preview0 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 0);
+  check("preview 0 material: gabungan kosong, probe slot 0",
+    preview0[5].materials.length === 0 && preview0[6].expectedUnmappedSlot === 0);
+  const preview16 = materialPreviewSceneObjects(966,
+    { txdName: "cj_barr_set_1", textureName: "gate_tex" }, 16);
+  check("preview 16 material: tanpa probe (semua slot terpetakan)",
+    preview16.length === 6 && preview16.every((o) => o.expectedUnmappedSlot === undefined));
 
   for (const target of RUNTIME_TARGETS) {
     const lines = fixtureMaterialCallLines(target, laneObjects(scene, target));

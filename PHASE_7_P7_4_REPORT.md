@@ -166,3 +166,23 @@ baru). Folder sumber server dan aset GTA hanya dibaca;
 - Semantik `SetDynamicObjectMaterial(Text)` khusus streamer tetap
   belum terverifikasi upstream; runtime script membuktikan
   penerimaan server salinan Bent apa adanya.
+
+## Koreksi dari run Windows pertama (bukti `08a1c14`, 28 Des 2026)
+
+Run pertama Bent: kompilasi 4 target lulus, runtime
+streamer/streamer-ex `passed-with-getter-readback`, samp/player
+observasi; preview gagal hanya pada objek gabungan slot 2 dan 3.
+Penyebabnya desain scene uji, bukan bug preview produksi:
+`bar_gatebar01` hanya punya 2 material, jadi slot 2/3 memang di
+luar daftar dan preview berlabel tidak menerapkannya, sementara
+ekspor/runtime tetap sah menulis slot SA-MP 0-3. Perbaikan:
+scene preview dipisah dari scene ekspor/runtime
+(`materialPreviewSceneObjects`) — objek gabungan memakai slot
+0 (tekstur+tint) dan 1 (teks escaping) di dalam daftar material
+model, ditambah satu probe slot == jumlah material yang
+diasersikan sebagai perilaku berlabel yang diharapkan
+(`applied=false`, catatan "di luar daftar material"); slot di
+luar daftar selain probe itu tetap kegagalan. Scene
+ekspor/runtime/visual tidak berubah (6 objek, gabungan 4 slot).
+`test:runtime` naik 153 → 160 dengan cek scene preview untuk
+jumlah material 0/1/2/16. Run ulang Windows menunggu Bent.

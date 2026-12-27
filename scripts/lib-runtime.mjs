@@ -977,6 +977,61 @@ export function materialSceneObjects(modelId, textureSource) {
   ];
 }
 
+/**
+ * Studio-preview variant of the material scene. The export/runtime
+ * scene above deliberately uses slots 0-3 (valid SA-MP material
+ * indices regardless of the DFF), but preview can only apply a slot
+ * that maps to a material the model actually has — bar_gatebar01
+ * has 2, so demanding preview application of slots 2/3 failed the
+ * first Windows run (evidence 08a1c14) even though export/runtime
+ * passed. This variant keeps the first five objects, makes the
+ * combined object use only slots inside `materialCount`
+ * (texture+tint on slot 0, escaping text on slot 1 when present),
+ * and adds one explicit unmapped probe at slot == materialCount
+ * (when <= 15) whose expected preview behaviour is the labelled
+ * "di luar daftar material" non-application — asserted as such by
+ * the caller, never silently accepted for demanded slots.
+ */
+export function materialPreviewSceneObjects(modelId, textureSource, materialCount) {
+  const count = Number.isInteger(materialCount) && materialCount >= 0 ? materialCount : 0;
+  const scene = materialSceneObjects(modelId, textureSource).slice(0, 5);
+  const { x: bx, y: by, groundZ } = VISUAL_BASE;
+  const z = groundZ + 0.5;
+  const combined = [];
+  if (count >= 1) {
+    combined.push({
+      slot: 0, kind: "texture", modelId,
+      txdName: textureSource.txdName, textureName: textureSource.textureName,
+      colorARGB: 0xff112233,
+    });
+  }
+  if (count >= 2) {
+    combined.push({
+      slot: 1, kind: "text", modelId: -1, txdName: "", textureName: "", colorARGB: 0,
+      text: 'Validasi "teks" 100% \\ baris\nkedua', materialSize: 90, fontFace: "Arial",
+      fontSize: 24, bold: true, fontColorARGB: 0xffffffff, backColorARGB: 0, textAlignment: 0,
+    });
+  }
+  scene.push({
+    modelId, x: bx + 50, y: by, z, rx: 0, ry: 0, rz: 0,
+    materials: combined,
+    note: `gabungan preview ${combined.length} slot di dalam daftar material model (${count} material)`,
+  });
+  if (count <= 15) {
+    scene.push({
+      modelId, x: bx + 60, y: by, z, rx: 0, ry: 0, rz: 0,
+      materials: [{
+        slot: count, kind: "texture", modelId: -1, txdName: "", textureName: "",
+        colorARGB: 0xffff00ff,
+      }],
+      note: `probe slot ${count} tak terpetakan (model ${count} material): ` +
+        "preview berlabel tidak menerapkan, ekspor tetap menulis apa adanya",
+      expectedUnmappedSlot: count,
+    });
+  }
+  return scene;
+}
+
 const escapePawn = (raw) => String(raw)
   .replace(/\\/g, "\\\\")
   .replace(/"/g, '\\"')

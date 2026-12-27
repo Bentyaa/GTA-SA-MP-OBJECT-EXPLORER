@@ -247,7 +247,9 @@ npm run validate:material
 npm run validate:material -- --prepare-visual
 ```
 
-Perintah pertama: preview Studio (scene material 6 objek, screenshot
+Perintah pertama: preview Studio (scene preview 7 objek — 5 objek
+slot 0, gabungan slot 0-1 di dalam daftar material model, dan satu
+probe slot tak terpetakan berlabel; screenshot
 `validation/material-preview-studio.png`, undo/redo, scale 1000 plain),
 kompilasi ekspor keempat target dengan pawncc
 `D:\Projects\GM_MAPPING\pawno\pawncc.exe`, runtime server salinan
