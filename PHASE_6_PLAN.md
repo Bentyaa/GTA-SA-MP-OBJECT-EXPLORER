@@ -749,6 +749,30 @@ internet, mengklaim dukungan dari dokumentasi eksternal saja.
 **Estimasi:** riset 2–5 hari tergantung sampel; parser (bila layak)
 estimasi terpisah setelah riset.
 
+**Status implementasi (27 Desember 2026):** parser COLL v1
+terimplementasi, **klaim dukungan menunggu validasi korpus Windows
+Bent**. Keputusan Bent (27 Desember 2026): parser COLL v1 tetap dibuat
+meski populasinya hanya 14 entry legacy `models/coll/*.col` (8 ped,
+`airtrain`, 5 senjata/proyektil; bukan objek map) dan COL4 0 entry dari
+8.269 ter-scan (gta3.img + models/coll). Yang terimplementasikan:
+dokumen riset `COLL_COL4_RESEARCH.md` (populasi, layout COLL v1 per
+field dari dokumentasi format publik dengan URL + tanggal akses, tiap
+konstanta/offset ditandai belum terverifikasi lokal); parser COLL v1 di
+`col.rs` (header 0x48, body sekuensial count u32 sphere/box/vertex/face,
+tiling exact wajib, malformed dilaporkan tanpa geometri karangan,
+indeks header `header-indexed` sehingga relasi nama-dulu P6-3
+memperlakukannya supported; COL4 tetap `unsupported: COL4` jujur);
+test fixture sintetis berlabel sintetis + regresi COL2/COL3; script
+validasi Windows `scripts/validate-coll-col4.mjs`
+(`npm run validate:coll-col4`, file langsung read-only tanpa CDP/DB)
+yang me-walk seluruh populasi COLL dari `models/coll/*.col` dan mencari
+COL4 di 6 arsip ter-discovery P6-1, laporan JSON + Markdown, exit
+0/1/2 jujur. Baris indeks lama `unsupported: COLL v1` di DB berubah
+hanya setelah scan ulang/backfill + relink. P6-7 baru boleh dinyatakan
+selesai terbukti setelah script itu lulus di instalasi asli Bent
+(seluruh COLL tiling exact; total COL4 per arsip tercatat, 0 pun sah
+asal ter-scan sungguhan).
+
 ## Yang sengaja tidak dikerjakan di Phase 6
 
 - Menghapus/menggabungkan definisi IDE duplikat atau entry IMG duplikat.

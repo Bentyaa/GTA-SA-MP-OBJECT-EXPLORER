@@ -1138,7 +1138,7 @@ mod collision_payload_tests {
             magic: "COL3".to_string(),
             models: vec![
                 model("broken", "COL3", "malformed: face #0 rusak", None),
-                model("legacy", "COLL", "unsupported: COLL v1", None),
+                model("legacy", "COL4", "unsupported: COL4", None),
                 model("empty", "COL2", "ok", Some(ColBody::default())),
             ],
             warnings: Vec::new(),
@@ -1154,7 +1154,7 @@ mod collision_payload_tests {
             assert_eq!(m.material_max, None);
         }
         assert_eq!(payload.models[0].body_status, "malformed: face #0 rusak");
-        assert_eq!(payload.models[1].body_status, "unsupported: COLL v1");
+        assert_eq!(payload.models[1].body_status, "unsupported: COL4");
         // Supported but empty body: also no mesh, no material range.
         assert!(payload.models[2].mesh.is_none());
         assert_eq!(payload.models[2].material_min, None);

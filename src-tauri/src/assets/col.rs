@@ -11,15 +11,28 @@
 //!   counts, COL3 shadow mesh = u32 count + separate vertex/face arrays.
 //! A malformed body never aborts the archive: the model carries
 //! `body_status = "malformed: …"` and `body_supported = false`.
-//! `COLL` (v1) and `COL4` entries are likewise explicit, not fatal: when the
-//! size field lets us skip them safely they become models with
-//! `body_status = "unsupported: …"`, `body = None` and no decoded header
+//!
+//! `COLL` (v1, Phase 6 P6-7) is decoded from the documented layout in
+//! `COLL_COL4_RESEARCH.md`: 72-byte header (bounding radius/center before
+//! the bbox — the reverse of COL2/COL3), then sequential `u32` counts for
+//! spheres (20 B, radius first), an unknown section (must be 0), boxes
+//! (28 B), vertices (12 B raw `f32[3]`) and faces (16 B, `u32` indices +
+//! TSurface). The walk must tile the entry **exactly**; any remainder is
+//! malformed, never guessed. That layout is documented, not yet proven on
+//! the local corpus — the support claim waits for the Windows corpus
+//! validation (`scripts/validate-coll-col4.mjs`).
+//!
+//! `COL4` entries stay explicit, not fatal: when the size field lets us
+//! skip them safely they become models with
+//! `body_status = "unsupported: COL4"`, `body = None` and no decoded header
 //! geometry (bbox/sphere stay zero — callers must not draw them). A truly
 //! unknown magic is still a format error at the start of the file and a
 //! warning (stop) after at least one known entry.
 
 use crate::error::{AppError, AppResult};
 
+/// COLL v1 header end (documented layout, `COLL_COL4_RESEARCH.md` §3).
+pub const HEADER_COLL_END: usize = 0x48;
 pub const HEADER_COL2_END: usize = 0x6c;
 pub const HEADER_COL3_END: usize = 0x78;
 pub const SPHERE_BYTES: usize = 20;
@@ -27,6 +40,10 @@ pub const BOX_BYTES: usize = 28;
 pub const VERTEX_BYTES: usize = 6;
 pub const FACE_BYTES: usize = 8;
 pub const FACE_GROUP_BYTES: usize = 28;
+/// COLL v1 vertex record: raw `f32[3]` (no fixed-point compression).
+pub const VERTEX_V1_BYTES: usize = 12;
+/// COLL v1 face record: `u32 a, b, c` + 4-byte TSurface.
+pub const FACE_V1_BYTES: usize = 16;
 
 pub const MAX_ENTRY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_VERTICES: usize = 200_000;
@@ -112,13 +129,13 @@ pub struct ColModel {
     pub num_spheres: u16,
     pub num_boxes: u16,
     pub num_faces: u16,
-    /// True when the collision body was decoded (COL2/COL3 with valid layout).
+    /// True when the collision body was decoded (COLL/COL2/COL3 valid layout).
     pub body_supported: bool,
     /// `"ok"`, `"malformed: <reason>"` or `"unsupported: <reason>"`.
     pub body_status: String,
-    /// Body length after the known header (COL2/COL3). For unsupported
-    /// COLL/COL4 entries there is no verified header end, so this is the
-    /// declared payload size after the 8-byte FourCC+size prefix.
+    /// Body length after the known header (COLL 0x48, COL2 0x6C, COL3 0x78).
+    /// For unsupported COL4 entries there is no verified header end, so this
+    /// is the declared payload size after the 8-byte FourCC+size prefix.
     pub body_bytes: usize,
     pub body: Option<ColBody>,
 }
@@ -221,26 +238,25 @@ struct ParsedHeader {
     off_shadow_faces: u32,
 }
 
-/// Magics whose body layout is not decoded (Phase 5 plan §2): the entry is
-/// skipped via its size field and reported as an explicit unsupported model
-/// instead of aborting the whole archive.
+/// Magics whose body layout is not decoded: the entry is skipped via its
+/// size field and reported as an explicit unsupported model instead of
+/// aborting the whole archive. Since P6-7 that is COL4 only — COLL v1 has
+/// a documented-layout parser (corpus claim still pending, see module doc).
 fn unsupported_reason(magic: &str) -> Option<&'static str> {
     match magic {
-        "COLL" => Some("unsupported: COLL v1"),
         "COL4" => Some("unsupported: COL4"),
         _ => None,
     }
 }
 
 fn is_known_magic(magic: &str) -> bool {
-    magic == "COL2" || magic == "COL3" || unsupported_reason(magic).is_some()
+    magic == "COLL" || magic == "COL2" || magic == "COL3" || unsupported_reason(magic).is_some()
 }
 
-/// Builds the placeholder model for a COLL/COL4 entry. Only the name (and,
-/// for COLL v1, the model id at the same 0x1E offset as COL2/COL3) is read;
-/// bbox/bounding sphere/flags/counts are left zero because those header
-/// layouts are not verified here — inventing geometry would be worse than
-/// reporting none. `body_bytes` is the declared payload size.
+/// Builds the placeholder model for a COL4 entry. Only the name is read;
+/// bbox/bounding sphere/flags/counts/model id are left zero because that
+/// header layout is not verified here — inventing geometry or an ID would
+/// be worse than reporting none. `body_bytes` is the declared payload size.
 fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> ColModel {
     let name = if entry.len() >= 30 {
         let raw = &entry[8..30];
@@ -253,11 +269,7 @@ fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> Co
     } else {
         String::new()
     };
-    let model_id = if magic == "COLL" && entry.len() >= 0x20 {
-        u16::from_le_bytes([entry[0x1e], entry[0x1f]])
-    } else {
-        0
-    };
+    let model_id = 0;
     ColModel {
         magic: magic.to_string(),
         name,
@@ -279,15 +291,17 @@ fn unsupported_model(entry: &[u8], magic: &str, reason: &str, size: usize) -> Co
 /// One header row of a COL archive walk (Phase 6 P6-2 index).
 ///
 /// `body_status` is honest about what was checked: `"header-indexed"` for
-/// COL2/COL3 means only the header was walked — the body was **not** decoded
-/// and must not be claimed valid from this row alone. COLL/COL4 rows carry
-/// the same `"unsupported: …"` status the full parser reports.
+/// COLL/COL2/COL3 means only the header was walked — the body was **not**
+/// decoded and must not be claimed valid from this row alone. COL4 rows
+/// carry the same `"unsupported: COL4"` status the full parser reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColHeaderIndex {
     pub magic: String,
     pub name: String,
-    /// Header Model ID at 0x1E. For COL4 that offset is unverified, so the
-    /// id is reported as 0 (unknown) instead of trusting the bytes.
+    /// Header Model ID at 0x1E (documented for COLL/COL2/COL3; for COLL not
+    /// yet corpus-verified, so name-first resolution records any mismatch).
+    /// For COL4 that offset is unverified, so the id is reported as 0
+    /// (unknown) instead of trusting the bytes.
     pub model_id: u16,
     /// Byte offset of this model inside the COL entry payload.
     pub offset_bytes: usize,
@@ -364,7 +378,7 @@ pub fn model_index(buf: &[u8]) -> Vec<(String, u16)> {
         .collect()
 }
 
-/// Parses a COL archive (COL2/COL3 bodies decoded; COLL/COL4 entries are
+/// Parses a COL archive (COLL/COL2/COL3 bodies decoded; COL4 entries are
 /// explicit unsupported models; mixed versions allowed per file).
 pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
     if buf.len() < 8 {
@@ -418,6 +432,11 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
             offset = end;
             continue;
         }
+        if entry_magic == "COLL" {
+            models.push(parse_coll_model(&buf[offset..end], size));
+            offset = end;
+            continue;
+        }
         let header_end = if entry_magic == "COL3" {
             HEADER_COL3_END
         } else {
@@ -467,6 +486,266 @@ pub fn parse(buf: &[u8]) -> AppResult<ColArchive> {
     Ok(ColArchive {
         magic: first_magic,
         models,
+        warnings,
+    })
+}
+
+/// Parses one COLL v1 entry from the documented layout
+/// (`COLL_COL4_RESEARCH.md` §3, not yet corpus-verified locally). Every
+/// failure is a `malformed: …` model with no geometry — the archive walk
+/// continues at the next entry via the declared size.
+fn parse_coll_model(entry: &[u8], size: usize) -> ColModel {
+    let name = if entry.len() >= 30 {
+        let raw = &entry[8..30];
+        let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        raw[..nul].iter().map(|b| *b as char).collect()
+    } else {
+        String::new()
+    };
+    // Documented at the same 0x1E offset as COL2/COL3 ("if not valid, name
+    // is used"); read as-is, never invented. Name-first resolution records
+    // any mismatch against the IDE Model ID.
+    let model_id = if entry.len() >= 0x20 {
+        u16::from_le_bytes([entry[0x1e], entry[0x1f]])
+    } else {
+        0
+    };
+    let mut model = ColModel {
+        magic: "COLL".to_string(),
+        name,
+        model_id,
+        flags: 0, // v1 has no flags field
+        bbox_min: [0.0; 3],
+        bbox_max: [0.0; 3],
+        bounding_sphere: [0.0; 4],
+        num_spheres: 0,
+        num_boxes: 0,
+        num_faces: 0,
+        body_supported: false,
+        body_status: String::new(),
+        body_bytes: entry.len().saturating_sub(HEADER_COLL_END),
+        body: None,
+    };
+    if entry.len() < HEADER_COLL_END {
+        model.body_status = format!(
+            "malformed: header COLL terpotong ({} byte, perlu {HEADER_COLL_END})",
+            entry.len()
+        );
+        model.body_bytes = size;
+        return model;
+    }
+    // TBounds v1 order: radius, center, min, max (reverse of COL2/COL3).
+    let radius = f32_at(entry, 0x20).unwrap_or(f32::NAN);
+    let center = vec3_at(entry, 0x24).unwrap_or([f32::NAN; 3]);
+    let bbox_min = vec3_at(entry, 0x30).unwrap_or([f32::NAN; 3]);
+    let bbox_max = vec3_at(entry, 0x3c).unwrap_or([f32::NAN; 3]);
+    let header_finite = radius.is_finite()
+        && radius >= 0.0
+        && center
+            .iter()
+            .chain(bbox_min.iter())
+            .chain(bbox_max.iter())
+            .all(|v| v.is_finite());
+    if !header_finite {
+        model.body_status =
+            "malformed: bounding COLL non-finite atau radius negatif".to_string();
+        return model;
+    }
+    model.bbox_min = bbox_min;
+    model.bbox_max = bbox_max;
+    model.bounding_sphere = [center[0], center[1], center[2], radius];
+
+    match parse_coll_body(entry, &bbox_min, &bbox_max) {
+        Ok(body) => {
+            // Header count fields are u16 in the shared model shape; v1
+            // counts are u32, so saturate instead of wrapping. The body
+            // itself always carries the true counts.
+            let sat = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
+            model.num_spheres = sat(body.spheres.len());
+            model.num_boxes = sat(body.boxes.len());
+            model.num_faces = sat(body.faces.len());
+            model.body_supported = true;
+            model.body_status = "ok".to_string();
+            model.body = Some(body);
+        }
+        Err(reason) => {
+            model.body_status = format!("malformed: {reason}");
+        }
+    }
+    model
+}
+
+/// Sequential COLL v1 body walk: spheres, unknown (must be 0), boxes,
+/// vertices, faces — each a `u32` count followed by its array. The walk
+/// must end exactly at the entry end (tiling exact); anything else is a
+/// descriptive error and no geometry is produced.
+fn parse_coll_body(
+    entry: &[u8],
+    bbox_min: &[f32; 3],
+    bbox_max: &[f32; 3],
+) -> Result<ColBody, String> {
+    let end = entry.len();
+    let mut cursor = HEADER_COLL_END;
+
+    fn read_count(entry: &[u8], cursor: &mut usize, what: &str) -> Result<usize, String> {
+        let count = u32_at(entry, *cursor).map_err(|_| {
+            format!(
+                "count {what} COLL terpotong di offset {} (entry {} byte)",
+                *cursor,
+                entry.len()
+            )
+        })? as usize;
+        *cursor += 4;
+        Ok(count)
+    }
+    fn take(
+        cursor: &mut usize,
+        count: usize,
+        record: usize,
+        end: usize,
+        what: &str,
+    ) -> Result<usize, String> {
+        let bytes = count
+            .checked_mul(record)
+            .ok_or_else(|| format!("array {what} COLL overflow"))?;
+        let start = *cursor;
+        let stop = start
+            .checked_add(bytes)
+            .ok_or_else(|| format!("array {what} COLL overflow"))?;
+        if stop > end {
+            return Err(format!(
+                "array {what} COLL [{start}..{stop}) melewati akhir entry {end}; tiling gagal"
+            ));
+        }
+        *cursor = stop;
+        Ok(start)
+    }
+
+    // --- spheres (radius first, unlike COL2/COL3) ---------------------------
+    let ns = read_count(entry, &mut cursor, "sphere")?;
+    if ns > MAX_SPHERES {
+        return Err(format!("jumlah sphere {ns} melebihi batas {MAX_SPHERES}"));
+    }
+    let spheres_start = take(&mut cursor, ns, SPHERE_BYTES, end, "sphere")?;
+    let mut spheres = Vec::with_capacity(ns);
+    for i in 0..ns {
+        let p = spheres_start + i * SPHERE_BYTES;
+        let radius = f32_at(entry, p)?;
+        let center = vec3_at(entry, p + 4)?;
+        if !center.iter().all(|v| v.is_finite()) || !radius.is_finite() || radius < 0.0 {
+            return Err(format!("sphere #{i} non-finite atau radius negatif"));
+        }
+        let surface = [entry[p + 16], entry[p + 17], entry[p + 18], entry[p + 19]];
+        if surface[1] > 1 {
+            return Err(format!("sphere #{i} flag surface {} (harus 0/1)", surface[1]));
+        }
+        spheres.push(ColSphere { center, radius, surface });
+    }
+
+    // --- unknown section (documented as 0; record size unknown) -------------
+    let unknown = read_count(entry, &mut cursor, "unknown")?;
+    if unknown != 0 {
+        return Err(format!(
+            "section unknown COLL berisi {unknown} (terdokumentasi 0, ukuran record tidak dikenal; tidak ditebak)"
+        ));
+    }
+
+    // --- boxes ----------------------------------------------------------------
+    let nb = read_count(entry, &mut cursor, "box")?;
+    if nb > MAX_BOXES {
+        return Err(format!("jumlah box {nb} melebihi batas {MAX_BOXES}"));
+    }
+    let boxes_start = take(&mut cursor, nb, BOX_BYTES, end, "box")?;
+    let mut boxes = Vec::with_capacity(nb);
+    for i in 0..nb {
+        let p = boxes_start + i * BOX_BYTES;
+        let min = vec3_at(entry, p)?;
+        let max = vec3_at(entry, p + 12)?;
+        if !min.iter().chain(max.iter()).all(|v| v.is_finite()) {
+            return Err(format!("box #{i} non-finite"));
+        }
+        for k in 0..3 {
+            if min[k] > max[k] + 1e-4 {
+                return Err(format!("box #{i} min > max pada sumbu {k}"));
+            }
+        }
+        let surface = [entry[p + 24], entry[p + 25], entry[p + 26], entry[p + 27]];
+        boxes.push(ColBox { min, max, surface });
+    }
+
+    // --- vertices (raw f32[3]) -------------------------------------------------
+    let nv = read_count(entry, &mut cursor, "vertex")?;
+    if nv > MAX_VERTICES {
+        return Err(format!("jumlah vertex {nv} melebihi batas {MAX_VERTICES}"));
+    }
+    let vertices_start = take(&mut cursor, nv, VERTEX_V1_BYTES, end, "vertex")?;
+    let mut vertices = Vec::with_capacity(nv);
+    let mut vertices_outside_bbox = 0usize;
+    for i in 0..nv {
+        let p = vertices_start + i * VERTEX_V1_BYTES;
+        let v = vec3_at(entry, p)?;
+        if !v.iter().all(|c| c.is_finite()) {
+            return Err(format!("vertex #{i} non-finite"));
+        }
+        for k in 0..3 {
+            if v[k] < bbox_min[k] - BBOX_SLACK || v[k] > bbox_max[k] + BBOX_SLACK {
+                vertices_outside_bbox += 1;
+            }
+        }
+        vertices.push(v);
+    }
+
+    // --- faces (u32 indices + TSurface) ----------------------------------------
+    let nf = read_count(entry, &mut cursor, "face")?;
+    if nf > MAX_FACES {
+        return Err(format!("jumlah face {nf} melebihi batas {MAX_FACES}"));
+    }
+    let faces_start = take(&mut cursor, nf, FACE_V1_BYTES, end, "face")?;
+    let mut faces = Vec::with_capacity(nf);
+    for f in 0..nf {
+        let p = faces_start + f * FACE_V1_BYTES;
+        let raw = [u32_at(entry, p)?, u32_at(entry, p + 4)?, u32_at(entry, p + 8)?];
+        let mut indices = [0u16; 3];
+        for (k, idx) in raw.iter().enumerate() {
+            if *idx as usize >= nv {
+                return Err(format!("face #{f} mereferensikan vertex {idx} di luar {nv}"));
+            }
+            indices[k] = u16::try_from(*idx).map_err(|_| {
+                format!("face #{f} indeks vertex {idx} melebihi u16 payload; tidak dipotong")
+            })?;
+        }
+        let surface = [entry[p + 12], entry[p + 13], entry[p + 14], entry[p + 15]];
+        faces.push(ColFace {
+            indices,
+            material: surface[0],
+            light: surface[3],
+        });
+    }
+
+    if cursor != end {
+        return Err(format!(
+            "tiling COLL tidak exact: walk berakhir di {cursor}, entry {end} byte ({} byte sisa tidak terhitung)",
+            end - cursor
+        ));
+    }
+
+    let mut warnings = Vec::new();
+    if vertices_outside_bbox > 0 {
+        warnings.push(format!(
+            "{vertices_outside_bbox} sampel sumbu vertex di luar bounding box header"
+        ));
+    }
+    Ok(ColBody {
+        flags: 0,
+        spheres,
+        boxes,
+        vertices,
+        faces,
+        face_groups: Vec::new(),
+        shadow: None,
+        padding_bytes: 0,
+        trailing_bytes: 0,
+        vertices_outside_bbox,
         warnings,
     })
 }
@@ -1217,7 +1496,7 @@ mod tests {
         assert!(body.warnings.iter().any(|w| w.contains("setelah section")));
     }
 
-    /// Minimal COLL/COL4 entry: FourCC + size + name/model-id bytes only.
+    /// Minimal COL4 entry: FourCC + size + name/model-id bytes only.
     fn unsupported_entry(magic: &str, name: &str, model_id: u16, payload: usize) -> Vec<u8> {
         let mut out = vec![0u8; 8 + payload];
         out[0..4].copy_from_slice(magic.as_bytes());
@@ -1230,45 +1509,207 @@ mod tests {
         out
     }
 
+    /// Synthetic COLL v1 entry built from the documented layout
+    /// (COLL_COL4_RESEARCH.md §3) — fixture only, NOT corpus evidence.
+    /// Header bbox -4..4, bounding sphere center origin radius 2.
+    fn coll_entry(
+        name: &str,
+        model_id: u16,
+        spheres: &[(f32, [f32; 3], [u8; 4])],
+        unknown: u32,
+        boxes: &[([f32; 3], [f32; 3], [u8; 4])],
+        vertices: &[[f32; 3]],
+        faces: &[([u32; 3], [u8; 4])],
+    ) -> Vec<u8> {
+        let mut body: Vec<u8> = Vec::new();
+        body.extend((spheres.len() as u32).to_le_bytes());
+        for (radius, center, surface) in spheres {
+            pf(&mut body, *radius);
+            p3(&mut body, *center);
+            body.extend(surface);
+        }
+        body.extend(unknown.to_le_bytes());
+        body.extend((boxes.len() as u32).to_le_bytes());
+        for (min, max, surface) in boxes {
+            p3(&mut body, *min);
+            p3(&mut body, *max);
+            body.extend(surface);
+        }
+        body.extend((vertices.len() as u32).to_le_bytes());
+        for v in vertices {
+            p3(&mut body, *v);
+        }
+        body.extend((faces.len() as u32).to_le_bytes());
+        for (indices, surface) in faces {
+            for idx in indices {
+                body.extend(idx.to_le_bytes());
+            }
+            body.extend(surface);
+        }
+        let mut out = vec![0u8; HEADER_COLL_END];
+        out[0..4].copy_from_slice(b"COLL");
+        put_u32(&mut out, 4, (HEADER_COLL_END - 8 + body.len()) as u32);
+        let nb = name.as_bytes();
+        out[8..8 + nb.len()].copy_from_slice(nb);
+        put_u16(&mut out, 0x1e, model_id);
+        put_f32(&mut out, 0x20, 2.0); // bounding radius first (v1 TBounds)
+        put_f32(&mut out, 0x24, 0.0);
+        put_f32(&mut out, 0x28, 0.0);
+        put_f32(&mut out, 0x2c, 0.0);
+        for k in 0..3 {
+            put_f32(&mut out, 0x30 + k * 4, -4.0);
+            put_f32(&mut out, 0x3c + k * 4, 4.0);
+        }
+        out.extend(body);
+        out
+    }
+
+    fn coll_full_entry() -> Vec<u8> {
+        coll_entry(
+            "legacy_ped",
+            7,
+            &[(0.5, [1.0, 2.0, 3.0], [1, 0, 200, 0])],
+            0,
+            &[([-1.0, -2.0, -3.0], [1.0, 2.0, 3.0], [2, 0, 10, 0])],
+            &[[1.0, 0.0, -1.0], [2.0, 1.0, 0.0], [0.0, -2.0, 0.5]],
+            &[([0, 1, 2], [5, 0, 0, 7])],
+        )
+    }
+
     #[test]
-    fn coll_v1_and_col4_are_explicit_unsupported_models() {
-        let archive = parse(&unsupported_entry("COLL", "legacy_ped", 7, 0x40)).expect("parse COLL");
+    fn coll_v1_synthetic_body_decoded_with_exact_tiling() {
+        let bytes = coll_full_entry();
+        let archive = parse(&bytes).expect("parse COLL sintetis");
         assert_eq!(archive.magic, "COLL");
         let m = &archive.models[0];
         assert_eq!(m.name, "legacy_ped");
         assert_eq!(m.model_id, 7);
-        assert!(!m.body_supported);
-        assert_eq!(m.body_status, "unsupported: COLL v1");
-        assert!(m.body.is_none());
-        assert_eq!(m.body_bytes, 0x40);
-        // No fabricated header geometry.
+        assert_eq!(m.flags, 0, "v1 tidak punya flags field");
+        assert_eq!(m.bbox_min, [-4.0; 3]);
+        assert_eq!(m.bbox_max, [4.0; 3]);
+        assert_eq!(m.bounding_sphere, [0.0, 0.0, 0.0, 2.0]);
+        assert!(m.body_supported, "status: {}", m.body_status);
+        assert_eq!(m.body_status, "ok");
+        assert_eq!(m.body_bytes, bytes.len() - HEADER_COLL_END);
+        assert_eq!((m.num_spheres, m.num_boxes, m.num_faces), (1, 1, 1));
+        let body = m.body.as_ref().unwrap();
+        assert_eq!(body.spheres[0].center, [1.0, 2.0, 3.0]);
+        assert_eq!(body.spheres[0].radius, 0.5);
+        assert_eq!(body.spheres[0].surface, [1, 0, 200, 0]);
+        assert_eq!(body.boxes[0].min, [-1.0, -2.0, -3.0]);
+        assert_eq!(body.boxes[0].max, [1.0, 2.0, 3.0]);
+        assert_eq!(body.vertices.len(), 3);
+        assert_eq!(body.vertices[2], [0.0, -2.0, 0.5]);
+        assert_eq!(body.faces[0].indices, [0, 1, 2]);
+        assert_eq!(body.faces[0].material, 5);
+        assert_eq!(body.faces[0].light, 7);
+        assert!(body.face_groups.is_empty() && body.shadow.is_none());
+        assert_eq!(body.trailing_bytes, 0);
+        assert_eq!(body.vertices_outside_bbox, 0);
+
+        // Header index: COLL is header-indexed like COL2/COL3 (body not
+        // claimed valid from the index row alone).
+        let rows = header_index(&bytes);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].magic, "COLL");
+        assert_eq!(rows[0].body_status, "header-indexed");
+        assert!(!rows[0].is_unsupported());
+        assert_eq!(rows[0].model_id, 7);
+    }
+
+    #[test]
+    fn coll_v1_empty_body_tiles_exactly() {
+        let bytes = coll_entry("empty", 0, &[], 0, &[], &[], &[]);
+        let archive = parse(&bytes).expect("parse COLL kosong sintetis");
+        let m = &archive.models[0];
+        assert!(m.body_supported, "status: {}", m.body_status);
+        let body = m.body.as_ref().unwrap();
+        assert!(body.spheres.is_empty() && body.boxes.is_empty());
+        assert!(body.vertices.is_empty() && body.faces.is_empty());
+    }
+
+    #[test]
+    fn coll_v1_malformed_is_reported_not_fabricated() {
+        // Truncated body: declared size shrinks with the buffer, so the
+        // face array overruns the entry end.
+        let mut bytes = coll_full_entry();
+        bytes.truncate(bytes.len() - 4);
+        let size = (bytes.len() - 8) as u32;
+        put_u32(&mut bytes, 4, size);
+        expect_malformed(&bytes, "tiling gagal");
+
+        // Count/region mismatch: 4 unaccounted tail bytes break exact tiling.
+        let mut bytes = coll_full_entry();
+        bytes.extend([9u8; 4]);
+        let size = (bytes.len() - 8) as u32;
+        put_u32(&mut bytes, 4, size);
+        expect_malformed(&bytes, "tiling COLL tidak exact");
+
+        // Unknown section non-zero: record size undocumented, never guessed.
+        let bytes = coll_entry("legacy", 7, &[], 1, &[], &[], &[]);
+        expect_malformed(&bytes, "section unknown COLL");
+
+        // Face index outside the vertex array.
+        let bytes = coll_entry(
+            "legacy",
+            7,
+            &[],
+            0,
+            &[],
+            &[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            &[([0, 1, 5], [5, 0, 0, 7])],
+        );
+        expect_malformed(&bytes, "mereferensikan vertex");
+
+        // Truncated header (< 0x48) with a skippable size: malformed model,
+        // zero geometry, archive still parses.
+        let archive = parse(&unsupported_entry("COLL", "legacy", 7, 0x20)).expect("parse");
+        let m = &archive.models[0];
+        assert!(!m.body_supported && m.body.is_none());
+        assert!(m.body_status.starts_with("malformed: header COLL terpotong"), "{}", m.body_status);
         assert_eq!(m.bbox_min, [0.0; 3]);
         assert_eq!(m.bounding_sphere, [0.0; 4]);
 
+        // Wrong magic is still an archive-level format error.
+        let mut bytes = coll_full_entry();
+        bytes[0..4].copy_from_slice(b"COLX");
+        let err = parse(&bytes).unwrap_err().to_string();
+        assert!(err.contains("unsupported COL magic"), "{err}");
+    }
+
+    #[test]
+    fn col4_stays_explicit_unsupported() {
         let archive = parse(&unsupported_entry("COL4", "future", 9, 0x40)).expect("parse COL4");
         let m = &archive.models[0];
         assert_eq!(m.body_status, "unsupported: COL4");
         assert!(!m.body_supported && m.body.is_none());
+        assert_eq!(m.model_id, 0, "offset ID COL4 belum terverifikasi");
+        assert_eq!(m.bbox_min, [0.0; 3]);
+        assert_eq!(m.bounding_sphere, [0.0; 4]);
+        let rows = header_index(&unsupported_entry("COL4", "future", 9, 0x40));
+        assert_eq!(rows[0].body_status, "unsupported: COL4");
+        assert!(rows[0].is_unsupported());
     }
 
     #[test]
-    fn unsupported_entry_mid_archive_does_not_abort_neighbours() {
+    fn mixed_versions_mid_archive_do_not_abort_neighbours() {
         let mut bytes = build(&mesh3_spec("COL3"));
-        bytes.extend(unsupported_entry("COLL", "legacy", 3, 0x30));
+        bytes.extend(coll_full_entry());
         bytes.extend(build(&base("COL2")));
         bytes.extend(unsupported_entry("COL4", "future", 0, 0x20));
         let archive = parse(&bytes).expect("mixed parse");
         assert_eq!(archive.models.len(), 4);
-        assert!(archive.models[0].body_supported);
-        assert_eq!(archive.models[1].body_status, "unsupported: COLL v1");
-        assert!(archive.models[2].body_supported);
+        assert!(archive.models[0].body_supported, "COL3 regresi");
+        assert_eq!(archive.models[1].magic, "COLL");
+        assert!(archive.models[1].body_supported, "{}", archive.models[1].body_status);
+        assert!(archive.models[2].body_supported, "COL2 regresi");
         assert_eq!(archive.models[3].body_status, "unsupported: COL4");
     }
 
     #[test]
     fn unsupported_entry_with_unskippable_size_is_an_error() {
         // Declared size runs past the buffer: cannot skip safely.
-        let mut bytes = unsupported_entry("COLL", "legacy", 1, 0x40);
+        let mut bytes = coll_full_entry();
         put_u32(&mut bytes, 4, 0xFFFF);
         assert!(parse(&bytes).is_err());
         // Declared size over the memory limit.

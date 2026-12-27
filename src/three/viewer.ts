@@ -81,7 +81,7 @@ export interface CollisionInfo {
   shadowFaces: number;
   materialMin: number | null;
   materialMax: number | null;
-  /** False for COLL/COL4: header bbox/sphere were not decoded, never drawn. */
+  /** False when no body was decoded (COL4/malformed): bounds never drawn. */
   boundsAvailable: boolean;
   modelHidden: boolean;
   options: CollisionOptions;

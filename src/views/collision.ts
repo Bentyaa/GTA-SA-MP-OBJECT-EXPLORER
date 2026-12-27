@@ -61,8 +61,9 @@ export function renderCollision(container: HTMLElement, ctx: ViewContext): void 
             el("div", {
               class: "notice-text",
               text:
-                "Sphere, box, mesh (vertex/face/face group) dan shadow mesh COL3 dibaca dari file. " +
-                "Entry COLL v1/COL4 berstatus unsupported secara eksplisit, dan body yang rusak " +
+                "Sphere, box, mesh (vertex/face/face group) dan shadow mesh COL3 dibaca dari file; " +
+                "COLL v1 dibaca dari layout terdokumentasi (klaim korpus menunggu validasi Windows). " +
+                "Entry COL4 berstatus unsupported secara eksplisit, dan body yang rusak " +
                 "berstatus malformed dengan alasannya — keduanya tanpa geometri karangan.",
             }),
           ),

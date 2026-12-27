@@ -22,7 +22,8 @@
 //!   entry name, offset); every candidate stays named in provenance.
 //! * only the ID matches (name not found) → `id`, resolved (COL name may
 //!   differ; recorded).
-//! * the chosen name/ID match is COLL/COL4 → `unsupported:name|id|name+id`,
+//! * the chosen name/ID match is COL4 → `unsupported:name|id|name+id` (COLL
+//!   v1 is `header-indexed` since P6-7 and resolves like COL2/COL3),
 //!   not counted resolved (the entry exists, the body is not decoded).
 //!   An unsupported name match is never bypassed for a supported ID match:
 //!   name-first means the name match is the model.
@@ -1543,7 +1544,7 @@ mod tests {
         assert_eq!(rows[0].magic, "COL3");
         assert_eq!(rows[0].body_status, "header-indexed");
         assert_eq!(rows[0].offset_bytes, 0);
-        assert_eq!(rows[1].body_status, "unsupported: COLL v1");
+        assert_eq!(rows[1].body_status, "header-indexed", "COLL supported sejak P6-7");
         assert_eq!(rows[1].model_id, 7);
         assert_eq!(rows[1].offset_bytes, 0x78);
         assert_eq!(rows[2].body_status, "unsupported: COL4");
@@ -1655,7 +1656,7 @@ mod tests {
         assert_eq!(first.col_entries_indexed, 2);
         assert_eq!(first.col_entries_failed, 0);
         assert_eq!(first.models_indexed, 3);
-        assert_eq!(first.unsupported_models, 1);
+        assert_eq!(first.unsupported_models, 0, "COLL header-indexed sejak P6-7");
         assert_eq!(first.by_magic.get("COL3"), Some(&1));
         assert_eq!(index_size(&conn).unwrap(), 3);
 
@@ -1733,10 +1734,10 @@ mod tests {
         assert_eq!((resolved, status.as_str()), (1, "id"));
         assert!(provenance.contains("nama COL 'tree'"), "{provenance}");
 
-        // unsupported COLL: entry recorded, not resolved.
+        // COLL v1 (P6-7): header-indexed, resolves name+id like COL2/COL3.
         let (resolved, status, _, entry) = relation(&conn, "oldped", "col");
-        assert_eq!(resolved, 0);
-        assert_eq!(status, "unsupported:name+id");
+        assert_eq!(resolved, 1);
+        assert_eq!(status, "name+id");
         assert_eq!(entry, "legacy.col");
 
         // not in index.
@@ -1754,12 +1755,12 @@ mod tests {
         // Report aggregates the same story.
         let rep = report(&conn).expect("report");
         assert_eq!(rep.definitions, 6);
-        assert_eq!(rep.col_resolved, 4, "former conflict now resolves by name");
+        assert_eq!(rep.col_resolved, 5, "former conflict + COLL resolve by name");
         assert_eq!(rep.conflict_total, 0);
         assert_eq!(rep.header_mismatch_total, 2);
         assert_eq!(rep.id_points_elsewhere_total, 1);
         assert_eq!(rep.unresolved_by_reason.get("conflict"), None);
-        assert_eq!(rep.unresolved_by_reason.get("unsupported"), Some(&1));
+        assert_eq!(rep.unresolved_by_reason.get("unsupported"), None);
         assert_eq!(rep.unresolved_by_reason.get("not-in-index"), Some(&1));
         assert_eq!(rep.index_models, 3);
         assert_eq!(rep.col_entries_indexed, 2);
@@ -1974,7 +1975,7 @@ mod p63_name_first_tests {
             archive_label: archive.rsplit('/').next().unwrap_or(archive).to_string(),
             model_name: name.to_string(),
             header_model_id: header,
-            magic: if status.starts_with("unsupported") { "COLL" } else { "COL3" }.to_string(),
+            magic: if status.starts_with("unsupported") { "COL4" } else { "COL3" }.to_string(),
             body_status: status.to_string(),
             offset_in_entry: 0,
             archive_order: order,
@@ -2030,7 +2031,7 @@ mod p63_name_first_tests {
 
     #[test]
     fn unsupported_name_match_is_not_bypassed_for_supported_id() {
-        let name = vec![cand(1, "oldped", 7, "models/gta3.img", 1, "unsupported: COLL v1")];
+        let name = vec![cand(1, "oldped", 7, "models/gta3.img", 1, "unsupported: COL4")];
         let id = vec![cand(2, "other", 100, "models/gta3.img", 1, "header-indexed")];
         let res = resolve_candidates("oldped", 100, name, id);
         assert!(!res.resolved);
@@ -2041,7 +2042,7 @@ mod p63_name_first_tests {
     #[test]
     fn supported_name_match_beats_unsupported_same_name() {
         let name = vec![
-            cand(1, "house", 100, "models/gta_int.img", 0, "unsupported: COLL v1"),
+            cand(1, "house", 100, "models/gta_int.img", 0, "unsupported: COL4"),
             cand(2, "house", 100, "models/gta3.img", 1, "header-indexed"),
         ];
         let res = resolve_candidates("house", 100, name, vec![]);

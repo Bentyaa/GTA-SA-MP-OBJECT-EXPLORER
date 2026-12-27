@@ -128,7 +128,7 @@ function reportSection(title, r) {
     );
   };
   sample(`Konflik nama-vs-ID (total ${r.conflictTotal})`, r.conflictSample);
-  sample("Unsupported (COLL/COL4)", r.unsupportedSample);
+  sample("Unsupported (COL4)", r.unsupportedSample);
   sample("Tidak ada di indeks", r.notInIndexSample);
 
   const u = r.unresolvedDff;
