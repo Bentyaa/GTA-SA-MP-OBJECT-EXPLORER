@@ -496,6 +496,9 @@ pub struct DuplicateModelEntry {
     pub line_no: i64,
     pub category: String,
     pub completeness: i64,
+    /// P7-1c: completeness comes from frozen relations of a stale
+    /// category; shown as stale, never as current.
+    pub relations_stale: bool,
     pub chosen: bool,
 }
 
@@ -620,6 +623,7 @@ pub fn coverage(conn: &Connection) -> AppResult<IdeCoverage> {
             line_no: decision.chosen.line_no,
             category: decision.chosen.category.clone(),
             completeness: decision.chosen.completeness,
+            relations_stale: decision.chosen.relations_stale,
             chosen: true,
         }];
         for loser in &decision.losers {
@@ -632,6 +636,7 @@ pub fn coverage(conn: &Connection) -> AppResult<IdeCoverage> {
                 line_no: loser.line_no,
                 category: loser.category.clone(),
                 completeness: loser.completeness,
+                relations_stale: loser.relations_stale,
                 chosen: false,
             });
         }
@@ -716,6 +721,8 @@ pub fn coverage(conn: &Connection) -> AppResult<IdeCoverage> {
         .collect();
 
     // DFF entries in the scanned IMG archives that have no IDE definition.
+    // P7-1c: latest completed scan per archive only — partial/cancelled
+    // entry rows never count as scanned DFFs.
     let mut ide_dff_names: HashSet<String> = HashSet::new();
     {
         let mut s = conn.prepare("SELECT lower(model_name) FROM ide_models")?;
@@ -726,10 +733,13 @@ pub fn coverage(conn: &Connection) -> AppResult<IdeCoverage> {
     }
     let mut dff_entries: Vec<(String, String)> = Vec::new();
     {
-        let mut s = conn.prepare(
-            "SELECT DISTINCT name, name_lower FROM img_entries
-             WHERE extension = 'dff' AND bounds_ok = 1 ORDER BY name_lower",
-        )?;
+        let mut s = conn.prepare(&format!(
+            "SELECT DISTINCT e.name, e.name_lower FROM img_entries e
+             JOIN scan_runs r ON r.id = e.scan_id
+             WHERE e.extension = 'dff' AND e.bounds_ok = 1 AND {}
+             ORDER BY e.name_lower",
+            crate::resolver::LATEST_IMG_SCAN
+        ))?;
         let rows = s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             dff_entries.push(row?);

@@ -169,7 +169,7 @@ export interface ImgImportSummary {
   entriesSkipped: number;
   duplicates: number;
   outOfBounds: number;
-  /** COL models header-indexed during this scan (P6-2). */
+  /** COL models indexed (body-validated) during this scan. */
   colModelsIndexed: number;
   bytesTotal: number;
   durationMs: number;
@@ -190,6 +190,10 @@ export interface IdeImportSummary {
   colLinked: number;
   colConflicts: number;
   colUnsupported: number;
+  /** Header-only COL matches (incl. unsupported): reported, not linked. */
+  colHeaderOnly: number;
+  /** Malformed COL matches: reported, not linked. */
+  colMalformed: number;
   colNotInIndex: number;
   durationMs: number;
   warnings: string[];
@@ -513,6 +517,9 @@ export interface GlbCacheInfo {
   dir: string;
   entries: number;
   bytes: number;
+  /** Pre-P7-1b cache rows: never served as the current winner's GLB. */
+  legacyEntries: number;
+  legacyBytes: number;
 }
 
 export interface FavoriteRow {
@@ -648,6 +655,8 @@ export interface DuplicateModelEntry {
   lineNo: number;
   category: string;
   completeness: number;
+  /** Completeness from frozen relations of a stale category. */
+  relationsStale: boolean;
   chosen: boolean;
 }
 
@@ -715,6 +724,12 @@ export interface ImgCandidate {
   entryCount: number;
 }
 
+export interface CategoryStale {
+  category: string;
+  stale: boolean;
+  reason: string;
+}
+
 export interface ImgDiscovery {
   installRoot: string;
   gtaDat: string;
@@ -722,6 +737,7 @@ export interface ImgDiscovery {
   archives: ImgCandidate[];
   coverageStale: boolean;
   staleReason: string;
+  staleCategories: CategoryStale[];
 }
 
 export interface ImgScanBatchItem {
@@ -741,20 +757,27 @@ export interface IdeImportBatchItem {
 export interface ImgArchiveReport {
   path: string;
   label: string;
+  /** Newest IMG scan run status; cancelled/failed is never "completed". */
+  status: string;
+  /** Entries of the latest completed scan only. */
   entries: number;
   byExtension: Record<string, number>;
+  /** Stored entries from non-completed runs, counted separately. */
+  partialEntries: number;
 }
 
 export interface NewlyResolved {
   kind: string;
   name: string;
   ideFile: string;
+  category: string;
 }
 
 export interface MissingAssetRef {
   kind: string;
   name: string;
   ideFile: string;
+  category: string;
   modelId: number;
   modelName: string;
   classification: string;
@@ -774,6 +797,11 @@ export interface ImgDiscoveryReport {
   categoriesIncluded: string[];
   coverageStale: boolean;
   staleReason: string;
+  staleCategories: CategoryStale[];
+  /** Definitions counted below (selected categories only). */
+  definitionsIncluded: number;
+  /** Definitions excluded because their category was not selected. */
+  definitionsExcluded: number;
   archives: ImgArchiveReport[];
   dffResolved: number;
   dffMissing: number;
@@ -793,18 +821,24 @@ export interface ImgScanBatchResult {
   ideImports: IdeImportBatchItem[];
   stoppedBeforeIde: boolean;
   coverageStale: boolean;
+  staleCategories: CategoryStale[];
   report: ImgDiscoveryReport;
 }
 
-// ------------------------------------------- Phase 6: COL index (P6-2)
+// ------------------------------------------- Phase 6/7: COL index (P6-2, P7-1a body states)
 
 export interface ColBackfillSummary {
   colEntriesChecked: number;
   colEntriesIndexed: number;
   colEntriesFailed: number;
   modelsIndexed: number;
+  bodyValidModels: number;
+  headerOnlyModels: number;
+  malformedModels: number;
   unsupportedModels: number;
   byMagic: Record<string, number>;
+  entryStatusCounts: Record<string, number>;
+  colEntryByteLimit: number;
   errors: string[];
   durationMs: number;
 }
@@ -812,7 +846,14 @@ export interface ColBackfillSummary {
 export interface ColRelinkSummary {
   definitions: number;
   colResolvedBefore: number;
+  /** Body-valid links only (P7-1a). */
   colResolvedAfter: number;
+  colLinkBodyValid: number;
+  colLinkHeaderOnly: number;
+  colLinkMalformed: number;
+  phase6BaselineColLink: number;
+  colLinkBodyValidDeltaVsBaseline: number;
+  colLinkPairDeltaVsBaseline: number;
   byResolution: Record<string, number>;
   conflicts: number;
   headerMismatch: number;
@@ -830,6 +871,9 @@ export interface ColArchiveIndexReport {
   colEntries: number;
   colEntriesIndexed: number;
   modelsIndexed: number;
+  bodyValidModels: number;
+  headerOnlyModels: number;
+  malformedModels: number;
   unsupportedModels: number;
 }
 
@@ -867,11 +911,23 @@ export interface ColLinkReport {
   colEntriesTotal: number;
   colEntriesIndexed: number;
   byMagic: Record<string, number>;
+  indexBodyValidModels: number;
+  indexHeaderOnlyModels: number;
+  indexMalformedModels: number;
   unsupportedIndexedModels: number;
+  colEntryStatusCounts: Record<string, number>;
+  colEntryByteLimit: number;
   archives: ColArchiveIndexReport[];
   definitions: number;
   colResolved: number;
   colUnresolved: number;
+  /** Live link pair (body-valid, header-only) + malformed vs baseline. */
+  colLinkBodyValid: number;
+  colLinkHeaderOnly: number;
+  colLinkMalformed: number;
+  phase6BaselineColLink: number;
+  colLinkBodyValidDeltaVsBaseline: number;
+  colLinkPairDeltaVsBaseline: number;
   byResolution: Record<string, number>;
   unresolvedByReason: Record<string, number>;
   txdByResolution: Record<string, number>;
@@ -881,6 +937,8 @@ export interface ColLinkReport {
   idPointsElsewhereTotal: number;
   nameMultipleDistinctTotal: number;
   unsupportedSample: ColRelationSample[];
+  headerOnlySample: ColRelationSample[];
+  malformedSample: ColRelationSample[];
   notInIndexSample: ColRelationSample[];
   unresolvedDff: UnresolvedDffClassification;
 }
@@ -903,6 +961,8 @@ export interface IdeDefinition {
   txdResolved: boolean;
   colResolved: boolean;
   completeness: number;
+  /** Frozen relations behind completeness are stale for this category. */
+  relationsStale: boolean;
 }
 
 export interface DefinitionDecision {
@@ -941,6 +1001,7 @@ export interface ResolverEvidence {
   declaredImgArchives: string[];
   definitionsByCategory: Record<string, number>;
   categorySources: Record<string, number>;
+  staleCategories: string[];
   note: string;
 }
 
@@ -956,7 +1017,14 @@ export interface ResolverPage {
 
 export interface ColLiveSummary {
   definitions: number;
+  /** Body-valid links only (P7-1a). */
   resolved: number;
+  bodyValid: number;
+  headerOnly: number;
+  malformed: number;
+  phase6BaselineColLink: number;
+  bodyValidDeltaVsBaseline: number;
+  pairDeltaVsBaseline: number;
   byStatus: Record<string, number>;
   headerMismatch: number;
   idPointsElsewhere: number;

@@ -197,8 +197,13 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
-  function staleNotice(stale: boolean, reason: string): HTMLElement | null {
+  function staleNotice(
+    stale: boolean,
+    reason: string,
+    categories?: { category: string; stale: boolean; reason: string }[],
+  ): HTMLElement | null {
     if (!stale) return null;
+    const staleCats = (categories ?? []).filter((c) => c.stale);
     return el(
       "div",
       { class: "notice notice--warning" },
@@ -210,8 +215,11 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         el("div", {
           class: "notice-text",
           text:
+            (staleCats.length > 0
+              ? `Kategori basi: ${staleCats.map((c) => c.category).join(", ")}. `
+              : "") +
             (reason || "Data coverage belum mencerminkan arsip/IDE terakhir.") +
-            " Scan arsip terpilih + re-impor IDE untuk memperbaruinya.",
+            " Kategori hanya bersih bila semua file IDE-nya benar-benar diimpor ulang setelah scan IMG terakhir; batch sebagian tidak membersihkan kategori lain.",
         }),
       ),
     );
@@ -248,7 +256,12 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
               class: "cat-chip",
               text: `${a.lastScanStatus ?? "sudah di-scan"} · ${formatTimestamp(a.lastScanAt ?? "")}`,
             })
-          : el("span", { class: "cat-chip cat-chip--warn", text: "belum di-scan" });
+          : a.lastScanStatus
+            ? el("span", {
+                class: "cat-chip cat-chip--warn",
+                text: `scan terakhir ${a.lastScanStatus} (bukan completed)`,
+              })
+            : el("span", { class: "cat-chip cat-chip--warn", text: "belum di-scan" });
       return el(
         "tr",
         {},
@@ -258,7 +271,11 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         el("td", { text: a.exists ? "ada" : "tidak ada" }),
         el("td", { class: "mono", text: a.exists ? formatBytes(a.sizeBytes) : "—" }),
         el("td", {}, scanStatus),
-        el("td", { class: "mono", text: a.scanned ? formatNumber(a.entryCount) : "—" }),
+        el("td", {
+          class: "mono",
+          text: a.entryCount > 0 ? formatNumber(a.entryCount) : "—",
+          title: "Entry dari scan completed terakhir",
+        }),
       );
     });
     replace(
@@ -279,7 +296,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
           },
         ),
       ),
-      staleNotice(d.coverageStale, d.staleReason),
+      staleNotice(d.coverageStale, d.staleReason, d.staleCategories),
       d.declaredMissing.length > 0
         ? el(
             "div",
@@ -343,7 +360,12 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
             (batch.stoppedBeforeIde
               ? " · berhenti sebelum re-impor IDE (dibatalkan/gagal di tahap scan)"
               : "") +
-            (batch.coverageStale ? " · coverage masih basi" : ""),
+            (batch.coverageStale
+              ? ` · coverage masih basi (kategori: ${batch.staleCategories
+                  .filter((c) => c.stale)
+                  .map((c) => c.category)
+                  .join(", ")})`
+              : ""),
         }),
       );
       const failures = [
@@ -369,7 +391,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
       }
     }
     if (report) {
-      blocks.push(staleNotice(report.coverageStale, report.staleReason));
+      blocks.push(staleNotice(report.coverageStale, report.staleReason, report.staleCategories));
       blocks.push(
         el("div", {
           class: "notice-text",
@@ -377,6 +399,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
             `Kategori ikut: ${report.categoriesIncluded.join(", ") || "—"} ` +
             `(samp=${report.includeSamp ? "ya" : "tidak"}, ` +
             `unreferenced=${report.includeUnreferenced ? "ya" : "tidak"}) · ` +
+            `definisi terhitung ${formatNumber(report.definitionsIncluded)} ` +
+            `(di luar kategori terpilih: ${formatNumber(report.definitionsExcluded)}) · ` +
             `DFF resolved ${formatNumber(report.dffResolved)} / missing ${formatNumber(report.dffMissing)} · ` +
             `TXD resolved ${formatNumber(report.txdResolved)} / missing ${formatNumber(report.txdMissing)}`,
         }),
@@ -396,7 +420,9 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
                   "tr",
                   {},
                   el("th", { text: "Arsip" }),
-                  el("th", { text: "Entry" }),
+                  el("th", { text: "Status scan terakhir" }),
+                  el("th", { text: "Entry (completed)" }),
+                  el("th", { text: "Entry parsial" }),
                   el("th", { text: "Per ekstensi" }),
                 ),
               ),
@@ -408,7 +434,12 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
                     "tr",
                     {},
                     el("td", { class: "cell-name", text: a.label || a.path, title: a.path }),
+                    el("td", {}, el("span", {
+                      class: a.status === "completed" ? "cat-chip" : "cat-chip cat-chip--warn",
+                      text: a.status,
+                    })),
                     el("td", { class: "mono", text: formatNumber(a.entries) }),
+                    el("td", { class: "mono", text: formatNumber(a.partialEntries) }),
                     el("td", {
                       class: "mono",
                       text:
@@ -621,6 +652,9 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
       const classes = Object.entries(r.unresolvedDff.byClass)
         .map(([k, v]) => `${k} ${formatNumber(v)}`)
         .join(" · ");
+      const entryStatuses = Object.entries(r.colEntryStatusCounts)
+        .map(([k, v]) => `${k} ${formatNumber(v)}`)
+        .join(" · ");
       blocks.push(
         el("div", {
           class: "notice-text",
@@ -628,7 +662,18 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
             `Indeks COL: ${formatNumber(r.indexModels)} model dari ` +
             `${formatNumber(r.colEntriesIndexed)}/${formatNumber(r.colEntriesTotal)} entry .col` +
             `${r.indexEmpty ? " (KOSONG — jalankan backfill)" : ""} · ` +
-            `link COL resolved ${formatNumber(r.colResolved)}/${formatNumber(r.definitions)} definisi` +
+            `body-valid ${formatNumber(r.indexBodyValidModels)} · header-saja ${formatNumber(r.indexHeaderOnlyModels)} · ` +
+            `malformed ${formatNumber(r.indexMalformedModels)} (unsupported ${formatNumber(r.unsupportedIndexedModels)})` +
+            `${entryStatuses ? ` · status entry: ${entryStatuses}` : ""} · ` +
+            `batas entry COL ${formatNumber(r.colEntryByteLimit / (1024 * 1024))} MiB`,
+        }),
+        el("div", {
+          class: "notice-text",
+          text:
+            `Link COL (body-valid, header-saja) = (${formatNumber(r.colLinkBodyValid)}, ${formatNumber(r.colLinkHeaderOnly)}) ` +
+            `+ malformed ${formatNumber(r.colLinkMalformed)} dari ${formatNumber(r.definitions)} definisi; ` +
+            `resolved tersimpan ${formatNumber(r.colResolved)} · baseline Phase 6 ${formatNumber(r.phase6BaselineColLink)} ` +
+            `(body-valid ${formatNumber(r.colLinkBodyValidDeltaVsBaseline)}, pasangan ${formatNumber(r.colLinkPairDeltaVsBaseline)})` +
             `${tiers ? ` · tingkat: ${tiers}` : ""}` +
             `${reasons ? ` · unresolved: ${reasons}` : ""}`,
         }),
@@ -678,7 +723,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
           s.colEntriesFailed > 0 ? "info" : "ok",
           "Backfill indeks COL selesai",
           `${formatNumber(s.modelsIndexed)} model terindeks dari ` +
-            `${formatNumber(s.colEntriesIndexed)}/${formatNumber(s.colEntriesChecked)} entry .col` +
+            `${formatNumber(s.colEntriesIndexed)}/${formatNumber(s.colEntriesChecked)} entry .col ` +
+            `(body-valid ${formatNumber(s.bodyValidModels)} · header-saja ${formatNumber(s.headerOnlyModels)} · malformed ${formatNumber(s.malformedModels)})` +
             `${s.colEntriesFailed > 0 ? ` · ${formatNumber(s.colEntriesFailed)} entry gagal dibaca (indeks lama dipertahankan)` : ""}` +
             ` · unsupported ${formatNumber(s.unsupportedModels)} · ${formatNumber(s.durationMs)} ms. ` +
             "Lanjut Relink COL atau re-impor IDE agar link COL terhitung dari indeks.",
@@ -688,9 +734,11 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         showBanner(
           "ok",
           "Relink COL selesai",
-          `Link COL resolved ${formatNumber(s.colResolvedBefore)} → ${formatNumber(s.colResolvedAfter)} ` +
-            `dari ${formatNumber(s.definitions)} definisi · konflik tersisa ${formatNumber(s.conflicts)} · ` +
-            `selisih header ${formatNumber(s.headerMismatch)} · ` +
+          `Link COL resolved (body-valid) ${formatNumber(s.colResolvedBefore)} → ${formatNumber(s.colResolvedAfter)} ` +
+            `dari ${formatNumber(s.definitions)} definisi · pasangan (body-valid, header-saja) = ` +
+            `(${formatNumber(s.colLinkBodyValid)}, ${formatNumber(s.colLinkHeaderOnly)}) + malformed ${formatNumber(s.colLinkMalformed)} · ` +
+            `baseline Phase 6 ${formatNumber(s.phase6BaselineColLink)} (pasangan ${formatNumber(s.colLinkPairDeltaVsBaseline)}) · ` +
+            `konflik tersisa ${formatNumber(s.conflicts)} · selisih header ${formatNumber(s.headerMismatch)} · ` +
             `unsupported ${formatNumber(s.unsupported)} · tidak di indeks ${formatNumber(s.notInIndex)}.`,
         );
       }
@@ -712,8 +760,8 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
       "div",
       { class: "panel-head" },
       icon("layers", 15),
-      el("h2", { class: "panel-title", text: "Indeks COL & Relasi Aset (Phase 6)" }),
-      el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "P6-2"),
+      el("h2", { class: "panel-title", text: "Indeks COL & Relasi Aset (Phase 6/7)" }),
+      el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "P7-1a"),
     ),
     el(
       "div",
@@ -723,7 +771,9 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         text:
           "Collision GTA tergrup di arsip seperti objs.col, jadi link COL dihitung dari indeks " +
           "isi COL, bukan tebakan nama file. P6-3 nama-dulu: nama model yang cocok persis dipakai " +
-          "walau header ID berbeda (selisih tercatat); header ID hanya bila nama tidak ketemu.",
+          "walau header ID berbeda (selisih tercatat); header ID hanya bila nama tidak ketemu. " +
+          "P7-1a: resolved hanya body-valid; header-saja dan malformed dilaporkan terpisah sebagai " +
+          "pasangan (body-valid, header-saja) terhadap baseline Phase 6.",
       }),
       el(
         "div",
@@ -1287,7 +1337,7 @@ export function renderAssets(container: HTMLElement, ctx: ViewContext): void {
         `${formatNumber(summary.modelsImported)} model · ` +
           `${formatNumber(summary.invalidLines)} baris invalid · ` +
           `${formatNumber(summary.duplicateModelIds)} ID duplikat · ` +
-          `dff=${formatNumber(summary.dffLinked)} txd=${formatNumber(summary.txdLinked)} col=${formatNumber(summary.colLinked)} · ` +
+          `dff=${formatNumber(summary.dffLinked)} txd=${formatNumber(summary.txdLinked)} col=${formatNumber(summary.colLinked)} (header-saja ${formatNumber(summary.colHeaderOnly)}, malformed ${formatNumber(summary.colMalformed)}) · ` +
           `${formatNumber(summary.durationMs)} ms`,
       );
       await loadOverview();

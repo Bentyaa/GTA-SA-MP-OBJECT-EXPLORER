@@ -138,6 +138,19 @@ function buildMarkdown(report) {
       (d.staleReason ? ` (${d.staleReason})` : "") +
       (r ? `; laporan=${r.coverageStale}${r.staleReason ? ` (${r.staleReason})` : ""}` : ""),
   );
+  const staleCats = (r?.staleCategories ?? d.staleCategories ?? [])
+    .filter((c) => c.stale)
+    .map((c) => c.category);
+  lines.push(
+    `- Kategori basi (P7-1c): ${staleCats.length ? staleCats.join(", ") : "tidak ada"}` +
+      " (kategori hanya bersih bila semua IDE-nya diimpor ulang setelah scan IMG terakhir)",
+  );
+  if (r) {
+    lines.push(
+      `- Definisi terhitung (kategori terpilih): ${r.definitionsIncluded ?? "-"}; ` +
+        `di luar kategori terpilih: ${r.definitionsExcluded ?? "-"}`,
+    );
+  }
   if (d.declaredMissing?.length) {
     lines.push(`- Dideklarasikan gta.dat tapi tidak ditemukan: ${d.declaredMissing.join(", ")}`);
   }
@@ -170,7 +183,12 @@ function buildMarkdown(report) {
     lines.push(`- Arsip dipilih untuk scan: ${report.selectedImgPaths.length}`);
     lines.push(`- File IDE dipilih untuk re-impor: ${report.selectedIdePaths.length}`);
     lines.push(`- Berhenti sebelum re-impor IDE: ${b.stoppedBeforeIde}`);
-    lines.push(`- Coverage basi setelah batch: ${b.coverageStale}`);
+    lines.push(
+      `- Coverage basi setelah batch: ${b.coverageStale}` +
+        (b.staleCategories?.some((c) => c.stale)
+          ? ` (kategori: ${b.staleCategories.filter((c) => c.stale).map((c) => c.category).join(", ")})`
+          : ""),
+    );
     lines.push("");
     lines.push(
       mdTable(
@@ -225,10 +243,12 @@ function buildMarkdown(report) {
     lines.push("");
     lines.push(
       mdTable(
-        ["Arsip", "Entry", "Per ekstensi"],
+        ["Arsip", "Status scan terakhir", "Entry (completed)", "Entry parsial", "Per ekstensi"],
         (r.archives ?? []).map((a) => [
           a.label || a.path,
+          a.status ?? "-",
           a.entries,
+          a.partialEntries ?? 0,
           Object.entries(a.byExtension ?? {})
             .sort((x, y) => y[1] - x[1])
             .map(([ext, n]) => `${ext} ${n}`)

@@ -300,7 +300,7 @@ export function imgDiscoveryReport(
 
 // ------------------------------------------- Phase 6: COL index (P6-2)
 
-/** Fill the COL header index for already-scanned archives. Idempotent. */
+/** Fill/refresh the validated COL index for already-scanned archives. Idempotent. */
 export function backfillColIndex(): Promise<ColBackfillSummary> {
   return call<ColBackfillSummary>("backfill_col_index");
 }

@@ -122,10 +122,19 @@ fn model_details_reports_unknown_instead_of_fabricating() {
 
 #[test]
 fn model_details_finds_col_sibling() {
+    // P7-1a: alpha_model.col exists but its payload is all zero padding,
+    // so the sibling is malformed: shown with its reason, never counted
+    // available/resolved.
     let conn = prepare_db();
     let details = explorer::model_details(&conn, "alpha_model.dff").expect("details");
-    assert!(details.col_available, "alpha_model.col exists");
+    assert!(!details.col_available, "zero-payload sibling is not available");
     assert_eq!(details.col_entry.as_deref(), Some("alpha_model.col"));
+    assert_eq!(details.col_resolution.as_deref(), Some("malformed:sibling-entry"));
+    assert!(
+        details.col_body_status.as_deref().unwrap_or("").starts_with("malformed:"),
+        "{:?}",
+        details.col_body_status
+    );
 }
 
 #[test]

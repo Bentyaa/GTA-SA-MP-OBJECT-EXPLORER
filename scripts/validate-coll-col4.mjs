@@ -83,6 +83,8 @@ const MAX_SPHERES = 50_000;
 const MAX_BOXES = 50_000;
 const MAX_VERTICES = 200_000;
 const MAX_FACES = 400_000;
+// Batas tunggal P7-1d: 64 MiB, sama persis dengan parser Rust
+// (col::MAX_ENTRY_BYTES), indeks COL, dan pembaca payload entry.
 const MAX_COL_ENTRY_BYTES = 64 * 1024 * 1024;
 const BBOX_SLACK = 0.05;
 

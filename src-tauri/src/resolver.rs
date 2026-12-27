@@ -34,7 +34,11 @@
 //! well-known files (SAMP.ide, default/txdcut, vehicles/peds), else
 //! "unknown". Unknown category ranks with samp/unreferenced (not proven
 //! map/core/gameplay) and unknown discovery order sorts last; both are
-//! named in the reason instead of being hidden. Archive discovery order
+//! named in the reason instead of being hidden. Since P7-1c, completeness
+//! built from frozen relations of a stale category is flagged
+//! (`relations_stale`) and named in every decision reason instead of
+//! being used silently; the precedence order itself is unchanged.
+//! Archive discovery order
 //! comes from the `IMG` lines of the gta.dat named by the latest IDE
 //! discovery snapshot; archives not declared there (models/*.img
 //! candidates) sort after declared ones, by path.
@@ -78,12 +82,17 @@ pub struct IdeDefinition {
     pub col_resolved: bool,
     /// Resolved DFF+TXD+COL relations, 0..=3 (stored relation flags).
     pub completeness: i64,
+    /// P7-1c: the frozen relations behind `completeness` predate the
+    /// last IMG scan for this definition's category (coverage stale), so
+    /// the completeness value is marked stale wherever it is shown or
+    /// used to decide, never used silently.
+    pub relations_stale: bool,
 }
 
 impl IdeDefinition {
     pub fn describe(&self) -> String {
         format!(
-            "'{}' (txd '{}') di {} section {} baris {} [kategori {} via {}, discovery {}, relasi {}/3]",
+            "'{}' (txd '{}') di {} section {} baris {} [kategori {} via {}, discovery {}, relasi {}/3{}]",
             self.model_name,
             self.txd_name,
             self.file_name,
@@ -94,7 +103,12 @@ impl IdeDefinition {
             self.discovery_order
                 .map(|o| o.to_string())
                 .unwrap_or_else(|| "tidak diketahui".to_string()),
-            self.completeness
+            self.completeness,
+            if self.relations_stale {
+                ", relasi frozen BASI (stale: kategori belum diimpor ulang sejak scan IMG terakhir)"
+            } else {
+                ""
+            }
         )
     }
 }
@@ -167,6 +181,9 @@ pub struct ResolverEvidence {
     pub definitions_by_category: BTreeMap<String, i64>,
     /// Definitions per category evidence source.
     pub category_sources: BTreeMap<String, i64>,
+    /// P7-1c: categories whose frozen relations are stale; completeness
+    /// of definitions in them is flagged, not used silently.
+    pub stale_categories: Vec<String>,
     pub note: String,
 }
 
@@ -174,7 +191,14 @@ pub struct ResolverEvidence {
 #[serde(rename_all = "camelCase")]
 pub struct ColLiveSummary {
     pub definitions: i64,
+    /// Body-valid links only (P7-1a); header-only/malformed are separate.
     pub resolved: i64,
+    pub body_valid: i64,
+    pub header_only: i64,
+    pub malformed: i64,
+    pub phase6_baseline_col_link: i64,
+    pub body_valid_delta_vs_baseline: i64,
+    pub pair_delta_vs_baseline: i64,
     pub by_status: BTreeMap<String, i64>,
     /// Name-first resolutions whose chosen header ID differs from the IDE
     /// Model ID (the former name-vs-ID conflicts, now resolved by name).
@@ -275,11 +299,16 @@ pub struct ResolverContext {
     ide_relative: HashMap<String, (String, i64)>,
     /// IMG references from gta.dat, normalized ("models/gta3.img").
     declared_img: Vec<String>,
+    /// P7-1c: categories with stale frozen coverage relations.
+    stale_categories: HashSet<String>,
 }
 
 impl ResolverContext {
     pub fn load(conn: &Connection) -> AppResult<Self> {
-        let mut ctx = ResolverContext::default();
+        let mut ctx = ResolverContext {
+            stale_categories: crate::img_discovery::stale_category_names(conn),
+            ..ResolverContext::default()
+        };
         if let Some(discovery) = crate::ide_catalog::latest_discovery(conn)? {
             ctx.snapshot_id = Some(discovery.id);
             ctx.gta_dat = Some(discovery.gta_dat.clone());
@@ -397,6 +426,9 @@ impl ResolverContext {
                           untuk bukti penuh)"
                 .to_string(),
         };
+        let mut stale_categories: Vec<String> =
+            self.stale_categories.iter().cloned().collect();
+        stale_categories.sort();
         ResolverEvidence {
             snapshot_id: self.snapshot_id,
             gta_dat: self.gta_dat.clone(),
@@ -404,6 +436,7 @@ impl ResolverContext {
             declared_img_archives: self.declared_img.clone(),
             definitions_by_category,
             category_sources,
+            stale_categories,
             note,
         }
     }
@@ -492,12 +525,34 @@ pub fn decide_definitions(
     candidates.sort_by(compare_definitions);
     let chosen = candidates.remove(0);
     let losers = candidates;
+    // P7-1c: stale frozen completeness is named in the reason, never
+    // used silently (precedence itself is Bent's P6-3 order, unchanged).
+    let stale_note = {
+        let mut stale_categories: Vec<&str> = std::iter::once(&chosen)
+            .chain(losers.iter())
+            .filter(|d| d.relations_stale)
+            .map(|d| d.category.as_str())
+            .collect();
+        stale_categories.sort();
+        stale_categories.dedup();
+        if stale_categories.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; PERINGATAN: kelengkapan relasi frozen kategori {} basi (stale) —                  nilai relasi berasal dari impor sebelum scan IMG terakhir dan                  belum dihitung ulang; impor ulang semua IDE kategori itu untuk                  keputusan yang segar",
+                stale_categories.join(", ")
+            )
+        }
+    };
     let (factor, reason) = match losers.first() {
-        None => ("tunggal".to_string(), "definisi tunggal".to_string()),
+        None => (
+            "tunggal".to_string(),
+            format!("definisi tunggal{stale_note}"),
+        ),
         Some(best_loser) => {
             let factor = deciding_factor(&chosen, best_loser);
             let reason = format!(
-                "terpilih {} karena {}; {} definisi lain tetap tersimpan dan terlihat: {}",
+                "terpilih {} karena {}; {} definisi lain tetap tersimpan dan terlihat: {}{}",
                 chosen.describe(),
                 factor_reason(factor, &chosen, best_loser),
                 losers.len(),
@@ -505,7 +560,8 @@ pub fn decide_definitions(
                     .iter()
                     .map(|d| d.describe())
                     .collect::<Vec<_>>()
-                    .join("; ")
+                    .join("; "),
+                stale_note
             );
             (factor.to_string(), reason)
         }
@@ -539,6 +595,7 @@ fn definition_from_row(
     let stored_order: Option<i64> = row.get(9)?;
     let (category, category_source, discovery_order) =
         ctx.ide_evidence(&source_path, &stored_category, stored_order);
+    let relations_stale = ctx.stale_categories.contains(&category);
     let dff: i64 = row.get(10)?;
     let txd: i64 = row.get(11)?;
     let col: i64 = row.get(12)?;
@@ -558,6 +615,7 @@ fn definition_from_row(
         txd_resolved: txd != 0,
         col_resolved: col != 0,
         completeness: (dff != 0) as i64 + (txd != 0) as i64 + (col != 0) as i64,
+        relations_stale,
     })
 }
 
@@ -728,15 +786,17 @@ pub fn decide_entry(name: &str, mut candidates: Vec<EntryCandidate>) -> Option<E
     })
 }
 
-/// SQL fragment: the scan whose entries represent each archive — newest
-/// completed scan, or the newest scan when an archive was never completed
-/// (a cancelled-only archive stays visible exactly as the Phase 5 runtime
-/// read path saw it; import previously ignored it, now one rule). Alias
-/// `r` is the scan_runs join.
-pub const LATEST_IMG_SCAN: &str = "r.kind = 'img' \
+/// SQL fragment: the scan whose entries represent each archive — the
+/// newest *completed* scan only (P7-1c). Entries belonging to a partial,
+/// cancelled, failed, or still-running scan never represent the archive:
+/// they are not shown or resolved as if the scan had completed. An
+/// archive that was never completed contributes no entries until a scan
+/// really completes. Alias `r` is the scan_runs join.
+pub const LATEST_IMG_SCAN: &str = "r.kind = 'img' AND r.status = 'completed' \
     AND r.id = (SELECT r2.id FROM scan_runs r2 \
                 WHERE r2.source_id = r.source_id AND r2.kind = 'img' \
-                ORDER BY (r2.status = 'completed') DESC, r2.id DESC LIMIT 1)";
+                  AND r2.status = 'completed' \
+                ORDER BY r2.id DESC LIMIT 1)";
 
 const ENTRY_SELECT: &str = "SELECT e.id, e.name, s.path, s.label, e.index_no, \
      e.size_bytes, e.offset_bytes, e.is_duplicate \
@@ -922,6 +982,8 @@ fn col_live_summary(
     };
     let mut by_status: BTreeMap<String, i64> = BTreeMap::new();
     let mut resolved = 0i64;
+    let mut header_only = 0i64;
+    let mut malformed = 0i64;
     let mut header_mismatch = 0i64;
     let mut id_points_elsewhere = 0i64;
     let mut name_multiple_distinct = 0i64;
@@ -930,6 +992,12 @@ fn col_live_summary(
         *by_status.entry(res.status.clone()).or_insert(0) += 1;
         if res.resolved {
             resolved += 1;
+        }
+        if res.is_header_only() {
+            header_only += 1;
+        }
+        if res.is_malformed() {
+            malformed += 1;
         }
         if res.header_mismatch {
             header_mismatch += 1;
@@ -951,6 +1019,13 @@ fn col_live_summary(
     Ok(ColLiveSummary {
         definitions: definitions.len() as i64,
         resolved,
+        body_valid: resolved,
+        header_only,
+        malformed,
+        phase6_baseline_col_link: crate::col_index::PHASE6_BASELINE_COL_LINK,
+        body_valid_delta_vs_baseline: resolved - crate::col_index::PHASE6_BASELINE_COL_LINK,
+        pair_delta_vs_baseline: resolved + header_only
+            - crate::col_index::PHASE6_BASELINE_COL_LINK,
         unsupported: count(&|k| k.starts_with("unsupported")),
         not_in_index: count(&|k| k == "not-in-index"),
         by_status,
@@ -1056,11 +1131,20 @@ pub fn import_evidence(
     }
 }
 
-/// Existence check used by TXD tiers: any readable entry with this name.
+/// Existence check used by TXD tiers: any readable entry with this name
+/// in an archive's latest completed scan (P7-1c: partial/cancelled entry
+/// rows do not count as present).
 pub fn entry_exists(conn: &Connection, entry_name: &str) -> AppResult<bool> {
     let found: Option<i64> = conn
         .query_row(
-            "SELECT 1 FROM img_entries WHERE name_lower = ?1 AND bounds_ok = 1 LIMIT 1",
+            "SELECT 1 FROM img_entries e JOIN scan_runs r ON r.id = e.scan_id
+             WHERE e.name_lower = ?1 AND e.bounds_ok = 1
+               AND r.kind = 'img' AND r.status = 'completed'
+               AND r.id = (SELECT r2.id FROM scan_runs r2
+                            WHERE r2.source_id = r.source_id AND r2.kind = 'img'
+                              AND r2.status = 'completed'
+                            ORDER BY r2.id DESC LIMIT 1)
+             LIMIT 1",
             params![entry_name.trim().to_ascii_lowercase()],
             |r| r.get(0),
         )
@@ -1101,6 +1185,7 @@ mod tests {
             txd_resolved: completeness > 1,
             col_resolved: completeness > 2,
             completeness,
+            relations_stale: false,
         }
     }
 
@@ -1416,7 +1501,7 @@ mod tests {
         )
         .unwrap();
         let version = crate::db::migrations::apply(&mut conn).unwrap();
-        assert_eq!(version, 9);
+        assert_eq!(version, crate::db::migrations::LATEST_VERSION);
         let (category, order): (String, Option<i64>) = conn
             .query_row(
                 "SELECT category, discovery_order FROM ide_models WHERE id = 1",
@@ -1440,5 +1525,34 @@ mod tests {
         assert_eq!(category_from_path("D:\\GTA\\data\\peds.ide"), Some("gameplay"));
         assert_eq!(category_from_path("D:\\GTA\\data\\maps\\LAs.IDE"), None);
         assert_eq!(category_from_path("D:\\elsewhere\\samp.ide"), None);
+    }
+
+    #[test]
+    fn stale_frozen_completeness_is_named_not_used_silently() {
+        // Same category, completeness decides — but the winner's frozen
+        // relations are stale, so the decision must say so (P7-1c).
+        let mut winner = def(1, "map", 3, Some(5), "data/maps/a.ide", 10);
+        winner.relations_stale = true;
+        let loser = def(2, "map", 1, Some(1), "data/maps/b.ide", 10);
+        let d = decide_definitions(100, "house", vec![loser, winner]).unwrap();
+        assert_eq!(d.deciding_factor, "kelengkapan");
+        assert!(d.chosen.relations_stale);
+        assert!(d.reason.contains("BASI"), "{}", d.reason);
+        assert!(d.reason.contains("PERINGATAN"), "{}", d.reason);
+        assert!(d.reason.contains("kategori map"), "{}", d.reason);
+
+        // A single stale definition is flagged too.
+        let mut only = def(3, "samp", 2, None, "SAMP/SAMP.ide", 7);
+        only.relations_stale = true;
+        let d = decide_definitions(100, "house", vec![only]).unwrap();
+        assert_eq!(d.deciding_factor, "tunggal");
+        assert!(d.reason.contains("PERINGATAN"), "{}", d.reason);
+        assert!(d.reason.contains("samp"), "{}", d.reason);
+
+        // Fresh relations carry no warning.
+        let fresh = def(4, "map", 3, Some(0), "data/maps/a.ide", 1);
+        let d = decide_definitions(100, "house", vec![fresh]).unwrap();
+        assert!(!d.reason.contains("PERINGATAN"), "{}", d.reason);
+        assert!(!d.chosen.describe().contains("BASI"));
     }
 }

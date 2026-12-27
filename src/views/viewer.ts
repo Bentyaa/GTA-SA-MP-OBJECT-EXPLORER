@@ -573,7 +573,8 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     }
     const details = collisionDetails;
     const rows: HTMLElement[] = [
-      kv("COL tersedia", details.colAvailable ? "ya" : "tidak"),
+      kv("COL tersedia (body-valid)", details.colAvailable ? "ya" : "tidak"),
+      kv("Status body COL", details.colBodyStatus ?? "—"),
       kv("COL entry", details.colEntry ?? "—"),
       kv("Arsip COL", details.colArchiveLabel ?? "—"),
       kv(
@@ -600,7 +601,10 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       rows.push(
         el("div", {
           class: "collision-status collision-status--none",
-          text: "Tidak ada COL untuk model ini; overlay collision tidak ditampilkan.",
+          text: details.colEntry
+            ? `COL ditemukan tetapi tidak body-valid (${details.colResolution ?? "status tidak diketahui"}); ` +
+              "overlay collision tidak ditampilkan dan tidak dihitung resolved."
+            : "Tidak ada COL untuk model ini; overlay collision tidak ditampilkan.",
         }),
       );
     } else if (collisionLoading) {

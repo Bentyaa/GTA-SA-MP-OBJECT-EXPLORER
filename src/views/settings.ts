@@ -146,6 +146,14 @@ export function renderSettings(container: HTMLElement, ctx: ViewContext): void {
             el("dd", { text: formatNumber(info.entries) }),
             el("dt", { text: "Total size" }),
             el("dd", { text: formatBytes(info.bytes) }),
+            ...(info.legacyEntries > 0
+              ? [
+                  el("dt", { text: "Cache lama (pra-P7-1b)" }),
+                  el("dd", {
+                    text: `${formatNumber(info.legacyEntries)} entri · ${formatBytes(info.legacyBytes)} — tidak dipakai sebagai GLB winner saat ini; terhapus hanya lewat tombol di bawah`,
+                  }),
+                ]
+              : []),
           ),
           el(
             "div",

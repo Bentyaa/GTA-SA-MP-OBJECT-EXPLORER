@@ -46,9 +46,17 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 9,
         sql: include_str!("../../migrations/0009_phase6_resolver.sql"),
     },
+    Migration {
+        version: 10,
+        sql: include_str!("../../migrations/0010_phase7_col_status.sql"),
+    },
+    Migration {
+        version: 11,
+        sql: include_str!("../../migrations/0011_phase7_coverage_stale_categories.sql"),
+    },
 ];
 
-pub const LATEST_VERSION: i64 = 9;
+pub const LATEST_VERSION: i64 = 11;
 
 fn current_version(conn: &Connection) -> AppResult<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)
@@ -101,6 +109,114 @@ mod tests {
             )
             .expect("count indexes");
         assert_eq!(indexes, 3);
+    }
+
+    #[test]
+    fn migration_0009_to_0010_keeps_existing_data() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..9] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        conn.execute(
+            "INSERT INTO asset_sources (id, path, kind, label) VALUES (1, 'C:/gta3.img', 'img', 'gta3.img')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (1, 1, 'img', 'completed')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO img_entries (id, scan_id, source_id, name, name_lower, extension,
+                                      offset_sector, size_sector, offset_bytes, size_bytes, bounds_ok)
+             VALUES (1, 1, 1, 'objs.col', 'objs.col', 'col', 1, 1, 2048, 2048, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO col_models (img_entry_id, source_id, scan_id, col_entry_name,
+                                     col_entry_name_lower, model_name, model_name_lower,
+                                     header_model_id, magic, body_status, offset_in_entry, size_bytes)
+             VALUES (1, 1, 1, 'objs.col', 'objs.col', 'house', 'house', 100, 'COL3',
+                     'header-indexed', 0, 120)",
+            [],
+        )
+        .unwrap();
+
+        let version = apply(&mut conn).expect("upgrade to latest");
+        assert_eq!(version, 11);
+        assert_eq!(version, LATEST_VERSION);
+        // Legacy header-indexed row is preserved as-is (header-only until
+        // backfill; the migration backfills nothing silently) and the new
+        // entry-status table starts empty.
+        let status: String = conn
+            .query_row("SELECT body_status FROM col_models WHERE model_name = 'house'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(status, "header-indexed");
+        let entry_status_rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM col_entry_status", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(entry_status_rows, 0);
+        // Idempotent at the runner level.
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0010_to_0011_seeds_per_category_stale_from_global() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..10] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // Legacy global stale marker + one run (the watermark source).
+        conn.execute(
+            "UPDATE coverage_state SET stale = 1, reason = 'scan lama' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO asset_sources (id, path, kind, label) VALUES (1, 'C:/gta3.img', 'img', 'gta3.img')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scan_runs (id, source_id, kind, status) VALUES (7, 1, 'img', 'completed')",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to 0011"), 11);
+        // Every known category seeded stale (affected set was not recorded),
+        // reason names the legacy origin, watermark = max run id. The
+        // migration clears nothing silently.
+        let rows: Vec<(String, i64, String, i64)> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT category, stale, reason, stale_after_run_id
+                     FROM coverage_stale_categories ORDER BY category",
+                )
+                .unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(rows.len(), 6, "{rows:?}");
+        assert!(rows.iter().all(|(_, stale, reason, wm)| {
+            *stale == 1 && reason.contains("pra-P7-1c") && reason.contains("scan lama") && *wm == 7
+        }), "{rows:?}");
+        // Global row untouched for downgrade compatibility.
+        let global: i64 = conn
+            .query_row("SELECT stale FROM coverage_state WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(global, 1);
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
     }
 
     #[test]

@@ -159,7 +159,7 @@ pub struct ImgImportSummary {
     pub entries_skipped: i64,
     pub duplicates: i64,
     pub out_of_bounds: i64,
-    /// COL models header-indexed into `col_models` during this scan (P6-2).
+    /// COL models indexed (body-validated) into `col_models` during this scan.
     pub col_models_indexed: i64,
     pub bytes_total: i64,
     pub duration_ms: i64,
@@ -183,9 +183,13 @@ pub struct IdeImportSummary {
     pub col_linked: i64,
     /// COL relations resolved name-first with a recorded header
     /// discrepancy (P6-3; P6-2 counted these as unresolved conflicts).
-    /// They are counted in `col_linked` when the body is supported.
+    /// They are counted in `col_linked` only when the body is valid (P7-1a).
     pub col_conflicts: i64,
     pub col_unsupported: i64,
+    /// Header-only COL matches (incl. unsupported): reported, not linked.
+    pub col_header_only: i64,
+    /// Malformed COL matches: reported, not linked.
+    pub col_malformed: i64,
     pub col_not_in_index: i64,
     pub duration_ms: i64,
     pub warnings: Vec<String>,

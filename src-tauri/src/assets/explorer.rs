@@ -116,10 +116,11 @@ pub struct ModelDetails {
     pub col_header_model_id: Option<i64>,
     pub col_magic: Option<String>,
     pub col_body_status: Option<String>,
-    /// COL resolution: `name+id` | `name` | `id` | `conflict` |
-    /// `unsupported:<tier>` | `not-in-index` | `legacy-sibling` |
-    /// `legacy-scan` | `sibling-entry` (exact sibling entry exists but is
-    /// not indexed) | None.
+    /// COL resolution: `name+id` | `name` | `id` (body-valid) |
+    /// `header-only:<tier>` | `malformed:<tier>` | `unsupported:<tier>` |
+    /// `not-in-index` | `header-only:legacy-sibling` | `legacy-scan` |
+    /// `header-only|malformed:sibling-entry` | None. `col_available`
+    /// is true only for a body-valid match (P7-1a).
     pub col_resolution: Option<String>,
     pub col_provenance: Option<String>,
     /// P6-3 discrepancy note: name match chosen, but its header ID
@@ -148,6 +149,10 @@ pub struct GlbCacheInfo {
     pub dir: String,
     pub entries: i64,
     pub bytes: i64,
+    /// Pre-P7-1b cache rows (unversioned key): never served as the
+    /// current winner's GLB, left on disk until explicit clear.
+    pub legacy_entries: i64,
+    pub legacy_bytes: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,14 +238,10 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
             .or_default()
             .push(def);
     }
-    let cached: std::collections::HashSet<String> = {
-        let mut stmt = conn.prepare("SELECT entry_name FROM conversion_cache")?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        rows.collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|n| n.to_ascii_lowercase())
-            .collect()
-    };
+    // P7-1b: the cached badge follows the resolver-winning DFF
+    // identity; a loser's or legacy pre-P7-1b cache row does not mark
+    // the winner as cached.
+    let cached = crate::assets::convert::cached_dff_identity_prefixes(conn)?;
 
     let decisions = crate::resolver::entry_decisions_by_extension(conn, &ctx, "dff")?;
     let mut names: Vec<&String> = decisions
@@ -286,7 +287,8 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
             model_name: chosen.as_ref().map(|d| d.model_name.clone()),
             section: chosen.as_ref().map(|d| d.section.clone()),
             txd_name: chosen.as_ref().map(|d| d.txd_name.clone()),
-            glb_cached: cached.contains(name_lower),
+            glb_cached: cached
+                .contains(&crate::assets::convert::dff_identity_prefix(&decision.chosen)),
             dbl_resolved: chosen.is_some(),
             ide_definitions: group.map(|g| g.len() as i64).unwrap_or(0),
             ide_category: chosen.as_ref().map(|d| d.category.clone()),
@@ -307,12 +309,19 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
 
 /// Full metadata for one DFF entry: IDE model identity, TXD name, COL presence,
 /// cached conversion facts, and dimensions when a conversion has been run.
-/// Finds the COL archive containing `base` by scanning archive headers
-/// only (legacy path, index empty). P6-3 name-first: every archive is
-/// checked for a name match before any header-ID match is accepted, and
-/// archives are visited in resolver precedence order. Returns None when
-/// no archive matches; unreadable archives are skipped, never fabricated.
-fn find_col_archive(conn: &Connection, base: &str, model_id: Option<i64>) -> Option<String> {
+/// Finds the COL archive containing `base` by scanning and validating
+/// archive entries (legacy path, index never attempted). P6-3 name-first:
+/// every archive is checked for a name match before any header-ID match
+/// is accepted, archives are visited in resolver precedence order, and
+/// among matches the best body state wins (body-valid > header-only >
+/// malformed, P7-1a). Returns the entry name plus the validated index
+/// row; None when no archive matches. Unreadable archives are skipped,
+/// never fabricated.
+fn find_col_archive(
+    conn: &Connection,
+    base: &str,
+    model_id: Option<i64>,
+) -> Option<(String, col::ColHeaderIndex)> {
     let ctx = crate::resolver::ResolverContext::load(conn).ok()?;
     let mut stmt = conn
         .prepare(
@@ -337,7 +346,7 @@ fn find_col_archive(conn: &Connection, base: &str, model_id: Option<i64>) -> Opt
             .then_with(|| a.4.cmp(&b.4))
             .then_with(|| a.5.cmp(&b.5))
     });
-    let mut scanned: Vec<(String, Vec<(String, u16)>)> = Vec::new();
+    let mut scanned: Vec<(String, Vec<col::ColHeaderIndex>)> = Vec::new();
     for (name, path, offset, size, _index, _id) in rows {
         let Ok(bytes) = crate::assets::convert::read_at(
             std::path::Path::new(&path),
@@ -346,19 +355,44 @@ fn find_col_archive(conn: &Connection, base: &str, model_id: Option<i64>) -> Opt
         ) else {
             continue;
         };
-        scanned.push((name, col::model_index(&bytes)));
+        scanned.push((name, col::header_index(&bytes)));
     }
-    for (name, models) in &scanned {
-        if models.iter().any(|(n, _)| n.eq_ignore_ascii_case(base)) {
-            return Some(name.clone());
-        }
+    let rank = |row: &col::ColHeaderIndex| match row.state() {
+        col::ColBodyState::BodyValid => 0u8,
+        col::ColBodyState::HeaderOnly => 1,
+        col::ColBodyState::Malformed => 2,
+    };
+    let best = |matches: Vec<(String, col::ColHeaderIndex)>| {
+        // Stable sort keeps resolver archive order within a body state.
+        let mut matches = matches;
+        matches.sort_by_key(|(_, row)| rank(row));
+        matches.into_iter().next()
+    };
+    let by_name: Vec<(String, col::ColHeaderIndex)> = scanned
+        .iter()
+        .flat_map(|(name, models)| {
+            models
+                .iter()
+                .filter(|row| row.name.eq_ignore_ascii_case(base))
+                .map(|row| (name.clone(), row.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if let Some(found) = best(by_name) {
+        return Some(found);
     }
     if let Some(want) = model_id {
-        for (name, models) in &scanned {
-            if models.iter().any(|(_, id)| *id != 0 && *id as i64 == want) {
-                return Some(name.clone());
-            }
-        }
+        let by_id: Vec<(String, col::ColHeaderIndex)> = scanned
+            .iter()
+            .flat_map(|(name, models)| {
+                models
+                    .iter()
+                    .filter(|row| row.model_id != 0 && row.model_id as i64 == want)
+                    .map(|row| (name.clone(), row.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        return best(by_id);
     }
     None
 }
@@ -415,57 +449,25 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
         .filter(|d| !d.losers.is_empty())
         .map(|d| d.reason.clone());
 
-    let cache: Option<(
-        String,
-        String,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        String,
-        String,
-        String,
-        i64,
-        String,
-    )> = conn
-        .query_row(
-            "SELECT status, output_path, output_bytes, vertex_count, triangle_count,
-                    material_count, texture_count, vertex_count, has_alpha,
-                    bbox_min, bbox_max, dimensions, texture_count, texture_names
-             FROM conversion_cache WHERE entry_name = ?1 COLLATE NOCASE
-             ORDER BY id DESC LIMIT 1",
-            params![entry_name],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
-                    r.get(8)?,
-                    r.get(9)?,
-                    r.get(10)?,
-                    r.get(11)?,
-                    r.get(12)?,
-                    r.get(13)?,
-                ))
-            },
-        )
-        .optional()?;
+    // P7-1b: cached conversion facts follow the current resolver
+    // winner (exact identity+hash key, or the unique-identity fallback
+    // when the source is unreadable). Legacy/loser/stale rows report
+    // `stale_cache`, never the newest row per name, and are not deleted.
+    let cache_selection = crate::assets::convert::select_winner_cache(conn, entry_name)
+        .map(|lookup| lookup.selection)
+        .unwrap_or(crate::assets::convert::CacheSelection::None);
 
-    // ---- COL (P6-2): persisted header index first. The legacy sibling +
-    // archive-header scan only runs when the index is empty (DB scanned
-    // before P6-2 and not backfilled yet), so Phase 5 behaviour survives
-    // until the index is filled. A name-vs-ID conflict is surfaced and the
-    // COL is deliberately not chosen.
+    // ---- COL (P6-2): persisted validated index first. The legacy
+    // sibling + archive scan only runs when the index was never attempted
+    // (DB scanned before P6-2 and not backfilled yet); an archive whose
+    // entries are all malformed has zero model rows but recorded entry
+    // statuses, and must not resurrect a legacy claim (P7-1a).
+    // `col_available` means body-valid only; header-only/malformed
+    // matches keep their entry/provenance but are not "available".
     let model_id = ide.as_ref().map(|i| i.0);
     let index_models = crate::col_index::index_size(conn).unwrap_or(0);
+    let index_attempted = crate::col_index::index_attempted(conn).unwrap_or(false);
+    let mut col_available = false;
     let mut col_entry: Option<String> = None;
     let mut col_archive: Option<String> = None;
     let mut col_archive_label: Option<String> = None;
@@ -477,13 +479,14 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
     let mut col_provenance: Option<String>;
     let mut col_conflict: Option<String> = None;
 
-    if index_models > 0 {
+    if index_models > 0 || index_attempted {
         let res = crate::col_index::resolve_for_model_with_context(conn, &ctx, &base, model_id)?;
         col_resolution = Some(res.status.clone());
         col_provenance = Some(res.provenance.clone());
         if res.has_discrepancy() {
             col_conflict = Some(res.provenance.clone());
         }
+        col_available = res.resolved;
         match &res.chosen {
             Some(c) => {
                 col_entry = Some(c.col_entry_name.clone());
@@ -495,24 +498,39 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
                 col_body_status = Some(c.body_status.clone());
             }
             None => {
-                // Exact sibling entry that exists but was never indexed
-                // (unreadable payload): keep the Phase 5 claim, labelled.
+                // Exact sibling entry with no index rows, classified
+                // header-only or malformed from its entry status (P7-1a):
+                // shown with its reason, never counted available.
                 if let Ok(Some(sibling)) = crate::col_index::unindexed_sibling_col(conn, &base) {
-                    let archives = archives_for_entry(conn, &sibling);
+                    let archives = archives_for_entry(conn, &sibling.entry_name);
                     col_archive_label = archives.first().map(|a| a.0.clone());
                     col_archive = archives.first().map(|a| a.1.clone());
-                    col_entry = Some(sibling);
-                    col_resolution = Some("sibling-entry".to_string());
+                    col_entry = Some(sibling.entry_name.clone());
+                    let state_label = match sibling.state {
+                        col::ColBodyState::Malformed => "malformed",
+                        _ => "header-only",
+                    };
+                    col_resolution = Some(format!("{state_label}:sibling-entry"));
+                    col_body_status = Some(match sibling.state {
+                        col::ColBodyState::Malformed => {
+                            if sibling.detail.starts_with("malformed") {
+                                sibling.detail.clone()
+                            } else {
+                                format!("malformed: {}", sibling.detail)
+                            }
+                        }
+                        _ => "header-indexed".to_string(),
+                    });
                     col_provenance = Some(format!(
-                        "model tidak ada di indeks COL, tetapi entry sibling persis ada dan belum terindeks; {}",
-                        res.provenance
+                        "model tidak ada di indeks COL; entry sibling persis {} ada tetapi {}; {}",
+                        sibling.entry_name, sibling.detail, res.provenance
                     ));
                 }
             }
         }
     } else {
-        // Legacy path (index empty): sibling prefix first, then scanning
-        // archive headers — exactly the Phase 5 behaviour.
+        // Legacy path (index never attempted): sibling prefix first
+        // (unverified, header-only), then scanning/validating archives.
         let sibling: Option<String> = {
             let mut stmt = conn.prepare(
                 "SELECT e.name, s.path, e.index_no, e.id FROM img_entries e
@@ -549,23 +567,33 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
                 col_archive_label = archives.first().map(|a| a.0.clone());
                 col_archive = archives.first().map(|a| a.1.clone());
                 col_entry = Some(entry);
-                col_resolution = Some("legacy-sibling".to_string());
+                col_resolution = Some("header-only:legacy-sibling".to_string());
+                col_body_status = Some("header-indexed".to_string());
                 col_provenance = Some(
-                    "indeks COL kosong (DB lama); entry sibling ditemukan jalur lama Phase 5 —                      jalankan backfill indeks COL"
+                    "indeks COL belum pernah diisi (DB lama); entry sibling ditemukan jalur lama                      tetapi body-nya belum divalidasi — tidak dihitung tersedia;                      jalankan backfill indeks COL"
                         .to_string(),
                 );
             }
             None => {
-                if let Some(entry) = find_col_archive(conn, &base, model_id) {
+                if let Some((entry, row)) = find_col_archive(conn, &base, model_id) {
                     let archives = archives_for_entry(conn, &entry);
                     col_archive_label = archives.first().map(|a| a.0.clone());
                     col_archive = archives.first().map(|a| a.1.clone());
                     col_entry = Some(entry);
-                    col_resolution = Some("legacy-scan".to_string());
-                    col_provenance = Some(
-                        "indeks COL kosong (DB lama); arsip COL ditemukan memindai header                          semua arsip jalur lama Phase 5 — jalankan backfill indeks COL"
-                            .to_string(),
-                    );
+                    col_model_name = Some(row.name.clone());
+                    col_header_model_id = Some(row.model_id as i64);
+                    col_magic = Some(row.magic.clone());
+                    col_body_status = Some(row.body_status.clone());
+                    col_available = row.is_body_valid();
+                    col_resolution = Some(match row.state() {
+                        col::ColBodyState::BodyValid => "legacy-scan".to_string(),
+                        col::ColBodyState::HeaderOnly => "header-only:legacy-scan".to_string(),
+                        col::ColBodyState::Malformed => "malformed:legacy-scan".to_string(),
+                    });
+                    col_provenance = Some(format!(
+                        "indeks COL belum pernah diisi (DB lama); model ditemukan memindai dan                          memvalidasi semua arsip jalur lama (status body '{}') —                          jalankan backfill indeks COL",
+                        row.body_status
+                    ));
                 } else {
                     col_resolution = Some("not-in-index".to_string());
                     col_provenance = Some(
@@ -614,17 +642,41 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
         .map(|name| archives_for_entry(conn, name))
         .unwrap_or_default();
 
-    let glb_cached = cache
-        .as_ref()
-        .map(|c| c.0 == "ok" && !c.1.is_empty())
-        .unwrap_or(false);
-
-    let (status, path, bytes, vcount, tcount, mcount, texcount, _dup, has_alpha_num, bmin, bmax, dims, _dup2, tex_names) =
-        match cache {
-            Some(c) => (
-                c.0, c.1, c.2, Some(c.3), Some(c.4), Some(c.5), Some(c.6), c.7, c.8, c.9, c.10, c.11, c.12, c.13,
+    let (glb_cached, status, path, bytes, vcount, tcount, mcount, texcount, has_alpha_num, bmin, bmax, dims, tex_names) =
+        match cache_selection {
+            crate::assets::convert::CacheSelection::Exact(row)
+            | crate::assets::convert::CacheSelection::Identity(row) => (
+                true,
+                "ok".to_string(),
+                row.output_path,
+                row.output_bytes,
+                Some(row.vertex_count),
+                Some(row.triangle_count),
+                Some(row.material_count),
+                Some(row.texture_count),
+                row.has_alpha,
+                row.bbox_min,
+                row.bbox_max,
+                row.dimensions,
+                row.texture_names,
             ),
-            None => (
+            crate::assets::convert::CacheSelection::Stale { .. } => (
+                false,
+                "stale_cache".to_string(),
+                String::new(),
+                0,
+                None,
+                None,
+                None,
+                None,
+                0,
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ),
+            crate::assets::convert::CacheSelection::None => (
+                false,
                 "not_converted".to_string(),
                 String::new(),
                 0,
@@ -633,11 +685,9 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
                 None,
                 None,
                 0,
-                0,
                 String::new(),
                 String::new(),
                 String::new(),
-                0,
                 String::new(),
             ),
         };
@@ -650,7 +700,7 @@ pub fn model_details(conn: &Connection, entry_name: &str) -> AppResult<ModelDeta
         model_name: ide.as_ref().map(|i| i.1.clone()),
         section: ide.as_ref().map(|i| i.2.clone()),
         txd_name: txd_entry.or_else(|| ide.as_ref().map(|i| i.3.clone())),
-        col_available: col_entry.is_some(),
+        col_available,
         col_entry,
         dff_archive: dff_archives_pairs.first().map(|a| a.1.clone()),
         dff_archive_label: dff_archives_pairs.first().map(|a| a.0.clone()),
@@ -815,72 +865,49 @@ fn resolve_txd_inner(
         return Ok(Some((entry, "basename".to_string())));
     }
 
-    // Content-based: parse the DFF to get texture names and look for a TXD that
-    // carries them.
+    // Content-based: parse the winning DFF to get texture names and
+    // look for a TXD that carries them. P7-1b: the shared scan only
+    // reads the resolver-winning copy of each TXD name (baseline mixed
+    // a loser row's offset/size with the winner's archive path).
     let dff_payload = crate::assets::convert::read_at_entry(conn, entry_name)?;
     let parsed = crate::assets::dff::parse(&dff_payload)?;
-    let mut wanted: Vec<String> = Vec::new();
-    for g in &parsed.geometries {
-        for m in &g.materials {
-            if let Some(n) = &m.texture_name {
-                let lower = n.to_ascii_lowercase();
-                if !lower.is_empty() && !wanted.contains(&lower) {
-                    wanted.push(lower);
-                }
-            }
-        }
-    }
+    let wanted = crate::assets::convert::dff_texture_names(&parsed);
     if wanted.is_empty() {
         return Ok(None);
     }
-
-    // Content tier scans distinct TXD names (resolver winner per name,
-    // read via read_at_entry) smallest first, name as stable tiebreak.
-    let mut stmt = conn.prepare(
-        "SELECT name, offset_bytes, size_bytes FROM img_entries
-         WHERE extension = 'txd' AND bounds_ok = 1 AND size_bytes <= 8000000
-         ORDER BY size_bytes ASC, name_lower ASC, id ASC",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
-    })?;
-    let mut best: Option<(usize, String)> = None;
-    for row in rows {
-        let (name, off, size) = row?;
-        let Some(path) = source_path_for_entry(conn, &name)? else {
-            continue;
-        };
-        let Ok(bytes) = crate::assets::convert::read_at(std::path::Path::new(&path), off as u64, size as u64) else {
-            continue;
-        };
-        let Ok(dict) = txd::parse(&bytes) else { continue };
-        let names: Vec<String> = dict.textures.iter().map(|t| t.name.to_ascii_lowercase()).collect();
-        let hits = wanted.iter().filter(|w| names.iter().any(|n| n == *w)).count();
-        if hits == 0 {
-            continue;
-        }
-        let better = best.as_ref().map(|b| hits > b.0).unwrap_or(true);
-        if better {
-            best = Some((hits, name));
-            if hits == wanted.len() {
-                break;
-            }
-        }
-    }
-    Ok(best.map(|b| (b.1, "content".to_string())))
-}
-
-fn source_path_for_entry(conn: &Connection, entry_name: &str) -> AppResult<Option<String>> {
-    let ctx = crate::resolver::ResolverContext::load(conn)?;
-    Ok(crate::resolver::resolve_entry(conn, &ctx, entry_name)?
-        .map(|d| d.chosen.archive_path))
+    let found = crate::assets::convert::find_txd_by_content(conn, &ctx, &wanted)?;
+    Ok(found.map(|(candidate, _bytes, _dict)| (candidate.entry_name, "content".to_string())))
 }
 
 /// Returns a PNG thumbnail (as a data URI) for one raster of a TXD entry.
 /// The result is cached in `texture_thumb_cache` so the same raster is not
-/// decoded twice.
+/// decoded twice. P7-1b: the cache key carries the resolver-winning
+/// TXD identity plus its content hash, so a loser's (or a legacy
+/// pre-P7-1b) thumbnail is never served for the winner; legacy rows
+/// are orphaned, not deleted.
 pub fn texture_thumbnail(conn: &Connection, txd_entry: &str, raster_name: &str) -> AppResult<String> {
-    let key = format!("{}|{}", txd_entry.to_ascii_lowercase(), raster_name.to_ascii_lowercase());
+    let ctx = crate::resolver::ResolverContext::load(conn)?;
+    let Some(winner) = crate::resolver::resolve_entry(conn, &ctx, txd_entry)?.map(|d| d.chosen)
+    else {
+        return Err(crate::error::AppError::InvalidInput(format!(
+            "IMG entry '{txd_entry}' not found in scanned archives"
+        )));
+    };
+    let payload = crate::assets::convert::read_at(
+        std::path::Path::new(&winner.archive_path),
+        winner.offset_bytes as u64,
+        winner.size_bytes as u64,
+    )?;
+    let key = format!(
+        "{}|thumb|txd:{}|archive:{}|off:{}|size:{}|sha:{}|raster:{}",
+        crate::assets::convert::CACHE_KEY_PREFIX,
+        winner.entry_name.to_ascii_lowercase(),
+        winner.archive_path.replace('\\', "/").to_ascii_lowercase(),
+        winner.offset_bytes,
+        winner.size_bytes,
+        crate::assets::convert::sha256_hex(&payload),
+        raster_name.to_ascii_lowercase()
+    );
     let cached: Option<String> = conn
         .query_row(
             "SELECT png_b64 FROM texture_thumb_cache WHERE texture_key = ?1",
@@ -891,8 +918,6 @@ pub fn texture_thumbnail(conn: &Connection, txd_entry: &str, raster_name: &str) 
     if let Some(b64) = cached {
         return Ok(format!("data:image/png;base64,{b64}"));
     }
-
-    let payload = crate::assets::convert::read_at_entry(conn, txd_entry)?;
     let dict = txd::parse(&payload)?;
     let wanted = raster_name.to_ascii_lowercase();
     let target = dict
@@ -979,7 +1004,9 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-/// Cache directory stats.
+/// Cache directory stats. Legacy pre-P7-1b rows are counted in the
+/// totals and also reported separately: they are never served as the
+/// current winner's GLB and stay until the explicit clear action.
 pub fn glb_cache_info(conn: &Connection) -> AppResult<GlbCacheInfo> {
     let dir = default_output_dir();
     let entries: i64 = conn.query_row("SELECT COUNT(*) FROM conversion_cache", [], |r| r.get(0))?;
@@ -988,15 +1015,31 @@ pub fn glb_cache_info(conn: &Connection) -> AppResult<GlbCacheInfo> {
         [],
         |r| r.get(0),
     )?;
+    let legacy_pattern = format!("{}|%", crate::assets::convert::CACHE_KEY_PREFIX);
+    let legacy_entries: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM conversion_cache WHERE cache_key NOT LIKE ?1",
+        params![legacy_pattern],
+        |r| r.get(0),
+    )?;
+    let legacy_bytes: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(output_bytes), 0) FROM conversion_cache WHERE cache_key NOT LIKE ?1",
+        params![legacy_pattern],
+        |r| r.get(0),
+    )?;
     Ok(GlbCacheInfo {
         dir: dir.to_string_lossy().to_string(),
         entries,
         bytes,
+        legacy_entries,
+        legacy_bytes,
     })
 }
 
-/// Deletes one cache entry (file + DB row) or all of them when `entry_name` is
-/// None. Returns the number of removed cache rows.
+/// Deletes cache rows for one entry name (all winners/legacy rows of
+/// that name) or all of them when `entry_name` is None. This explicit
+/// user action is the only path that removes legacy cache files. A
+/// file still referenced by a row outside the deletion set is kept.
+/// Returns the number of removed cache rows.
 pub fn clear_glb_cache(conn: &Connection, entry_name: Option<&str>) -> AppResult<i64> {
     let rows: Vec<(i64, String)> = match entry_name {
         Some(name) => {
@@ -1013,9 +1056,21 @@ pub fn clear_glb_cache(conn: &Connection, entry_name: Option<&str>) -> AppResult
         }
     };
 
+    let deleting: std::collections::HashSet<i64> = rows.iter().map(|(id, _)| *id).collect();
     for (id, path) in &rows {
         if !path.is_empty() {
-            let _ = std::fs::remove_file(path);
+            let still_referenced: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM conversion_cache WHERE output_path = ?1 AND id != ?2",
+                params![path, id],
+                |r| r.get(0),
+            )?;
+            let others_deleting = rows
+                .iter()
+                .filter(|(other_id, other_path)| other_path == path && deleting.contains(other_id))
+                .count() as i64;
+            if still_referenced < others_deleting {
+                let _ = std::fs::remove_file(path);
+            }
         }
         conn.execute("DELETE FROM conversion_cache WHERE id = ?1", params![id])?;
     }

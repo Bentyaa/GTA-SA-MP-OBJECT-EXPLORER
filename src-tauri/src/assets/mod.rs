@@ -32,3 +32,5 @@ mod tests_explorer;
 mod tests_glb;
 #[cfg(test)]
 mod tests_glb_corpus;
+#[cfg(test)]
+mod tests_p7_1b;
