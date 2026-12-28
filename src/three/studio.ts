@@ -960,6 +960,14 @@ export class Studio3D {
     if (this.boxSelectMode && !this.placementEntry) {
       // P10-3: box mode owns left-drag. Additive is read at drag
       // start so releasing Shift mid-drag cannot flip the meaning.
+      // Capture the pointer so dragging the rectangle past the
+      // canvas edge still delivers pointerup here instead of a
+      // pointerleave cancelling the selection (Windows validation).
+      try {
+        this.renderer.domElement.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture is best-effort; in-canvas drags work without it.
+      }
       this.boxDrag = {
         startX: event.clientX,
         startY: event.clientY,

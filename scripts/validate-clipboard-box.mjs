@@ -251,6 +251,7 @@ await runMain("validate-clipboard-box", async () => {
       const d = window.__objectExplorerStudio;
       return { selected: d.state().selected, canUndo: d.state().canUndo, items: d.items() };
     })()`);
+    notes.push(`setelah kotak terpilih=${JSON.stringify(afterBox.selected)}`);
     checks.boxSelectsPivotInside =
       JSON.stringify([...afterBox.selected].sort()) ===
       JSON.stringify([boxSetup.a, boxSetup.b].sort());

@@ -191,7 +191,16 @@ await runMain("validate-recovery-startup", async () => {
     await sleep(500);
     await cdp.eval(`window.__objectExplorerRecovery.checkStartup()`);
     await sleep(1200);
-    checks.nantiNoRepeatOnDashboard = (await modalState(cdp)) === null;
+    const repeatModal = await modalState(cdp);
+    // Modal draft LAIN boleh tampil (gate per draft); yang tidak
+    // boleh adalah modal scene uji yang sama berulang.
+    checks.nantiNoRepeatOnDashboard =
+      repeatModal === null || !repeatModal.body.includes(sceneName);
+    if (repeatModal) {
+      notes.push(`modal setelah Nanti: ${JSON.stringify(repeatModal)}`);
+      await clickModalButton(cdp, "Nanti");
+      await sleep(400);
+    }
     const draftsAfterNanti = await cdp.eval(
       `window.__objectExplorerRecovery.findDrafts()`,
     );
