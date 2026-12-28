@@ -108,18 +108,22 @@ function validationExpression(entry) {
       const ids = await d.addMany(${JSON.stringify(entry)}, 4, { modelId: 966, spacing: 10 });
       await d.loadTemplate(${JSON.stringify(entry)});
       const [a, b, c, e] = ids;
+      notes.push("ids=" + JSON.stringify(ids) + " items=" + d.items().length);
       const before = { a: { ...item(a) }, b: { ...item(b) } };
 
       // --- grup bersarang + material pada seleksi
       d.select([a, b]);
       d.groupSelected();
-      d.renameGroup(item(a).groupName, "Rumah");
+      d.renameGroup(item(a)?.groupName ?? "", "Rumah");
       // Subgrup butuh minimal 2 anggota (groupSelected menolak 1).
       d.select([b, e]);
       d.groupSelectedInto("Rumah");
-      d.renameGroup(item(b).groupName, "Dapur");
-      checks.nestedSetup = item(a).groupName === "Rumah" &&
-        item(b).groupName === P("Rumah", "Dapur");
+      d.renameGroup(item(b)?.groupName ?? "", "Dapur");
+      checks.nestedSetup = item(a)?.groupName === "Rumah" &&
+        item(b)?.groupName === P("Rumah", "Dapur");
+      notes.push("grup a=" + JSON.stringify(item(a)?.groupName) +
+        " b=" + JSON.stringify(item(b)?.groupName) +
+        " semua=" + JSON.stringify(d.items().map((it) => it.groupName)));
       d.setMaterials(a, [{
         slot: 0, kind: "texture", modelId: 0,
         txdName: "validasi", textureName: "tpl", colorARGB: 4294967295,
