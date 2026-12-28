@@ -75,7 +75,8 @@
     "test:measurement": "node scripts/test-measurement.mjs",
     "validate:measurement": "node scripts/validate-measurement.mjs",
     "test:export-folder": "node scripts/test-export-folder.mjs",
-    "validate:export-folder": "node scripts/validate-export-folder.mjs"
+    "validate:export-folder": "node scripts/validate-export-folder.mjs",
+    "validate:blender-layout": "node scripts/validate-blender-layout.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

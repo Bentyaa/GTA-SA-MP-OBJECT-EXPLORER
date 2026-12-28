@@ -805,6 +805,7 @@ export class Studio3D {
     boxSelecting: boolean;
     measuring: boolean;
     surfaceSnap: boolean;
+    gizmoMode: string;
     grid: ReturnType<Studio3D["gridInfo"]>;
   } {
     const name = (value: THREE.MOUSE | null | undefined): string =>
@@ -828,6 +829,7 @@ export class Studio3D {
       boxSelecting: this.boxSelectMode ?? false,
       measuring: this.measureMode ?? false,
       surfaceSnap: this.surfaceSnapEnabled ?? false,
+      gizmoMode: this.transform?.mode ?? "translate",
       grid: this.gridInfo(),
     };
   }

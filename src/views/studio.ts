@@ -606,7 +606,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     el(
       "div",
       { class: "studio-pane-head" },
-      el("h2", { class: "panel-title", text: "Object Library" }),
+      el("h2", { class: "panel-title", text: "Add Asset" }),
       libCount,
     ),
     el(
@@ -713,13 +713,63 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hierarchyFilterCount,
   );
   const inspectorHost = el("div", { class: "studio-inspector" });
+  // B1 Blender workspace: Properties with vertical icon tabs. Existing
+  // inspector sections are tagged data-prop-tab in refreshInspector;
+  // switching tabs only toggles visibility, edit handlers unchanged.
+  type PropTab = "object" | "transform" | "material" | "scene" | "export";
+  let propTab: PropTab = "object";
+  const propTabDefs: { key: PropTab; icon: string; label: string }[] = [
+    { key: "object", icon: "⬢", label: "Object" },
+    { key: "transform", icon: "✥", label: "Transform" },
+    { key: "material", icon: "◐", label: "Material" },
+    { key: "scene", icon: "▦", label: "Scene" },
+    { key: "export", icon: "⇪", label: "Export" },
+  ];
+  const propTabButtons = new Map<PropTab, HTMLButtonElement>();
+  function applyPropTab(): void {
+    for (const [key, btn] of propTabButtons) {
+      btn.classList.toggle("blender-prop-tab--active", key === propTab);
+      btn.setAttribute("aria-pressed", String(key === propTab));
+    }
+    for (const section of inspectorHost.querySelectorAll<HTMLElement>("[data-prop-tab]")) {
+      section.hidden = section.dataset.propTab !== propTab;
+    }
+  }
+  function setPropTab(tab: PropTab): void {
+    propTab = tab;
+    applyPropTab();
+  }
+  const propTabRail = el(
+    "div",
+    { class: "blender-prop-tabs", role: "tablist", "aria-label": "Properties" },
+    ...propTabDefs.map((def) => {
+      const btn = el("button", {
+        class: "blender-prop-tab",
+        type: "button",
+        text: def.icon,
+        title: `Properties: ${def.label}`,
+        "aria-label": `Properties ${def.label}`,
+        "data-prop-tab-btn": def.key,
+        onclick: () => setPropTab(def.key),
+      });
+      propTabButtons.set(def.key, btn);
+      return btn;
+    }),
+  );
+  const propertiesHost = el(
+    "div",
+    { class: "blender-properties" },
+    el("div", { class: "studio-pane-head blender-properties-head" },
+      el("h2", { class: "panel-title", text: "Properties" })),
+    el("div", { class: "blender-properties-body" }, inspectorHost, propTabRail),
+  );
   const rightPane = el(
     "aside",
     { class: "studio-pane studio-pane--right" },
-    el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Scene Hierarchy" }), sceneLabelEl),
+    el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Outliner" }), sceneLabelEl),
     hierarchyFilterBar,
     hierarchyHost,
-    inspectorHost,
+    propertiesHost,
   );
 
   const statusLeft = el("span", { class: "studio-status-item", text: "0 objek" });
@@ -727,7 +777,159 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const statusRight = el("span", { class: "studio-status-item studio-status-item--right", text: "Export: —" });
   const footer = el("footer", { class: "studio-status" }, statusLeft, statusCenter, statusRight);
 
-  const root = el("div", { class: "studio-shell" }, leftPane, stage, rightPane, footer);
+  // B1 Blender header menus: every item calls an existing command;
+  // no toolbar command is removed (rows stay in the stage for now,
+  // menus are the Blender-style entry points to the same handlers).
+  const headerSceneEl = el("span", { class: "blender-header-scene", text: "belum disimpan" });
+  let openMenuName: string | null = null;
+  const menuHosts = new Map<string, HTMLElement>();
+  function closeMenus(): void {
+    openMenuName = null;
+    for (const host of menuHosts.values()) host.hidden = true;
+  }
+  function blenderMenu(
+    name: string,
+    items: { label: string; title?: string; action: () => void }[],
+  ): HTMLElement {
+    const dropdown = el(
+      "div",
+      { class: "blender-menu-dropdown", hidden: true, "data-blender-menu": name },
+      ...items.map((item) =>
+        el("button", {
+          class: "blender-menu-item",
+          type: "button",
+          text: item.label,
+          title: item.title ?? item.label,
+          onclick: () => {
+            closeMenus();
+            item.action();
+          },
+        }),
+      ),
+    );
+    menuHosts.set(name, dropdown);
+    return el(
+      "div",
+      { class: "blender-menu" },
+      el("button", {
+        class: "blender-menu-btn",
+        type: "button",
+        text: name,
+        "data-blender-menu-btn": name,
+        onclick: () => {
+          const was = openMenuName === name;
+          closeMenus();
+          if (!was) {
+            openMenuName = name;
+            dropdown.hidden = false;
+          }
+        },
+      }),
+      dropdown,
+    );
+  }
+  let addAssetCollapsed = false;
+  function setAddAssetCollapsed(on: boolean): void {
+    addAssetCollapsed = on;
+    leftPane.hidden = on;
+    root.classList.toggle("blender-add-collapsed", on);
+  }
+  const header = el(
+    "header",
+    { class: "blender-header" },
+    blenderMenu("File", [
+      { label: "Baru", action: () => void newSceneFlow() },
+      { label: "Scenes…", action: openSceneManager },
+      { label: "Simpan (Ctrl+S)", action: () => void saveScene() },
+      { label: "Save As…", action: () => void saveSceneAs() },
+      { label: "Import Pawn…", action: openImportDialog },
+      { label: "Export Pawn…", action: () => void openExportDialog() },
+    ]),
+    blenderMenu("Edit", [
+      { label: "Undo (Ctrl+Z)", action: () => history.undo() },
+      { label: "Redo (Ctrl+Y)", action: () => history.redo() },
+      { label: "Salin (Ctrl+C)", action: () => copySelection() },
+      { label: "Tempel (Ctrl+V)", action: () => pasteClipboard("in-place") },
+      { label: "Tempel di Kamera", action: () => pasteClipboard("at-camera") },
+      { label: "Duplikat (Ctrl+D)", action: duplicateSelection },
+      { label: "Hapus (Delete)", action: deleteSelection },
+      { label: "? Pintasan & Riwayat", action: openShortcutsDialog },
+    ]),
+    blenderMenu("Add", [
+      { label: "Add Asset panel", title: "Tampil/sembunyi panel Add Asset", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+      { label: "Template…", action: () => void openTemplatesDialog() },
+      { label: "RemoveBuilding…", action: () => openRemoveBuildingsDialog() },
+    ]),
+    blenderMenu("Object", [
+      { label: "Group (Ctrl+G)", action: () => groupSelection() },
+      { label: "Ungroup (Ctrl+Shift+G)", action: ungroupSelection },
+      { label: "🔒 Kunci seleksi (L)", action: lockSelection },
+      { label: "Align", action: alignSelection },
+      { label: "Distribute", action: distributeSelection },
+      { label: "Mirror", action: mirrorSelection },
+      { label: "Array…", action: () => void arraySelectionFlow() },
+      { label: "Turunkan ke Permukaan", action: () => dropSelectionToSurface() },
+      { label: "Cek Scene…", action: openSceneCheckDialog },
+    ]),
+    blenderMenu("Select", [
+      { label: "Box Select", action: () => setBoxSelectMode(!boxSelectMode) },
+      { label: "Ukur (Measure)", action: () => setMeasureMode(!measureMode) },
+    ]),
+    blenderMenu("View", [
+      { label: "Fit / Fokus (F)", action: () => ensureStudio().frameSelection() },
+      { label: "Grid on/off", action: () => {
+        prefs.gridVisible = !prefs.gridVisible;
+        savePrefs(prefs);
+        ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+        refreshToolbar();
+      } },
+      { label: "Axes on/off", action: () => {
+        prefs.axesVisible = !prefs.axesVisible;
+        savePrefs(prefs);
+        ensureStudio().setAxesVisible(prefs.axesVisible);
+        refreshToolbar();
+      } },
+      { label: "Penanda RemoveBuilding on/off", action: () => {
+        prefs.removeBuildingMarkersVisible = !prefs.removeBuildingMarkersVisible;
+        savePrefs(prefs);
+        syncRemoveBuildingMarkers();
+        refreshToolbar();
+      } },
+      { label: "Add Asset panel", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+    ]),
+    el("span", { class: "blender-header-spacer" }),
+    headerSceneEl,
+  );
+  header.addEventListener("click", (event) => event.stopPropagation());
+  document.addEventListener("click", closeMenus);
+
+  // B1 left tool rail (Blender T-panel pattern), wired to existing modes.
+  const toolRail = el(
+    "nav",
+    { class: "blender-tool-rail", "aria-label": "Tools" },
+    ...([
+      ["⬚", "Select Box — seret kotak seleksi", () => setBoxSelectMode(!boxSelectMode)],
+      ["✛", "Cursor — mode pilih biasa (keluar Box/Ukur)", () => { setBoxSelectMode(false); setMeasureMode(false); }],
+      ["✥", "Move (W)", () => setMode("translate")],
+      ["⟳", "Rotate (E)", () => setMode("rotate")],
+      ["⤢", "Scale (R)", () => setMode("scale")],
+      ["✦", "Transform — Move gizmo", () => setMode("translate")],
+      ["📏", "Annotate / Measure — ukur jarak", () => setMeasureMode(!measureMode)],
+    ] as [string, string, () => void][]).map(([icon, title, action], index) =>
+      el("button", {
+        class: "blender-tool-btn",
+        type: "button",
+        text: icon,
+        title,
+        "aria-label": title,
+        "data-blender-tool": String(index),
+        onclick: action,
+      }),
+    ),
+  );
+
+  const mainRow = el("div", { class: "blender-main" }, leftPane, toolRail, stage, rightPane);
+  const root = el("div", { class: "studio-shell blender-shell" }, header, mainRow, footer);
   replace(container, root);
 
   // --------------------------------------------------------------- utilities
@@ -3589,7 +3791,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function materialSection(item: SceneItem): HTMLElement {
     return el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "material" },
       el("h3", { class: "inspector-title", text: `Material tekstur/warna + teks (${item.materials.length}/16)` }),
       el("div", {
         class: "inspector-empty",
@@ -3719,7 +3921,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
     return el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "transform" },
       el("h3", {
         class: "inspector-title",
         text: multi
@@ -3765,6 +3967,43 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
+  // B1 Scene/Export property tabs: existing scene/export commands and
+  // real counts only (no fabricated statistics).
+  function sceneExportSections(): HTMLElement[] {
+    const sceneSection = el(
+      "section",
+      { class: "inspector-block", "data-prop-tab": "scene" },
+      el("h3", { class: "inspector-title", text: "Scene" }),
+      el("div", { class: "inspector-empty",
+        text: `${sceneMeta?.name ?? sceneName} · ${doc.items.length} objek · ` +
+          `${doc.items.filter((i) => i.locked).length} terkunci · ` +
+          `RemoveBuilding ${removeBuildings.length} · bookmark ${bookmarks.length}` }),
+      el("div", { class: "studio-btn-row" },
+        el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", onclick: openSceneManager }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", onclick: openSceneCheckDialog }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Template…", onclick: () => void openTemplatesDialog() }),
+        el("button", { class: "btn btn--compact", type: "button",
+          text: `RemoveBuilding (${removeBuildings.length})`,
+          onclick: () => openRemoveBuildingsDialog() }),
+      ),
+    );
+    const exportSection = el(
+      "section",
+      { class: "inspector-block", "data-prop-tab": "export" },
+      el("h3", { class: "inspector-title", text: "Export" }),
+      el("div", { class: "inspector-empty",
+        text: exportPreset
+          ? `Preset: target ${exportPreset.target}, scope ${exportPreset.scope}, presisi ${exportPreset.precision}. Riwayat ekspor scene ini: ${exportHistory.length}.`
+          : `Belum ada preset scene. Riwayat ekspor scene ini: ${exportHistory.length}.` }),
+      el("div", { class: "studio-btn-row" },
+        el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…",
+          onclick: () => void openExportDialog() }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", onclick: openImportDialog }),
+      ),
+    );
+    return [sceneSection, exportSection];
+  }
+
   function refreshInspector(): void {
     inspectorInputs = {};
     inspectorCurrentLine = null;
@@ -3776,14 +4015,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         inspectorHost,
         el(
           "section",
-          { class: "inspector-block" },
+          { class: "inspector-block", "data-prop-tab": "object" },
           el("h3", { class: "inspector-title", text: "Selected Object Inspector" }),
           el("div", {
             class: "inspector-empty",
             text: "Belum ada objek terpilih. Klik objek di viewport atau hierarchy.",
           }),
         ),
+        ...sceneExportSections(),
       );
+      applyPropTab();
       return;
     }
 
@@ -3796,7 +4037,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         inspectorHost,
         el(
           "section",
-          { class: "inspector-block" },
+          { class: "inspector-block", "data-prop-tab": "object" },
           el("h3", { class: "inspector-title", text: `Multi-selection (${selected.length})` }),
           el("div", { class: "inspector-empty", text: names + (selected.length > 6 ? ", …" : "") }),
           el("div", { class: "inspector-empty", text: `Material — ${materialSummary}` }),
@@ -3819,14 +4060,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           ),
         ),
         buildTransformSection(selected),
+        ...sceneExportSections(),
       );
+      applyPropTab();
       return;
     }
 
     const item = selected[0];
     const headerSection = el(
       "section",
-      { class: "inspector-block studio-inspector-head" },
+      { class: "inspector-block studio-inspector-head", "data-prop-tab": "object" },
       el("h3", { class: "inspector-title", text: "Selected Object" }),
       el(
         "label",
@@ -3889,7 +4132,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
     const modelSection = el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "object" },
       el("h3", { class: "inspector-title", text: "Model Information" }),
       el(
         "dl",
@@ -3919,7 +4162,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
     }
 
-    replace(inspectorHost, headerSection, transformSection, materialSection(item), modelSection);
+    replace(inspectorHost, headerSection, transformSection, materialSection(item), modelSection, ...sceneExportSections());
+    applyPropTab();
   }
 
   // -------------------------------------------------------------- persistence
@@ -6081,6 +6325,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ? `tersimpan ${formatTimestamp(sceneMeta.updatedAt)}`
         : "belum disimpan";
     sceneLabelEl.textContent = sceneMeta ? `${truncate(sceneMeta.name, 18)} · ${state}` : `${sceneName} · ${state}`;
+    headerSceneEl.textContent = sceneLabelEl.textContent;
   }
 
   function refreshStatus(): void {
@@ -6953,6 +7198,28 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     setExportFolder: (path: string) => exportFolderSet(path),
     resetExportFolder: () => exportFolderReset(),
     exportHistory: () => exportHistory.map((e) => ({ ...e })),
+    // B1 Blender layout introspection/control for validation.
+    blenderLayout: () => ({
+      menus: [...menuHosts.keys()],
+      openMenu: openMenuName,
+      propTab,
+      addAssetCollapsed,
+      outlinerHeight: hierarchyHost.clientHeight,
+      outlinerRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
+      propertiesTabs: propTabDefs.map((d) => d.key),
+      toolButtons: toolRail.querySelectorAll("[data-blender-tool]").length,
+      headerScene: headerSceneEl.textContent,
+    }),
+    setPropTab: (tab: PropTab) => { setPropTab(tab); return propTab; },
+    setAddAssetCollapsed: (on: boolean) => { setAddAssetCollapsed(on); return addAssetCollapsed; },
+    openBlenderMenu: (name: string) => {
+      closeMenus();
+      const host = menuHosts.get(name);
+      if (!host) return false;
+      openMenuName = name;
+      host.hidden = false;
+      return true;
+    },
     removeBuildingMarkers: () =>
       studio?.removeBuildingMarkerInfo() ?? { count: 0, visible: prefs.removeBuildingMarkersVisible, drawCalls: 0, skipped: 0 },
     setRemoveBuildingMarkersVisible: (on: boolean) => {
