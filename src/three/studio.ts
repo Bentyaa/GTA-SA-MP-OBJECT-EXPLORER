@@ -1297,6 +1297,11 @@ export class Studio3D {
    * or null. Called from onPointerUp solely after pickAt found no
    * scene object, so markers never shadow object picking.
    */
+  /** Validation probe: same raycast the click path uses. */
+  pickRemoveBuildingMarker(clientX: number, clientY: number): number | null {
+    return this.pickRemoveBuildingMarkerAt(clientX, clientY);
+  }
+
   private pickRemoveBuildingMarkerAt(clientX: number, clientY: number): number | null {
     const mesh = this.removeBuildingMarkerMesh;
     // Raycaster does not skip invisible objects; the toggle is

@@ -6947,6 +6947,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       refreshToolbar();
       return studio?.removeBuildingMarkerInfo() ?? null;
     },
+    pickRemoveBuildingMarker: (x: number, y: number) =>
+      studio?.pickRemoveBuildingMarker(x, y) ?? null,
     deleteRemoveBuilding: (index: number) => deleteRemoveBuilding(index),
     openRemoveBuildingsDialog: () => openRemoveBuildingsDialog(),
     frame: () => ensureStudio().frameSelection(),

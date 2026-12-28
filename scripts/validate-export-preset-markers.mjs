@@ -153,6 +153,15 @@ await runMain("validate-export-preset-markers", async () => {
       `window.__objectExplorerStudio.clientPointForGta([12, 0, 1])`,
     );
     checks.markerPointProjected = Boolean(point && point.x !== null);
+    const probe = point ? await cdp.eval(`(() => {
+      const d = window.__objectExplorerStudio;
+      const canvas = document.querySelector("canvas");
+      const r = canvas?.getBoundingClientRect();
+      return { pick: d.pickRemoveBuildingMarker(${JSON.stringify(point?.x)}, ${JSON.stringify(point?.y)}),
+        selected: d.state().selected,
+        canvas: r ? [r.left, r.top, r.width, r.height] : null };
+    })()`) : null;
+    notes.push(`titik penanda=${JSON.stringify(point)} probe=${JSON.stringify(probe)}`);
     if (point) {
       await cdp.mouse("mouseMoved", point.x, point.y, { button: "none" });
       await cdp.mouse("mousePressed", point.x, point.y, {
@@ -188,6 +197,8 @@ await runMain("validate-export-preset-markers", async () => {
       const field = (label) => document.querySelector('[aria-label="' + label + '"]');
       await d.openExportDialog();
       await sleep(400);
+      const scope = field("Scope");
+      if (scope) { scope.value = "all"; scope.dispatchEvent(new Event("change", { bubbles: true })); }
       const target = field("Target fungsi");
       target.value = "samp";
       target.dispatchEvent(new Event("change", { bubbles: true }));
