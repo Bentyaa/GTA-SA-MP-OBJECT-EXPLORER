@@ -5561,6 +5561,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       selectedBookmarkName,
       camera: studio ? studio.cameraStateGta() : null,
       grid: studio ? studio.gridInfo() : null,
+      viewport: studio ? studio.viewportInfo() : null,
       gridFollow: prefs.gridFollow,
       autosave: {
         enabled: prefs.autosaveEnabled,

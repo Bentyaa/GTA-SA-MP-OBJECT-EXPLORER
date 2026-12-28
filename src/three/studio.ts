@@ -20,7 +20,14 @@ import {
   type PlacementHit,
 } from "../studio/placement";
 import type { SceneItem, TransformValues } from "../studio/model";
-import { gridFollowCenter, type Vec3 as GtaVec3 } from "../studio/environment";
+import type { Vec3 as GtaVec3 } from "../studio/environment";
+import {
+  ORBIT_SCREEN_SPACE_PANNING,
+  endlessGridLayout,
+  orbitMouseButtons,
+  type EndlessGridLayout,
+  type OrbitMouseAction,
+} from "../studio/viewport";
 import {
   cloneMaterials,
   validateMaterials,
@@ -283,7 +290,8 @@ export class Studio3D {
   private orbit: OrbitControls;
   private transform: TransformControls;
   private anchor: THREE.Object3D;
-  private grid: THREE.GridHelper;
+  private grid: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private gridLayout: EndlessGridLayout | null = null;
   private axes: THREE.AxesHelper;
   private loadGlb: (entryName: string) => Promise<ArrayBuffer>;
   /** P7-4: TXD raster -> PNG data URI ("" = raster not in the index). */
@@ -398,6 +406,18 @@ export class Studio3D {
     container.appendChild(this.renderer.domElement);
 
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
+    // Tombol dinyatakan eksplisit (saran Bent 2026-12-28): kiri
+    // memutar kamera, kanan pan kamera menyusuri tanah — tidak ada
+    // tombol yang menggeser objek; objek hanya bergerak lewat gizmo
+    // klik kiri pada handle. Context menu dicegah agar pan kanan
+    // tidak terganggu (OrbitControls juga mencegahnya; ini sabuk
+    // pengaman bila urutan listener berubah).
+    this.applyOrbitMouseButtons(false);
+    this.orbit.enablePan = true;
+    this.orbit.screenSpacePanning = ORBIT_SCREEN_SPACE_PANNING;
+    this.renderer.domElement.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+    });
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.1;
     this.orbit.rotateSpeed = 0.85;
@@ -422,6 +442,7 @@ export class Studio3D {
 
     this.grid = this.createGrid();
     this.scene.add(this.grid);
+    this.updateGridFollow();
 
     this.axes = new THREE.AxesHelper(4);
     this.scene.add(this.axes);
@@ -495,48 +516,120 @@ export class Studio3D {
 
   // ----------------------------------------------------------- grid / axes
 
-  private createGrid(): THREE.GridHelper {
-    const divisions = Math.max(1, Math.min(400, Math.round(this.gridSize / this.gridStep)));
-    const grid = new THREE.GridHelper(this.gridSize, divisions, 0x35e0d6, 0x2a3446);
-    const mat = grid.material as THREE.Material;
-    mat.transparent = true;
-    mat.opacity = 0.42;
-    mat.depthWrite = false;
-    grid.position.y = 0;
-    grid.visible = this.gridVisible;
-    return grid;
+  /** Applies the pure viewport mouse-button rule to OrbitControls. */
+  private applyOrbitMouseButtons(placing: boolean): void {
+    const map = (action: OrbitMouseAction): THREE.MOUSE =>
+      action === "rotate"
+        ? THREE.MOUSE.ROTATE
+        : action === "dolly"
+          ? THREE.MOUSE.DOLLY
+          : action === "pan"
+            ? THREE.MOUSE.PAN
+            : (-1 as THREE.MOUSE);
+    const buttons = orbitMouseButtons(placing);
+    this.orbit.mouseButtons = {
+      LEFT: map(buttons.LEFT),
+      MIDDLE: map(buttons.MIDDLE),
+      RIGHT: map(buttons.RIGHT),
+    };
   }
 
-  private rebuildGrid(): void {
-    this.scene.remove(this.grid);
-    this.grid.geometry.dispose();
-    (this.grid.material as THREE.Material).dispose();
-    this.grid = this.createGrid();
-    this.scene.add(this.grid);
-    this.requestRender();
+  /**
+   * Grid tanpa ujung (saran Bent 2026-12-28): satu bidang shader
+   * yang garisnya dihitung dari koordinat dunia pada kelipatan step
+   * (minor) dan 10x step (major), memudar mengikuti jarak dari target
+   * kamera. Tidak ada tepi petak yang terlihat; batas jujurnya
+   * bidang besar + fade (lihat endlessGridLayout), bukan tak hingga
+   * matematis. Satu draw call, tidak pernah ikut raycast picking /
+   * placement (target raycast hanya item scene + bidang matematika
+   * z=0), dan garis bergerak bersama dunia saat pan karena terkunci
+   * koordinat dunia, bukan posisi bidang.
+   */
+  private createGrid(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uStep: { value: this.gridStep ?? 1 },
+        // Pusat fade dalam koordinat Three XZ (x = GTA X, z = -GTA Y).
+        uFadeCenter: { value: new THREE.Vector2(0, 0) },
+        uFadeStart: { value: 100 },
+        uFadeEnd: { value: 200 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        uniform float uStep;
+        uniform vec2 uFadeCenter;
+        uniform float uFadeStart;
+        uniform float uFadeEnd;
+
+        float gridLine(vec2 coord, float step) {
+          vec2 scaled = coord / step;
+          vec2 grid = abs(fract(scaled - 0.5) - 0.5) / fwidth(scaled);
+          return 1.0 - min(min(grid.x, grid.y), 1.0);
+        }
+
+        void main() {
+          vec2 coord = vWorld.xz;
+          float minor = gridLine(coord, uStep);
+          float major = gridLine(coord, uStep * 10.0);
+          // Garis sumbu dunia x=0 / z=0, cyan seperti grid lama.
+          vec2 axisDist = abs(coord) / fwidth(coord);
+          float axis = 1.0 - min(min(axisDist.x, axisDist.y), 1.0);
+          vec3 color = vec3(0.165, 0.204, 0.275);
+          float alpha = minor * 0.55;
+          color = mix(color, vec3(0.23, 0.32, 0.42), major);
+          alpha = max(alpha, major * 0.8);
+          color = mix(color, vec3(0.208, 0.878, 0.839), axis);
+          alpha = max(alpha, axis * 0.85);
+          float dist = distance(coord, uFadeCenter);
+          alpha *= 1.0 - smoothstep(uFadeStart, uFadeEnd, dist);
+          if (alpha < 0.003) discard;
+          gl_FragColor = vec4(color, alpha);
+        }
+      `,
+    });
+    const grid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+    grid.name = "studio-endless-grid";
+    grid.rotation.x = -Math.PI / 2;
+    grid.position.y = 0;
+    grid.frustumCulled = false;
+    grid.renderOrder = -1;
+    // Grid bukan objek: tidak pernah kena picking/placement raycast.
+    grid.raycast = () => {};
+    grid.visible = this.gridVisible;
+    return grid;
   }
 
   setGrid(visible: boolean, size: number, step: number): void {
     const nextSize = Math.max(1, Math.min(5000, size));
     const nextStep = Math.max(0.1, Math.min(nextSize, step));
-    const changed = nextSize !== this.gridSize || nextStep !== this.gridStep;
     this.gridVisible = visible;
     this.gridSize = nextSize;
     this.gridStep = nextStep;
-    if (changed) {
-      this.rebuildGrid();
-    } else {
+    if (this.grid) {
       this.grid.visible = visible;
+      this.grid.material.uniforms.uStep.value = nextStep;
     }
     this.updateGridFollow();
     this.requestRender();
   }
 
   /**
-   * P9-6 grid follow: the grid centre tracks the orbit target,
-   * snapped to whole grid steps in GTA X/Y so lines stay on
-   * world-coordinate multiples of the step (no drift relative to
-   * snapping). Turning follow off recentres the grid on the origin.
+   * P9-6 grid follow, sekarang untuk grid tanpa ujung: pusat bidang
+   * mengikuti target ter-snap langkah (follow on) atau origin
+   * (follow off), tetapi garis shader terkunci koordinat dunia dan
+   * fade selalu berpusat di target, jadi follow off tidak memotong
+   * grid — bidang membesar menutupi lingkaran fade dari origin.
    * Guards keep headless Object.create harnesses working.
    */
   setGridFollow(enabled: boolean): void {
@@ -547,14 +640,23 @@ export class Studio3D {
 
   private updateGridFollow(): void {
     if (!this.grid || !this.orbit) return;
-    if (!(this.gridFollow ?? true)) {
-      this.grid.position.set(0, 0, 0);
-      return;
-    }
     const target = this.viewTargetGta();
-    const [cx, cy] = gridFollowCenter(target, this.gridStep ?? 1);
-    // GTA (cx, cy, 0) -> Three (cx, 0, -cy).
-    this.grid.position.set(cx, 0, -cy);
+    const layout = endlessGridLayout({
+      follow: this.gridFollow ?? true,
+      target,
+      cameraDistance: this.camera.position.distanceTo(this.orbit.target),
+      step: this.gridStep ?? 1,
+      gridSize: this.gridSize ?? 100,
+    });
+    this.gridLayout = layout;
+    // GTA (cx, cy, 0) -> Three (cx, 0, -cy); bidang satuan diskala extent.
+    this.grid.position.set(layout.center[0], 0, -layout.center[1]);
+    this.grid.scale.set(layout.extent, layout.extent, 1);
+    const uniforms = this.grid.material.uniforms;
+    uniforms.uStep.value = layout.step;
+    uniforms.uFadeCenter.value.set(layout.fadeCenter[0], -layout.fadeCenter[1]);
+    uniforms.uFadeStart.value = layout.fadeStart;
+    uniforms.uFadeEnd.value = layout.fadeEnd;
   }
 
   /** Grid state for validation: centre in GTA X/Y. */
@@ -564,14 +666,57 @@ export class Studio3D {
     step: number;
     follow: boolean;
     centerGta: [number, number];
+    endless: boolean;
+    extent: number;
+    fadeStart: number;
+    fadeEnd: number;
+    fadeCenterGta: [number, number];
   } {
     const pos = this.grid?.position;
+    const layout = this.gridLayout;
     return {
       visible: this.gridVisible ?? true,
       size: this.gridSize ?? 100,
       step: this.gridStep ?? 1,
       follow: this.gridFollow ?? true,
       centerGta: pos ? [round6(pos.x), round6(-pos.z)] : [0, 0],
+      endless: true,
+      extent: layout ? round6(layout.extent) : 0,
+      fadeStart: layout ? round6(layout.fadeStart) : 0,
+      fadeEnd: layout ? round6(layout.fadeEnd) : 0,
+      fadeCenterGta: layout
+        ? [round6(layout.fadeCenter[0]), round6(layout.fadeCenter[1])]
+        : [0, 0],
+    };
+  }
+
+  /** Viewport mouse/pan state for validation. */
+  viewportInfo(): {
+    mouseButtons: { LEFT: string; MIDDLE: string; RIGHT: string };
+    screenSpacePanning: boolean;
+    panEnabled: boolean;
+    placing: boolean;
+    grid: ReturnType<Studio3D["gridInfo"]>;
+  } {
+    const name = (value: THREE.MOUSE | null | undefined): string =>
+      value === THREE.MOUSE.ROTATE
+        ? "rotate"
+        : value === THREE.MOUSE.DOLLY
+          ? "dolly"
+          : value === THREE.MOUSE.PAN
+            ? "pan"
+            : "none";
+    const buttons = this.orbit?.mouseButtons;
+    return {
+      mouseButtons: {
+        LEFT: buttons ? name(buttons.LEFT) : "none",
+        MIDDLE: buttons ? name(buttons.MIDDLE) : "none",
+        RIGHT: buttons ? name(buttons.RIGHT) : "none",
+      },
+      screenSpacePanning: this.orbit?.screenSpacePanning ?? true,
+      panEnabled: this.orbit?.enablePan ?? false,
+      placing: this.placementEntry !== null,
+      grid: this.gridInfo(),
     };
   }
 
@@ -819,9 +964,7 @@ export class Studio3D {
     }
     if (opts?.snapStep !== undefined) this.placementSnapStep = opts.snapStep;
     const placing = entryName !== null;
-    this.orbit.mouseButtons = placing
-      ? { LEFT: -1 as THREE.MOUSE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.applyOrbitMouseButtons(placing);
     this.transform.enabled = !placing;
     this.transform.getHelper().visible = !placing && this.selection.length > 0;
     this.renderer.domElement.style.cursor = placing ? "crosshair" : "";

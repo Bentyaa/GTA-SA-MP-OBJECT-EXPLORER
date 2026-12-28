@@ -55,7 +55,9 @@
     "validate:scene-check": "node scripts/validate-scene-check.mjs",
     "validate:post-merge": "node scripts/validate-post-merge.mjs",
     "test:remove-building": "node scripts/test-remove-building.mjs",
-    "validate:remove-building": "node scripts/validate-remove-building.mjs"
+    "validate:remove-building": "node scripts/validate-remove-building.mjs",
+    "test:viewport": "node scripts/test-viewport.mjs",
+    "validate:grid-pan": "node scripts/validate-grid-pan.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
