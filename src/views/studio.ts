@@ -9,7 +9,17 @@ import { ensureGlb, modelDetails, readGlbBytes, textureBrowser, textureImage } f
 import type { ViewContext } from "../lib/context";
 import { formatBytes, formatNumber, formatTimestamp, truncate } from "../lib/format";
 import {
+  exportFolderGet,
+  exportFolderReset,
+  exportFolderSet,
   exportPawnFile,
+  exportPresetGlobalLoad,
+  sceneExportHistoryRecord,
+  sceneExportPresetSave,
+  groupTemplateDelete,
+  groupTemplateList,
+  groupTemplateRename,
+  groupTemplateSave,
   sceneBookmarksSave,
   sceneCreate,
   sceneDelete,
@@ -25,14 +35,32 @@ import {
   sceneSave,
 } from "../lib/scenes";
 import type {
+  ExplorerFacet,
+  ExplorerSort,
+  ExplorerStatusFilter,
   ModelDetails,
   SceneBookmark,
   SceneDetail,
   SceneDraftSummary,
+  SceneExportHistoryEntry,
+  SceneExportPreset,
+  GroupTemplateRow,
   SceneRemoveBuilding,
   SceneSummary,
 } from "../lib/types";
-import { exportWithOverwriteDialog } from "../lib/export-file";
+import { exportWithOverwriteDialog, type ExportFolderInfo } from "../lib/export-file";
+import {
+  exportFolderInputProblem,
+  isSameExportFolder,
+  normalizeExportFolderInput,
+} from "../lib/export-folder";
+import {
+  findRecoverableDrafts,
+  peekPendingRecovery,
+  promptRecoveryDraft,
+  recoveryGate,
+  takePendingRecovery,
+} from "../lib/recovery";
 import { el, icon, replace } from "../ui/dom";
 import {
   confirmAction,
@@ -78,6 +106,7 @@ import {
   EMPTY_HIERARCHY_FILTER,
   buildGroupVisibilityChanges,
   buildHierarchyList,
+  buildNestGroupChanges,
   buildRenameGroupChanges,
   buildUngroupChanges,
   clampHierarchyScrollTop,
@@ -85,7 +114,10 @@ import {
   computeItemDrop,
   computeItemDropOnGroup,
   dropPositionFromOffset,
+  groupDisplayPath,
+  groupLeafName,
   groupMembers,
+  groupParentPath,
   groupSummaries,
   hierarchyFilterActive,
   hierarchyGroupHead,
@@ -109,7 +141,9 @@ import {
   takeQueuedStudioEntry,
   toLibraryEntry,
   type LibraryEntry,
+  type LibrarySearchFilters,
 } from "../studio/library";
+import { SHORTCUTS, matchShortcut, shortcutGroups } from "../studio/shortcuts";
 import {
   applyTransform,
   itemFromRow,
@@ -143,11 +177,16 @@ import {
   stepPlacementRotation,
   type PlacementHit,
 } from "../studio/placement";
+import { buildDropPlan, type DropPlan } from "../studio/surface";
+import {
+  formatMeasureState,
+  type MeasureHit,
+} from "../studio/measurement";
+import type { MeasureInfo } from "../three/studio";
 import {
   autosaveDelayMs,
   autosaveDue,
   defaultBookmarkName,
-  draftIsRecoverable,
   draftKeyForScene,
   jumpCoordinateFromFields,
   parseJumpCoordinate,
@@ -164,11 +203,31 @@ import {
   type PawnTarget,
 } from "../studio/pawn";
 import {
+  DEFAULT_EXPORT_PRESET,
+  sanitizeExportPreset,
+} from "../studio/export-preset";
+import {
   checkScene,
   type SceneCheckItem,
   type SceneCheckResult,
   type SceneIssue,
 } from "../studio/scene-check";
+import {
+  buildPasteItems,
+  clipboardCount,
+  getClipboard,
+  serializeClipboard,
+  setClipboard,
+  type PasteMode,
+} from "../studio/clipboard";
+import {
+  buildTemplateItems,
+  parseTemplatePayload,
+  serializeTemplate,
+  templateNameTaken,
+  templateSummary,
+  validateTemplateName,
+} from "../studio/templates";
 import {
   PAWN_IMPORT_MAX_CHARS,
   parsePawnImport,
@@ -192,6 +251,10 @@ interface StudioPrefs {
   gridFollow: boolean;
   /** P9-6 autosave draft on/off (draft never overwrites manual save). */
   autosaveEnabled: boolean;
+  /** P10-5 RemoveBuilding 3D marker spheres on/off. */
+  removeBuildingMarkersVisible: boolean;
+  /** P10-8 gizmo surface snap; default off (approved drag feel). */
+  surfaceSnapEnabled: boolean;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -212,6 +275,8 @@ const DEFAULT_PREFS: StudioPrefs = {
   uniformScale: false,
   gridFollow: true,
   autosaveEnabled: true,
+  removeBuildingMarkersVisible: true,
+  surfaceSnapEnabled: false,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -312,6 +377,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   let placementRotationDeg = 0;
   let placementCount = 0;
   let placementHit: PlacementHit | null = null;
+  // P10-3 box select mode (view state, toolbar toggle). Mutually
+  // exclusive with placement mode; selection only, never undo.
+  let boxSelectMode = false;
+  // P10-12 measure mode (view state, toolbar toggle). Mutually
+  // exclusive with placement and box select; viewport-only, never
+  // scene data / selection / undo.
+  let measureMode = false;
+  let measureState: MeasureInfo | null = null;
   // P9-6 environment: camera bookmarks for the open scene (persisted
   // per scene; held in memory until an unsaved scene is first saved),
   // jump-to-coordinate field state (survives toolbar rebuilds), and
@@ -326,13 +399,26 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     get: () => removeBuildings.map((e) => ({ ...e })),
     set: (entries: SceneRemoveBuilding[]) => {
       removeBuildings = entries.map((e) => ({ ...e }));
+      syncRemoveBuildingMarkers();
     },
   };
+  // P10-4 export preset/history for the open scene. Preset null =
+  // none stored for this scene yet (dialog falls back to the global
+  // last-used preset, then defaults). History only ever records
+  // files actually written; a cancelled overwrite records nothing.
+  let exportPreset: SceneExportPreset | null = null;
+  let exportHistory: SceneExportHistoryEntry[] = [];
+
+  function syncRemoveBuildingMarkers(): void {
+    studio?.setRemoveBuildingMarkers(removeBuildings, prefs.removeBuildingMarkersVisible);
+  }
   const jumpFields = { x: "", y: "", z: "" };
   let autosaveTimer = 0;
   let firstDirtyAt: number | null = null;
   let lastChangeAt: number | null = null;
   let lastAutosavedAt: string | null = null;
+  /** P10-1: last recovery-check IPC failure, surfaced honestly. */
+  let lastRecoveryError: string | null = null;
   let autosaveInFlight = false;
 
   const detailCache = new Map<string, ModelDetails>();
@@ -347,6 +433,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     favorites: LibraryEntry[];
     recent: LibraryEntry[];
     loading: boolean;
+    // P10-6 advanced search (server-side filters/sort + facets).
+    filters: Required<Omit<LibrarySearchFilters, "withModelId">>;
+    categoryFacets: ExplorerFacet[];
+    sectionFacets: ExplorerFacet[];
+    queryMs: number | null;
   } = {
     tab: "objects",
     query: "",
@@ -356,6 +447,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     favorites: [],
     recent: loadRecent(),
     loading: false,
+    filters: {
+      category: "",
+      section: "",
+      dffStatus: "",
+      txdStatus: "",
+      colStatus: "",
+      sort: "name-asc",
+    },
+    categoryFacets: [],
+    sectionFacets: [],
+    queryMs: null,
   };
 
   // ------------------------------------------------------------ DOM skeleton
@@ -382,6 +484,114 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       libTimer = window.setTimeout(() => void loadLibrary(), 180);
     },
   });
+
+  // P10-6 filter controls. Category/section options come from the
+  // backend facets of the text-query match set (counts shown); status
+  // filters read the stored relations of the resolver-winning IDE
+  // definition (TXD = IDE-name tier; stale relations are badged).
+  const libFilterHost = el("div", { class: "studio-lib-filters" });
+  function libFilterSelect(
+    label: string,
+    aria: string,
+    options: [string, string][],
+    value: string,
+    onChange: (value: string) => void,
+  ): HTMLElement {
+    const select = el(
+      "select",
+      {
+        class: "select select--compact studio-lib-filter",
+        "aria-label": aria,
+        title: aria,
+        onchange: (event: Event) => {
+          onChange((event.target as HTMLSelectElement).value);
+          libState.offset = 0;
+          void loadLibrary();
+        },
+      },
+      ...options.map(([v, text]) =>
+        el("option", { value: v, text, selected: v === value }),
+      ),
+    );
+    return el(
+      "label",
+      { class: "studio-lib-filter-field" },
+      el("span", { class: "control-label", text: label }),
+      select,
+    );
+  }
+  const STATUS_OPTIONS: [string, string][] = [
+    ["", "Semua"],
+    ["resolved", "Ada"],
+    ["missing", "Hilang"],
+    ["unknown", "Tanpa IDE"],
+  ];
+  function facetOptions(
+    facets: ExplorerFacet[],
+    current: string,
+    allLabel: string,
+  ): [string, string][] {
+    const options: [string, string][] = [["", allLabel]];
+    for (const facet of facets) {
+      options.push([
+        facet.value,
+        `${facet.value === "none" ? "Tanpa IDE" : facet.value} (${formatNumber(facet.count)})`,
+      ]);
+    }
+    if (current && !facets.some((f) => f.value === current)) {
+      options.push([current, current === "none" ? "Tanpa IDE" : current]);
+    }
+    return options;
+  }
+  function renderLibraryFilters(): void {
+    libFilterHost.hidden = libState.tab !== "objects";
+    if (libState.tab !== "objects") return;
+    const f = libState.filters;
+    replace(
+      libFilterHost,
+      libFilterSelect(
+        "Kategori",
+        "Filter kategori IDE",
+        facetOptions(libState.categoryFacets, f.category, "Semua kategori"),
+        f.category,
+        (v) => (f.category = v),
+      ),
+      libFilterSelect(
+        "Section",
+        "Filter section IDE",
+        facetOptions(libState.sectionFacets, f.section, "Semua section"),
+        f.section,
+        (v) => (f.section = v),
+      ),
+      libFilterSelect("DFF", "Status DFF", STATUS_OPTIONS, f.dffStatus, (v) =>
+        (f.dffStatus = v as ExplorerStatusFilter),
+      ),
+      libFilterSelect("TXD", "Status TXD (relasi IDE tersimpan)", STATUS_OPTIONS, f.txdStatus, (v) =>
+        (f.txdStatus = v as ExplorerStatusFilter),
+      ),
+      libFilterSelect("COL", "Status COL (body-valid)", STATUS_OPTIONS, f.colStatus, (v) =>
+        (f.colStatus = v as ExplorerStatusFilter),
+      ),
+      libFilterSelect(
+        "Urut",
+        "Urutan hasil library",
+        [
+          ["name-asc", "Nama A–Z"],
+          ["name-desc", "Nama Z–A"],
+          ["model-id-asc", "Model ID ↑"],
+          ["model-id-desc", "Model ID ↓"],
+          ["size-asc", "Ukuran ↑"],
+          ["size-desc", "Ukuran ↓"],
+        ],
+        f.sort,
+        (v) => (f.sort = v as ExplorerSort),
+      ),
+      el("p", {
+        class: "panel-hint studio-lib-filter-note",
+        text: "Filter pada definisi pemenang resolver; duplikat tetap terhitung. TXD/COL dari relasi tersimpan.",
+      }),
+    );
+  }
 
   const tabDefs: { key: "objects" | "favorites" | "recent"; label: string }[] = [
     { key: "objects", label: "Objects" },
@@ -419,6 +629,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       }),
     ),
     el("div", { class: "studio-lib-search" }, libSearch),
+    libFilterHost,
     libList,
     libPager,
   );
@@ -561,6 +772,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ? { translate: prefs.snapTranslate, rotate: prefs.snapRotate, scale: prefs.snapScale }
       : { translate: null, rotate: null, scale: null };
     studio.setSnap(snap);
+    studio.setSurfaceSnap(prefs.surfaceSnapEnabled);
     if (placementEntry) {
       studio.setPlacementSnap(prefs.snapEnabled && prefs.snapTranslate > 0 ? prefs.snapTranslate : null);
       refreshPlacementBar();
@@ -630,6 +842,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         onPlacementCommit(hit: PlacementHit) {
           void commitPlacement(hit);
         },
+        onMeasureChange(info: MeasureInfo) {
+          measureState = info;
+          measureMode = info.active;
+          refreshStatus();
+        },
+        onRemoveBuildingMarker(index: number) {
+          // P10-5: marker click opens the entry list focused on that
+          // entry. Objects always win picking in Studio3D, so this
+          // never steals an object click; selection is untouched.
+          openRemoveBuildingsDialog(index);
+        },
         onMaterialPreviewChange(id: string) {
           // Texture arrival / mapping change: refresh the preview
           // status block when the affected object is selected. Guard
@@ -649,6 +872,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     studio.setAxesVisible(prefs.axesVisible);
     studio.setMode(prefs.mode);
     studio.setSpace(prefs.space);
+    syncRemoveBuildingMarkers();
     applySnap();
     return studio;
   }
@@ -664,6 +888,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       else s.addItem(item);
     }
     s.setSelection(Array.from(doc.selection));
+    syncRemoveBuildingMarkers();
   }
 
   // P6-5 measurement (scripts/bench-hierarchy.mjs): after virtualizing the
@@ -715,9 +940,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   async function loadLibrary(): Promise<void> {
     libState.loading = true;
     try {
-      const page = await searchLibrary(libState.query, libState.offset, LIB_PAGE_SIZE);
+      const page = await searchLibrary(
+        libState.query,
+        libState.offset,
+        LIB_PAGE_SIZE,
+        libState.filters,
+      );
       libState.items = page.items.map(toLibraryEntry);
       libState.total = page.total;
+      libState.categoryFacets = page.categoryFacets;
+      libState.sectionFacets = page.sectionFacets;
+      libState.queryMs = page.queryMs;
     } catch (error) {
       libState.items = [];
       libState.total = 0;
@@ -772,6 +1005,33 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           { class: "model-row-sub" },
           entry.modelName ? el("span", { text: truncate(entry.entryName, 26) }) : null,
           entry.sizeBytes > 0 ? el("span", { text: formatBytes(entry.sizeBytes) }) : null,
+          entry.ideCategory
+            ? el("span", { class: "studio-lib-badge", text: entry.ideCategory })
+            : null,
+          entry.section
+            ? el("span", { class: "studio-lib-badge", text: entry.section })
+            : null,
+          entry.txdResolved !== undefined
+            ? el("span", {
+                class: "studio-lib-badge",
+                text: `TXD ${entry.txdResolved === null ? "?" : entry.txdResolved ? "✓" : "✗"}`,
+              })
+            : null,
+          entry.colResolved !== undefined
+            ? el("span", {
+                class: "studio-lib-badge",
+                text: `COL ${entry.colResolved === null ? "?" : entry.colResolved ? "✓" : "✗"}`,
+              })
+            : null,
+          entry.ideDefinitions !== undefined && entry.ideDefinitions > 1
+            ? el("span", {
+                class: "studio-lib-badge",
+                text: `${entry.ideDefinitions} definisi`,
+              })
+            : null,
+          entry.relationsStale
+            ? el("span", { class: "studio-lib-badge studio-lib-badge--warn", text: "relasi basi" })
+            : null,
         ),
       ),
       el("span", { class: "studio-lib-add", text: "+" }),
@@ -779,6 +1039,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function renderLibrary(): void {
+    renderLibraryFilters();
     for (const [key, button] of tabButtons) {
       button.className = libState.tab === key ? "seg seg--active" : "seg";
     }
@@ -795,7 +1056,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ? libState.loading
           ? "Memuat…"
           : libState.query
-            ? "Tidak ada model yang cocok."
+            ? "Tidak ada model yang cocok dengan query/filter."
             : "Belum ada DFF. Scan IMG dan impor IDE di Asset Importer."
         : libState.tab === "favorites"
           ? "Belum ada favorit. Tandai model dari 3D Explorer."
@@ -808,7 +1069,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
 
     if (libState.tab === "objects") {
-      libCount.textContent = `${formatNumber(libState.total)} DFF`;
+      libCount.textContent =
+        `${formatNumber(libState.total)} DFF` +
+        (libState.queryMs !== null ? ` · ${Math.round(libState.queryMs)} ms` : "");
       const page = Math.floor(libState.offset / LIB_PAGE_SIZE) + 1;
       const pages = Math.max(1, Math.ceil(libState.total / LIB_PAGE_SIZE));
       replace(
@@ -963,6 +1226,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   async function startPlacement(entry: LibraryEntry): Promise<void> {
+    if (boxSelectMode) setBoxSelectMode(false);
+    if (measureMode) setMeasureMode(false);
     placementEntry = entry;
     placementRotationDeg = 0;
     placementCount = 0;
@@ -1262,13 +1527,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function toggleGroupLock(group: string): void {
-    const members = doc.items.filter((item) => item.group === group);
+    const members = groupMembers(doc.items, group);
     if (members.length === 0) return;
     const lockAll = members.some((item) => !item.locked);
     setLocked(
       members.map((item) => item.instanceId),
       lockAll,
-      `${lockAll ? "Kunci" : "Buka kunci"} grup ${group} (${members.length} objek)`,
+      `${lockAll ? "Kunci" : "Buka kunci"} grup ${groupDisplayPath(group)} (${members.length} objek)`,
     );
   }
 
@@ -1301,6 +1566,360 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     refreshInspector();
     refreshStatus();
     toast(`${entries.length} objek diduplikasi`, "ok");
+  }
+
+  // ------------------------------------------- P10-2 copy-paste / P10-3 box
+  // Clipboard internal aplikasi (modul clipboard.ts): bertahan antar
+  // scene dan antar kunjungan Studio dalam sesi aplikasi. Objek
+  // terkunci tidak ikut tersalin; RemoveBuilding data scene dan
+  // tidak ikut copy-paste objek. Ctrl+V = Paste in Place (terkunci),
+  // Paste at Camera perintah alternatif di toolbar.
+  function copySelection(): number {
+    const items = doc.selectedItems();
+    if (items.length === 0) {
+      toast("Pilih objek dulu untuk menyalin (Ctrl+C)", "info");
+      return 0;
+    }
+    const result = serializeClipboard(items);
+    if (!result.payload) {
+      toast("Objek terpilih terkunci semua — tidak ada yang disalin", "info");
+      return 0;
+    }
+    setClipboard(result.payload);
+    refreshToolbar();
+    toast(
+      `${result.copied} objek disalin` +
+        (result.skippedLocked > 0 ? ` (${result.skippedLocked} terkunci dilewati)` : ""),
+      "ok",
+    );
+    return result.copied;
+  }
+
+  function pasteClipboard(mode: PasteMode): string[] {
+    const payload = getClipboard();
+    if (!payload) {
+      toast("Clipboard kosong — salin objek dulu (Ctrl+C)", "info");
+      return [];
+    }
+    const target = ensureStudio().viewTargetGta();
+    const items = buildPasteItems(payload, {
+      mode,
+      cameraTarget: { x: target[0], y: target[1], z: target[2] },
+      takenNames: doc.items.map((item) => item.instanceName),
+      newId: newInstanceId,
+    });
+    const base = doc.items.length;
+    const entries: IndexedItem[] = items.map((item, i) => ({ item, index: base + i }));
+    // Satu AddItemsCommand = satu undo untuk seluruh paste.
+    history.execute(new AddItemsCommand(doc, entries));
+    const ids = items.map((item) => item.instanceId);
+    doc.selection = new Set(ids);
+    ensureStudio().setSelection(ids);
+    refreshHierarchy(ids.length === 1 ? ids[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(
+      mode === "at-camera"
+        ? `${items.length} objek ditempel di target kamera`
+        : `${items.length} objek ditempel di tempat (paste in place)`,
+      "ok",
+    );
+    return ids;
+  }
+
+  // ------------------------------------------- P10-11 group templates
+  // Template = payload clipboard P10-2 yang sama persis, disimpan
+  // persisten lintas scene/sesi (migrasi 0019). Sisipkan memakai
+  // builder paste yang sama: id baru, nama unik, tidak terkunci,
+  // satu undo. Objek terkunci dilewati saat menyimpan template.
+  async function saveSelectionAsTemplate(
+    name?: string,
+  ): Promise<GroupTemplateRow | null> {
+    const items = doc.selectedItems();
+    if (items.length === 0) {
+      toast("Pilih objek/grup dulu untuk disimpan sebagai template", "info");
+      return null;
+    }
+    const serialized = serializeTemplate(items);
+    if (!serialized.payloadJson) {
+      toast("Objek terpilih terkunci semua — template tidak disimpan", "info");
+      return null;
+    }
+    let templateName = name;
+    if (templateName === undefined) {
+      const existing = await groupTemplateList().catch(() => [] as GroupTemplateRow[]);
+      const value = await promptText({
+        title: "Simpan Template",
+        label: "Nama template",
+        value: "",
+        confirmLabel: "Simpan",
+        validate: (v) => {
+          const checked = validateTemplateName(v);
+          if ("error" in checked) return checked.error;
+          return templateNameTaken(checked.name, existing)
+            ? `Template bernama "${checked.name}" sudah ada`
+            : null;
+        },
+      });
+      if (value === null) return null;
+      templateName = value;
+    }
+    const checked = validateTemplateName(templateName);
+    if ("error" in checked) {
+      toast(checked.error, "error");
+      return null;
+    }
+    try {
+      const saved = await groupTemplateSave(checked.name, serialized.payloadJson);
+      toast(
+        `Template "${saved.name}" disimpan (${saved.objectCount} objek` +
+          (serialized.skippedLocked > 0
+            ? `, ${serialized.skippedLocked} terkunci dilewati`
+            : "") +
+          ")",
+        "ok",
+      );
+      return saved;
+    } catch (error) {
+      toast(
+        `Gagal menyimpan template: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      return null;
+    }
+  }
+
+  async function insertTemplate(id: number, mode: PasteMode): Promise<string[]> {
+    let row: GroupTemplateRow | undefined;
+    try {
+      row = (await groupTemplateList()).find((t) => t.id === id);
+    } catch (error) {
+      toast(
+        `Gagal membaca template: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      return [];
+    }
+    if (!row) {
+      toast("Template tidak ditemukan", "error");
+      return [];
+    }
+    const payload = parseTemplatePayload(row.payloadJson);
+    if (!payload) {
+      toast(`Template "${row.name}" rusak — payload tidak valid, tidak disisipkan`, "error");
+      return [];
+    }
+    const target = ensureStudio().viewTargetGta();
+    const items = buildTemplateItems(payload, {
+      mode,
+      cameraTarget: { x: target[0], y: target[1], z: target[2] },
+      takenNames: doc.items.map((item) => item.instanceName),
+      newId: newInstanceId,
+    });
+    const base = doc.items.length;
+    const entries: IndexedItem[] = items.map((item, i) => ({ item, index: base + i }));
+    // Satu AddItemsCommand = satu undo untuk seluruh sisipan.
+    history.execute(new AddItemsCommand(doc, entries));
+    const ids = items.map((item) => item.instanceId);
+    doc.selection = new Set(ids);
+    ensureStudio().setSelection(ids);
+    refreshHierarchy(ids.length === 1 ? ids[0] : null);
+    refreshInspector();
+    refreshStatus();
+    toast(
+      mode === "at-camera"
+        ? `Template "${row.name}" disisipkan di target kamera (${items.length} objek)`
+        : `Template "${row.name}" disisipkan di tempat (${items.length} objek)`,
+      "ok",
+    );
+    return ids;
+  }
+
+  async function openTemplatesDialog(): Promise<void> {
+    const host = el("div", { class: "studio-export-warnings" });
+    const render = async (): Promise<void> => {
+      let templates: GroupTemplateRow[];
+      try {
+        templates = await groupTemplateList();
+      } catch (error) {
+        replace(
+          host,
+          el("div", {
+            class: "modal-text",
+            text: `Gagal membaca template: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+        );
+        return;
+      }
+      if (templates.length === 0) {
+        replace(
+          host,
+          el("div", {
+            class: "modal-text",
+            text: "Belum ada template. Pilih objek/grup di scene, lalu klik \u201cSimpan seleksi sebagai template\u201d.",
+          }),
+        );
+        return;
+      }
+      replace(
+        host,
+        ...templates.map((row) => {
+          const payload = parseTemplatePayload(row.payloadJson);
+          return el(
+            "div",
+            { class: "studio-btn-row", "data-template-row": String(row.id) },
+            el("span", {
+              text: payload
+                ? `${row.name} — ${templateSummary(payload)}`
+                : `${row.name} — payload rusak, tidak bisa disisipkan`,
+            }),
+            el("button", {
+              class: "btn btn--compact",
+              type: "button",
+              text: "Sisipkan di Kamera",
+              title: "Sisipkan template dengan jangkar di target kamera, susunan relatif utuh (satu undo)",
+              disabled: !payload,
+              "data-template-insert-camera": String(row.id),
+              onclick: () => {
+                handle.close();
+                void insertTemplate(row.id, "at-camera");
+              },
+            }),
+            el("button", {
+              class: "btn btn--compact",
+              type: "button",
+              text: "Di Tempat",
+              title: "Sisipkan di posisi tersimpan persis (satu undo)",
+              disabled: !payload,
+              "data-template-insert-place": String(row.id),
+              onclick: () => {
+                handle.close();
+                void insertTemplate(row.id, "in-place");
+              },
+            }),
+            el("button", {
+              class: "btn btn--ghost btn--compact",
+              type: "button",
+              text: "Rename",
+              "data-template-rename": String(row.id),
+              onclick: async () => {
+                const value = await promptText({
+                  title: "Rename Template",
+                  label: "Nama template",
+                  value: row.name,
+                  confirmLabel: "Rename",
+                  validate: (v) => {
+                    const checked = validateTemplateName(v);
+                    if ("error" in checked) return checked.error;
+                    return templateNameTaken(checked.name, templates, row.id)
+                      ? `Template bernama "${checked.name}" sudah ada`
+                      : null;
+                  },
+                });
+                if (value === null) return;
+                try {
+                  await groupTemplateRename(row.id, value.trim());
+                  await render();
+                } catch (error) {
+                  toast(
+                    `Gagal rename template: ${error instanceof Error ? error.message : String(error)}`,
+                    "error",
+                  );
+                }
+              },
+            }),
+            el("button", {
+              class: "btn btn--danger btn--compact",
+              type: "button",
+              text: "Hapus",
+              title: "Hapus template ini saja; scene tidak disentuh",
+              "data-template-delete": String(row.id),
+              onclick: async () => {
+                const ok = await confirmAction({
+                  title: "Hapus Template",
+                  message: `Hapus template "${row.name}"? Scene dan objek yang sudah disisipkan tidak terpengaruh.`,
+                  confirmLabel: "Hapus",
+                  danger: true,
+                });
+                if (!ok) return;
+                try {
+                  await groupTemplateDelete(row.id);
+                  toast(`Template "${row.name}" dihapus`, "ok");
+                  await render();
+                } catch (error) {
+                  toast(
+                    `Gagal menghapus template: ${error instanceof Error ? error.message : String(error)}`,
+                    "error",
+                  );
+                }
+              },
+            }),
+          );
+        }),
+      );
+    };
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "Template menyimpan seleksi/grup (objek + material + susunan relatif + " +
+          "grup bersarang) dengan model data clipboard yang sama, persisten lintas " +
+          "scene dan sesi. Sisipan membuat instance baru tidak terkunci, satu undo. " +
+          "Objek terkunci dilewati saat menyimpan; RemoveBuilding tidak ikut.",
+      }),
+      el("button", {
+        class: "btn btn--compact",
+        type: "button",
+        text: "Simpan seleksi sebagai template",
+        "data-template-save-selection": "1",
+        onclick: async () => {
+          if (await saveSelectionAsTemplate()) await render();
+        },
+      }),
+      host,
+    );
+    const handle = openModal({
+      title: "Template Grup",
+      body,
+      actions: [
+        el("button", { class: "btn", type: "button", text: "Tutup", onclick: () => handle.close() }),
+      ],
+      width: 760,
+    });
+    await render();
+  }
+
+  function setMeasureMode(on: boolean): void {
+    if (on && placementEntry) void cancelPlacement();
+    if (on && boxSelectMode) setBoxSelectMode(false);
+    measureMode = on;
+    measureState = ensureStudio().setMeasureMode(on);
+    measureMode = measureState.active;
+    refreshToolbar();
+    refreshStatus();
+    if (on) {
+      toast(
+        "Mode Ukur: klik titik A lalu B (permukaan objek/grid, titik persis tanpa snap); klik ketiga ukur baru; Esc keluar. Seleksi/objek tidak berubah",
+        "info",
+      );
+    }
+  }
+
+  function setBoxSelectMode(on: boolean): void {
+    if (on && placementEntry) void cancelPlacement();
+    if (on && measureMode) setMeasureMode(false);
+    boxSelectMode = on;
+    ensureStudio().setBoxSelectMode(on);
+    refreshToolbar();
+    refreshStatus();
+    if (on) {
+      toast(
+        "Mode Box Select: seret kotak untuk memilih (pivot di dalam kotak; terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)",
+        "info",
+      );
+    }
   }
 
   // ------------------------------------------------------- P9-3 arrange
@@ -1351,6 +1970,51 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       `Mirror ${arrangeAxis.toUpperCase()}`,
       1,
     );
+  }
+
+  // ------------------------------------------------- P10-8 surface tools
+  // Drop to surface: each selected pivot lands on the visible scene
+  // mesh under it (locked objects are surfaces) or grid z = 0. This
+  // is editor geometry only — NOT real GTA ground. Selected items
+  // are excluded as surfaces for each other; locked items in the
+  // input are skipped and counted; the batch is one undo.
+  function dropItemsToSurface(items: readonly SceneItem[]): DropPlan {
+    const s = ensureStudio();
+    const excludeIds = items.map((item) => item.instanceId);
+    const plan = buildDropPlan(items, (item) =>
+      s.surfaceHitsBelow(item.x, item.y, item.z, excludeIds),
+    );
+    if (plan.changes.length > 0) {
+      history.execute(
+        new TransformCommand(
+          doc,
+          plan.changes.map(({ id, before, after }) => ({ id, before, after })),
+          plan.changes.length === 1
+            ? "Turunkan ke permukaan"
+            : `Turunkan ${plan.changes.length} objek ke permukaan`,
+        ),
+      );
+    }
+    return plan;
+  }
+
+  function dropSelectionToSurface(): DropPlan {
+    const items = doc.selectedItems();
+    if (items.length === 0) {
+      toast("Pilih objek dulu untuk diturunkan ke permukaan", "info");
+      return { changes: [], restingIds: [], lockedSkippedIds: [], noSurfaceIds: [] };
+    }
+    const plan = dropItemsToSurface(items);
+    const parts: string[] = [];
+    if (plan.changes.length > 0) parts.push(`${plan.changes.length} objek turun ke permukaan scene/grid`);
+    if (plan.restingIds.length > 0) parts.push(`${plan.restingIds.length} sudah menempel`);
+    if (plan.lockedSkippedIds.length > 0) parts.push(`${plan.lockedSkippedIds.length} terkunci dilewati`);
+    if (plan.noSurfaceIds.length > 0) parts.push(`${plan.noSurfaceIds.length} tanpa permukaan di bawah (tidak dinaikkan)`);
+    toast(
+      parts.length > 0 ? parts.join(" · ") : "Tidak ada yang berubah",
+      plan.changes.length > 0 ? "ok" : "info",
+    );
+    return plan;
   }
 
   function parseVec3(raw: string): { x: number; y: number; z: number } | null {
@@ -1450,28 +2114,41 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     toast(`${entries.length} objek dihapus`, "ok");
   }
 
-  function groupSelection(): void {
+  function groupSelection(parentPath = ""): void {
     const items = doc.selectedItems().filter((item) => !item.locked);
     if (items.length < 2) {
       toast("Pilih minimal 2 objek untuk grup", "info");
       return;
     }
-    const used = new Set(doc.items.map((item) => item.group).filter(Boolean));
+    const sep = "\u001f";
+    const used = new Set(
+      groupSummaries(doc.items).map((summary) => summary.group.toLowerCase()),
+    );
     let n = 1;
-    while (used.has(`Group ${n}`)) n += 1;
-    const name = `Group ${n}`;
+    const candidate = (): string =>
+      parentPath ? `${parentPath}${sep}Group ${n}` : `Group ${n}`;
+    while (used.has(candidate().toLowerCase())) n += 1;
+    const name = candidate();
     const changes = items.map((item) => ({ id: item.instanceId, before: item.group, after: name }));
-    history.execute(new GroupCommand(doc, changes, `Group ${items.length} objek → ${name}`));
-    toast(`Dibuat ${name}`, "ok");
+    history.execute(
+      new GroupCommand(doc, changes, `Group ${items.length} objek → ${groupDisplayPath(name)}`),
+    );
+    toast(`Dibuat ${groupDisplayPath(name)}`, "ok");
   }
 
   function ungroupSelection(): void {
+    // One level up: nested items move to the parent group, top-level
+    // items become ungrouped (the pre-P10-10 behaviour).
     const items = doc.selectedItems().filter((item) => item.group !== "" && !item.locked);
     if (items.length === 0) {
       toast("Tidak ada objek bergrup yang dipilih", "info");
       return;
     }
-    const changes = items.map((item) => ({ id: item.instanceId, before: item.group, after: "" }));
+    const changes = items.map((item) => ({
+      id: item.instanceId,
+      before: item.group,
+      after: groupParentPath(item.group),
+    }));
     history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
   }
 
@@ -1492,7 +2169,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function selectGroup(group: string): void {
     const members = groupMembers(doc.items, group).filter((item) => !item.locked);
     if (members.length === 0) {
-      toast(`Grup ${group}: tidak ada anggota tidak terkunci untuk dipilih`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: tidak ada anggota tidak terkunci untuk dipilih`, "info");
       return;
     }
     selectIds(members.map((item) => item.instanceId));
@@ -1507,15 +2184,22 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const next = rawName.trim();
     const { changes, lockedSkippedIds } = buildRenameGroupChanges(doc.items, group, next);
     if (changes.length === 0) {
-      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang di-rename`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: semua anggota terkunci, tidak ada yang di-rename`, "info");
       return false;
     }
-    if (collapsedGroups.delete(group)) collapsedGroups.add(next);
+    const parent = groupParentPath(group);
+    const targetPath = parent ? `${parent}\u001f${next}` : next;
+    for (const collapsed of Array.from(collapsedGroups)) {
+      if (collapsed === group || collapsed.startsWith(`${group}\u001f`)) {
+        collapsedGroups.delete(collapsed);
+        collapsedGroups.add(targetPath + collapsed.slice(group.length));
+      }
+    }
     history.execute(
-      new GroupCommand(doc, changes, `Rename grup ${group} → ${next}`),
+      new GroupCommand(doc, changes, `Rename grup ${groupDisplayPath(group)} → ${next}`),
     );
     toast(
-      `Grup ${group} → ${next} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      `Grup ${groupDisplayPath(group)} → ${next} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
       "ok",
     );
     return true;
@@ -1524,8 +2208,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   async function renameGroupFlow(group: string): Promise<void> {
     const value = await promptText({
       title: "Rename Grup",
-      label: `Nama baru untuk grup ${group}`,
-      value: group,
+      label: `Nama baru untuk grup ${groupDisplayPath(group)}`,
+      value: groupLeafName(group),
       confirmLabel: "Rename",
       validate: (v) => validateGroupRename(doc.items, group, v),
     });
@@ -1535,18 +2219,18 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function toggleGroupVisibility(group: string): void {
     const { changes, lockedSkippedIds, after } = buildGroupVisibilityChanges(doc.items, group);
     if (changes.length === 0) {
-      toast(`Grup ${group}: tidak ada anggota tidak terkunci yang berubah`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: tidak ada anggota tidak terkunci yang berubah`, "info");
       return;
     }
     history.execute(
       new VisibilityCommand(
         doc,
         changes,
-        `${after ? "Tampilkan" : "Sembunyikan"} grup ${group}`,
+        `${after ? "Tampilkan" : "Sembunyikan"} grup ${groupDisplayPath(group)}`,
       ),
     );
     toast(
-      `Grup ${group} ${after ? "ditampilkan" : "disembunyikan"} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      `Grup ${groupDisplayPath(group)} ${after ? "ditampilkan" : "disembunyikan"} (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
       "ok",
     );
   }
@@ -1555,7 +2239,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const members = groupMembers(doc.items, group);
     const sources = members.filter((item) => !item.locked);
     if (sources.length === 0) {
-      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang diduplikat`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: semua anggota terkunci, tidak ada yang diduplikat`, "info");
       return [];
     }
     const copyName = uniqueGroupCopyName(doc.items, group);
@@ -1567,7 +2251,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         instanceId: newInstanceId(),
         instanceName: doc.uniqueName(item.instanceName),
         locked: false,
-        group: copyName,
+        group: copyName + item.group.slice(group.length),
         x: item.x + 2,
         y: item.y + 2,
         materials: cloneMaterials(item.materials),
@@ -1582,7 +2266,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     refreshInspector();
     refreshStatus();
     toast(
-      `Grup ${group} diduplikat → ${copyName} (${entries.length} objek${lockedSkippedNote(members.length - sources.length)})`,
+      `Grup ${groupDisplayPath(group)} diduplikat → ${groupDisplayPath(copyName)} (${entries.length} objek${lockedSkippedNote(members.length - sources.length)})`,
       "ok",
     );
     return cloneIds;
@@ -1594,12 +2278,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       .filter((item) => !item.locked)
       .map((item) => ({ item, index: doc.indexOf(item.instanceId) }));
     if (entries.length === 0) {
-      toast(`Grup ${group}: semua anggota terkunci, tidak ada yang dihapus`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: semua anggota terkunci, tidak ada yang dihapus`, "info");
       return;
     }
     history.execute(new RemoveItemsCommand(doc, entries));
     toast(
-      `Grup ${group} dihapus (${entries.length} objek${lockedSkippedNote(members.length - entries.length)})`,
+      `Grup ${groupDisplayPath(group)} dihapus (${entries.length} objek${lockedSkippedNote(members.length - entries.length)})`,
       "ok",
     );
   }
@@ -1607,14 +2291,77 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function ungroupGroup(group: string): void {
     const { changes, lockedSkippedIds } = buildUngroupChanges(doc.items, group);
     if (changes.length === 0) {
-      toast(`Grup ${group}: semua anggota terkunci, tetap bergrup`, "info");
+      toast(`Grup ${groupDisplayPath(group)}: semua anggota terkunci, tetap bergrup`, "info");
       return;
     }
-    history.execute(new GroupCommand(doc, changes, `Ungroup ${group}`));
+    history.execute(new GroupCommand(doc, changes, `Ungroup ${groupDisplayPath(group)}`));
     toast(
-      `Grup ${group} dilepas (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
+      `Grup ${groupDisplayPath(group)} dilepas (${changes.length} objek${lockedSkippedNote(lockedSkippedIds.length)})`,
       "ok",
     );
+  }
+
+  /** P10-10: move a whole group subtree under another group (or top). */
+  function nestGroup(group: string, parentPath: string): boolean {
+    const result = buildNestGroupChanges(doc.items, group, parentPath);
+    if (result.error) {
+      toast(result.error, "error");
+      return false;
+    }
+    if (result.changes.length === 0) {
+      toast(
+        `Grup ${groupDisplayPath(group)}: semua anggota terkunci, tidak dipindah`,
+        "info",
+      );
+      return false;
+    }
+    const targetPath = parentPath
+      ? `${parentPath}\u001f${groupLeafName(group)}`
+      : groupLeafName(group);
+    for (const collapsed of Array.from(collapsedGroups)) {
+      if (collapsed === group || collapsed.startsWith(`${group}\u001f`)) {
+        collapsedGroups.delete(collapsed);
+        collapsedGroups.add(targetPath + collapsed.slice(group.length));
+      }
+    }
+    history.execute(
+      new GroupCommand(
+        doc,
+        result.changes,
+        `Pindah grup ${groupDisplayPath(group)} → ${groupDisplayPath(targetPath)}`,
+      ),
+    );
+    toast(
+      `Grup ${groupDisplayPath(targetPath)} (${result.changes.length} objek${lockedSkippedNote(result.lockedSkippedIds.length)})`,
+      "ok",
+    );
+    return true;
+  }
+
+  async function nestGroupFlow(group: string): Promise<void> {
+    const value = await promptText({
+      title: "Pindah Grup ke Dalam Grup Lain",
+      label: `Grup tujuan untuk ${groupDisplayPath(group)} (jalur, mis. Rumah / Lantai 1; kosong = tingkat atas)`,
+      value: groupDisplayPath(groupParentPath(group)),
+      confirmLabel: "Pindah",
+      validate: (v) => {
+        const parentPath = v.trim()
+          ? v.split(" / ").map((seg) => seg.trim()).filter(Boolean).join("\u001f")
+          : "";
+        return buildNestGroupChanges(doc.items, group, parentPath).error;
+      },
+    });
+    if (value === null) return;
+    const parentPath = value.trim()
+      ? value.split(" / ").map((seg) => seg.trim()).filter(Boolean).join("\u001f")
+      : "";
+    nestGroup(group, parentPath);
+  }
+
+  function promoteGroup(group: string): boolean {
+    const parent = groupParentPath(group);
+    if (!parent) return false;
+    return nestGroup(group, groupParentPath(parent));
   }
 
   /**
@@ -1670,14 +2417,21 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   ): boolean {
     const result = computeGroupDrop(doc.items, group, target, position);
     if (!result) return false;
-    if (result.lockedMemberIds.length > 0) {
+    if (result.cycle) {
       toast(
-        `Grup ${group} tidak bisa dipindah: ${result.lockedMemberIds.length} anggota terkunci tidak boleh ikut bergerak`,
+        `Grup ${groupDisplayPath(group)} tidak bisa dipindah ke dalam subgrupnya sendiri`,
         "info",
       );
       return false;
     }
-    return applyReorder(result.order, null, `Pindah grup ${group}`);
+    if (result.lockedMemberIds.length > 0) {
+      toast(
+        `Grup ${groupDisplayPath(group)} tidak bisa dipindah: ${result.lockedMemberIds.length} anggota terkunci tidak boleh ikut bergerak`,
+        "info",
+      );
+      return false;
+    }
+    return applyReorder(result.order, null, `Pindah grup ${groupDisplayPath(group)}`);
   }
 
   function toggleVisibility(id: string): void {
@@ -1690,6 +2444,115 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         `${item.visible ? "Sembunyikan" : "Tampilkan"} ${item.instanceName}`,
       ),
     );
+  }
+
+  /** P10-7 H: hide the selection, or show it again when all hidden.
+   * Locked items are never in the selection and are skipped again
+   * here; one VisibilityCommand = one undo. */
+  function toggleVisibilitySelection(): void {
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast("Tidak ada objek terpilih untuk disembunyikan/ditampilkan", "info");
+      return;
+    }
+    const after = !items.some((item) => item.visible);
+    const changes = items
+      .filter((item) => item.visible !== after)
+      .map((item) => ({ id: item.instanceId, before: item.visible, after }));
+    if (changes.length === 0) return;
+    history.execute(
+      new VisibilityCommand(
+        doc,
+        changes,
+        `${after ? "Tampilkan" : "Sembunyikan"} ${changes.length} objek terpilih`,
+      ),
+    );
+  }
+
+  /** P10-7: help panel generated from the same SHORTCUTS registry the
+   * keyboard handler dispatches on, plus the undo/redo timeline with
+   * click-to-jump. Rebuilt after a jump so labels/position stay true. */
+  function openShortcutsDialog(): void {
+    const body = el("div", { class: "studio-shortcuts-dialog" });
+    const render = (): void => {
+      const timeline = history.timeline();
+      replace(
+        body,
+        el("h3", { class: "panel-title", text: "Pintasan keyboard" }),
+        ...shortcutGroups().flatMap((group) => [
+          el("h4", { class: "studio-shortcuts-group", text: group.group }),
+          el(
+            "div",
+            { class: "studio-shortcuts-list" },
+            ...group.shortcuts.map((def) =>
+              el(
+                "div",
+                { class: "studio-shortcut-row", "data-shortcut-id": def.id },
+                el("kbd", { class: "studio-kbd", text: def.keys }),
+                el("span", { text: def.label }),
+              ),
+            ),
+          ),
+        ]),
+        el("h3", { class: "panel-title", text: "Riwayat undo/redo" }),
+        el("p", {
+          class: "panel-hint",
+          text:
+            timeline.labels.length === 0
+              ? "Belum ada operasi. Riwayat muncul setelah edit pertama."
+              : `Posisi ${timeline.current}/${timeline.labels.length}. Klik entri untuk melompat ke keadaan setelah operasi itu; klik “Awal” untuk sebelum operasi pertama.`,
+        }),
+        el(
+          "div",
+          { class: "studio-history-list" },
+          el("button", {
+            class: `studio-history-row${timeline.current === 0 ? " studio-history-row--current" : ""}`,
+            type: "button",
+            text: "Awal (sebelum operasi pertama)",
+            "data-history-position": "0",
+            disabled: timeline.current === 0,
+            onclick: () => {
+              history.jumpTo(0);
+              render();
+            },
+          }),
+          ...timeline.labels.map((label, index) =>
+            el("button", {
+              class:
+                "studio-history-row" +
+                (timeline.current === index + 1 ? " studio-history-row--current" : "") +
+                (index >= timeline.current ? " studio-history-row--undone" : ""),
+              type: "button",
+              text: `${index + 1}. ${label}`,
+              "data-history-position": String(index + 1),
+              disabled: timeline.current === index + 1,
+              onclick: () => {
+                history.jumpTo(index + 1);
+                render();
+              },
+            }),
+          ),
+        ),
+      );
+    };
+    render();
+    openModal({
+      title: "Pintasan & Riwayat",
+      body,
+      width: 640,
+      actions: [
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: "Tutup",
+          onclick: (event: Event) =>
+            (event.currentTarget as HTMLElement)
+              .closest(".modal-backdrop")
+              ?.querySelector<HTMLButtonElement>(".modal-close")
+              ?.click(),
+        }),
+      ],
+    });
   }
 
   // --------------------------------------------------------------- hierarchy
@@ -1917,6 +2780,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
               onDuplicateGroup: () => duplicateGroup(row.group),
               onUngroup: () => ungroupGroup(row.group),
               onDeleteGroup: () => deleteGroup(row.group),
+              onCreateSubgroup: () => groupSelection(row.group),
+              onNestGroup: () => void nestGroupFlow(row.group),
+              onPromoteGroup:
+                row.depth > 1 ? () => promoteGroup(row.group) : undefined,
               onDragStart: (event) =>
                 beginHierarchyDrag({ kind: "group", group: row.group }, event),
               onDragOver: (event) => {
@@ -1946,7 +2813,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         );
       } else {
         blocks.push(
-          hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers),
+          hierarchyItemRow(row.item, row.grouped, doc.selection.has(row.item.instanceId), hierarchyHandlers, row.depth),
         );
       }
     }
@@ -1973,7 +2840,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     // row exists; multi-selection never touches collapse or scroll.
     if (revealId !== null) {
       const item = doc.get(revealId);
-      if (item?.group) collapsedGroups.delete(item.group);
+      if (item?.group) {
+        const segments = item.group.split("\u001f");
+        for (let i = 1; i <= segments.length; i += 1) {
+          collapsedGroups.delete(segments.slice(0, i).join("\u001f"));
+        }
+      }
     }
     hierarchyList = buildHierarchyList(doc.items, hierarchyFilter, collapsedGroups);
     hierarchyFilterCount.textContent = hierarchyFilterActive(hierarchyFilter)
@@ -3016,7 +3888,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         kv("Materials", countText(details?.materialCount, stats?.materials)),
         kv("Textures", countText(details?.textureCount, stats?.textures)),
         kv("Dimensions", details?.dimensions ? fmtVec(details.dimensions) : "Unknown"),
-        kv("Group", item.group || "—"),
+        kv("Group", item.group ? groupDisplayPath(item.group) : "—"),
         kv("Visible", item.visible ? "ya" : "tidak"),
         kv("Locked", item.locked ? "ya 🔒" : "tidak"),
         kv("Original transform", "0.00, 0.00, 0.00 · rot 0.00, 0.00, 0.00 (asset frame, Z-up)"),
@@ -3045,6 +3917,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
     selectedBookmarkName = bookmarks[0]?.name ?? "";
     removeBuildings = (detail.removeBuildings ?? []).map((e) => ({ ...e }));
+    exportPreset = detail.exportPreset ? sanitizeExportPreset(detail.exportPreset) : null;
+    exportHistory = (detail.exportHistory ?? []).map((e) => ({ ...e }));
     resetAutosaveBookkeeping();
     sceneMeta = {
       id: detail.id,
@@ -3104,6 +3978,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       rememberSceneId(saved.id);
       await persistBookmarks();
       if (!(await persistRemoveBuildings())) dirty = true;
+      if (exportPreset) {
+        await sceneExportPresetSave(saved.id, exportPreset).catch(() => null);
+      }
       // The never-saved draft is now superseded by this manual save.
       await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
       refreshAll();
@@ -3138,6 +4015,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     bookmarks = [];
     selectedBookmarkName = "";
     removeBuildings = [];
+    exportPreset = null;
+    exportHistory = [];
     resetAutosaveBookkeeping();
     sceneMeta = null;
     sceneName = "Untitled Scene";
@@ -3425,19 +4304,28 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   ): Promise<SceneDraftSummary[]> {
     let drafts: SceneDraftSummary[] = [];
     try {
-      const [listed, scenes] = await Promise.all([sceneDraftList(), sceneList()]);
-      const updatedById = new Map(scenes.map((sc) => [sc.id, sc.updatedAt]));
-      drafts = listed.filter((draft) =>
-        draftIsRecoverable(
-          draft,
-          draft.sceneId !== null ? (updatedById.get(draft.sceneId) ?? null) : null,
-        ),
-      );
-    } catch {
+      drafts = await findRecoverableDrafts();
+      lastRecoveryError = null;
+    } catch (error) {
+      // P10-1: never swallow the failure silently — the user is told
+      // recovery could not be checked and the draft is untouched.
+      lastRecoveryError =
+        error instanceof Error ? error.message : String(error);
+      if (prompt && !disposed) {
+        toast(
+          `Gagal memeriksa draft autosave: ${lastRecoveryError}. ` +
+            "Draft yang mungkin ada tidak diubah.",
+          "error",
+        );
+      }
       return [];
     }
     if (!prompt || drafts.length === 0 || disposed) return drafts;
-    const draft = drafts[0];
+    // Newest draft not yet offered this session (e.g. at startup on
+    // the dashboard): never a second modal for the same draft version,
+    // but a different draft may still be offered.
+    const draft = drafts.find((d) => recoveryGate.shouldPrompt(d));
+    if (!draft) return drafts;
     // Identical to what is already open: not a recovery, just clear it.
     if (draft.sceneId !== null && draft.sceneId === sceneMeta?.id && !dirty) {
       const loaded = await sceneDraftLoad(draft.draftKey).catch(() => null);
@@ -3449,47 +4337,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return drafts.slice(1);
       }
     }
-    const body = el(
-      "div",
-      { class: "modal-text" },
-      `Draft autosave "${draft.sceneName || "Untitled Scene"}" ditemukan ` +
-        `(${formatNumber(draft.objectCount)} objek, ${formatTimestamp(draft.updatedAt)}). ` +
-        "Draft ini belum tersimpan manual — kemungkinan aplikasi tertutup/crash " +
-        "sebelum sempat menyimpan. Scene tersimpan tidak berubah.",
-    );
-    const handle = openModal({
-      title: "Pulihkan draft autosave?",
-      body,
-      width: 520,
-      actions: [
-        el("button", {
-          class: "btn",
-          type: "button",
-          text: "Nanti",
-          onclick: () => handle.close(),
-        }),
-        el("button", {
-          class: "btn btn--danger",
-          type: "button",
-          text: "Buang draft",
-          onclick: () => {
-            void (async () => {
-              await sceneDraftClear(draft.draftKey).catch(() => 0);
-              handle.close();
-              toast("Draft autosave dibuang", "info");
-            })();
-          },
-        }),
-        el("button", {
-          class: "btn btn--accent",
-          type: "button",
-          text: "Pulihkan draft",
-          onclick: () => {
-            handle.close();
-            void recoverDraft(draft.draftKey);
-          },
-        }),
-      ],
+    promptRecoveryDraft(draft, {
+      onRecover: (d) => void recoverDraft(d.draftKey),
+      onDiscard: () => toast("Draft autosave dibuang", "info"),
+      onError: (message) => toast(message, "error"),
     });
     return drafts;
   }
@@ -3989,7 +4840,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     return true;
   }
 
-  function openRemoveBuildingsDialog(): void {
+  function openRemoveBuildingsDialog(focusIndex = -1): void {
     const host = el("div", { class: "studio-export-warnings" });
     const render = (): void => {
       if (removeBuildings.length === 0) {
@@ -4012,7 +4863,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             { class: "studio-btn-row", "data-remove-building-row": String(index) },
             el("span", {
               text:
-                `Model ${entry.modelId} · (${entry.x}, ${entry.y}, ${entry.z}) · radius ${entry.radius}`,
+                `${index === focusIndex ? "▶ " : ""}Model ${entry.modelId} · (${entry.x}, ${entry.y}, ${entry.z}) · radius ${entry.radius}`,
             }),
             el("button", {
               class: "btn btn--compact",
@@ -4313,7 +5164,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         text: "Export Pawn…",
         onclick: () => {
           handle.close();
-          openExportDialog();
+          void openExportDialog();
         },
       }),
     ];
@@ -4321,30 +5172,43 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     update();
   }
 
-  function openExportDialog(): void {
+  async function openExportDialog(): Promise<void> {
     if (doc.items.length === 0) {
       toast("Scene masih kosong — tidak ada yang diekspor", "info");
       return;
     }
 
-    const state = {
-      scope: (doc.selection.size > 0 ? "selected" : "all") as "all" | "selected",
-      target: "streamer" as PawnTarget,
-      precision: 3,
-      comments: true,
-      groupComments: true,
-      playerId: 0,
-      drawDistance: 0,
-      worldId: -1,
-      interiorId: -1,
-      streamerPlayerId: -1,
-      streamDistance: 300,
-      streamerDrawDistance: 0,
-      areaId: -1,
-      priority: 0,
-      // P9-9: skipInvisible exposed in the UI (old open decision);
-      // default true keeps the pre-P9-9 exporter behaviour.
-      skipInvisible: true,
+    // P10-4: open from this scene's stored preset; a scene without
+    // one starts from the global last-used preset, then the old
+    // hard-coded defaults. The preset only seeds the visible
+    // controls — export content is exactly what the controls show.
+    let stored = exportPreset;
+    if (!stored) {
+      stored = await exportPresetGlobalLoad()
+        .then((g) => (g ? sanitizeExportPreset(g) : null))
+        .catch(() => null);
+    }
+    const base = stored ?? { ...DEFAULT_EXPORT_PRESET };
+    const state: SceneExportPreset = {
+      ...base,
+      // No stored preset at all keeps the pre-P10-4 first-open
+      // behaviour; a stored "selected" with an empty selection
+      // falls back to all for this open without rewriting it.
+      scope: !stored && doc.selection.size > 0
+        ? "selected"
+        : base.scope === "selected" && doc.selection.size === 0
+          ? "all"
+          : base.scope,
+    };
+    let presetDirty = false;
+    const persistPreset = (): void => {
+      exportPreset = { ...state };
+      void sceneExportPresetSave(sceneMeta?.id ?? null, exportPreset).catch((error) => {
+        toast(
+          `Preset ekspor gagal tersimpan: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
+      });
     };
     let lastResult: PawnExportResult | null = null;
     let lastCheck: SceneCheckResult | null = null;
@@ -4352,8 +5216,139 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const preview = el("pre", { class: "pawn-output studio-export-preview" });
     const summary = el("div", { class: "studio-export-summary" });
     const warningHost = el("div", { class: "studio-export-warnings" });
+    const historyHost = el("div", { class: "studio-export-warnings" });
+    const renderHistory = (): void => {
+      if (!sceneMeta) {
+        replace(historyHost, el("div", {
+          class: "studio-export-summary",
+          text: "Riwayat ekspor tercatat per scene tersimpan; scene ini belum disimpan.",
+        }));
+        return;
+      }
+      if (exportHistory.length === 0) {
+        replace(historyHost, el("div", {
+          class: "studio-export-summary",
+          text: "Riwayat ekspor scene ini: belum ada ekspor .pwn yang tertulis.",
+        }));
+        return;
+      }
+      replace(
+        historyHost,
+        el("div", { class: "studio-export-summary", text: "Riwayat ekspor terakhir scene ini:" }),
+        ...exportHistory.slice(0, 10).map((h) =>
+          el("div", {
+            class: "studio-warning",
+            text: `${h.exportedAt} · ${h.target} · ${h.objectCount} objek · ${h.fileName} · ${h.path}`,
+          }),
+        ),
+      );
+    };
+
+    // P10-13: user-chosen export folder. The backend validates,
+    // canonicalizes, proves writable, and persists it; this row only
+    // shows/edits it. Typing a different folder and pressing Export
+    // applies it first — a rejection stops the export honestly,
+    // nothing is written to the old or default folder instead.
+    let exportFolder: ExportFolderInfo | null = null;
+    const folderInput = el("input", {
+      class: "input studio-export-folder-input",
+      type: "text",
+      "aria-label": "Folder ekspor",
+      placeholder: "D:\\Exports",
+      spellcheck: "false",
+    });
+    const folderStatus = el("div", { class: "studio-export-summary" });
+    const renderFolder = (): void => {
+      if (!exportFolder) {
+        folderStatus.textContent = "Folder ekspor: memuat…";
+        return;
+      }
+      if (document.activeElement !== folderInput) {
+        folderInput.value = exportFolder.effectivePath;
+      }
+      folderStatus.textContent = exportFolder.problem
+        ? `Folder ekspor pilihan bermasalah: ${exportFolder.problem} ` +
+          "Ekspor akan gagal sampai folder diperbaiki atau direset ke default."
+        : exportFolder.isCustom
+          ? `Folder ekspor: pilihan pengguna (persisten). Default: ${exportFolder.defaultPath}`
+          : "Folder ekspor: default (Documents). Ketik path absolut lalu Pakai folder ini untuk menggantinya.";
+    };
+    const applyFolderInput = async (): Promise<boolean> => {
+      const typed = normalizeExportFolderInput(folderInput.value);
+      if (exportFolder && isSameExportFolder(typed, exportFolder.effectivePath)) {
+        return true;
+      }
+      if (typed.length === 0 && !exportFolder) return true; // backend decides
+      const problem = exportFolderInputProblem(typed);
+      if (problem) {
+        toast(
+          typed.length === 0
+            ? "Folder ekspor kosong — isi path absolut atau tekan Folder default."
+            : problem,
+          "error",
+        );
+        return false;
+      }
+      try {
+        exportFolder = await exportFolderSet(typed);
+        renderFolder();
+        toast(`Folder ekspor dipakai: ${exportFolder.effectivePath}`, "ok");
+        return true;
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error), "error");
+        return false;
+      }
+    };
+    const folderRow = el(
+      "div",
+      { class: "studio-export-folder" },
+      el(
+        "label",
+        { class: "studio-field studio-export-folder-field" },
+        el("span", { text: "Folder ekspor" }),
+        folderInput,
+      ),
+      el("button", {
+        class: "btn",
+        type: "button",
+        text: "Pakai folder ini",
+        onclick: () => void applyFolderInput(),
+      }),
+      el("button", {
+        class: "btn",
+        type: "button",
+        text: "Folder default",
+        onclick: () => {
+          void (async () => {
+            try {
+              exportFolder = await exportFolderReset();
+              folderInput.value = exportFolder.effectivePath;
+              renderFolder();
+              toast(`Folder ekspor kembali ke default: ${exportFolder.effectivePath}`, "ok");
+            } catch (error) {
+              toast(error instanceof Error ? error.message : String(error), "error");
+            }
+          })();
+        },
+      }),
+      folderStatus,
+    );
+    renderFolder();
+    void exportFolderGet()
+      .then((info) => {
+        exportFolder = info;
+        renderFolder();
+      })
+      .catch((error) => {
+        folderStatus.textContent =
+          `Folder ekspor tidak terbaca: ${error instanceof Error ? error.message : String(error)}`;
+      });
 
     const update = (): void => {
+      if (presetDirty) {
+        presetDirty = false;
+        persistPreset();
+      }
       const options: PawnExportOptions = {
         target: state.target,
         precision: state.precision,
@@ -4430,6 +5425,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         const raw = Number(input.value);
         const next = Number.isFinite(raw) ? (opts.integer ? Math.trunc(raw) : raw) : value;
         onChange(next);
+        presetDirty = true;
         update();
       });
       return el("label", { class: "studio-field" }, el("span", { text: label }), input);
@@ -4448,6 +5444,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       );
       sel.addEventListener("change", () => {
         onChange(sel.value);
+        presetDirty = true;
         update();
       });
       return el("label", { class: "studio-field" }, el("span", { text: label }), sel);
@@ -4457,6 +5454,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       const box = el("input", { type: "checkbox", checked: value, "aria-label": label });
       box.addEventListener("change", () => {
         onChange(box.checked);
+        presetDirty = true;
         update();
       });
       return el("label", { class: "studio-check" }, box, el("span", { text: label }));
@@ -4558,6 +5556,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
           "(OnGameModeInit, atau konteks player untuk target player).",
       }),
+      folderRow,
+      historyHost,
       issueHost,
       summary,
       warningHost,
@@ -4579,6 +5579,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         onclick: () => {
           void (async () => {
             if (!lastResult) return;
+            if (!(await applyFolderInput())) return;
             const fileName = `${safeFileName(sceneMeta?.name ?? sceneName)}.pwn`;
             try {
               const code = lastResult.code;
@@ -4589,6 +5590,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
                 return;
               }
               lastExportPath = path;
+              // P10-4 history: only a file actually written counts;
+              // the cancelled-overwrite path above records nothing.
+              if (sceneMeta && lastResult) {
+                const fileName = path.split(/[\\/]/).pop() ?? path;
+                exportHistory = await sceneExportHistoryRecord(
+                  sceneMeta.id,
+                  state.target,
+                  lastResult.exported,
+                  fileName,
+                  path,
+                ).catch(() => exportHistory);
+                renderHistory();
+              }
               refreshStatus();
               toast(`Export tersimpan: ${path}`, "ok");
             } catch (error) {
@@ -4600,6 +5614,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ];
 
     const handle = openModal({ title: "Export Pawn", body, actions, width: 840 });
+    renderHistory();
     update();
   }
 
@@ -4789,19 +5804,33 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         onclick: () => history.redo(),
       }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplikat", title: "Duplikat objek terpilih (Ctrl+D)", onclick: duplicateSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Salin", title: "Salin objek terpilih ke clipboard aplikasi (Ctrl+C); terkunci dilewati, RemoveBuilding tidak ikut", onclick: () => copySelection() }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: clipboardCount() > 0 ? `Tempel (${clipboardCount()})` : "Tempel", title: "Paste in Place di posisi salinan persis (Ctrl+V)", onclick: () => pasteClipboard("in-place") }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Tempel di Kamera", title: "Tempel dengan jangkar salinan di target kamera, susunan relatif utuh", onclick: () => pasteClipboard("at-camera") }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Template…", title: "Template/prefab grup: simpan seleksi, sisipkan ke scene mana pun (satu undo)", onclick: () => void openTemplatesDialog() }),
+      segButton("Box Select", boxSelectMode, "Mode kotak seleksi: seret untuk memilih pivot di dalam kotak (terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)", () => setBoxSelectMode(!boxSelectMode)),
+      segButton("Ukur", measureMode, "Mode ukur jarak: klik titik A lalu B di permukaan objek/grid; jarak 3D + ΔX/ΔY/ΔZ tampil di viewport; klik ketiga ukur baru; Esc keluar; seleksi/objek/undo tidak berubah", () => setMeasureMode(!measureMode)),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
       el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", title: "Hapus objek terpilih (Delete)", onclick: deleteSelection }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek terpilih (buka dari hierarchy)", onclick: lockSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek terpilih (L; buka dari hierarchy)", onclick: lockSelection }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "? Pintasan", title: "Panel bantuan pintasan + riwayat undo/redo (?)", onclick: openShortcutsDialog }),
+      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Riwayat", title: "Riwayat undo/redo, klik untuk melompat", onclick: openShortcutsDialog }),
       el("span", { class: "studio-toolbar-spacer" }),
       el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", title: "Kelola scene tersimpan", onclick: openSceneManager }),
       el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
-      el("button", { class: "btn btn--compact", type: "button", text: `RemoveBuilding (${removeBuildings.length})`, title: "Lihat/hapus entry RemoveBuildingForPlayer scene ini", onclick: openRemoveBuildingsDialog }),
+      el("button", { class: "btn btn--compact", type: "button", text: `RemoveBuilding (${removeBuildings.length})`, title: "Lihat/hapus entry RemoveBuildingForPlayer scene ini", onclick: () => openRemoveBuildingsDialog() }),
+      segButton("Penanda RB", prefs.removeBuildingMarkersVisible, "Tampil/sembunyi bola penanda 3D RemoveBuilding (klik penanda membuka daftar entry; objek selalu menang picking)", () => {
+        prefs.removeBuildingMarkersVisible = !prefs.removeBuildingMarkersVisible;
+        savePrefs(prefs);
+        syncRemoveBuildingMarkers();
+        refreshToolbar();
+      }),
       el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", title: "Pemeriksaan scene sebelum ekspor (P9-9)", onclick: openSceneCheckDialog }),
-      el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
+      el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: () => void openExportDialog() }),
     );
 
     // P9-3 arrangement tools. Align/distribute use item positions
@@ -4870,6 +5899,26 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         title: "Salinan linear: jumlah, offset posisi, dan offset rotasi per langkah",
         onclick: () => void arraySelectionFlow(),
       }),
+      el("span", { class: "control-label", text: "Permukaan" }),
+      el("button", {
+        class: "btn btn--ghost btn--compact",
+        type: "button",
+        text: "Turunkan ke Permukaan",
+        title:
+          "Turunkan pivot seleksi ke permukaan objek scene terlihat di bawahnya atau grid z=0 (bukan tanah GTA asli). Tiap objek turun sendiri, sesama seleksi bukan permukaan, terkunci dilewati, satu undo",
+        onclick: () => dropSelectionToSurface(),
+      }),
+      segButton(
+        prefs.surfaceSnapEnabled ? "Snap Permukaan On" : "Snap Permukaan Off",
+        prefs.surfaceSnapEnabled,
+        "Saat gizmo Move diseret horizontal, pivot menempel ke permukaan scene/grid di bawahnya (bukan tanah GTA asli). Seret sumbu vertikal tidak menempel agar bisa mengangkat objek. Bawaan mati",
+        () => {
+          prefs.surfaceSnapEnabled = !prefs.surfaceSnapEnabled;
+          savePrefs(prefs);
+          applySnap();
+          refreshToolbar();
+        },
+      ),
     );
 
     // P9-6 environment row: camera bookmarks, jump-to-coordinate,
@@ -5044,6 +6093,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         : "";
     statusCenter.textContent = placementEntry
       ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
+      : measureMode
+        ? formatMeasureState({
+            a: measureState?.a ?? null,
+            b: measureState?.b ?? null,
+          }) + (measureState?.hover && measureState?.label && !measureState?.b
+            ? ` · pratinjau ${measureState.label}`
+            : "")
+      : boxSelectMode
+        ? "Mode Box Select · seret kotak (pivot di dalam kotak; terkunci/tak terlihat dilewati) · Shift+seret menambah · Esc keluar"
       : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${draftPart}${perf}`;
     statusRight.textContent = lastExportPath ? `Export: ${lastExportPath}` : "Export: —";
     refreshSceneLabel();
@@ -5064,80 +6122,114 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    if (disposed || modalIsOpen()) return;
-    const mod = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
-    if (mod && key === "s") {
-      event.preventDefault();
-      void saveScene();
-      return;
-    }
-    if (isTypingTarget(event.target)) return;
-    if (placementEntry && key === "escape") {
-      event.preventDefault();
-      void cancelPlacement();
-      return;
-    }
-    if (placementEntry && !mod && key === "r") {
-      event.preventDefault();
-      rotatePlacement(event.shiftKey ? -1 : 1);
-      return;
-    }
-    if (mod && key === "z" && !event.shiftKey) {
-      event.preventDefault();
-      history.undo();
-      return;
-    }
-    if ((mod && key === "y") || (mod && event.shiftKey && key === "z")) {
-      event.preventDefault();
-      history.redo();
-      return;
-    }
-    if (mod && key === "d") {
-      event.preventDefault();
-      duplicateSelection();
-      return;
-    }
-    if (mod && key === "g") {
-      event.preventDefault();
-      if (event.shiftKey) ungroupSelection();
-      else groupSelection();
-      return;
-    }
-    if (mod && key === "a") {
-      event.preventDefault();
-      selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
-      return;
-    }
-    if (key === "delete" || key === "backspace") {
-      event.preventDefault();
-      deleteSelection();
-      return;
-    }
-    if (key === "escape") {
-      selectIds([]);
-      return;
-    }
-    // P9-2 nudge. Ctrl/Meta+arrow stays with the OS/browser; Shift and
-    // Alt are the coarse/fine modifiers.
-    if (!mod && isNudgeKey(key)) {
-      if (nudgeSelection(event)) event.preventDefault();
-      return;
-    }
-    if (key === "w") {
-      setMode("translate");
-      return;
-    }
-    if (key === "e") {
-      setMode("rotate");
-      return;
-    }
-    if (key === "r") {
-      setMode("scale");
-      return;
-    }
-    if (key === "f") {
-      ensureStudio().frameSelection();
+    if (disposed) return;
+    // P10-7: dispatch comes from the SHORTCUTS registry, the same list
+    // the help panel renders. Guards (modal blocks everything, typing
+    // only allows Ctrl+S, placement Esc/R win) live in matchShortcut.
+    const id = matchShortcut(event, {
+      modalOpen: modalIsOpen(),
+      typing: isTypingTarget(event.target),
+      placement: placementEntry !== null,
+      boxSelect: boxSelectMode,
+      measure: measureMode,
+    });
+    if (!id) return;
+    switch (id) {
+      case "save":
+        event.preventDefault();
+        void saveScene();
+        return;
+      case "escape-placement":
+        event.preventDefault();
+        void cancelPlacement();
+        return;
+      case "placement-rotate":
+        event.preventDefault();
+        rotatePlacement(event.shiftKey ? -1 : 1);
+        return;
+      case "undo":
+        event.preventDefault();
+        history.undo();
+        return;
+      case "redo":
+      case "redo-alt":
+        event.preventDefault();
+        history.redo();
+        return;
+      case "duplicate":
+        event.preventDefault();
+        duplicateSelection();
+        return;
+      case "copy":
+        event.preventDefault();
+        copySelection();
+        return;
+      case "paste-in-place":
+        event.preventDefault();
+        pasteClipboard("in-place");
+        return;
+      case "paste-at-camera":
+        event.preventDefault();
+        pasteClipboard("at-camera");
+        return;
+      case "group":
+        event.preventDefault();
+        groupSelection();
+        return;
+      case "ungroup":
+        event.preventDefault();
+        ungroupSelection();
+        return;
+      case "select-all":
+        event.preventDefault();
+        selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
+        return;
+      case "delete":
+      case "delete-backspace":
+        event.preventDefault();
+        deleteSelection();
+        return;
+      case "escape-box-select":
+        event.preventDefault();
+        ensureStudio().cancelBoxDrag();
+        setBoxSelectMode(false);
+        return;
+      case "escape-measure":
+        event.preventDefault();
+        setMeasureMode(false);
+        return;
+      case "escape-clear-selection":
+        selectIds([]);
+        return;
+      case "toggle-visibility":
+        event.preventDefault();
+        toggleVisibilitySelection();
+        return;
+      case "toggle-lock":
+        event.preventDefault();
+        lockSelection();
+        return;
+      case "nudge":
+        // Ctrl/Meta+arrow stays with the OS/browser (registry mod:false);
+        // Shift/Alt are the coarse/fine modifiers read by nudgeSelection.
+        if (nudgeSelection(event)) event.preventDefault();
+        return;
+      case "gizmo-translate":
+        setMode("translate");
+        return;
+      case "gizmo-rotate":
+        setMode("rotate");
+        return;
+      case "gizmo-scale":
+        setMode("scale");
+        return;
+      case "frame-selection":
+        ensureStudio().frameSelection();
+        return;
+      case "help":
+        event.preventDefault();
+        openShortcutsDialog();
+        return;
     }
   }
   window.addEventListener("keydown", onKeyDown);
@@ -5232,6 +6324,42 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       autosave: { enabled: prefs.autosaveEnabled, lastAutosavedAt },
     }),
     items: () => doc.items.map(rowFromItem),
+    // P10-6/P10-7 introspection/control for validation.
+    libraryInfo: () => ({
+      tab: libState.tab,
+      query: libState.query,
+      offset: libState.offset,
+      total: libState.total,
+      queryMs: libState.queryMs,
+      filters: { ...libState.filters },
+      categoryFacets: libState.categoryFacets.map((f) => ({ ...f })),
+      sectionFacets: libState.sectionFacets.map((f) => ({ ...f })),
+      items: libState.items.map((e) => ({ ...e })),
+      favorites: libState.favorites.length,
+      recent: libState.recent.length,
+    }),
+    setLibrarySearch: async (
+      query: string,
+      filters?: Partial<LibrarySearchFilters>,
+    ) => {
+      libState.tab = "objects";
+      libState.query = query;
+      libSearch.value = query;
+      if (filters) Object.assign(libState.filters, filters);
+      libState.offset = 0;
+      await loadLibrary();
+      return debugApi.libraryInfo();
+    },
+    shortcutsInfo: () => ({
+      shortcuts: SHORTCUTS.map((d) => ({ id: d.id, keys: d.keys, label: d.label, group: d.group })),
+      timeline: history.timeline(),
+    }),
+    openShortcutsDialog: () => openShortcutsDialog(),
+    historyTimeline: () => history.timeline(),
+    jumpHistory: (position: number) => {
+      const moved = history.jumpTo(position);
+      return { moved, timeline: history.timeline() };
+    },
     addObject: async (
       entryName: string,
       opts?: { modelId?: number | null; modelName?: string; at?: [number, number, number] },
@@ -5344,6 +6472,64 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         altKey: modifiers?.altKey ?? false,
       } as KeyboardEvent),
     duplicateSelected: () => duplicateSelection(),
+    // P10-2/P10-3 clipboard + box select introspection for validation.
+    clipboardInfo: () => ({
+      count: clipboardCount(),
+      payload: getClipboard(),
+      boxSelectMode,
+      studioBox: studio ? studio.boxSelectInfo() : null,
+    }),
+    copySelected: () => copySelection(),
+    pasteClipboard: (mode: PasteMode = "in-place") => pasteClipboard(mode),
+    // P10-11 template introspection/control for validation.
+    templateInfo: async () => {
+      const templates = await groupTemplateList();
+      return templates.map((row) => ({
+        id: row.id,
+        name: row.name,
+        objectCount: row.objectCount,
+        payload: parseTemplatePayload(row.payloadJson),
+      }));
+    },
+    saveTemplate: (name: string) => saveSelectionAsTemplate(name),
+    insertTemplate: (id: number, mode: PasteMode = "at-camera") =>
+      insertTemplate(id, mode),
+    renameTemplate: (id: number, name: string) => groupTemplateRename(id, name),
+    deleteTemplate: (id: number) => groupTemplateDelete(id),
+    openTemplatesDialog: () => openTemplatesDialog(),
+    setBoxSelectMode: (on: boolean) => {
+      setBoxSelectMode(on);
+      return debugApi.clipboardInfo();
+    },
+    projectedPivots: () => (studio ? studio.projectedPivots() : []),
+    // P10-12 measurement introspection/control for validation.
+    measurementInfo: () => ({
+      measureMode,
+      studio: studio ? studio.measureInfo() : null,
+      viewport: studio ? studio.viewportInfo() : null,
+      statusText: statusCenter.textContent,
+      selected: selectedIds(),
+      canUndo: history.canUndo(),
+      canRedo: history.canRedo(),
+      objectCount: doc.items.length,
+      dirty,
+    }),
+    setMeasureMode: (on: boolean) => {
+      setMeasureMode(on);
+      return debugApi.measurementInfo();
+    },
+    clearMeasurement: () => {
+      if (studio) measureState = studio.clearMeasurement();
+      refreshStatus();
+      return debugApi.measurementInfo();
+    },
+    measurePointAt: (clientX: number, clientY: number) =>
+      studio ? studio.measurePointAt(clientX, clientY) : null,
+    commitMeasureHit: (hit: MeasureHit) => {
+      if (studio) measureState = studio.commitMeasureHit(hit);
+      refreshStatus();
+      return debugApi.measurementInfo();
+    },
     // P9-5 placement introspection/control for validation.
     placementInfo: () => ({
       active: placementEntry !== null,
@@ -5423,6 +6609,30 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       refreshToolbar();
       return debugApi.arrangeInfo();
     },
+    // P10-8 surface tools introspection/control for validation. The
+    // ids variant feeds explicit items (including locked) into the
+    // same drop path so locked-skip can be proven.
+    surfaceInfo: () => ({
+      surfaceSnapEnabled: prefs.surfaceSnapEnabled,
+      studio: studio ? studio.surfaceSnapInfo() : null,
+      viewport: studio ? studio.viewportInfo() : null,
+    }),
+    setSurfaceSnap: (enabled: boolean) => {
+      prefs.surfaceSnapEnabled = enabled;
+      savePrefs(prefs);
+      applySnap();
+      refreshToolbar();
+      return debugApi.surfaceInfo();
+    },
+    dropToSurface: () => dropSelectionToSurface(),
+    dropItemsToSurface: (ids: string[]) =>
+      dropItemsToSurface(
+        ids
+          .map((id) => doc.get(id))
+          .filter((item): item is SceneItem => item !== undefined),
+      ),
+    surfaceHitsBelow: (x: number, y: number, z: number, excludeIds: string[] = []) =>
+      studio ? studio.surfaceHitsBelow(x, y, z, excludeIds) : [],
     alignSelected: () => {
       alignSelection();
       return debugApi.arrangeInfo();
@@ -5533,6 +6743,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     duplicateGroup: (group: string) => duplicateGroup(group),
     deleteGroup: (group: string) => deleteGroup(group),
     ungroupGroup: (group: string) => ungroupGroup(group),
+    // P10-10 nested groups introspection/control for validation.
+    nestGroup: (group: string, parentPath: string) => nestGroup(group, parentPath),
+    promoteGroup: (group: string) => promoteGroup(group),
+    groupSelectedInto: (parentPath: string) => groupSelection(parentPath),
     moveItemInHierarchy: (
       draggedId: string,
       target: { itemId: string } | { group: string },
@@ -5570,6 +6784,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         draftKey: draftKeyForScene(sceneMeta?.id ?? null),
       },
       jumpFields: { ...jumpFields },
+      recovery: {
+        error: lastRecoveryError,
+        promptedKeys: recoveryGate.promptedKeys(),
+        pendingKey: peekPendingRecovery(),
+      },
     }),
     addBookmark: (name?: string) => addBookmark(name),
     goBookmark: (name: string) => {
@@ -5641,6 +6860,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     clearScene: () => {
       void cancelPlacement();
       removeBuildings = [];
+      exportPreset = null;
+      exportHistory = [];
       doc.replaceAll([]);
       collapsedGroups.clear();
       doc.selection.clear();
@@ -5711,6 +6932,21 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       importPawnText(text, mode),
     openImportDialog: () => openImportDialog(),
     removeBuildings: () => removeBuildings.map((e) => ({ ...e })),
+    exportPreset: () => (exportPreset ? { ...exportPreset } : null),
+    // P10-13 export-folder introspection/control for validation.
+    exportFolder: () => exportFolderGet(),
+    setExportFolder: (path: string) => exportFolderSet(path),
+    resetExportFolder: () => exportFolderReset(),
+    exportHistory: () => exportHistory.map((e) => ({ ...e })),
+    removeBuildingMarkers: () =>
+      studio?.removeBuildingMarkerInfo() ?? { count: 0, visible: prefs.removeBuildingMarkersVisible, drawCalls: 0, skipped: 0 },
+    setRemoveBuildingMarkersVisible: (on: boolean) => {
+      prefs.removeBuildingMarkersVisible = on;
+      savePrefs(prefs);
+      syncRemoveBuildingMarkers();
+      refreshToolbar();
+      return studio?.removeBuildingMarkerInfo() ?? null;
+    },
     deleteRemoveBuilding: (index: number) => deleteRemoveBuilding(index),
     openRemoveBuildingsDialog: () => openRemoveBuildingsDialog(),
     frame: () => ensureStudio().frameSelection(),
@@ -5812,8 +7048,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   void loadLibrary();
   void (async () => {
     await bootstrapScene();
-    // Offer crash-recovery draft explicitly; never applied silently.
-    if (!disposed) await checkRecovery(true);
+    // P10-1: Pulihkan chosen at startup (dashboard) loads the draft
+    // dirty here without a second modal; otherwise offer the draft
+    // explicitly — never applied silently, once per session.
+    const pendingKey = takePendingRecovery();
+    if (!disposed && pendingKey) {
+      await recoverDraft(pendingKey);
+    } else if (!disposed) {
+      await checkRecovery(true);
+    }
     // Object handed over from the 3D Explorer ("Tambah ke Mapping Studio").
     const queued = takeQueuedStudioEntry();
     if (queued && !disposed) {

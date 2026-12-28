@@ -16,7 +16,29 @@
 
 import { truncate } from "../lib/format";
 import { el } from "../ui/dom";
+import {
+  GROUP_MAX_DEPTH,
+  GROUP_PATH_SEPARATOR,
+  groupAncestorPaths,
+  groupDepth,
+  groupDisplayPath,
+  groupLeafName,
+  groupNodePaths,
+  groupParentPath,
+  isGroupAtOrBelow,
+  joinGroupPath,
+  remapGroupSubtree,
+} from "./groups";
 import type { SceneItem } from "./model";
+
+export {
+  GROUP_MAX_DEPTH,
+  groupDepth,
+  groupDisplayPath,
+  groupLeafName,
+  groupParentPath,
+  isGroupAtOrBelow,
+} from "./groups";
 
 export const HIERARCHY_ROW_HEIGHT = 30;
 export const HIERARCHY_GROUP_HEIGHT = 26;
@@ -28,17 +50,30 @@ export const HIERARCHY_FALLBACK_VIEWPORT = 360;
 export type HierarchyRow =
   | {
       kind: "group";
+      /** Internal group path (P10-10); leaf name is the last segment. */
       group: string;
-      /** Members passing the active filter (== memberCount unfiltered). */
+      /** Nesting depth: 1 = top-level group. */
+      depth: number;
+      /** Recursive members passing the filter (== memberCount unfiltered). */
       count: number;
-      /** All members of the group in the document, filter or not. */
+      /** All recursive members in the document, filter or not. */
       memberCount: number;
+      /** Items directly in this group, excluding subgroups. */
+      directCount: number;
       /** P9-4: collapsed groups render only their header row. */
       collapsed: boolean;
       top: number;
       height: number;
     }
-  | { kind: "item"; item: SceneItem; grouped: boolean; top: number; height: number };
+  | {
+      kind: "item";
+      item: SceneItem;
+      grouped: boolean;
+      /** Group depth of the item (0 = ungrouped). */
+      depth: number;
+      top: number;
+      height: number;
+    };
 
 export interface HierarchyList {
   rows: HierarchyRow[];
@@ -86,7 +121,7 @@ function tokenMatches(item: SceneItem, token: string): boolean {
     item.instanceName.toLowerCase().includes(token) ||
     item.modelName.toLowerCase().includes(token) ||
     item.entryName.toLowerCase().includes(token) ||
-    (item.group || "").toLowerCase().includes(token)
+    groupDisplayPath(item.group || "").toLowerCase().includes(token)
   );
 }
 
@@ -103,10 +138,11 @@ export function filterHierarchyItems(items: SceneItem[], filter: HierarchyFilter
 }
 
 /**
- * Flattens the document into the visual row list. Grouping semantics are
- * unchanged from the original refreshHierarchy(): a Map keyed by group name
- * ("" = ungrouped) in first-appearance order, document order within a group,
- * one header per non-empty group.
+ * Flattens the document into the visual row list. P10-10: group paths
+ * form a tree — headers for every node (ancestors included), direct
+ * items under their node, then subgroups recursively; top-level groups
+ * and the ungrouped run keep first-appearance order, document order
+ * within a group. Flat pre-P10-10 scenes render exactly as before.
  *
  * P9-4 collapse is view state only: a collapsed group contributes just
  * its header row, so document order, selection, and export are
@@ -120,40 +156,111 @@ export function buildHierarchyList(
   collapsedGroups: ReadonlySet<string> = new Set(),
 ): HierarchyList {
   const shown = filterHierarchyItems(items, filter);
-  const groups = new Map<string, SceneItem[]>();
+  const collapseApplies = !hierarchyFilterActive(filter);
+
+  // Tree nodes implied by the shown items (ancestors included even when
+  // they hold no direct items), children in first-appearance order.
+  // Ungrouped items form a pseudo-node "" positioned by first appearance
+  // among the top-level entries, exactly like the flat renderer did.
+  interface Node {
+    path: string;
+    direct: SceneItem[];
+    children: Node[];
+    childByPath: Map<string, Node>;
+  }
+  const root: Node = { path: "", direct: [], children: [], childByPath: new Map() };
+  const nodeFor = (path: string): Node => {
+    let node = root;
+    const segments = path ? path.split(GROUP_PATH_SEPARATOR) : [];
+    for (let i = 0; i < segments.length; i += 1) {
+      const childPath = joinGroupPath(segments.slice(0, i + 1));
+      let child = node.childByPath.get(childPath);
+      if (!child) {
+        child = { path: childPath, direct: [], children: [], childByPath: new Map() };
+        node.childByPath.set(childPath, child);
+        node.children.push(child);
+      }
+      node = child;
+    }
+    return node;
+  };
+  // Top-level order: first appearance of each top group / ungrouped run.
+  const topOrder: Array<{ kind: "group"; path: string } | { kind: "ungrouped" }> = [];
+  const seenTop = new Set<string>();
   for (const item of shown) {
-    const key = item.group || "";
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(item);
-    else groups.set(key, [item]);
+    if (!item.group) {
+      if (!seenTop.has("")) {
+        seenTop.add("");
+        topOrder.push({ kind: "ungrouped" });
+      }
+      root.direct.push(item);
+    } else {
+      const top = item.group.split(GROUP_PATH_SEPARATOR)[0];
+      if (!seenTop.has(top)) {
+        seenTop.add(top);
+        topOrder.push({ kind: "group", path: top });
+      }
+      nodeFor(item.group).direct.push(item);
+    }
+  }
+
+  // Recursive member counts: shown (filtered) and whole-document.
+  const shownCounts = new Map<string, number>();
+  for (const item of shown) {
+    if (!item.group) continue;
+    for (const node of [...groupAncestorPaths(item.group), item.group]) {
+      shownCounts.set(node, (shownCounts.get(node) ?? 0) + 1);
+    }
   }
   const memberCounts = new Map<string, number>();
+  const directCounts = new Map<string, number>();
   for (const item of items) {
-    if (item.group) memberCounts.set(item.group, (memberCounts.get(item.group) ?? 0) + 1);
+    if (!item.group) continue;
+    directCounts.set(item.group, (directCounts.get(item.group) ?? 0) + 1);
+    for (const node of [...groupAncestorPaths(item.group), item.group]) {
+      memberCounts.set(node, (memberCounts.get(node) ?? 0) + 1);
+    }
   }
-  const collapseApplies = !hierarchyFilterActive(filter);
+
   const rows: HierarchyRow[] = [];
   const itemRowIndex = new Map<string, number>();
   let top = 0;
-  for (const [group, bucket] of groups) {
-    const collapsed = Boolean(group) && collapseApplies && collapsedGroups.has(group);
-    if (group) {
-      rows.push({
-        kind: "group",
-        group,
-        count: bucket.length,
-        memberCount: memberCounts.get(group) ?? bucket.length,
-        collapsed,
-        top,
-        height: HIERARCHY_GROUP_HEIGHT,
-      });
-      top += HIERARCHY_GROUP_HEIGHT;
-    }
-    if (collapsed) continue;
-    for (const item of bucket) {
-      itemRowIndex.set(item.instanceId, rows.length);
-      rows.push({ kind: "item", item, grouped: Boolean(group), top, height: HIERARCHY_ROW_HEIGHT });
-      top += HIERARCHY_ROW_HEIGHT;
+  const pushItem = (item: SceneItem): void => {
+    itemRowIndex.set(item.instanceId, rows.length);
+    rows.push({
+      kind: "item",
+      item,
+      grouped: Boolean(item.group),
+      depth: groupDepth(item.group || ""),
+      top,
+      height: HIERARCHY_ROW_HEIGHT,
+    });
+    top += HIERARCHY_ROW_HEIGHT;
+  };
+  const pushNode = (node: Node): void => {
+    const collapsed = collapseApplies && collapsedGroups.has(node.path);
+    rows.push({
+      kind: "group",
+      group: node.path,
+      depth: groupDepth(node.path),
+      count: shownCounts.get(node.path) ?? 0,
+      memberCount: memberCounts.get(node.path) ?? 0,
+      directCount: directCounts.get(node.path) ?? 0,
+      collapsed,
+      top,
+      height: HIERARCHY_GROUP_HEIGHT,
+    });
+    top += HIERARCHY_GROUP_HEIGHT;
+    if (collapsed) return;
+    for (const item of node.direct) pushItem(item);
+    for (const child of node.children) pushNode(child);
+  };
+  for (const entry of topOrder) {
+    if (entry.kind === "ungrouped") {
+      for (const item of root.direct) pushItem(item);
+    } else {
+      const node = root.childByPath.get(entry.path);
+      if (node) pushNode(node);
     }
   }
   return { rows, totalHeight: top, itemRowIndex, filteredCount: shown.length };
@@ -255,50 +362,70 @@ export function hierarchyScrollTopToReveal(
 // deliberate exception, handled by LockCommand in the view.
 
 export interface GroupSummary {
+  /** Internal group path. */
   group: string;
+  /** Leaf (last segment) name. */
+  name: string;
+  /** Parent path ("" = top-level). */
+  parent: string;
+  depth: number;
+  /** Recursive member ids (this group + all subgroups). */
   memberIds: string[];
+  /** Items directly in this group. */
+  directIds: string[];
   lockedIds: string[];
   visibleCount: number;
 }
 
-/** Groups in first-appearance (hierarchy header) order. */
+/** Every group node (ancestors included) in first-appearance order. */
 export function groupSummaries(items: SceneItem[]): GroupSummary[] {
-  const byGroup = new Map<string, GroupSummary>();
-  for (const item of items) {
-    if (!item.group) continue;
-    let summary = byGroup.get(item.group);
-    if (!summary) {
-      summary = { group: item.group, memberIds: [], lockedIds: [], visibleCount: 0 };
-      byGroup.set(item.group, summary);
-    }
-    summary.memberIds.push(item.instanceId);
-    if (item.locked) summary.lockedIds.push(item.instanceId);
-    if (item.visible) summary.visibleCount += 1;
-  }
-  return Array.from(byGroup.values());
+  const nodes = groupNodePaths(items.map((item) => item.group || ""));
+  return nodes.map((group) => {
+    const members = groupMembers(items, group);
+    return {
+      group,
+      name: groupLeafName(group),
+      parent: groupParentPath(group),
+      depth: groupDepth(group),
+      memberIds: members.map((item) => item.instanceId),
+      directIds: items
+        .filter((item) => item.group === group)
+        .map((item) => item.instanceId),
+      lockedIds: members.filter((item) => item.locked).map((item) => item.instanceId),
+      visibleCount: members.filter((item) => item.visible).length,
+    };
+  });
 }
 
+/** Recursive members: the group itself plus every subgroup below it. */
 export function groupMembers(items: SceneItem[], group: string): SceneItem[] {
+  return group ? items.filter((item) => isGroupAtOrBelow(item.group || "", group)) : [];
+}
+
+export function directGroupMembers(items: SceneItem[], group: string): SceneItem[] {
   return group ? items.filter((item) => item.group === group) : [];
 }
 
 /**
- * Validates a group rename. Renaming onto an existing group would
- * silently merge two groups, so it is refused; the user can drag or
- * regroup explicitly instead. Returns an error message or null.
+ * Validates renaming a group's leaf segment. Renaming onto a sibling
+ * group would silently merge two groups, so it is refused; the same
+ * leaf name under a different parent is fine. Returns error or null.
  */
 export function validateGroupRename(
   items: SceneItem[],
-  oldName: string,
+  oldPath: string,
   rawNewName: string,
 ): string | null {
   const next = rawNewName.trim();
   if (!next) return "Nama grup tidak boleh kosong";
-  if (next === oldName) return "Nama grup sama dengan sebelumnya";
-  const clash = items.some(
-    (item) => item.group !== oldName && item.group.toLowerCase() === next.toLowerCase(),
+  if (next.includes(GROUP_PATH_SEPARATOR)) return "Nama grup mengandung karakter tidak valid";
+  if (next === groupLeafName(oldPath)) return "Nama grup sama dengan sebelumnya";
+  const parent = groupParentPath(oldPath);
+  const target = parent ? joinGroupPath([parent, next]) : next;
+  const clash = groupNodePaths(items.map((item) => item.group || "")).some(
+    (node) => node !== oldPath && node.toLowerCase() === target.toLowerCase(),
   );
-  if (clash) return `Grup "${next}" sudah ada — rename tidak menggabungkan grup`;
+  if (clash) return `Grup "${next}" sudah ada di tingkat yang sama — rename tidak menggabungkan grup`;
   return null;
 }
 
@@ -308,27 +435,122 @@ export interface GroupTagChange {
   after: string;
 }
 
-/** Rename changes for the unlocked members only (locked keep the old name). */
-export function buildRenameGroupChanges(
+function subtreeChanges(
   items: SceneItem[],
-  oldName: string,
-  newName: string,
+  group: string,
+  mapPath: (path: string) => string,
 ): { changes: GroupTagChange[]; lockedSkippedIds: string[] } {
   const changes: GroupTagChange[] = [];
   const lockedSkippedIds: string[] = [];
-  for (const item of groupMembers(items, oldName)) {
+  for (const item of groupMembers(items, group)) {
     if (item.locked) lockedSkippedIds.push(item.instanceId);
-    else changes.push({ id: item.instanceId, before: oldName, after: newName });
+    else {
+      const after = mapPath(item.group);
+      if (after !== item.group) changes.push({ id: item.instanceId, before: item.group, after });
+    }
   }
   return { changes, lockedSkippedIds };
 }
 
-/** Ungroup changes for the unlocked members only. */
+/**
+ * Rename changes for unlocked recursive members (locked keep old path).
+ * `newName` is the new leaf segment; the parent path is preserved and
+ * every subgroup path is remapped below the renamed node.
+ */
+export function buildRenameGroupChanges(
+  items: SceneItem[],
+  oldPath: string,
+  newName: string,
+): { changes: GroupTagChange[]; lockedSkippedIds: string[] } {
+  const parent = groupParentPath(oldPath);
+  const target = parent ? joinGroupPath([parent, newName.trim()]) : newName.trim();
+  return subtreeChanges(items, oldPath, (path) => remapGroupSubtree(path, oldPath, target));
+}
+
+/**
+ * Ungroup changes: the node disappears, direct members move to the
+ * parent group (or ungrouped at top level) and subgroups are promoted
+ * one level. Locked members keep their exact path.
+ */
 export function buildUngroupChanges(
   items: SceneItem[],
   group: string,
 ): { changes: GroupTagChange[]; lockedSkippedIds: string[] } {
-  return buildRenameGroupChanges(items, group, "");
+  const parent = groupParentPath(group);
+  return subtreeChanges(items, group, (path) => {
+    if (path === group) return parent;
+    const rest = path.slice(group.length + GROUP_PATH_SEPARATOR.length);
+    return parent ? joinGroupPath([parent, rest]) : rest;
+  });
+}
+
+export interface NestGroupResult {
+  changes: GroupTagChange[];
+  lockedSkippedIds: string[];
+  /** Refusal reason (cycle, sibling clash, depth, no-op), or null. */
+  error: string | null;
+}
+
+/**
+ * Moves a whole group subtree under `parentPath` ("" = top level).
+ * Refused with a reason when it would create a cycle (parent is the
+ * group itself or one of its subgroups), collide with a sibling of
+ * the same leaf name, exceed the depth limit, or change nothing.
+ * Locked members keep their old path and are reported skipped.
+ */
+export function buildNestGroupChanges(
+  items: SceneItem[],
+  group: string,
+  parentPath: string,
+): NestGroupResult {
+  const refuse = (error: string): NestGroupResult => ({
+    changes: [],
+    lockedSkippedIds: [],
+    error,
+  });
+  if (!group) return refuse("Grup tidak valid");
+  if (groupMembers(items, group).length === 0) return refuse("Grup tidak ditemukan");
+  if (parentPath && isGroupAtOrBelow(parentPath, group)) {
+    return refuse("Grup tidak bisa dipindah ke dalam dirinya sendiri atau subgrupnya");
+  }
+  if (groupParentPath(group) === parentPath) {
+    return refuse("Grup sudah berada di tingkat itu");
+  }
+  const target = parentPath
+    ? joinGroupPath([parentPath, groupLeafName(group)])
+    : groupLeafName(group);
+  const nodes = groupNodePaths(items.map((item) => item.group || ""));
+  if (nodes.some((node) => node !== group && node.toLowerCase() === target.toLowerCase())) {
+    return refuse(
+      `Grup "${groupLeafName(group)}" sudah ada di tujuan — pindah tidak menggabungkan grup`,
+    );
+  }
+  const subtreeDepth = Math.max(
+    ...groupMembers(items, group).map((item) => groupDepth(item.group) - groupDepth(group) + 1),
+  );
+  if (groupDepth(target) + subtreeDepth - 1 > GROUP_MAX_DEPTH) {
+    return refuse(`Grup bersarang maksimal ${GROUP_MAX_DEPTH} tingkat`);
+  }
+  const { changes, lockedSkippedIds } = subtreeChanges(items, group, (path) =>
+    remapGroupSubtree(path, group, target),
+  );
+  return { changes, lockedSkippedIds, error: null };
+}
+
+/** Unique sibling copy path: "Gate copy", "Gate copy 2", … (same parent). */
+export function uniqueGroupCopyName(items: SceneItem[], group: string): string {
+  const parent = groupParentPath(group);
+  const leaf = groupLeafName(group);
+  const used = new Set(
+    groupNodePaths(items.map((item) => item.group || "")).map((node) => node.toLowerCase()),
+  );
+  const candidate = (name: string): string =>
+    parent ? joinGroupPath([parent, name]) : name;
+  const base = `${leaf} copy`;
+  if (!used.has(candidate(base).toLowerCase())) return candidate(base);
+  let n = 2;
+  while (used.has(candidate(`${base} ${n}`).toLowerCase())) n += 1;
+  return candidate(`${base} ${n}`);
 }
 
 /**
@@ -354,16 +576,6 @@ export function buildGroupVisibilityChanges(
     lockedSkippedIds: members.filter((item) => item.locked).map((item) => item.instanceId),
     after,
   };
-}
-
-/** Unique name for a duplicated group: "Gate copy", "Gate copy 2", … */
-export function uniqueGroupCopyName(items: SceneItem[], group: string): string {
-  const used = new Set(items.map((item) => item.group.toLowerCase()).filter(Boolean));
-  const base = `${group} copy`;
-  if (!used.has(base.toLowerCase())) return base;
-  let n = 2;
-  while (used.has(`${base} ${n}`.toLowerCase())) n += 1;
-  return `${base} ${n}`;
 }
 
 export type DropPosition = "before" | "after";
@@ -432,6 +644,8 @@ export interface GroupDropResult {
   order: string[];
   /** Set when the drop is refused because locked members would move. */
   lockedMemberIds: string[];
+  /** Set when the drop would nest/reorder a group into its own subtree. */
+  cycle?: boolean;
 }
 
 /**
@@ -451,17 +665,32 @@ export function computeGroupDrop(
   if (!group) return null;
   const members = groupMembers(items, group);
   if (members.length === 0) return null;
+  // Cycle refusal first: dropping a group into its own subtree is
+  // invalid regardless of locked members.
+  const targetGroup =
+    "group" in target
+      ? target.group
+      : items.find((item) => item.instanceId === target.itemId)?.group || "";
+  if (targetGroup && targetGroup !== group && isGroupAtOrBelow(targetGroup, group)) {
+    return { order: items.map((i) => i.instanceId), lockedMemberIds: [], cycle: true };
+  }
   const lockedMemberIds = members.filter((item) => item.locked).map((item) => item.instanceId);
   if (lockedMemberIds.length > 0) return { order: items.map((i) => i.instanceId), lockedMemberIds };
 
   let anchorIds: string[];
   if ("group" in target) {
     if (!target.group || target.group === group) return null;
+    if (isGroupAtOrBelow(target.group, group)) {
+      return { order: items.map((i) => i.instanceId), lockedMemberIds: [], cycle: true };
+    }
     anchorIds = groupMembers(items, target.group).map((item) => item.instanceId);
     if (anchorIds.length === 0) return null;
   } else {
     const targetItem = items.find((item) => item.instanceId === target.itemId);
     if (!targetItem || targetItem.group === group) return null;
+    if (isGroupAtOrBelow(targetItem.group || "", group)) {
+      return { order: items.map((i) => i.instanceId), lockedMemberIds: [], cycle: true };
+    }
     anchorIds = targetItem.group
       ? groupMembers(items, targetItem.group).map((item) => item.instanceId)
       : [targetItem.instanceId];
@@ -521,6 +750,12 @@ export interface HierarchyGroupActions {
   onDuplicateGroup(): void;
   onUngroup(): void;
   onDeleteGroup(): void;
+  /** P10-10: move this group under another group (prompt in the view). */
+  onNestGroup?(): void;
+  /** P10-10: promote this group one level up (absent at top level). */
+  onPromoteGroup?(): void;
+  /** P10-10: create a subgroup from the current selection. */
+  onCreateSubgroup?(): void;
   onDragStart?(event: DragEvent): void;
   onDragOver?(event: DragEvent): void;
   onDrop?(event: DragEvent): void;
@@ -554,14 +789,19 @@ export function hierarchyGroupHead(
   lock?: HierarchyGroupLock,
   actions?: HierarchyGroupActions,
 ): HTMLElement {
+  const leaf = groupLeafName(group);
+  const display = groupDisplayPath(group);
+  const depth = groupDepth(group);
   return el(
     "div",
     {
       class: `studio-group-head${actions?.collapsed ? " studio-group-head--collapsed" : ""}`,
+      style: depth > 1 ? `padding-left:${8 + (depth - 1) * 14}px` : undefined,
       "data-hier-group": group,
+      "data-hier-depth": String(depth),
       "data-hier-action": "group-head",
       title: actions
-        ? `Grup ${group} — klik nama untuk memilih anggota, seret untuk reorder, klik ganda untuk rename`
+        ? `Grup ${display} — klik nama untuk memilih anggota rekursif, seret untuk reorder, klik ganda untuk rename`
         : undefined,
       ...(actions?.onDragStart
         ? {
@@ -580,7 +820,7 @@ export function hierarchyGroupHead(
       ? el("button", {
           class: "studio-group-chevron",
           type: "button",
-          title: actions.collapsed ? `Buka grup ${group}` : `Tutup grup ${group}`,
+          title: actions.collapsed ? `Buka grup ${display}` : `Tutup grup ${display}`,
           text: actions.collapsed ? "▸" : "▾",
           "aria-expanded": actions.collapsed ? "false" : "true",
           "data-hier-group": group,
@@ -593,10 +833,10 @@ export function hierarchyGroupHead(
       : null,
     el("span", {
       class: "studio-group-name",
-      text: truncate(group, 28),
+      text: truncate(leaf, 28),
       ...(actions
         ? {
-            title: `Pilih semua anggota grup ${group} yang tidak terkunci`,
+            title: `Pilih semua anggota grup ${display} (termasuk subgrup) yang tidak terkunci`,
             "data-hier-group": group,
             "data-hier-action": "group-select",
             onclick: (event: MouseEvent) => {
@@ -616,30 +856,57 @@ export function hierarchyGroupHead(
             "group-visibility",
             actions.anyVisible ? "◉" : "○",
             actions.anyVisible
-              ? `Sembunyikan anggota grup ${group} yang tidak terkunci`
-              : `Tampilkan anggota grup ${group} yang tidak terkunci`,
+              ? `Sembunyikan anggota grup ${display} yang tidak terkunci`
+              : `Tampilkan anggota grup ${display} yang tidak terkunci`,
             actions.onToggleVisibility,
           ),
-          groupActionButton(group, "group-rename", "✎", `Rename grup ${group}`, actions.onRenameGroup),
+          groupActionButton(group, "group-rename", "✎", `Rename grup ${display}`, actions.onRenameGroup),
           groupActionButton(
             group,
             "group-duplicate",
             "⧉",
-            `Duplikat grup ${group} (anggota terkunci dilewati)`,
+            `Duplikat grup ${display} beserta subgrup (anggota terkunci dilewati)`,
             actions.onDuplicateGroup,
           ),
           groupActionButton(
             group,
             "group-ungroup",
             "⊟",
-            `Ungroup ${group} (anggota terkunci tetap bergrup)`,
+            `Ungroup ${display} — anggota naik satu tingkat (anggota terkunci tetap bergrup)`,
             actions.onUngroup,
           ),
+          actions.onCreateSubgroup
+            ? groupActionButton(
+                group,
+                "group-subgroup",
+                "＋",
+                `Buat subgrup di dalam ${display} dari objek terpilih (minimal 2)`,
+                actions.onCreateSubgroup,
+              )
+            : null,
+          actions.onNestGroup
+            ? groupActionButton(
+                group,
+                "group-nest",
+                "⤵",
+                `Pindah grup ${display} ke dalam grup lain`,
+                actions.onNestGroup,
+              )
+            : null,
+          actions.onPromoteGroup
+            ? groupActionButton(
+                group,
+                "group-promote",
+                "⤴",
+                `Naikkan grup ${display} satu tingkat`,
+                actions.onPromoteGroup,
+              )
+            : null,
           groupActionButton(
             group,
             "group-delete",
             "✕",
-            `Hapus grup ${group} (anggota terkunci tidak dihapus)`,
+            `Hapus grup ${display} beserta subgrup (anggota terkunci tidak dihapus)`,
             actions.onDeleteGroup,
           ),
         )
@@ -650,8 +917,8 @@ export function hierarchyGroupHead(
           type: "button",
           title:
             lock.state === "all"
-              ? `Buka kunci semua objek grup ${group}`
-              : `Kunci semua objek grup ${group}`,
+              ? `Buka kunci semua objek grup ${display} (termasuk subgrup)`
+              : `Kunci semua objek grup ${display} (termasuk subgrup)`,
           text: lock.state === "all" ? "🔒" : lock.state === "some" ? "🔐" : "🔓",
           "aria-pressed": lock.state === "all" ? "true" : "false",
           "data-hier-group": group,
@@ -670,6 +937,7 @@ export function hierarchyItemRow(
   grouped: boolean,
   active: boolean,
   handlers: HierarchyRowHandlers,
+  depth = grouped ? 1 : 0,
 ): HTMLElement {
   const locked = item.locked === true;
   return el(
@@ -678,6 +946,8 @@ export function hierarchyItemRow(
       class: `studio-tree-row${active ? " studio-tree-row--active" : ""}${grouped ? " studio-tree-row--grouped" : ""}${locked ? " studio-tree-row--locked" : ""}`,
       role: "button",
       tabindex: 0,
+      style: depth > 1 ? `padding-left:${8 + depth * 14}px` : undefined,
+      "data-hier-depth": String(depth),
       title: locked
         ? `${item.instanceName} · ${item.entryName} · terkunci (klik 🔒 untuk membuka)`
         : `${item.instanceName} · ${item.entryName} · seret untuk reorder/pindah grup`,

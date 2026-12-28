@@ -29,6 +29,36 @@ import {
   type OrbitMouseAction,
 } from "../studio/viewport";
 import {
+  boxSelectIds,
+  combineBoxSelection,
+  normalizeRect,
+  type ProjectedPivot,
+} from "../studio/box-select";
+import {
+  SURFACE_EPSILON,
+  shouldSurfaceSnap,
+  snappedAnchorZ,
+  type SurfaceHit,
+} from "../studio/surface";
+import {
+  EMPTY_MEASURE_STATE,
+  formatMeasurement,
+  measureBetween,
+  nextMeasureState,
+  stateMeasurement,
+  type MeasureHit,
+  type MeasureState,
+  type Measurement,
+} from "../studio/measurement";
+import {
+  REMOVE_BUILDING_MARKER_COLOR,
+  REMOVE_BUILDING_MARKER_OPACITY,
+  markerLayout,
+  type RemoveBuildingMarkerEntry,
+} from "../studio/remove-building-markers";
+
+export type { RemoveBuildingMarkerEntry } from "../studio/remove-building-markers";
+import {
   cloneMaterials,
   validateMaterials,
   type MaterialSlot,
@@ -112,6 +142,14 @@ export interface StudioEvents {
   onPlacementMove?(hit: PlacementHit | null): void;
   /** P9-5 placement click: commit one object at this hit. */
   onPlacementCommit?(hit: PlacementHit): void;
+  /**
+   * P10-5: a RemoveBuilding marker was clicked and no scene object
+   * was hit (objects always win picking). `index` is the original
+   * entry index; object selection is left unchanged.
+   */
+  onRemoveBuildingMarker?(index: number): void;
+  /** P10-12 measure state changed (click A/B, hover, clear, mode). */
+  onMeasureChange?(info: MeasureInfo): void;
 }
 
 export interface PlacementInfo {
@@ -121,6 +159,34 @@ export interface PlacementInfo {
   snapStep: number | null;
   ghostLoaded: boolean;
   hit: PlacementHit | null;
+}
+
+/** P10-12 measurement state (validation + status bar). */
+export interface MeasureInfo {
+  active: boolean;
+  a: MeasureHit | null;
+  b: MeasureHit | null;
+  /** Cursor preview point while A is set and B is not. */
+  hover: MeasureHit | null;
+  measurement: Measurement | null;
+  /** Exact viewport/status label for a completed measurement. */
+  label: string | null;
+  lineVisible: boolean;
+  labelVisible: boolean;
+  /** Text baked into the viewport label sprite ("" when none). */
+  labelText: string;
+}
+
+/** P10-5 RemoveBuilding marker state (validation + view toggle). */
+export interface RemoveBuildingMarkerInfo {
+  /** Markers laid out (valid entries); invalid ones are in `skipped`. */
+  count: number;
+  /** Toggle state; a hidden marker mesh is never raycast. */
+  visible: boolean;
+  /** 1 when the single InstancedMesh exists, 0 when there is none. */
+  drawCalls: 0 | 1;
+  /** Entries skipped as invalid (non-finite / radius <= 0). */
+  skipped: number;
 }
 
 interface TemplatePrimitive {
@@ -349,8 +415,41 @@ export class Studio3D {
   private placementTemplate: Template | null = null;
   private placementHit: PlacementHit | null = null;
   private placementToken = 0;
+  // P10-3 box select mode (toolbar toggle): left-drag draws a screen
+  // rectangle; pivots inside it become the selection. Locked and
+  // invisible items never join. Selection only — no undo entry.
+  private boxSelectMode = false;
+  private boxDrag: { startX: number; startY: number; additive: boolean } | null = null;
+  private boxOverlay: HTMLDivElement | null = null;
+  // P10-5 RemoveBuilding markers: one InstancedMesh of unit spheres
+  // scaled to each entry radius. Not scene items — never in items/
+  // instanced, so pickAt/placement/box-select targets (built only
+  // from those maps) can never hit them, and they never export.
+  private removeBuildingMarkerMesh: THREE.InstancedMesh | null = null;
+  /** InstancedMesh slot -> original entry index (skips don't shift). */
+  private removeBuildingMarkerSlotToIndex: number[] = [];
+  private removeBuildingMarkersVisible = true;
+  private removeBuildingMarkersSkipped = 0;
   private gizmoEngaged = false;
   private transformDragging = false;
+  // P10-8 gizmo surface snap (toggle, default off): horizontal
+  // translate drags stick the anchor pivot to the surface under it.
+  private surfaceSnapEnabled = false;
+  // P10-12 measurement mode (toolbar toggle): left-click sets point
+  // A then B on a visible scene surface (locked included — measuring
+  // never mutates) or the grid plane; exact raycast, never snapped,
+  // markers/grid shader/ghost/gizmo are never targets (targets come
+  // only from items/instanced, like placement). Viewport-only: no
+  // scene data, no selection change, no undo. Mutually exclusive
+  // with placement and box select; right pan / wheel zoom stay.
+  private measureMode = false;
+  private measureState: MeasureState = { ...EMPTY_MEASURE_STATE };
+  private measureHover: MeasureHit | null = null;
+  private measureGroup: THREE.Group | null = null;
+  private measureLabel: THREE.Sprite | null = null;
+  private measureLabelText = "";
+  /** Raycast targets cached for one drag (selection excluded). */
+  private dragSurfaceTargets: THREE.Object3D[] | null = null;
 
   private dragIds: string[] = [];
   private dragBefore: Map<string, TransformValues> | null = null;
@@ -494,6 +593,7 @@ export class Studio3D {
       this.r3fIdle = true;
       this.flushInstanced();
       this.orbit.update();
+      this.updateMeasureVisualScale();
       this.renderer.render(this.scene, this.camera);
     });
   }
@@ -511,6 +611,7 @@ export class Studio3D {
   renderNow(): void {
     this.flushInstanced();
     this.orbit.update();
+    this.updateMeasureVisualScale();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -518,6 +619,7 @@ export class Studio3D {
 
   /** Applies the pure viewport mouse-button rule to OrbitControls. */
   private applyOrbitMouseButtons(placing: boolean): void {
+    // Box select mode also owns left-drag (P10-3).
     const map = (action: OrbitMouseAction): THREE.MOUSE =>
       action === "rotate"
         ? THREE.MOUSE.ROTATE
@@ -526,7 +628,7 @@ export class Studio3D {
           : action === "pan"
             ? THREE.MOUSE.PAN
             : (-1 as THREE.MOUSE);
-    const buttons = orbitMouseButtons(placing);
+    const buttons = orbitMouseButtons(placing, this.boxSelectMode ?? false, this.measureMode ?? false);
     this.orbit.mouseButtons = {
       LEFT: map(buttons.LEFT),
       MIDDLE: map(buttons.MIDDLE),
@@ -696,6 +798,9 @@ export class Studio3D {
     screenSpacePanning: boolean;
     panEnabled: boolean;
     placing: boolean;
+    boxSelecting: boolean;
+    measuring: boolean;
+    surfaceSnap: boolean;
     grid: ReturnType<Studio3D["gridInfo"]>;
   } {
     const name = (value: THREE.MOUSE | null | undefined): string =>
@@ -716,6 +821,9 @@ export class Studio3D {
       screenSpacePanning: this.orbit?.screenSpacePanning ?? true,
       panEnabled: this.orbit?.enablePan ?? false,
       placing: this.placementEntry !== null,
+      boxSelecting: this.boxSelectMode ?? false,
+      measuring: this.measureMode ?? false,
+      surfaceSnap: this.surfaceSnapEnabled ?? false,
       grid: this.gridInfo(),
     };
   }
@@ -834,6 +942,10 @@ export class Studio3D {
     }
 
     this.transform.attach(this.anchor);
+    // Optional call: headless harnesses stub TransformControls
+    // without getHelper (test-hierarchy).
+    const helper = this.transform.getHelper?.();
+    if (helper) helper.visible = !this.boxSelectMode && !this.placementEntry && !this.measureMode;
     this.requestRender();
   }
 
@@ -845,15 +957,45 @@ export class Studio3D {
 
   private onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) return;
+    if (this.boxSelectMode && !this.placementEntry) {
+      // P10-3: box mode owns left-drag. Additive is read at drag
+      // start so releasing Shift mid-drag cannot flip the meaning.
+      this.boxDrag = {
+        startX: event.clientX,
+        startY: event.clientY,
+        additive: event.shiftKey || event.ctrlKey || event.metaKey,
+      };
+      this.drawBoxOverlay(event.clientX, event.clientY);
+      return;
+    }
     this.pointerDown = { x: event.clientX, y: event.clientY };
   };
 
   private onPointerMove = (event: PointerEvent): void => {
+    if (this.boxDrag) {
+      this.drawBoxOverlay(event.clientX, event.clientY);
+      return;
+    }
+    if (this.measureMode) {
+      // Hover preview only while B is unset; never commits a point.
+      if (this.measureState.a && !this.measureState.b) {
+        this.measureHover = this.measurePointAt(event.clientX, event.clientY);
+        this.refreshMeasureVisuals();
+        this.events.onMeasureChange?.(this.measureInfo());
+      }
+      return;
+    }
     if (!this.placementEntry) return;
     this.updatePlacementAt(event.clientX, event.clientY);
   };
 
   private onPointerLeave = (): void => {
+    if (this.boxDrag) this.cancelBoxDrag();
+    if (this.measureMode && this.measureHover) {
+      this.measureHover = null;
+      this.refreshMeasureVisuals();
+      this.events.onMeasureChange?.(this.measureInfo());
+    }
     if (!this.placementEntry) return;
     this.placementHit = null;
     if (this.placementGhost) this.placementGhost.visible = false;
@@ -862,11 +1004,38 @@ export class Studio3D {
   };
 
   private onPointerUp = (event: PointerEvent): void => {
-    if (event.button !== 0 || !this.pointerDown) return;
+    if (event.button !== 0) return;
+    if (this.boxDrag) {
+      const drag = this.boxDrag;
+      this.cancelBoxDrag();
+      const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+      // A click-sized drag in box mode changes nothing (no accidental
+      // deselect); a real rectangle selects by projected pivot.
+      if (moved > 4 && !this.gizmoEngaged && !this.transformDragging) {
+        const rect = normalizeRect(drag.startX, drag.startY, event.clientX, event.clientY);
+        const boxed = boxSelectIds(this.projectedPivots(), rect);
+        this.events.onSelectionChange(
+          combineBoxSelection(this.selection, boxed, drag.additive),
+        );
+      }
+      return;
+    }
+    if (!this.pointerDown) return;
     const start = this.pointerDown;
     this.pointerDown = null;
     const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
     if (moved > 4 || this.gizmoEngaged || this.transformDragging) {
+      return;
+    }
+    if (this.measureMode) {
+      // Measure mode owns left-click: set A/B, never select/place.
+      const hit = this.measurePointAt(event.clientX, event.clientY);
+      if (hit) {
+        this.measureState = nextMeasureState(this.measureState, hit);
+        this.measureHover = null;
+        this.refreshMeasureVisuals();
+        this.events.onMeasureChange?.(this.measureInfo());
+      }
       return;
     }
     if (this.placementEntry) {
@@ -881,6 +1050,16 @@ export class Studio3D {
     const hitId = this.pickAt(event.clientX, event.clientY);
     const additive = event.shiftKey || event.ctrlKey || event.metaKey;
     if (hitId === null) {
+      // P10-5: objects always win picking — a marker is only
+      // raycast when no scene object was hit, so a marker in front
+      // of an object never blocks selecting that object. A marker
+      // click reports the entry and leaves selection unchanged;
+      // without a listener it behaves like empty space (deselect).
+      const markerIndex = this.pickRemoveBuildingMarkerAt(event.clientX, event.clientY);
+      if (markerIndex !== null && this.events.onRemoveBuildingMarker) {
+        this.events.onRemoveBuildingMarker(markerIndex);
+        return;
+      }
       if (!additive) this.events.onSelectionChange([]);
       return;
     }
@@ -941,6 +1120,440 @@ export class Studio3D {
     return null;
   }
 
+  // ------------------------------------------------------ box select (P10-3)
+
+  /**
+   * Toolbar box-select mode. While on, left-drag draws a rectangle
+   * and selects objects whose projected pivot lies inside it
+   * (locked/invisible skipped); Shift/Ctrl-drag adds to the current
+   * selection, plain drag replaces it. Right-drag pan and wheel zoom
+   * stay; the gizmo is disabled so a rectangle can never grab a
+   * handle. Mutually exclusive with placement mode (the view exits
+   * one before entering the other; placement also wins here).
+   */
+  setBoxSelectMode(on: boolean): { active: boolean } {
+    if (on && this.measureMode) this.setMeasureMode(false);
+    this.boxSelectMode = on && !this.placementEntry;
+    if (!this.boxSelectMode) this.cancelBoxDrag();
+    this.applyOrbitMouseButtons(this.placementEntry !== null);
+    this.transform.enabled = !this.boxSelectMode && !this.placementEntry && !this.measureMode;
+    this.transform.getHelper().visible =
+      !this.boxSelectMode && !this.placementEntry && !this.measureMode && this.selection.length > 0;
+    this.renderer.domElement.style.cursor =
+      this.boxSelectMode || this.placementEntry || this.measureMode ? "crosshair" : "";
+    this.requestRender();
+    return { active: this.boxSelectMode };
+  }
+
+  boxSelectInfo(): { active: boolean; dragging: boolean } {
+    return { active: this.boxSelectMode ?? false, dragging: Boolean(this.boxDrag) };
+  }
+
+  /** Esc path: abort an in-progress rectangle without selecting. */
+  cancelBoxDrag(): void {
+    this.boxDrag = null;
+    if (this.boxOverlay) {
+      this.boxOverlay.remove();
+      this.boxOverlay = null;
+    }
+  }
+
+  private drawBoxOverlay(clientX: number, clientY: number): void {
+    if (!this.boxDrag) return;
+    if (!this.boxOverlay) {
+      const div = document.createElement("div");
+      div.dataset.boxSelectOverlay = "true";
+      div.style.cssText =
+        "position:fixed;z-index:60;pointer-events:none;" +
+        "border:1px solid #4da3ff;background:rgba(77,163,255,0.15);";
+      document.body.appendChild(div);
+      this.boxOverlay = div;
+    }
+    const rect = normalizeRect(this.boxDrag.startX, this.boxDrag.startY, clientX, clientY);
+    this.boxOverlay.style.left = `${rect.left}px`;
+    this.boxOverlay.style.top = `${rect.top}px`;
+    this.boxOverlay.style.width = `${rect.right - rect.left}px`;
+    this.boxOverlay.style.height = `${rect.bottom - rect.top}px`;
+  }
+
+  /**
+   * Every item pivot projected to client pixels (null behind camera).
+   * One matrix multiply per item; document order is the items map
+   * insertion order, which syncVisuals rebuilds from the doc.
+   */
+  projectedPivots(): ProjectedPivot[] {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld();
+    const pivots: ProjectedPivot[] = [];
+    const vec = new THREE.Vector3();
+    for (const [id, group] of this.items) {
+      vec.copy(group.position);
+      const view = vec.clone().applyMatrix4(this.camera.matrixWorldInverse);
+      let x: number | null = null;
+      let y: number | null = null;
+      if (view.z < 0) {
+        const ndc = vec.project(this.camera);
+        x = rect.left + ((ndc.x + 1) / 2) * rect.width;
+        y = rect.top + ((1 - ndc.y) / 2) * rect.height;
+      }
+      pivots.push({
+        id,
+        x,
+        y,
+        locked: this.isLocked(id),
+        visible: group.visible,
+      });
+    }
+    return pivots;
+  }
+
+  // ------------------------------------------- remove-building markers (P10-5)
+
+  /**
+   * Replaces all RemoveBuilding markers with one InstancedMesh of
+   * unit spheres (a single draw call however many entries): each
+   * instance sits at the entry's GTA position (via
+   * gtaToThreePosition) scaled to its radius exactly — only a
+   * radius below the visual floor in remove-building-markers.ts is
+   * drawn larger, and that never changes the stored entry. Invalid
+   * entries (non-finite centre/radius, radius <= 0) are skipped and
+   * counted in removeBuildingMarkerInfo().skipped. The previous
+   * mesh, its geometry, and its material are disposed. Markers are
+   * not scene objects: no selection, no export, and pickAt /
+   * placement / box-select targets never include them.
+   */
+  setRemoveBuildingMarkers(
+    entries: readonly RemoveBuildingMarkerEntry[],
+    visible: boolean,
+  ): RemoveBuildingMarkerInfo {
+    this.clearRemoveBuildingMarkers();
+    this.removeBuildingMarkersVisible = visible;
+    const layout = markerLayout(entries);
+    this.removeBuildingMarkersSkipped = layout.skipped;
+    this.removeBuildingMarkerSlotToIndex = layout.slots.map((slot) => slot.index);
+    if (layout.slots.length > 0 && !this.disposed) {
+      const geometry = new THREE.SphereGeometry(1, 24, 16);
+      const material = new THREE.MeshBasicMaterial({
+        color: REMOVE_BUILDING_MARKER_COLOR,
+        transparent: true,
+        opacity: REMOVE_BUILDING_MARKER_OPACITY,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.InstancedMesh(geometry, material, layout.slots.length);
+      mesh.name = "studio-remove-building-markers";
+      mesh.userData.removeBuildingMarkers = true;
+      // Instances span the map; the unit-sphere bounds would cull
+      // the whole mesh whenever the origin leaves the frustum.
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 5;
+      const matrix = new THREE.Matrix4();
+      const position = new THREE.Vector3();
+      const quaternion = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      layout.slots.forEach((slot, slotIndex) => {
+        const three = gtaToThreePosition(slot.center);
+        position.set(three[0], three[1], three[2]);
+        scale.set(slot.scale, slot.scale, slot.scale);
+        matrix.compose(position, quaternion, scale);
+        mesh.setMatrixAt(slotIndex, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.visible = visible;
+      this.removeBuildingMarkerMesh = mesh;
+      this.scene.add(mesh);
+    }
+    this.requestRender();
+    return this.removeBuildingMarkerInfo();
+  }
+
+  /** Shows/hides the marker mesh; hidden markers are never raycast. */
+  setRemoveBuildingMarkersVisible(on: boolean): RemoveBuildingMarkerInfo {
+    this.removeBuildingMarkersVisible = on;
+    if (this.removeBuildingMarkerMesh) this.removeBuildingMarkerMesh.visible = on;
+    this.requestRender();
+    return this.removeBuildingMarkerInfo();
+  }
+
+  removeBuildingMarkerInfo(): RemoveBuildingMarkerInfo {
+    return {
+      count: this.removeBuildingMarkerSlotToIndex?.length ?? 0,
+      visible: this.removeBuildingMarkersVisible ?? true,
+      drawCalls: this.removeBuildingMarkerMesh ? 1 : 0,
+      skipped: this.removeBuildingMarkersSkipped ?? 0,
+    };
+  }
+
+  /**
+   * Raycast only the marker mesh; returns the original entry index
+   * or null. Called from onPointerUp solely after pickAt found no
+   * scene object, so markers never shadow object picking.
+   */
+  private pickRemoveBuildingMarkerAt(clientX: number, clientY: number): number | null {
+    const mesh = this.removeBuildingMarkerMesh;
+    // Raycaster does not skip invisible objects; the toggle is
+    // enforced here, not by mesh.visible alone.
+    if (!mesh || !this.removeBuildingMarkersVisible || mesh.count === 0) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObject(mesh, false);
+    for (const hit of hits) {
+      if (typeof hit.instanceId !== "number") continue;
+      return this.removeBuildingMarkerSlotToIndex[hit.instanceId] ?? null;
+    }
+    return null;
+  }
+
+  private clearRemoveBuildingMarkers(): void {
+    const mesh = this.removeBuildingMarkerMesh;
+    if (mesh) {
+      this.scene.remove(mesh);
+      mesh.dispose();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      this.removeBuildingMarkerMesh = null;
+    }
+    this.removeBuildingMarkerSlotToIndex = [];
+    this.removeBuildingMarkersSkipped = 0;
+  }
+
+
+  // ------------------------------------------------ measurement (P10-12)
+
+  /**
+   * Toolbar measure mode. While on, left-click sets point A then B
+   * (third click starts fresh); Esc (view shortcut) exits and clears.
+   * Left rotate and the gizmo are disabled so a click can never
+   * rotate the camera, grab a handle, select, or place instead;
+   * right-drag pan, middle dolly, and wheel zoom stay. Mutually
+   * exclusive with placement (placement wins here; the view exits
+   * one before entering the other) and box select (turning measure
+   * on turns box off). Selection, scene data, and undo are never
+   * touched — locked objects are valid surfaces to measure on.
+   */
+  setMeasureMode(on: boolean): MeasureInfo {
+    if (on && this.boxSelectMode) {
+      this.boxSelectMode = false;
+      this.cancelBoxDrag();
+    }
+    this.measureMode = on && !this.placementEntry;
+    if (!this.measureMode) {
+      this.measureState = { ...EMPTY_MEASURE_STATE };
+      this.measureHover = null;
+      this.clearMeasureVisuals();
+    }
+    this.applyOrbitMouseButtons(this.placementEntry !== null);
+    this.transform.enabled =
+      !this.measureMode && !this.boxSelectMode && !this.placementEntry;
+    this.transform.getHelper().visible =
+      !this.measureMode && !this.boxSelectMode && !this.placementEntry &&
+      this.selection.length > 0;
+    this.renderer.domElement.style.cursor =
+      this.measureMode || this.boxSelectMode || this.placementEntry
+        ? "crosshair"
+        : "";
+    this.requestRender();
+    const info = this.measureInfo();
+    this.events.onMeasureChange?.(info);
+    return info;
+  }
+
+  /** Esc path: clear points/line/label, stay in or leave per caller. */
+  clearMeasurement(): MeasureInfo {
+    this.measureState = { ...EMPTY_MEASURE_STATE };
+    this.measureHover = null;
+    this.clearMeasureVisuals();
+    this.requestRender();
+    const info = this.measureInfo();
+    this.events.onMeasureChange?.(info);
+    return info;
+  }
+
+  measureInfo(): MeasureInfo {
+    const measurement = stateMeasurement(this.measureState ?? EMPTY_MEASURE_STATE);
+    const hoverMeasurement =
+      !measurement && this.measureState?.a && this.measureHover
+        ? measureBetween(this.measureState.a.point, this.measureHover.point)
+        : null;
+    const shown = measurement ?? hoverMeasurement;
+    return {
+      active: this.measureMode ?? false,
+      a: this.measureState?.a ?? null,
+      b: this.measureState?.b ?? null,
+      hover: this.measureHover ?? null,
+      measurement,
+      label: shown ? formatMeasurement(shown) : null,
+      lineVisible: Boolean(this.measureGroup?.visible),
+      labelVisible: Boolean(this.measureLabel?.visible),
+      labelText: this.measureLabelText ?? "",
+    };
+  }
+
+  /**
+   * Exact measure raycast at client coordinates: nearest visible
+   * scene surface (instanced and locked included), else grid z = 0.
+   * Reuses the placement raycast with snap forced off for this one
+   * synchronous call, so targets are identical (items/instanced
+   * only — grid shader, axes, ghost, gizmo, and RemoveBuilding
+   * markers can never be hit) and the point is never snapped.
+   */
+  measurePointAt(clientX: number, clientY: number): MeasureHit | null {
+    const savedSnap = this.placementSnapStep;
+    this.placementSnapStep = null;
+    try {
+      const hit = this.placementPointAt(clientX, clientY);
+      if (!hit) return null;
+      return { point: hit.rawPoint, surface: hit.surface, hitId: hit.hitId };
+    } finally {
+      this.placementSnapStep = savedSnap;
+    }
+  }
+
+  /** Programmatic point commit (validation); same path as a click. */
+  commitMeasureHit(hit: MeasureHit): MeasureInfo {
+    if (!this.measureMode) return this.measureInfo();
+    this.measureState = nextMeasureState(this.measureState, hit);
+    this.measureHover = null;
+    this.refreshMeasureVisuals();
+    const info = this.measureInfo();
+    this.events.onMeasureChange?.(info);
+    return info;
+  }
+
+  private clearMeasureVisuals(): void {
+    if (this.measureGroup) {
+      this.scene.remove(this.measureGroup);
+      this.measureGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+          obj.geometry.dispose();
+          (obj.material as THREE.Material).dispose();
+        }
+        if (obj instanceof THREE.Sprite) {
+          obj.material.map?.dispose();
+          obj.material.dispose();
+        }
+      });
+      this.measureGroup = null;
+      this.measureLabel = null;
+      this.measureLabelText = "";
+    }
+  }
+
+  /**
+   * Rebuilds the temporary line + endpoint spheres + midpoint label
+   * sprite. Small fixed object count, rebuilt only on click/hover
+   * change; scale follows camera distance in the render loop so the
+   * label stays readable. depthTest off + high renderOrder keeps
+   * the measurement readable over the objects it spans. None of it
+   * is a scene item: no picking target, no export, no undo.
+   */
+  private refreshMeasureVisuals(): void {
+    this.clearMeasureVisuals();
+    const a = this.measureState?.a;
+    const end = this.measureState?.b ?? this.measureHover;
+    if (!a) {
+      this.requestRender();
+      return;
+    }
+    const group = new THREE.Group();
+    group.name = "studio-measurement";
+    const toThree = (hit: MeasureHit): THREE.Vector3 => {
+      const t = gtaToThreePosition(hit.point);
+      return new THREE.Vector3(t[0], t[1], t[2]);
+    };
+    const pointA = toThree(a);
+    const sphere = (pos: THREE.Vector3, color: number): THREE.Mesh => {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 20, 14),
+        new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }),
+      );
+      mesh.position.copy(pos);
+      mesh.renderOrder = 20;
+      mesh.raycast = () => {};
+      mesh.userData.measureEndpoint = true;
+      return mesh;
+    };
+    group.add(sphere(pointA, 0x35e0d4));
+    if (end) {
+      const pointB = toThree(end);
+      group.add(sphere(pointB, 0xffc857));
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([pointA, pointB]),
+        new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false, transparent: true, opacity: 0.95 }),
+      );
+      line.renderOrder = 19;
+      line.raycast = () => {};
+      group.add(line);
+      const measurement = measureBetween(a.point, end.point);
+      if (measurement) {
+        const label = this.makeMeasureLabel(formatMeasurement(measurement));
+        label.position.copy(pointA).add(pointB).multiplyScalar(0.5);
+        label.renderOrder = 21;
+        group.add(label);
+        this.measureLabel = label;
+      }
+    }
+    group.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
+    this.measureGroup = group;
+    this.scene.add(group);
+    this.updateMeasureVisualScale();
+    this.requestRender();
+  }
+
+  private makeMeasureLabel(text: string): THREE.Sprite {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "rgba(10, 16, 28, 0.88)";
+      ctx.strokeStyle = "rgba(255, 200, 87, 0.9)";
+      ctx.lineWidth = 4;
+      const r = 28;
+      ctx.beginPath();
+      ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, r);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f4f7ff";
+      ctx.font = "600 52px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 48);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }),
+    );
+    sprite.name = "studio-measurement-label";
+    this.measureLabelText = text;
+    return sprite;
+  }
+
+  /** Endpoint/label size follows camera distance (readable at any zoom). */
+  private updateMeasureVisualScale(): void {
+    if (!this.measureGroup || !this.camera || !this.orbit) return;
+    const distance = Math.max(
+      1,
+      this.camera.position.distanceTo(this.orbit.target),
+    );
+    const endpoint = Math.min(2, Math.max(0.08, distance * 0.012));
+    this.measureGroup.traverse((obj) => {
+      if (obj.userData?.measureEndpoint) obj.scale.setScalar(endpoint);
+    });
+    if (this.measureLabel) {
+      const width = Math.min(60, Math.max(4, distance * 0.42));
+      this.measureLabel.scale.set(width, width * (160 / 1024), 1);
+    }
+  }
+
   // ------------------------------------------------------- placement (P9-5)
 
   /**
@@ -964,10 +1577,16 @@ export class Studio3D {
     }
     if (opts?.snapStep !== undefined) this.placementSnapStep = opts.snapStep;
     const placing = entryName !== null;
+    if (placing && this.boxSelectMode) {
+      this.boxSelectMode = false;
+      this.cancelBoxDrag();
+    }
+    if (placing && this.measureMode) this.setMeasureMode(false);
     this.applyOrbitMouseButtons(placing);
-    this.transform.enabled = !placing;
-    this.transform.getHelper().visible = !placing && this.selection.length > 0;
-    this.renderer.domElement.style.cursor = placing ? "crosshair" : "";
+    this.transform.enabled = !placing && !this.measureMode;
+    this.transform.getHelper().visible =
+      !placing && !this.measureMode && this.selection.length > 0;
+    this.renderer.domElement.style.cursor = placing || this.measureMode ? "crosshair" : "";
     if (!placing) {
       this.requestRender();
       return this.placementInfo();
@@ -1161,6 +1780,78 @@ export class Studio3D {
       surface: "grid",
       hitId: null,
     };
+  }
+
+  // ------------------------------------------------- P10-8 surface tools
+  // Drop to surface + gizmo surface snap. Surfaces are visible scene
+  // meshes (locked included) or grid z = 0 — never real GTA ground.
+  // Targets are built only from items/instanced maps, exactly like
+  // placement, so the grid shader, axes, ghost, gizmo, and
+  // RemoveBuilding markers can never be hit.
+
+  private surfaceTargets(excludeIds: ReadonlySet<string>): THREE.Object3D[] {
+    const targets: THREE.Object3D[] = [];
+    for (const [id, group] of this.items) {
+      if (excludeIds.has(id)) continue;
+      if (group.visible && !this.instancedItemIds.has(id)) targets.push(group);
+    }
+    for (const state of this.instanced.values()) targets.push(...state.meshes);
+    return targets;
+  }
+
+  /**
+   * Raw downward-ray hits at GTA (x, y) from just above pivotZ,
+   * nearest first, excluding the given item ids (self + selection
+   * friends). Invisible items are not surfaces. The pure planner in
+   * surface.ts chooses the landing height / grid fallback.
+   */
+  surfaceHitsBelow(
+    x: number,
+    y: number,
+    pivotZ: number,
+    excludeIds: readonly string[],
+    cachedTargets?: THREE.Object3D[],
+  ): SurfaceHit[] {
+    this.flushInstanced();
+    const exclude = new Set(excludeIds);
+    const targets = cachedTargets ?? this.surfaceTargets(exclude);
+    if (targets.length === 0) return [];
+    const origin = gtaToThreePosition([x, y, pivotZ + SURFACE_EPSILON]);
+    this.raycaster.set(
+      new THREE.Vector3(origin[0], origin[1], origin[2]),
+      new THREE.Vector3(0, -1, 0),
+    );
+    const hits = this.raycaster.intersectObjects(targets, true);
+    const out: SurfaceHit[] = [];
+    for (const hit of hits) {
+      let hitId: string | null = null;
+      const entry = hit.object.userData?.instancedEntry as string | undefined;
+      if (entry && typeof hit.instanceId === "number") {
+        hitId = this.instanced.get(entry)?.slotToId[hit.instanceId] ?? null;
+      } else {
+        let node: THREE.Object3D | null = hit.object;
+        while (node) {
+          const id = node.userData?.instanceId;
+          if (typeof id === "string") {
+            hitId = id;
+            break;
+          }
+          node = node.parent;
+        }
+      }
+      if (!hitId || exclude.has(hitId) || !this.items.get(hitId)?.visible) continue;
+      const raw = threeToGtaPosition([hit.point.x, hit.point.y, hit.point.z]);
+      out.push({ z: round6(raw[2]), surface: "object", hitId });
+    }
+    return out;
+  }
+
+  setSurfaceSnap(enabled: boolean): void {
+    this.surfaceSnapEnabled = enabled;
+  }
+
+  surfaceSnapInfo(): { enabled: boolean } {
+    return { enabled: this.surfaceSnapEnabled ?? false };
   }
 
   /** Client coordinates of a GTA point (validation + future overlays). */
@@ -2122,6 +2813,12 @@ export class Studio3D {
     this.anchorStart.pos.copy(this.anchor.position);
     this.anchorStart.quat.copy(this.anchor.quaternion);
     this.anchorStart.scale.copy(this.anchor.scale);
+    // P10-8: cache surface raycast targets for this drag (selection
+    // excluded) so live snap does not rebuild the list per mousemove.
+    this.dragSurfaceTargets =
+      this.surfaceSnapEnabled && this.transform.mode === "translate"
+        ? this.surfaceTargets(new Set(ids))
+        : null;
     this.events.onTransformStart(ids);
   }
 
@@ -2131,6 +2828,33 @@ export class Studio3D {
    */
   private applyDrag(): void {
     if (this.dragStart.length === 0) return;
+    // P10-8 surface snap: horizontal translate drags stick the
+    // anchor pivot to the surface under it (multi-select shifts as
+    // one, relative heights preserved). Vertical-axis drags never
+    // snap, so lifting off a surface always works. Toggle default
+    // off — the approved drag feel is unchanged unless enabled.
+    if (
+      shouldSurfaceSnap(
+        this.surfaceSnapEnabled ?? false,
+        this.transform.mode,
+        this.transform.axis,
+      )
+    ) {
+      const anchorGta = threeToGtaPosition([
+        this.anchor.position.x,
+        this.anchor.position.y,
+        this.anchor.position.z,
+      ]);
+      const hits = this.surfaceHitsBelow(
+        anchorGta[0],
+        anchorGta[1],
+        anchorGta[2],
+        this.dragIds,
+        this.dragSurfaceTargets ?? undefined,
+      );
+      // Three Y is GTA Z.
+      this.anchor.position.y = snappedAnchorZ(hits, anchorGta[2]);
+    }
     const now = new THREE.Matrix4().compose(
       this.anchor.position,
       this.anchor.quaternion,
@@ -2168,6 +2892,7 @@ export class Studio3D {
     this.dragIds = [];
     this.dragBefore = null;
     this.dragStart = [];
+    this.dragSurfaceTargets = null;
     if (ids.length === 0 || !before) return;
     const mode = this.transform.mode;
     const verb = mode === "rotate" ? "Rotate" : mode === "scale" ? "Scale" : "Move";
@@ -2494,8 +3219,12 @@ export class Studio3D {
     this.renderer.domElement.removeEventListener("pointermove", this.onPointerMove);
     this.renderer.domElement.removeEventListener("pointerleave", this.onPointerLeave);
     this.placementToken += 1;
+    this.cancelBoxDrag();
     this.clearPlacementGhost();
     this.placementEntry = null;
+    this.clearRemoveBuildingMarkers();
+    this.clearMeasureVisuals();
+    this.measureMode = false;
     this.clearHelpers();
     this.transform.detach();
     this.scene.remove(this.transform.getHelper());

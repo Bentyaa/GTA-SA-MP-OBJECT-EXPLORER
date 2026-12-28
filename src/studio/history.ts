@@ -103,6 +103,60 @@ export class History {
     return { undo: this.undoStack.length, redo: this.redoStack.length };
   }
 
+  /**
+   * Chronological view for the history panel (Phase 10 P10-7): labels of
+   * every retained entry oldest-first — applied (undo) entries followed by
+   * undone (redo) entries in the order redo would reapply them — and
+   * `current`, how many of them are currently applied. Entries merged via
+   * mergeKey are one timeline entry; entries dropped by HISTORY_LIMIT are
+   * gone from the timeline, exactly as they are gone from undo.
+   */
+  timeline(): { labels: string[]; current: number } {
+    const labels = this.undoStack.map((cmd) => cmd.label);
+    for (let i = this.redoStack.length - 1; i >= 0; i -= 1) {
+      labels.push(this.redoStack[i].label);
+    }
+    return { labels, current: this.undoStack.length };
+  }
+
+  /**
+   * Jump to a timeline position (0 = nothing applied, labels.length =
+   * everything applied) by undoing/redoing sequentially. The position is
+   * clamped to the retained range; jumping to the current position (or to
+   * NaN) is a no-op. The listener fires exactly once at
+   * the end with a synthetic command whose affectedIds is undefined, so
+   * the listener does a full sync — a multi-step jump must not pretend
+   * only some ids changed. Returns true when it moved.
+   */
+  jumpTo(position: number): boolean {
+    if (Number.isNaN(position)) return false;
+    const total = this.undoStack.length + this.redoStack.length;
+    const target = Math.max(0, Math.min(total, Math.trunc(position)));
+    const from = this.undoStack.length;
+    if (target === from) return false;
+    while (this.undoStack.length > target) {
+      const cmd = this.undoStack.pop() as Command;
+      cmd.undo();
+      this.redoStack.push(cmd);
+    }
+    while (this.undoStack.length < target) {
+      const cmd = this.redoStack.pop() as Command;
+      cmd.execute();
+      this.undoStack.push(cmd);
+    }
+    const steps = Math.abs(target - from);
+    this.listener({
+      label:
+        target < from
+          ? `Undo ${steps} langkah (riwayat ${target}/${total})`
+          : `Redo ${steps} langkah (riwayat ${target}/${total})`,
+      execute() {},
+      undo() {},
+      // affectedIds deliberately undefined: full sync.
+    });
+    return true;
+  }
+
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];

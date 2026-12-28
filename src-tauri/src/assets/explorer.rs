@@ -31,6 +31,24 @@ pub struct ExplorerModel {
     /// definition is the resolver winner, losers remain in ide_models.
     pub ide_definitions: i64,
     pub ide_category: Option<String>,
+    // ---- Phase 10 P10-6 advanced asset search (additive) ----
+    /// The resolver-winning DFF entry exists in the scanned catalogue.
+    /// Explorer lists catalogue DFF entries, so this is true for every
+    /// listed item; IDE definitions whose DFF is absent are not listed
+    /// here at all (never given a fabricated entry).
+    pub dff_resolved: bool,
+    /// Stored TXD relation of the resolver-winning IDE definition
+    /// (IDE-name tier only; basename/content tiers live in
+    /// ModelDetails). `None` = no IDE definition for this entry, so
+    /// the status is unknown, not missing.
+    pub txd_resolved: Option<bool>,
+    /// Stored COL relation of the winning definition (body-valid
+    /// only, P7-1a). `None` = no IDE definition (unknown).
+    pub col_resolved: Option<bool>,
+    /// P7-1c: the winning definition's stored relations are frozen
+    /// from before the last IMG scan of its category. False when
+    /// there is no IDE definition.
+    pub relations_stale: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -40,6 +58,39 @@ pub struct ExplorerQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub with_model_id: Option<bool>,
+    // ---- Phase 10 P10-6 (all optional; absent/empty/"all"/"semua"
+    // means no filter, so pre-P10-6 payloads keep working) ----
+    /// IDE category of the resolver-winning definition
+    /// (map|core|gameplay|samp|unreferenced|unknown), or "none" for
+    /// catalogue entries without any IDE definition.
+    #[serde(default)]
+    pub category: Option<String>,
+    /// IDE section of the winning definition (objs|tobj|anim|weap|
+    /// veh|peds|hier), or "none" for entries without a definition.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// resolved|missing|unknown (see `dff_resolved`/`txd_resolved`/
+    /// `col_resolved`); unknown values are an honest error.
+    #[serde(default)]
+    pub dff_status: Option<String>,
+    #[serde(default)]
+    pub txd_status: Option<String>,
+    #[serde(default)]
+    pub col_status: Option<String>,
+    /// name-asc (default, pre-P10-6 order) | name-desc |
+    /// model-id-asc | model-id-desc | size-asc | size-desc.
+    /// Unknown values are an honest error.
+    #[serde(default)]
+    pub sort: Option<String>,
+}
+
+/// One facet value with its count over the text-query match set
+/// (before category/section/status filters), for UI filter choices.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplorerFacet {
+    pub value: String,
+    pub count: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +101,16 @@ pub struct ExplorerPage {
     pub offset: i64,
     pub query: String,
     pub items: Vec<ExplorerModel>,
+    // ---- Phase 10 P10-6 (additive) ----
+    /// Category counts over entries matching the text query (and
+    /// `with_model_id`), before category/section/status filters.
+    /// Includes "none" when entries without an IDE definition match.
+    /// Ordered by count descending, then value ascending.
+    pub category_facets: Vec<ExplorerFacet>,
+    /// Same set and ordering as `category_facets`, by IDE section.
+    pub section_facets: Vec<ExplorerFacet>,
+    /// Backend wall time for this query in milliseconds.
+    pub query_ms: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -214,6 +275,80 @@ fn parse_triple(text: &str) -> Option<[f32; 3]> {
     Some([a, b, c])
 }
 
+/// P10-6 resolve-status filter values. `Unknown` means there is no
+/// IDE definition to take a stored relation from (TXD/COL only; a
+/// listed DFF entry is by construction present in the catalogue, so
+/// its status is always `Resolved`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StatusFilter {
+    Resolved,
+    Missing,
+    Unknown,
+}
+
+/// Normalizes an optional filter value: absent, empty, "all" and
+/// "semua" (any case, trimmed) all mean "no filter".
+fn normalize_filter(raw: &Option<String>) -> Option<String> {
+    let value = raw.as_deref()?.trim().to_ascii_lowercase();
+    match value.as_str() {
+        "" | "all" | "semua" => None,
+        _ => Some(value),
+    }
+}
+
+fn parse_status_filter(field: &str, raw: &Option<String>) -> AppResult<Option<StatusFilter>> {
+    match normalize_filter(raw).as_deref() {
+        None => Ok(None),
+        Some("resolved") => Ok(Some(StatusFilter::Resolved)),
+        Some("missing") => Ok(Some(StatusFilter::Missing)),
+        Some("unknown") => Ok(Some(StatusFilter::Unknown)),
+        Some(other) => Err(crate::error::AppError::InvalidInput(format!(
+            "filter {field} tidak dikenal: '{other}' (pakai resolved|missing|unknown|all)"
+        ))),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExplorerSort {
+    NameAsc,
+    NameDesc,
+    ModelIdAsc,
+    ModelIdDesc,
+    SizeAsc,
+    SizeDesc,
+}
+
+fn parse_sort(raw: &Option<String>) -> AppResult<ExplorerSort> {
+    match normalize_filter(raw).as_deref() {
+        None | Some("name-asc") => Ok(ExplorerSort::NameAsc),
+        Some("name-desc") => Ok(ExplorerSort::NameDesc),
+        Some("model-id-asc") => Ok(ExplorerSort::ModelIdAsc),
+        Some("model-id-desc") => Ok(ExplorerSort::ModelIdDesc),
+        Some("size-asc") => Ok(ExplorerSort::SizeAsc),
+        Some("size-desc") => Ok(ExplorerSort::SizeDesc),
+        Some(other) => Err(crate::error::AppError::InvalidInput(format!(
+            "sort tidak dikenal: '{other}' (pakai name-asc|name-desc|model-id-asc|model-id-desc|size-asc|size-desc)"
+        ))),
+    }
+}
+
+fn status_of(resolved: Option<bool>) -> StatusFilter {
+    match resolved {
+        Some(true) => StatusFilter::Resolved,
+        Some(false) => StatusFilter::Missing,
+        None => StatusFilter::Unknown,
+    }
+}
+
+fn facets_from(counts: std::collections::HashMap<String, i64>) -> Vec<ExplorerFacet> {
+    let mut facets: Vec<ExplorerFacet> = counts
+        .into_iter()
+        .map(|(value, count)| ExplorerFacet { value, count })
+        .collect();
+    facets.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));
+    facets
+}
+
 /// Paginated list of DFF entries with IDE metadata when it exists.
 /// DFFs without an IDE Model ID still appear (with `modelId = null`)
 /// rather than being given a fabricated ID. P6-3: the displayed
@@ -221,12 +356,34 @@ fn parse_triple(text: &str) -> Option<[f32; 3]> {
 /// size comes from the resolver-winning archive — baseline was an
 /// arbitrary `GROUP BY` row. Search still matches any definition of the
 /// name (so a losing duplicate stays findable), display is canonical.
+///
+/// P10-6: category/section/status filters and the sort whitelist are
+/// applied server-side in the same single pass over the catalogue
+/// (no per-item DB query; definitions, entry decisions and the cache
+/// set are each loaded once, as before). Category/section/status
+/// describe the resolver-winning definition only; losing duplicates
+/// are neither removed nor hidden (`ide_definitions` still reports
+/// them, and text search still matches them). Facet counts cover the
+/// text-query match set before the P10-6 filters so the UI can offer
+/// choices with honest counts. `total` is the count after every
+/// filter, before pagination.
 pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<ExplorerPage> {
+    let started = std::time::Instant::now();
     let limit = req.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = req.offset.unwrap_or(0).max(0);
     let text = req.query.trim().to_string();
     let text_lower = text.to_ascii_lowercase();
     let text_id: Option<i64> = text.parse().ok();
+    // Validate the whitelist filters up front: an unknown status/sort
+    // is an honest error, never a silently ignored filter. Category
+    // and section are open values (from the facets); an unmatched
+    // value simply yields an honest empty result.
+    let category_filter = normalize_filter(&req.category);
+    let section_filter = normalize_filter(&req.section);
+    let dff_status = parse_status_filter("dffStatus", &req.dff_status)?;
+    let txd_status = parse_status_filter("txdStatus", &req.txd_status)?;
+    let col_status = parse_status_filter("colStatus", &req.col_status)?;
+    let sort = parse_sort(&req.sort)?;
 
     let ctx = crate::resolver::ResolverContext::load(conn)?;
     let definitions = crate::resolver::all_definitions(conn, &ctx)?;
@@ -250,18 +407,30 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
         .collect();
     names.sort();
 
-    let mut items: Vec<ExplorerModel> = Vec::new();
+    // Items carry their lowercase entry name alongside so sorting
+    // never re-lowercases inside the comparator.
+    let mut items: Vec<(String, ExplorerModel)> = Vec::new();
+    let mut category_counts: std::collections::HashMap<String, i64> =
+        std::collections::HashMap::new();
+    let mut section_counts: std::collections::HashMap<String, i64> =
+        std::collections::HashMap::new();
     for name_lower in names {
         let decision = &decisions[name_lower];
         let base = name_lower.strip_suffix(".dff").unwrap_or(name_lower);
         let group = defs_by_name.get(base);
         let chosen = group.and_then(|defs| {
-            crate::resolver::decide_definitions(
-                defs[0].model_id,
-                &defs[0].model_name,
-                defs.clone(),
-            )
-            .map(|d| d.chosen)
+            if defs.len() == 1 {
+                // Single definition: it is trivially the winner; skip
+                // cloning the whole group into decide_definitions.
+                Some(defs[0].clone())
+            } else {
+                crate::resolver::decide_definitions(
+                    defs[0].model_id,
+                    &defs[0].model_name,
+                    defs.clone(),
+                )
+                .map(|d| d.chosen)
+            }
         });
         if req.with_model_id == Some(true) && chosen.is_none() {
             continue;
@@ -280,7 +449,22 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
                 continue;
             }
         }
-        items.push(ExplorerModel {
+        // Facets: text-query match set (with_model_id already
+        // applied), before the P10-6 category/section/status filters.
+        // "none" = no IDE definition; a definition whose category is
+        // not proven keeps its honest "unknown" category value.
+        let category_value = chosen
+            .as_ref()
+            .map(|d| d.category.trim().to_ascii_lowercase())
+            .unwrap_or_else(|| "none".to_string());
+        let section_value = chosen
+            .as_ref()
+            .map(|d| d.section.trim().to_ascii_lowercase())
+            .unwrap_or_else(|| "none".to_string());
+        *category_counts.entry(category_value.clone()).or_insert(0) += 1;
+        *section_counts.entry(section_value.clone()).or_insert(0) += 1;
+
+        let model = ExplorerModel {
             entry_name: decision.chosen.entry_name.clone(),
             size_bytes: decision.chosen.size_bytes,
             model_id: chosen.as_ref().map(|d| d.model_id),
@@ -292,8 +476,67 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
             dbl_resolved: chosen.is_some(),
             ide_definitions: group.map(|g| g.len() as i64).unwrap_or(0),
             ide_category: chosen.as_ref().map(|d| d.category.clone()),
-        });
+            // Listed entries exist in the catalogue by construction.
+            dff_resolved: true,
+            txd_resolved: chosen.as_ref().map(|d| d.txd_resolved),
+            col_resolved: chosen.as_ref().map(|d| d.col_resolved),
+            relations_stale: chosen.as_ref().map(|d| d.relations_stale).unwrap_or(false),
+        };
+
+        if let Some(want) = &category_filter {
+            if &category_value != want {
+                continue;
+            }
+        }
+        if let Some(want) = &section_filter {
+            if &section_value != want {
+                continue;
+            }
+        }
+        if let Some(want) = dff_status {
+            if status_of(Some(model.dff_resolved)) != want {
+                continue;
+            }
+        }
+        if let Some(want) = txd_status {
+            if status_of(model.txd_resolved) != want {
+                continue;
+            }
+        }
+        if let Some(want) = col_status {
+            if status_of(model.col_resolved) != want {
+                continue;
+            }
+        }
+        items.push((name_lower.clone(), model));
     }
+
+    // Stable, deterministic order: primary key per the whitelist,
+    // tiebreak always entryName ascending (lowercase). Model ID null
+    // (no IDE definition) always sorts last, in both directions.
+    items.sort_by(|(a_name, a), (b_name, b)| {
+        let primary = match sort {
+            ExplorerSort::NameAsc => a_name.cmp(b_name),
+            ExplorerSort::NameDesc => b_name.cmp(a_name),
+            ExplorerSort::ModelIdAsc | ExplorerSort::ModelIdDesc => {
+                match (a.model_id, b.model_id) {
+                    (Some(x), Some(y)) => {
+                        if sort == ExplorerSort::ModelIdAsc {
+                            x.cmp(&y)
+                        } else {
+                            y.cmp(&x)
+                        }
+                    }
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                }
+            }
+            ExplorerSort::SizeAsc => a.size_bytes.cmp(&b.size_bytes),
+            ExplorerSort::SizeDesc => b.size_bytes.cmp(&a.size_bytes),
+        };
+        primary.then_with(|| a_name.cmp(b_name))
+    });
 
     let total = items.len() as i64;
     let start = (offset as usize).min(items.len());
@@ -303,7 +546,10 @@ pub fn explorer_models(conn: &Connection, req: &ExplorerQuery) -> AppResult<Expl
         limit,
         offset,
         query: text,
-        items: items[start..end].to_vec(),
+        items: items[start..end].iter().map(|(_, m)| m.clone()).collect(),
+        category_facets: facets_from(category_counts),
+        section_facets: facets_from(section_counts),
+        query_ms: started.elapsed().as_secs_f64() * 1000.0,
     })
 }
 

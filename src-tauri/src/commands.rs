@@ -857,6 +857,92 @@ pub fn scene_draft_clear(state: DbState<'_>, draft_key: String) -> AppResult<i64
     crate::scenes::draft_clear(&conn, &draft_key)
 }
 
+// -------------------------------------- Phase 10 P10-4 export preset/history
+
+/// Saves export-dialog settings as the global fallback always, plus
+/// the scene's own preset when `scene_id` is Some (None = never-saved
+/// work). Returns the persisted preset.
+#[tauri::command]
+pub fn scene_export_preset_save(
+    state: DbState<'_>,
+    scene_id: Option<i64>,
+    preset: crate::scenes::ExportPresetRow,
+) -> AppResult<crate::scenes::ExportPresetRow> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::save_export_preset_and_global(&conn, scene_id, &preset)
+}
+
+/// Loads the global fallback export preset (None before first export).
+#[tauri::command]
+pub fn export_preset_global_load(
+    state: DbState<'_>,
+) -> AppResult<Option<crate::scenes::ExportPresetRow>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::load_global_export_preset(&conn)
+}
+
+/// Records one completed export in the scene's history (pruned to
+/// the 50 newest) and returns the newest 20 rows, newest first.
+#[tauri::command]
+pub fn scene_export_history_record(
+    state: DbState<'_>,
+    scene_id: i64,
+    target: String,
+    object_count: i64,
+    file_name: String,
+    path: String,
+) -> AppResult<Vec<crate::scenes::ExportHistoryRow>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::record_export_history(&conn, scene_id, &target, object_count, &file_name, &path)
+}
+
+// -------------------------------------- Phase 10 P10-11 group templates
+
+/// Lists all group templates (payload = P10-2 clipboard JSON verbatim).
+#[tauri::command]
+pub fn group_template_list(
+    state: DbState<'_>,
+) -> AppResult<Vec<crate::templates::GroupTemplateRow>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::templates::list_templates(&conn)
+}
+
+/// Saves the selection payload as a new named template. Duplicate
+/// names are rejected; nothing is silently overwritten.
+#[tauri::command]
+pub fn group_template_save(
+    state: DbState<'_>,
+    name: String,
+    payload_json: String,
+) -> AppResult<crate::templates::GroupTemplateRow> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::templates::save_template(&conn, &name, &payload_json)
+}
+
+#[tauri::command]
+pub fn group_template_rename(
+    state: DbState<'_>,
+    id: i64,
+    name: String,
+) -> AppResult<crate::templates::GroupTemplateRow> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::templates::rename_template(&conn, id, &name)
+}
+
+/// Deletes only the template row; scenes are never touched.
+#[tauri::command]
+pub fn group_template_delete(state: DbState<'_>, id: i64) -> AppResult<i64> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::templates::delete_template(&conn, id)
+}
+
 
 // ------------------------------------------------- Phase 8 P0-1 export safety
 
@@ -892,14 +978,126 @@ fn sanitize_export_name(file_name: &str, extension: &str, fallback: &str) -> Str
 
 fn guard_export_dir(dir: &std::path::Path) -> AppResult<()> {
     // Library guard: never write into a production server tree, even if the
-    // Documents folder were redirected inside one.
-    for part in dir.components() {
-        if part.as_os_str().to_string_lossy().eq_ignore_ascii_case("SERVER_SAMP_CEF") {
+    // Documents folder were redirected inside one, or the user picks such
+    // a folder (P10-13). Segments are split on both separators so a
+    // Windows path is judged the same on every platform, and trailing
+    // dots/spaces are stripped because Windows strips them when opening.
+    let text = dir.to_string_lossy();
+    for part in text.split(['/', '\\']) {
+        let segment = part.trim_end_matches(['.', ' ']);
+        if segment.eq_ignore_ascii_case("SERVER_SAMP_CEF") {
             return Err(AppError::InvalidInput(
                 "path ekspor ditolak library guard (SERVER_SAMP_CEF)".to_string()));
         }
     }
     Ok(())
+}
+
+/// Guard the folder as it will actually be opened: the nearest existing
+/// ancestor is canonicalized (resolving symlinks and Windows junctions)
+/// and judged too, so a link into a production tree is refused even when
+/// its own name looks innocent. Runs before any creation and again at
+/// write time, in case a link was swapped after the folder was chosen.
+fn guard_export_dir_resolved(dir: &std::path::Path) -> AppResult<()> {
+    guard_export_dir(dir)?;
+    let mut ancestor = dir;
+    loop {
+        if ancestor.exists() {
+            if let Ok(canonical) = std::fs::canonicalize(ancestor) {
+                guard_export_dir(&canonical)?;
+            }
+            return Ok(());
+        }
+        match ancestor.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => ancestor = parent,
+            _ => return Ok(()),
+        }
+    }
+}
+
+/// Windows canonicalize returns a `\\\\?\\` verbatim path; strip that
+/// prefix for storage/display (the plain form opens the same folder).
+fn display_path_string(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy().to_string();
+    if let Some(rest) = text.strip_prefix("\\\\?\\UNC\\") {
+        return format!("\\\\{rest}");
+    }
+    if let Some(rest) = text.strip_prefix("\\\\?\\") {
+        return rest.to_string();
+    }
+    text
+}
+
+fn is_absolute_export_path(text: &str, path: &std::path::Path) -> bool {
+    if path.is_absolute() {
+        return true;
+    }
+    let bytes = text.as_bytes();
+    // Windows drive (D:\\... or D:/...) and UNC (\\\\server\\share).
+    (bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/'))
+        || text.starts_with("\\\\")
+}
+
+/// Validates a user-chosen export folder (P10-13) and returns the
+/// canonical folder to store. The folder is created when missing and
+/// proven writable with a probe file that is removed again; any failure
+/// is an honest error — nothing is silently redirected elsewhere.
+fn validate_export_dir_input(raw: &str) -> AppResult<PathBuf> {
+    let text = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    if text.is_empty() {
+        return Err(AppError::InvalidInput("folder ekspor kosong".to_string()));
+    }
+    if text.chars().any(|c| c.is_control()) {
+        return Err(AppError::InvalidInput(
+            "folder ekspor mengandung karakter kontrol".to_string()));
+    }
+    let path = PathBuf::from(text);
+    if !is_absolute_export_path(text, &path) {
+        return Err(AppError::InvalidInput(format!(
+            "folder ekspor harus path absolut (mis. D:\\Exports): {text}")));
+    }
+    guard_export_dir_resolved(&path)?;
+    if path.exists() && !path.is_dir() {
+        return Err(AppError::InvalidInput(format!(
+            "folder ekspor bukan folder (file sudah ada di path itu): {text}")));
+    }
+    std::fs::create_dir_all(&path).map_err(|err| {
+        AppError::InvalidInput(format!(
+            "folder ekspor tidak bisa dibuat: {text} ({err})"))
+    })?;
+    let canonical = std::fs::canonicalize(&path).map_err(|err| {
+        AppError::InvalidInput(format!(
+            "folder ekspor tidak bisa dibuka: {text} ({err})"))
+    })?;
+    guard_export_dir(&canonical)?;
+    if !canonical.is_dir() {
+        return Err(AppError::InvalidInput(format!(
+            "folder ekspor bukan folder: {text}")));
+    }
+    // Writability probe: create_new + remove, never touching user files.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let probe = canonical.join(format!(".gtoe-export-probe-{}-{nanos}", std::process::id()));
+    let probe_result = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .and_then(|mut file| {
+            use std::io::Write;
+            file.write_all(b"probe")
+        });
+    let _ = std::fs::remove_file(&probe);
+    probe_result.map_err(|err| {
+        AppError::InvalidInput(format!(
+            "folder ekspor tidak bisa ditulis: {} ({err})",
+            display_path_string(&canonical)))
+    })?;
+    Ok(PathBuf::from(display_path_string(&canonical)))
 }
 
 fn file_fingerprint(path: &std::path::Path) -> (Option<u64>, Option<i64>) {
@@ -934,8 +1132,15 @@ fn write_export_file(dir: &std::path::Path, name: &str, content: &[u8],
     if content.len() > EXPORT_MAX_BYTES {
         return Err(AppError::InvalidInput("konten export melebihi 8 MB".to_string()));
     }
-    guard_export_dir(dir)?;
-    std::fs::create_dir_all(dir)?;
+    guard_export_dir_resolved(dir)?;
+    std::fs::create_dir_all(dir).map_err(|err| {
+        AppError::InvalidInput(format!(
+            "folder ekspor tidak bisa dibuat/ditulis: {} ({err})",
+            dir.display()))
+    })?;
+    // Re-judge after creation: a junction/symlink swapped in since the
+    // folder was chosen must not smuggle the write into production.
+    guard_export_dir_resolved(dir)?;
     let path = dir.join(name);
     if !overwrite {
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -984,12 +1189,144 @@ fn exports_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     Ok(base.join("GTA SA-MP Object Explorer").join("exports"))
 }
 
-/// Writes Pawn export text into `Documents/GTA SA-MP Object Explorer/exports`.
-/// No filesystem plugin is involved; the path is resolved on the Rust side and
-/// returned to the UI so the status bar can show where the file landed.
+const EXPORT_FOLDER_KEY: &str = "export_folder";
+
+fn stored_export_folder(conn: &rusqlite::Connection) -> AppResult<Option<String>> {
+    use rusqlite::OptionalExtension;
+    let value: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            [EXPORT_FOLDER_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(value.filter(|v| !v.trim().is_empty()))
+}
+
+fn store_export_folder(conn: &rusqlite::Connection, folder: Option<&str>) -> AppResult<()> {
+    match folder {
+        Some(value) => {
+            conn.execute(
+                "INSERT INTO app_settings (key, value, updated_at)
+                 VALUES (?1, ?2, datetime('now'))
+                 ON CONFLICT(key) DO UPDATE SET
+                     value = excluded.value, updated_at = excluded.updated_at",
+                rusqlite::params![EXPORT_FOLDER_KEY, value],
+            )?;
+        }
+        None => {
+            conn.execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                [EXPORT_FOLDER_KEY],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The folder exports actually write to: the user's stored choice when
+/// set (P10-13), else the default Documents folder. A stored folder that
+/// has become invalid is NOT silently replaced by the default — the
+/// write fails honestly in `write_export_file`.
+fn effective_exports_dir(
+    app: &tauri::AppHandle,
+    conn: &rusqlite::Connection,
+) -> AppResult<PathBuf> {
+    match stored_export_folder(conn)? {
+        Some(folder) => Ok(PathBuf::from(folder)),
+        None => exports_dir(app),
+    }
+}
+
+/// Export-folder state for the dialog (P10-13).
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFolderInfo {
+    pub custom_path: Option<String>,
+    pub default_path: String,
+    pub effective_path: String,
+    pub is_custom: bool,
+    /// Honest problem with the stored folder right now (guard/file),
+    /// or null. Missing-but-creatable is not a problem.
+    pub problem: Option<String>,
+}
+
+fn export_folder_info(
+    app: &tauri::AppHandle,
+    conn: &rusqlite::Connection,
+) -> AppResult<ExportFolderInfo> {
+    let default = exports_dir(app)?;
+    let custom = stored_export_folder(conn)?;
+    let (effective, problem) = match &custom {
+        Some(folder) => {
+            let path = PathBuf::from(folder);
+            let problem = if let Err(err) = guard_export_dir_resolved(&path) {
+                Some(err.to_string())
+            } else if path.exists() && !path.is_dir() {
+                Some(format!("path tersimpan bukan folder: {folder}"))
+            } else {
+                None
+            };
+            (path, problem)
+        }
+        None => (default.clone(), None),
+    };
+    Ok(ExportFolderInfo {
+        is_custom: custom.is_some(),
+        custom_path: custom,
+        default_path: display_path_string(&default),
+        effective_path: display_path_string(&effective),
+        problem,
+    })
+}
+
+#[tauri::command]
+pub fn export_folder_get(
+    app: tauri::AppHandle,
+    state: DbState<'_>,
+) -> AppResult<ExportFolderInfo> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    export_folder_info(&app, &conn)
+}
+
+/// Sets (validates, creates, proves writable, persists) the export
+/// folder. Rejection leaves the previous setting untouched.
+#[tauri::command]
+pub fn export_folder_set(
+    app: tauri::AppHandle,
+    state: DbState<'_>,
+    path: String,
+) -> AppResult<ExportFolderInfo> {
+    let validated = validate_export_dir_input(&path)?;
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    store_export_folder(&conn, Some(&display_path_string(&validated)))?;
+    export_folder_info(&app, &conn)
+}
+
+/// Back to the default Documents exports folder.
+#[tauri::command]
+pub fn export_folder_reset(
+    app: tauri::AppHandle,
+    state: DbState<'_>,
+) -> AppResult<ExportFolderInfo> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    store_export_folder(&conn, None)?;
+    export_folder_info(&app, &conn)
+}
+
+/// Writes Pawn export text into the effective export folder: the
+/// user-chosen folder when set (P10-13), else
+/// `Documents/GTA SA-MP Object Explorer/exports`. No filesystem plugin
+/// is involved; the path is resolved on the Rust side and returned to
+/// the UI so the status bar can show where the file landed. Content is
+/// written byte-for-byte as given; only the destination folder varies.
 #[tauri::command]
 pub fn export_pawn_file(
     app: tauri::AppHandle,
+    state: DbState<'_>,
     file_name: String,
     content: String,
     overwrite: Option<bool>,
@@ -997,7 +1334,11 @@ pub fn export_pawn_file(
     expected_modified_ms: Option<i64>,
 ) -> AppResult<ExportFileResult> {
     let name = sanitize_export_name(&file_name, ".pwn", "mapping");
-    let dir = exports_dir(&app)?;
+    let dir = {
+        let db = database(&state)?;
+        let conn = db.lock()?;
+        effective_exports_dir(&app, &conn)?
+    };
     write_export_file(&dir, &name, content.as_bytes(),
         overwrite.unwrap_or(false), expected_size, expected_modified_ms)
 }
@@ -1160,9 +1501,8 @@ pub fn resolver_report(state: DbState<'_>) -> AppResult<crate::resolver::Resolve
     crate::resolver::report(&conn)
 }
 
-/// Writes the full resolver report as JSON into
-/// `Documents/GTA SA-MP Object Explorer/exports/resolver-report.json`
-/// (same safe location as Pawn exports) and returns the path, so all
+/// Writes the full resolver report as JSON into the effective export
+/// folder (same safe location as Pawn exports) and returns the path, so all
 /// duplicate decisions can be audited outside the paginated UI.
 #[tauri::command]
 pub fn export_resolver_report(
@@ -1182,7 +1522,12 @@ pub fn export_resolver_report(
         .map_err(|err| AppError::State(format!("resolver report json: {err}")))?;
     let name = sanitize_export_name(
         file_name.as_deref().unwrap_or("resolver-report.json"), ".json", "resolver-report");
-    let dir = exports_dir(&app)?;
+    // Same effective folder as Pawn exports (P10-13), same guards.
+    let dir = {
+        let db = database(&state)?;
+        let conn = db.lock()?;
+        effective_exports_dir(&app, &conn)?
+    };
     write_export_file(&dir, &name, json.as_bytes(),
         overwrite.unwrap_or(false), expected_size, expected_modified_ms)
 }
@@ -1235,6 +1580,97 @@ mod export_overwrite_tests {
         let big = vec![b'x'; EXPORT_MAX_BYTES + 1];
         assert!(write_export_file(&dir, "big.pwn", &big, false, None, None).is_err());
         assert!(!dir.join("big.pwn").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_folder_validation_and_guard() {
+        let dir = temp_dir("folder");
+        // Relative / empty / control rejected honestly.
+        assert!(validate_export_dir_input("").is_err());
+        assert!(validate_export_dir_input("relatif/exports").is_err());
+        assert!(validate_export_dir_input("D:relatif").is_err());
+        // Production segment rejected in every spelling, nothing created.
+        for bad in [
+            dir.join("SERVER_SAMP_CEF").join("exports"),
+            dir.join("server_samp_cef").join("exports"),
+            dir.join("SERVER_SAMP_CEF.").join("exports"),
+            dir.join("SERVER_SAMP_CEF ").join("exports"),
+        ] {
+            assert!(validate_export_dir_input(&bad.to_string_lossy()).is_err(), "{bad:?}");
+            assert!(!bad.exists(), "guard must not create {bad:?}");
+        }
+        // Windows-spelled production path judged by segments too.
+        assert!(guard_export_dir(std::path::Path::new(r"D:\SERVER_SAMP_CEF\exports")).is_err());
+        assert!(guard_export_dir(std::path::Path::new(r"\\srv\share\SERVER_SAMP_CEF")).is_err());
+        assert!(guard_export_dir(std::path::Path::new(r"D:\Exports\SERVER_SAMP_CEF-backup")).is_ok());
+        // A fresh nested folder is created, canonicalized, probe removed.
+        let chosen = dir.join("pilihan").join("dalam");
+        let validated = validate_export_dir_input(&chosen.to_string_lossy()).unwrap();
+        assert!(validated.is_dir());
+        assert_eq!(std::fs::read_dir(&validated).unwrap().count(), 0,
+            "probe file must not remain");
+        // Existing file as folder, and folder under a file: honest errors.
+        let file = dir.join("bukan-folder");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(validate_export_dir_input(&file.to_string_lossy()).is_err());
+        assert!(validate_export_dir_input(
+            &file.join("anak").to_string_lossy()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn export_folder_symlink_into_production_rejected() {
+        let dir = temp_dir("link");
+        let production = dir.join("SERVER_SAMP_CEF");
+        std::fs::create_dir_all(&production).unwrap();
+        let link = dir.join("tautan-polos");
+        std::os::unix::fs::symlink(&production, &link).unwrap();
+        // Innocent link name, production target: set and write both refuse,
+        // and nothing lands in the target. (Windows junctions resolve the
+        // same way through canonicalize.)
+        assert!(validate_export_dir_input(&link.to_string_lossy()).is_err());
+        assert!(validate_export_dir_input(
+            &link.join("exports").to_string_lossy()).is_err());
+        assert!(write_export_file(&link, "a.pwn", b"x", false, None, None).is_err());
+        assert_eq!(std::fs::read_dir(&production).unwrap().count(), 0);
+        // A link to an ordinary folder resolves to its target.
+        let real = dir.join("asli");
+        std::fs::create_dir_all(&real).unwrap();
+        let ok_link = dir.join("tautan-ok");
+        std::os::unix::fs::symlink(&real, &ok_link).unwrap();
+        let validated = validate_export_dir_input(&ok_link.to_string_lossy()).unwrap();
+        assert_eq!(validated, std::fs::canonicalize(&real).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_bytes_identical_across_folders_and_setting_roundtrip() {
+        let dir = temp_dir("bytes");
+        let a = dir.join("a");
+        let b = dir.join("b");
+        // Same content, two folders: byte-identical files, verbatim input
+        // (CRLF + non-ASCII preserved; only the destination varies).
+        let content = "// ekspor\r\nCreateObject(325, 1.000); // \u{2014} \u{00e9}\r\n";
+        let ra = write_export_file(&a, "sama.pwn", content.as_bytes(), false, None, None).unwrap();
+        let rb = write_export_file(&b, "sama.pwn", content.as_bytes(), false, None, None).unwrap();
+        assert_eq!(ra.status, "written");
+        assert_eq!(rb.status, "written");
+        assert_eq!(std::fs::read(&ra.path).unwrap(), content.as_bytes());
+        assert_eq!(std::fs::read(&ra.path).unwrap(), std::fs::read(&rb.path).unwrap());
+        // Setting persists in app_settings (migration 0020) and resets.
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrations::apply(&mut conn).unwrap();
+        assert_eq!(stored_export_folder(&conn).unwrap(), None);
+        store_export_folder(&conn, Some(&a.to_string_lossy())).unwrap();
+        assert_eq!(stored_export_folder(&conn).unwrap(),
+            Some(a.to_string_lossy().to_string()));
+        store_export_folder(&conn, Some(&b.to_string_lossy())).unwrap();
+        assert_eq!(stored_export_folder(&conn).unwrap(),
+            Some(b.to_string_lossy().to_string()));
+        store_export_folder(&conn, None).unwrap();
+        assert_eq!(stored_export_folder(&conn).unwrap(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

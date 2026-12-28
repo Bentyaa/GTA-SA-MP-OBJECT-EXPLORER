@@ -6,9 +6,16 @@
 -- col_models is the header index of every model inside a grouped COL archive
 -- entry (objs.col, barriers.col, ...): one row per COL model header, pointing
 -- back at the IMG entry it came from and the IMG archive that holds it.
--- body_status is honest about what was checked: "header-indexed" means only
--- the header was walked (the body was NOT decoded), COLL/COL4 rows carry
--- "unsupported: ..." and never claim a decoded body.
+-- body_status is honest about what was checked. As written by P6-2 it was
+-- "header-indexed" (header walked, body NOT decoded) or "unsupported: ..."
+-- for COLL/COL4. Since P6-7 COLL bodies are parsed, and since P7-1a the
+-- indexer validates every body: "ok" = body-valid, "malformed: ..." =
+-- corrupt header/body (incl. the 6 known-corrupt peds.col COLL entries),
+-- "unsupported: COL4" = header-only, and pre-P7-1a rows stay
+-- "header-indexed" until a rescan/backfill rewrites them.
+-- (Comment corrected in P10-13; SQL unchanged. The migration runner
+-- skips applied versions by PRAGMA user_version and stores no checksum,
+-- so this cannot affect existing databases.)
 --
 -- model_assets gains the resolution tier and provenance of each relation so
 -- a link can be audited (name / id / name+id / conflict / unsupported /

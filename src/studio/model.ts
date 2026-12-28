@@ -32,6 +32,8 @@ export interface SceneItem {
    * Only the lock toggle itself (and undo/redo of it) changes it.
    */
   locked: boolean;
+  /** Nested group path (P10-10, see studio/groups.ts); "" = ungrouped.
+   * A flat pre-P10-10 name is a one-segment top-level group. */
   group: string;
   /** Material slots texture+color (P7-2) / text (P7-3), unique slot 0-15, sorted. */
   materials: MaterialSlot[];
@@ -158,8 +160,9 @@ export function rowFromItem(item: SceneItem): SceneObjectRow {
 }
 
 /**
- * Flat ordered list of placed objects + selection. Groups are a string tag on
- * each item ("" = ungrouped); the hierarchy renders group headers on the fly.
+ * Flat ordered list of placed objects + selection. Groups are a nested
+ * path tag on each item ("" = ungrouped, P10-10); the hierarchy renders
+ * the group tree on the fly.
  */
 export class SceneDoc {
   items: SceneItem[] = [];

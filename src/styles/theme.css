@@ -2105,6 +2105,27 @@ svg {
   max-height: 300px;
   margin: 0;
 }
+.studio-export-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.studio-export-folder-field {
+  flex: 1;
+  min-width: 260px;
+}
+.studio-export-folder-input {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.studio-export-folder .studio-export-summary {
+  flex-basis: 100%;
+  margin: 0;
+  word-break: break-all;
+}
 .studio-import-text {
   width: 100%;
   min-height: 220px;
@@ -2441,3 +2462,41 @@ svg {
   background: rgba(141, 125, 255, 0.1);
   color: #d6d0ff;
 }
+
+/* P10-6 advanced library search + P10-7 shortcuts/history panel */
+.studio-lib-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.studio-lib-filters[hidden] { display: none; }
+.studio-lib-filter-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.studio-lib-filter { width: 100%; min-width: 0; }
+.studio-lib-filter-note { grid-column: 1 / -1; margin: 0; }
+.studio-lib-badge {
+  padding: 0 4px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.studio-lib-badge--warn { color: #ffb454; border-color: rgba(255, 180, 84, 0.5); }
+.studio-shortcuts-dialog { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+.studio-shortcuts-group { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary); }
+.studio-shortcuts-list { display: flex; flex-direction: column; gap: 2px; }
+.studio-shortcut-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.studio-kbd {
+  flex: none; min-width: 118px; padding: 1px 6px;
+  border: 1px solid var(--line-subtle); border-bottom-width: 2px; border-radius: 5px;
+  font-family: var(--font-mono); font-size: 11px; text-align: center;
+}
+.studio-history-list { display: flex; flex-direction: column; gap: 2px; }
+.studio-history-row {
+  text-align: left; padding: 4px 8px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: inherit; font-size: 12.5px; cursor: pointer;
+}
+.studio-history-row:hover:not(:disabled) { border-color: var(--line-subtle); }
+.studio-history-row--current { border-color: var(--accent-cyan); cursor: default; }
+.studio-history-row--undone { opacity: 0.45; }

@@ -426,6 +426,28 @@ export interface ExplorerModel {
   /** P6-3: definitions sharing this name; displayed one is resolver winner. */
   ideDefinitions: number;
   ideCategory: string | null;
+  /**
+   * P10-6: the winning DFF entry exists in the scanned catalogue.
+   * Explorer lists catalogue entries, so this is true for listed
+   * items; definitions without a DFF entry are not listed at all.
+   */
+  dffResolved: boolean;
+  /**
+   * P10-6: stored TXD relation of the winning IDE definition
+   * (IDE-name tier only). null = no IDE definition (unknown,
+   * not missing).
+   */
+  txdResolved: boolean | null;
+  /** P10-6: stored COL relation (body-valid only); null = no IDE definition. */
+  colResolved: boolean | null;
+  /** P10-6/P7-1c: winning definition's stored relations are stale. */
+  relationsStale: boolean;
+}
+
+/** P10-6: one facet value + count over the text-query match set. */
+export interface ExplorerFacet {
+  value: string;
+  count: number;
 }
 
 export interface ExplorerPage {
@@ -434,13 +456,47 @@ export interface ExplorerPage {
   offset: number;
   query: string;
   items: ExplorerModel[];
+  /**
+   * P10-6: category counts over entries matching the text query
+   * (and withModelId), before category/section/status filters.
+   * "none" = no IDE definition. Count desc, then value asc.
+   */
+  categoryFacets: ExplorerFacet[];
+  /** P10-6: same match set as categoryFacets, by IDE section. */
+  sectionFacets: ExplorerFacet[];
+  /** P10-6: backend wall time for the query, milliseconds. */
+  queryMs: number;
 }
+
+/** P10-6 resolve-status filter; "all"/"" = no filter. */
+export type ExplorerStatusFilter = "resolved" | "missing" | "unknown" | "all" | "";
+
+/** P10-6 sort whitelist; default is "name-asc" (pre-P10-6 order). */
+export type ExplorerSort =
+  | "name-asc"
+  | "name-desc"
+  | "model-id-asc"
+  | "model-id-desc"
+  | "size-asc"
+  | "size-desc";
 
 export interface ExplorerQuery {
   query?: string;
   limit?: number;
   offset?: number;
   withModelId?: boolean;
+  /**
+   * P10-6: winning definition's IDE category
+   * (map|core|gameplay|samp|unreferenced|unknown), "none" for
+   * entries without a definition; absent/empty/"all" = no filter.
+   */
+  category?: string;
+  /** P10-6: winning definition's IDE section, or "none"; absent/empty/"all" = no filter. */
+  section?: string;
+  dffStatus?: ExplorerStatusFilter;
+  txdStatus?: ExplorerStatusFilter;
+  colStatus?: ExplorerStatusFilter;
+  sort?: ExplorerSort;
 }
 
 export interface ModelDetails {
@@ -675,12 +731,70 @@ export interface SceneDraft extends SceneDraftSummary {
   removeBuildings?: SceneRemoveBuilding[];
 }
 
+/**
+ * Export-dialog settings persisted per scene + as one global fallback
+ * (Phase 10 P10-4 Stage 3, migration 0017). Mirrors `ExportPresetRow`
+ * in src-tauri/src/scenes.rs; defaults/sanitizing live in
+ * src/studio/export-preset.ts. `scope` is "all" | "selected",
+ * `target` a PawnTarget from src/studio/pawn.ts.
+ */
+export interface SceneExportPreset {
+  scope: "all" | "selected";
+  target: "samp" | "player" | "streamer" | "streamer-ex";
+  /** Decimal places, 0..6. */
+  precision: number;
+  comments: boolean;
+  groupComments: boolean;
+  playerId: number;
+  drawDistance: number;
+  worldId: number;
+  interiorId: number;
+  streamerPlayerId: number;
+  streamDistance: number;
+  streamerDrawDistance: number;
+  areaId: number;
+  priority: number;
+  skipInvisible: boolean;
+}
+
+/** One completed export of a scene (P10-4 Stage 3), newest first. */
+export interface SceneExportHistoryEntry {
+  id: number;
+  sceneId: number;
+  exportedAt: string;
+  target: string;
+  objectCount: number;
+  fileName: string;
+  path: string;
+}
+
+/**
+ * One group template/prefab (Phase 10 P10-11 Stage 7, migration
+ * 0019). payloadJson is EXACTLY the P10-2 clipboard payload
+ * (gtoe-object-clipboard v1); see src/studio/templates.ts.
+ */
+export interface GroupTemplateRow {
+  id: number;
+  name: string;
+  payloadJson: string;
+  objectCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SceneDetail extends SceneSummary {
   objects: SceneObjectRow[];
   /** Camera bookmarks (P9-6); absent in pre-P9-6 payloads. */
   bookmarks?: SceneBookmark[];
   /** RemoveBuilding entries; absent in pre-feature payloads. */
   removeBuildings?: SceneRemoveBuilding[];
+  /**
+   * Last export-dialog settings for this scene (P10-4 Stage 3);
+   * null/absent when the scene was never exported.
+   */
+  exportPreset?: SceneExportPreset | null;
+  /** Newest export-history rows (max 20); absent in old payloads. */
+  exportHistory?: SceneExportHistoryEntry[];
 }
 
 // -------------------------------------------------- Phase 5 (IDE catalogue)

@@ -86,6 +86,7 @@ import {
   validateMaterials,
   type MaterialSlot,
 } from "./material";
+import { groupDisplayPath } from "./groups";
 
 export type { MaterialSlot };
 
@@ -845,7 +846,7 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
       if (group !== lastGroup) {
         if (body.length > 0) body.push("");
         const continued = seenGroups.has(group) ? " (lanjutan)" : "";
-        body.push(`// Group: ${group ? commentText(group) : "(tanpa grup)"}${continued}`);
+        body.push(`// Group: ${group ? commentText(groupDisplayPath(group)) : "(tanpa grup)"}${continued}`);
         seenGroups.add(group);
         lastGroup = group;
       }

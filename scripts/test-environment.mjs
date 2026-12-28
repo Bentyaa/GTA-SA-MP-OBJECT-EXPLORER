@@ -183,5 +183,46 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     env.autosaveDelayMs({ now: 999999, firstDirtyAt: 0, lastChangeAt: 0 }) === 0);
 }
 
+// ------------------------------------------- P10-1 recovery session gate
+{
+  const draft = {
+    draftKey: "scene:7", sceneId: 7, sceneName: "Uji",
+    baseUpdatedAt: "2026-12-28 04:00:00.000", objectCount: 2,
+    updatedAt: "2026-12-28 04:05:00.000",
+  };
+  const gate = new env.RecoveryPromptGate();
+  check("gate prompts first time", gate.shouldPrompt(draft) === true);
+  gate.markPrompted(draft);
+  check("gate blocks second modal same draft",
+    gate.shouldPrompt(draft) === false);
+  check("gate blocks same version copy",
+    gate.shouldPrompt({ ...draft }) === false);
+  const newer = { ...draft, updatedAt: "2026-12-28 04:09:00.000" };
+  check("gate allows newer draft version", gate.shouldPrompt(newer) === true);
+  const other = { ...draft, draftKey: "unsaved", sceneId: null };
+  check("gate allows different draft", gate.shouldPrompt(other) === true);
+  check("gate key format",
+    env.recoveryPromptKey(draft) === "scene:7@2026-12-28 04:05:00.000");
+  check("gate prompted keys listed",
+    eq(gate.promptedKeys(), ["scene:7@2026-12-28 04:05:00.000"]));
+  const fresh = new env.RecoveryPromptGate();
+  check("fresh session prompts again", fresh.shouldPrompt(draft) === true);
+
+  const stale = { ...draft, draftKey: "scene:8", sceneId: 8 };
+  const unsaved = {
+    draftKey: "unsaved", sceneId: null, sceneName: "",
+    baseUpdatedAt: "", objectCount: 1,
+    updatedAt: "2026-12-28 04:06:00.000",
+  };
+  const byId = new Map([[7, "2026-12-28 04:00:00.000"],
+    [8, "2026-12-28 04:10:00.000"]]);
+  const selected = env.selectRecoverableDrafts([draft, stale, unsaved], byId);
+  check("select keeps recoverable + unsaved, drops stale",
+    eq(selected.map((d) => d.draftKey), ["scene:7", "unsaved"]));
+  check("select empty list", eq(env.selectRecoverableDrafts([], byId), []));
+  check("select missing scene judged on base only",
+    env.selectRecoverableDrafts([draft], new Map()).length === 1);
+}
+
 console.log(`test-environment: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

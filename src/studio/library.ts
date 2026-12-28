@@ -3,7 +3,12 @@
 // localStorage.
 
 import { explorerModels, favoritesList } from "../lib/api";
-import type { ExplorerModel, ExplorerPage, FavoriteRow } from "../lib/types";
+import type {
+  ExplorerModel,
+  ExplorerPage,
+  ExplorerQuery,
+  FavoriteRow,
+} from "../lib/types";
 
 const RECENT_KEY = "object-explorer.studio-recent";
 const RECENT_LIMIT = 12;
@@ -14,7 +19,23 @@ export interface LibraryEntry {
   modelName: string;
   section: string | null;
   sizeBytes: number;
+  // P10-6 badge data from the explorer page. Optional: favorites,
+  // recents stored before P10-6 and hand-built entries do not carry
+  // it, and absence means "unknown", never a fabricated status.
+  ideCategory?: string | null;
+  ideDefinitions?: number;
+  dffResolved?: boolean;
+  /** null = no IDE definition (unknown); undefined = not carried. */
+  txdResolved?: boolean | null;
+  colResolved?: boolean | null;
+  relationsStale?: boolean;
 }
+
+/** P10-6 optional server-side filters for searchLibrary. */
+export type LibrarySearchFilters = Pick<
+  ExplorerQuery,
+  "category" | "section" | "dffStatus" | "txdStatus" | "colStatus" | "sort" | "withModelId"
+>;
 
 export function toLibraryEntry(model: ExplorerModel): LibraryEntry {
   return {
@@ -23,7 +44,25 @@ export function toLibraryEntry(model: ExplorerModel): LibraryEntry {
     modelName: model.modelName ?? "",
     section: model.section,
     sizeBytes: model.sizeBytes,
+    ideCategory: model.ideCategory,
+    ideDefinitions: model.ideDefinitions,
+    dffResolved: model.dffResolved,
+    txdResolved: model.txdResolved,
+    colResolved: model.colResolved,
+    relationsStale: model.relationsStale,
   };
+}
+
+/** Keeps only well-typed P10-6 badge fields from stored JSON. */
+function badgeFields(e: Partial<LibraryEntry>): Partial<LibraryEntry> {
+  const out: Partial<LibraryEntry> = {};
+  if (typeof e.ideCategory === "string" || e.ideCategory === null) out.ideCategory = e.ideCategory;
+  if (typeof e.ideDefinitions === "number") out.ideDefinitions = e.ideDefinitions;
+  if (typeof e.dffResolved === "boolean") out.dffResolved = e.dffResolved;
+  if (typeof e.txdResolved === "boolean" || e.txdResolved === null) out.txdResolved = e.txdResolved;
+  if (typeof e.colResolved === "boolean" || e.colResolved === null) out.colResolved = e.colResolved;
+  if (typeof e.relationsStale === "boolean") out.relationsStale = e.relationsStale;
+  return out;
 }
 
 export function entryFromFavorite(row: FavoriteRow): LibraryEntry {
@@ -50,6 +89,7 @@ export function loadRecent(): LibraryEntry[] {
         modelName: typeof e.modelName === "string" ? e.modelName : "",
         section: typeof e.section === "string" ? e.section : null,
         sizeBytes: typeof e.sizeBytes === "number" ? e.sizeBytes : 0,
+        ...badgeFields(e),
       }));
   } catch {
     return [];
@@ -75,8 +115,19 @@ export function clearRecent(): void {
   }
 }
 
-export function searchLibrary(query: string, offset: number, limit = 40): Promise<ExplorerPage> {
-  return explorerModels({ query, limit, offset });
+/**
+ * Server-side library search. The 4th argument carries the P10-6
+ * category/section/status/sort filters; omitting it keeps the exact
+ * pre-P10-6 behaviour (name-asc, no filters). The returned page
+ * includes category/section facets and queryMs for the filter UI.
+ */
+export function searchLibrary(
+  query: string,
+  offset: number,
+  limit = 40,
+  filters?: LibrarySearchFilters,
+): Promise<ExplorerPage> {
+  return explorerModels({ query, limit, offset, ...filters });
 }
 
 export async function loadFavoriteEntries(): Promise<LibraryEntry[]> {
@@ -109,6 +160,7 @@ export function takeQueuedStudioEntry(): LibraryEntry | null {
       modelName: typeof parsed.modelName === "string" ? parsed.modelName : "",
       section: typeof parsed.section === "string" ? parsed.section : null,
       sizeBytes: typeof parsed.sizeBytes === "number" ? parsed.sizeBytes : 0,
+      ...badgeFields(parsed),
     };
   } catch {
     return null;
