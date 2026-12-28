@@ -81,6 +81,10 @@ await runMain("validate-blender-context-menu", async () => {
       ]);
       const saved = await d.saveAs("Blender Context Menu Validasi " + Date.now());
       d.setLocked([locked], true);
+      // addObject leaves every added object selected; right-clicking a
+      // member of a multi-selection correctly keeps the many menu, so
+      // select only a first for the single-menu check.
+      d.select([a]);
       d.frameAll();
       await sleep(300);
       const pivots = d.projectedPivots();
