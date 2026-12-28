@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-28T09:59:53.899Z",
+  "method": "CDP WebView2 mouse sungguhan: drag kanan = pan kamera tanah (objek persis tetap, selection/undo utuh), drag kiri = rotate, klik pilih, gizmo drag + undo, grid endless asersi struktural extent/fade/follow + screenshot di koordinat jauh. Visual grid tanpa ujung dinilai dari screenshot, bukan asersi.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "uniqueSceneSaved": true,
+    "mouseButtonsConfig": true,
+    "gridEndlessStructural": true,
+    "rightDragPansCamera": true,
+    "rightDragPanStaysOnGround": true,
+    "rightDragObjectUnchanged": true,
+    "rightDragSelectionKept": true,
+    "rightDragNoUndoEntry": true,
+    "leftDragRotatesCamera": true,
+    "leftDragObjectUnchanged": true,
+    "clickSelectsObject": true,
+    "gizmoDragMovesObject": true,
+    "gizmoUndoRestores": true,
+    "gridFollowOffCoversFade": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "viewport={\"LEFT\":\"rotate\",\"MIDDLE\":\"dolly\",\"RIGHT\":\"pan\"} screenSpacePanning=false",
+    "grid extent=533.426659 fade=146.692331..266.713329 center=[0,0] step=1",
+    "pan target [0,0,0] -> [-8.832266,-2.259417,0]",
+    "follow off extent=6524.636553 fadeEnd=266.713329 fadeCenter=[1500,-2593]"
+  ],
+  "measurements": {
+    "testSceneId": 72,
+    "panTargetMoved": 9.116681845641263,
+    "panCameraMoved": 9.116681845641263,
+    "rotateAzimuthDelta": 1.2514868075381669
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\grid-pan.png",
+    "bytes": 1029347
+  },
+  "failureCount": 0,
+  "failures": []
+}
