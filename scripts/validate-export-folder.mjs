@@ -123,7 +123,7 @@ await runMain("validate-export-folder", async () => {
       await d.cancelPlacement();
       d.setBoxSelectMode(false);
       d.clearScene();
-      const a = await d.addObject(${JSON.stringify(flags.entry)}, { at: [0, 0, 0] });
+      const a = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: 966, at: [0, 0, 0] });
       const saved = await d.saveAs(${JSON.stringify(sceneName)});
       const originalFolder = await d.exportFolder();
       return { restore, a, sceneId: saved?.id ?? null, originalFolder };
