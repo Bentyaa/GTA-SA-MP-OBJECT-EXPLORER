@@ -242,6 +242,14 @@ await runMain("validate-blender-shortcuts", async () => {
       `window.__objectExplorerStudio.circleSelectInfo()`,
     );
     checks.circleRightClickExits = afterRight.circleSelectMode === false;
+    // Klik kanan yang sama membuka menu konteks B4 di atas canvas;
+    // tutup dulu agar seret kamera berikutnya mengenai canvas.
+    const menuAfterRight = await cdp.eval(
+      `window.__objectExplorerStudio.contextMenuInfo()`,
+    );
+    await cdp.eval(`window.__objectExplorerStudio.closeContextMenu()`);
+    await sleep(200);
+    notes.push(`menu konteks setelah klik kanan circle=${JSON.stringify(menuAfterRight.open)} (ditutup sebelum seret kamera)`);
 
     // Tengah-drag orbit: kamera bergerak, target tetap.
     const camBefore = await cdp.eval(`window.__objectExplorerStudio.cameraInfo()`);
@@ -294,7 +302,8 @@ await runMain("validate-blender-shortcuts", async () => {
         d.clearScene();
         return d.deleteScene(${JSON.stringify(testSceneId)});
       })()`).catch(() => false);
-      checks.testSceneDeleted = deleted === true;
+      checks.testSceneDeleted = typeof deleted === "number" && deleted >= 1;
+      notes.push(`deleteScene hasil=${JSON.stringify(deleted)}`);
     }
   }
   const failures = Object.entries(checks).filter(([, v]) => v !== true);

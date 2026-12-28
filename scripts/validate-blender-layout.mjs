@@ -80,7 +80,7 @@ await runMain("validate-blender-layout", async () => {
     checks.uniqueSceneSaved = Boolean(testSceneId);
     checks.menusPresent = JSON.stringify(setup.layout.menus) ===
       JSON.stringify(["File", "Edit", "Add", "Object", "Select", "View"]);
-    checks.toolRailPresent = setup.layout.toolButtons === 7;
+    checks.toolRailPresent = setup.layout.toolButtons === 8;
     checks.outlinerHeightPositive = setup.layout.outlinerHeight > 100 &&
       setup.layout.outlinerRows >= 2;
     checks.propertiesTabsPresent = setup.layout.propertiesTabs.length === 5;
@@ -131,8 +131,8 @@ await runMain("validate-blender-layout", async () => {
       const d = window.__objectExplorerStudio;
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const modes = [];
-      for (const index of [2, 3, 4]) {
-        document.querySelector('[data-blender-tool="' + index + '"]')?.click();
+      for (const label of ["Move", "Rotate", "Scale"]) {
+        document.querySelector('[data-blender-tool][title^="' + label + '"]')?.click();
         await sleep(200);
         modes.push(d.environmentInfo().viewport?.gizmoMode ?? null);
       }
@@ -169,7 +169,8 @@ await runMain("validate-blender-layout", async () => {
         d.clearScene();
         return d.deleteScene(${JSON.stringify(testSceneId)});
       })()`).catch(() => false);
-      checks.testSceneDeleted = deleted === true;
+      checks.testSceneDeleted = typeof deleted === "number" && deleted >= 1;
+      notes.push(`deleteScene hasil=${JSON.stringify(deleted)}`);
     }
   }
   const failures = Object.entries(checks).filter(([, v]) => v !== true);

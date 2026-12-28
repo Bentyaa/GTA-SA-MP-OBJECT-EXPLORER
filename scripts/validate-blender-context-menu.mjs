@@ -101,9 +101,26 @@ await runMain("validate-blender-context-menu", async () => {
     notes.push(`scene uji id=${testSceneId} pivotA=${JSON.stringify(setup.pivotA)}`);
 
     // Klik kanan asli di objek a: menu single terbuka, a terpilih.
-    await cdp.mouse("mousePressed", setup.pivotA.x, setup.pivotA.y,
+    // Cari titik yang pickAt-nya benar-benar mengenai a (geometri
+    // objek tetangga bisa menutupi pivot persis).
+    const clickA = await cdp.eval(`(() => {
+      const d = window.__objectExplorerStudio;
+      const px = ${setup.pivotA.x}, py = ${setup.pivotA.y};
+      for (let r = 0; r <= 60; r += 6) {
+        for (let dx = -r; dx <= r; dx += 6) {
+          for (let dy = -r; dy <= r; dy += 6) {
+            if (d.pickAt(px + dx, py + dy) === ${JSON.stringify(setup.a)}) {
+              return { x: px + dx, y: py + dy, pick: d.pickAt(px + dx, py + dy) };
+            }
+          }
+        }
+      }
+      return { x: px, y: py, pick: d.pickAt(px, py) };
+    })()`);
+    notes.push(`titik klik a=${JSON.stringify(clickA)}`);
+    await cdp.mouse("mousePressed", clickA.x, clickA.y,
       { button: "right", buttons: 2, clickCount: 1 });
-    await cdp.mouse("mouseReleased", setup.pivotA.x, setup.pivotA.y,
+    await cdp.mouse("mouseReleased", clickA.x, clickA.y,
       { button: "right", buttons: 0, clickCount: 1 });
     await sleep(300);
     screenshot = await cdp.screenshot(
@@ -115,7 +132,7 @@ await runMain("validate-blender-context-menu", async () => {
       ["move", "rotate", "scale", "duplicate-grab", "rename", "move-collection",
        "hide", "lock", "focus", "properties", "delete"].every((id) => singleIds.includes(id)) &&
       single.selected.includes(setup.a);
-    notes.push(`menu single items=${singleIds.join(",")}`);
+    notes.push(`menu single kind=${single.kind} selected=${JSON.stringify(single.selected)} items=${singleIds.join(",")}`);
     await cdp.eval(`window.__objectExplorerStudio.closeContextMenu()`);
 
     // Kanan-seret: pan bekerja, menu TIDAK terbuka.
@@ -327,7 +344,8 @@ await runMain("validate-blender-context-menu", async () => {
         d.clearScene();
         return d.deleteScene(${JSON.stringify(testSceneId)});
       })()`).catch(() => false);
-      checks.testSceneDeleted = deleted === true;
+      checks.testSceneDeleted = typeof deleted === "number" && deleted >= 1;
+      notes.push(`deleteScene hasil=${JSON.stringify(deleted)}`);
     }
   }
   const failures = Object.entries(checks).filter(([, v]) => v !== true);

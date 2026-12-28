@@ -46,10 +46,30 @@ registry P10-7 yang sama; panel `?` = registry.
   chunk vendor three-core 602.511 B dari Phase 10 tetap, jujur
   belum hilang); `git diff --check` bersih pada file B5.
 
-## Validasi Windows (semua pending, jujur)
+## Validasi Windows (run pertama Bent 29 Des 2026, rerun pending)
 
-Belum ada satu pun script Blender yang dijalankan di Windows Bent;
-headless bukan bukti WebView2. Urutan menjalankan (aplikasi jalan,
+Bent menjalankan kelima script di Windows WebView2. Fitur lulus
+hampir semua; kegagalan seluruhnya di script validasi, bukan produk:
+
+- layout: `toolRailPresent`/`toolRailModes` — script B1 mengharap
+  7 tombol, B3 menambah Circle Select jadi 8 dan indeks
+  Move/Rotate/Scale bergeser; script kini memilih tombol per judul.
+- transform + circle-pie: semua cek fitur lulus.
+- shortcuts: `middleDragOrbit`/`shiftMiddlePan`/`rightDragPanKept`
+  — klik kanan keluar circle membuka menu konteks B4 di atas
+  canvas, seret kamera berikutnya mengenai menu; script kini
+  menutup menu dulu dan mencatatnya.
+- context-menu: `rightClickSingleMenu` — item menu benar, titik
+  klik pivot bisa tertutup geometri tetangga; script kini mencari
+  titik yang `pickAt`-nya benar mengenai objek uji dan mencatat
+  kind/selected.
+- `testSceneDeleted` gagal di kelima script: `scene_delete`
+  mengembalikan jumlah baris terhapus (angka), script mengharap
+  boolean `true`; assertion kini angka >= 1 dan hasil dicatat.
+  Scene uji 94–98 sebenarnya terhapus.
+
+Perbaikan script di atas menunggu rerun Bent; belum diklaim lulus.
+Headless bukan bukti WebView2. Urutan menjalankan (aplikasi jalan,
 CDP 9222, scene sekali pakai, `git pull` di branch
 `blender-workspace` dulu):
 

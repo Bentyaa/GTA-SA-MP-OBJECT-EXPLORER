@@ -243,7 +243,8 @@ await runMain("validate-blender-transform", async () => {
         d.clearScene();
         return d.deleteScene(${JSON.stringify(testSceneId)});
       })()`).catch(() => false);
-      checks.testSceneDeleted = deleted === true;
+      checks.testSceneDeleted = typeof deleted === "number" && deleted >= 1;
+      notes.push(`deleteScene hasil=${JSON.stringify(deleted)}`);
     }
   }
   const failures = Object.entries(checks).filter(([, v]) => v !== true);
