@@ -40,13 +40,22 @@ const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 // --- tombol mouse: kanan selalu pan, tidak ada drag objek
 const normal = vp.orbitMouseButtons(false);
 check("normal kiri rotate", normal.LEFT === "rotate");
-check("normal tengah dolly", normal.MIDDLE === "dolly");
+check("normal tengah rotate ala Blender (Shift+tengah pan)", normal.MIDDLE === "rotate");
 check("normal kanan pan", normal.RIGHT === "pan");
 const placing = vp.orbitMouseButtons(true);
 check("letak kiri mati", placing.LEFT === "none");
-check("letak tengah dolly", placing.MIDDLE === "dolly");
+check("letak tengah rotate", placing.MIDDLE === "rotate");
 check("letak kanan tetap pan", placing.RIGHT === "pan");
 check("pan menyusuri tanah", vp.ORBIT_SCREEN_SPACE_PANNING === false);
+const boxing = vp.orbitMouseButtons(false, true);
+check("box kiri mati tengah rotate kanan pan",
+  boxing.LEFT === "none" && boxing.MIDDLE === "rotate" && boxing.RIGHT === "pan");
+const circling = vp.orbitMouseButtons(false, false, false, true);
+check("circle kiri mati tengah rotate kanan pan",
+  circling.LEFT === "none" && circling.MIDDLE === "rotate" && circling.RIGHT === "pan");
+const measuring = vp.orbitMouseButtons(false, false, true);
+check("ukur kiri mati tengah rotate kanan pan",
+  measuring.LEFT === "none" && measuring.MIDDLE === "rotate" && measuring.RIGHT === "pan");
 
 // --- layout grid: follow on, pusat ter-snap langkah
 const a = vp.endlessGridLayout({

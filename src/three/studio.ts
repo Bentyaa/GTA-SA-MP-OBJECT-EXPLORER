@@ -29,6 +29,13 @@ import {
   type OrbitMouseAction,
 } from "../studio/viewport";
 import {
+  CIRCLE_RADIUS_DEFAULT,
+  circleRadiusFromWheel,
+  circleSelectIds,
+  clampCircleRadius,
+  combineCircleSelection,
+} from "../studio/circle-select";
+import {
   boxSelectIds,
   combineBoxSelection,
   normalizeRect,
@@ -152,6 +159,10 @@ export interface StudioEvents {
    * selection stays unchanged; the view reveals its hierarchy row
    * so the unlock button is findable (manual check 2026-12-29). */
   onLockedClick?(id: string): void;
+  /** B3: circle select exited via right-click in the viewport. */
+  onCircleSelectExit?(): void;
+  /** B5: wheel changed the circle radius (view persists it in prefs). */
+  onCircleRadiusChange?(radius: number): void;
   /** P10-12 measure state changed (click A/B, hover, clear, mode). */
   onMeasureChange?(info: MeasureInfo): void;
 }
@@ -356,7 +367,11 @@ export class Studio3D {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
+  private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  private perspectiveCamera: THREE.PerspectiveCamera;
+  private orthographicCamera: THREE.OrthographicCamera;
+  /** B3: tinggi frustum ortografik (satuan dunia) saat mode ortho. */
+  private orthoFrustumHeight = 40;
   private orbit: OrbitControls;
   private transform: TransformControls;
   private anchor: THREE.Object3D;
@@ -425,6 +440,14 @@ export class Studio3D {
   private boxSelectMode = false;
   private boxDrag: { startX: number; startY: number; additive: boolean } | null = null;
   private boxOverlay: HTMLDivElement | null = null;
+  // B3 circle select mode (C): lingkaran kursor; klik/seret menambah
+  // pivot di dalam radius, Shift+seret mengurangi, roda mouse radius,
+  // Esc/klik kanan keluar (sapuan berjalan dibatalkan). Terkunci dan
+  // tak terlihat dilewati; seleksi saja, tanpa undo.
+  private circleSelectMode = false;
+  private circleRadius = CIRCLE_RADIUS_DEFAULT;
+  private circleStroke: { remove: boolean; before: string[] } | null = null;
+  private circleOverlay: HTMLDivElement | null = null;
   // P10-5 RemoveBuilding markers: one InstancedMesh of unit spheres
   // scaled to each entry radius. Not scene items — never in items/
   // instanced, so pickAt/placement/box-select targets (built only
@@ -493,8 +516,11 @@ export class Studio3D {
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
-    this.camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 20000);
-    this.camera.position.set(26, 20, 30);
+    this.perspectiveCamera = new THREE.PerspectiveCamera(50, width / height, 0.1, 20000);
+    this.perspectiveCamera.position.set(26, 20, 30);
+    this.orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40000);
+    this.orthographicCamera.position.copy(this.perspectiveCamera.position);
+    this.camera = this.perspectiveCamera;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -580,6 +606,9 @@ export class Studio3D {
     this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
     this.renderer.domElement.addEventListener("pointermove", this.onPointerMove);
     this.renderer.domElement.addEventListener("pointerleave", this.onPointerLeave);
+    // B3: roda mouse mengubah radius circle select; capture agar
+    // OrbitControls tidak ikut zoom selama mode itu.
+    this.renderer.domElement.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -605,10 +634,28 @@ export class Studio3D {
   resize(): void {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.perspectiveCamera.aspect = w / h;
+    this.perspectiveCamera.updateProjectionMatrix();
+    this.applyOrthoFrustum(w / h);
     this.renderer.setSize(w, h, false);
     this.requestRender();
+  }
+
+  private applyOrthoFrustum(aspect?: number): void {
+    const a = aspect ?? this.perspectiveCamera.aspect;
+    const halfH = Math.max(this.orthoFrustumHeight, 0.01) / 2;
+    const halfW = halfH * Math.max(a, 0.01);
+    const cam = this.orthographicCamera;
+    cam.left = -halfW;
+    cam.right = halfW;
+    cam.top = halfH;
+    cam.bottom = -halfH;
+    cam.updateProjectionMatrix();
+  }
+
+  /** FOV perspektif untuk perhitungan framing (50 saat ortho). */
+  private perspectiveFov(): number {
+    return this.camera instanceof THREE.PerspectiveCamera ? this.camera.fov : 50;
   }
 
   /** Forces one synchronous render (used by validation scripts). */
@@ -632,7 +679,12 @@ export class Studio3D {
           : action === "pan"
             ? THREE.MOUSE.PAN
             : (-1 as THREE.MOUSE);
-    const buttons = orbitMouseButtons(placing, this.boxSelectMode ?? false, this.measureMode ?? false);
+    const buttons = orbitMouseButtons(
+      placing,
+      this.boxSelectMode ?? false,
+      this.measureMode ?? false,
+      this.circleSelectMode ?? false,
+    );
     this.orbit.mouseButtons = {
       LEFT: map(buttons.LEFT),
       MIDDLE: map(buttons.MIDDLE),
@@ -803,8 +855,11 @@ export class Studio3D {
     panEnabled: boolean;
     placing: boolean;
     boxSelecting: boolean;
+    circleSelecting: boolean;
     measuring: boolean;
+    projection: "perspective" | "orthographic";
     surfaceSnap: boolean;
+    gizmoMode: string;
     grid: ReturnType<Studio3D["gridInfo"]>;
   } {
     const name = (value: THREE.MOUSE | null | undefined): string =>
@@ -826,8 +881,14 @@ export class Studio3D {
       panEnabled: this.orbit?.enablePan ?? false,
       placing: this.placementEntry !== null,
       boxSelecting: this.boxSelectMode ?? false,
+      circleSelecting: this.circleSelectMode ?? false,
       measuring: this.measureMode ?? false,
+      projection:
+        this.camera instanceof THREE.OrthographicCamera
+          ? "orthographic"
+          : "perspective",
       surfaceSnap: this.surfaceSnapEnabled ?? false,
+      gizmoMode: this.transform?.mode ?? "translate",
       grid: this.gridInfo(),
     };
   }
@@ -949,7 +1010,11 @@ export class Studio3D {
     // Optional call: headless harnesses stub TransformControls
     // without getHelper (test-hierarchy).
     const helper = this.transform.getHelper?.();
-    if (helper) helper.visible = !this.boxSelectMode && !this.placementEntry && !this.measureMode;
+    if (helper) {
+      helper.visible =
+        !this.boxSelectMode && !this.circleSelectMode &&
+        !this.placementEntry && !this.measureMode;
+    }
     this.requestRender();
   }
 
@@ -960,6 +1025,28 @@ export class Studio3D {
   // ---------------------------------------------------------------- picking
 
   private onPointerDown = (event: PointerEvent): void => {
+    if (this.circleSelectMode && !this.placementEntry) {
+      // B3: klik kanan keluar mode (sapuan berjalan dibatalkan);
+      // klik kiri mulai sapuan, Shift = mengurangi.
+      if (event.button === 2) {
+        this.cancelCircleSelect();
+        this.events.onCircleSelectExit?.();
+        return;
+      }
+      if (event.button !== 0) return;
+      try {
+        this.renderer.domElement.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture best-effort.
+      }
+      this.circleStroke = {
+        remove: event.shiftKey,
+        before: [...this.selection],
+      };
+      this.drawCircleOverlay(event.clientX, event.clientY);
+      this.applyCircleAt(event.clientX, event.clientY, event.shiftKey);
+      return;
+    }
     if (event.button !== 0) return;
     if (this.boxSelectMode && !this.placementEntry) {
       // P10-3: box mode owns left-drag. Additive is read at drag
@@ -984,6 +1071,13 @@ export class Studio3D {
   };
 
   private onPointerMove = (event: PointerEvent): void => {
+    if (this.circleSelectMode && !this.placementEntry) {
+      this.drawCircleOverlay(event.clientX, event.clientY);
+      if (this.circleStroke) {
+        this.applyCircleAt(event.clientX, event.clientY, this.circleStroke.remove);
+      }
+      return;
+    }
     if (this.boxDrag) {
       this.drawBoxOverlay(event.clientX, event.clientY);
       return;
@@ -1003,6 +1097,7 @@ export class Studio3D {
 
   private onPointerLeave = (): void => {
     if (this.boxDrag) this.cancelBoxDrag();
+    if (this.circleStroke) this.endCircleStroke(false);
     if (this.measureMode && this.measureHover) {
       this.measureHover = null;
       this.refreshMeasureVisuals();
@@ -1017,6 +1112,12 @@ export class Studio3D {
 
   private onPointerUp = (event: PointerEvent): void => {
     if (event.button !== 0) return;
+    if (this.circleStroke) {
+      // Sapuan selesai: seleksi hasil sapuan tetap, mode tetap aktif
+      // sampai Esc/klik kanan (pola Blender).
+      this.circleStroke = null;
+      return;
+    }
     if (this.boxDrag) {
       const drag = this.boxDrag;
       this.cancelBoxDrag();
@@ -1139,6 +1240,18 @@ export class Studio3D {
 
   // ------------------------------------------------------ box select (P10-3)
 
+  /** Satu tempat untuk chrome mode eksklusif (gizmo/kursor/orbit). */
+  private refreshModeChrome(): void {
+    const modal = Boolean(
+      this.boxSelectMode || this.circleSelectMode ||
+      this.placementEntry || this.measureMode,
+    );
+    this.applyOrbitMouseButtons(this.placementEntry !== null);
+    this.transform.enabled = !modal;
+    this.transform.getHelper().visible = !modal && this.selection.length > 0;
+    this.renderer.domElement.style.cursor = modal ? "crosshair" : "";
+  }
+
   /**
    * Toolbar box-select mode. While on, left-drag draws a rectangle
    * and selects objects whose projected pivot lies inside it
@@ -1150,17 +1263,107 @@ export class Studio3D {
    */
   setBoxSelectMode(on: boolean): { active: boolean } {
     if (on && this.measureMode) this.setMeasureMode(false);
+    if (on && this.circleSelectMode) this.setCircleSelectMode(false);
     this.boxSelectMode = on && !this.placementEntry;
     if (!this.boxSelectMode) this.cancelBoxDrag();
-    this.applyOrbitMouseButtons(this.placementEntry !== null);
-    this.transform.enabled = !this.boxSelectMode && !this.placementEntry && !this.measureMode;
-    this.transform.getHelper().visible =
-      !this.boxSelectMode && !this.placementEntry && !this.measureMode && this.selection.length > 0;
-    this.renderer.domElement.style.cursor =
-      this.boxSelectMode || this.placementEntry || this.measureMode ? "crosshair" : "";
+    this.refreshModeChrome();
     this.requestRender();
     return { active: this.boxSelectMode };
   }
+
+  /**
+   * B3 circle select (C ala Blender): lingkaran mengikuti kursor;
+   * klik/seret kiri menambah objek yang pivotnya di dalam radius,
+   * Shift+seret mengurangi, roda mouse mengubah radius, Esc/klik
+   * kanan keluar mode (sapuan yang sedang berjalan dibatalkan ke
+   * seleksi awal sapuan; seleksi yang sudah selesai tetap).
+   * Terkunci/tak terlihat dilewati. Eksklusif dengan letak/box/ukur;
+   * pan kanan dan orbit tengah tetap.
+   */
+  setCircleSelectMode(on: boolean): { active: boolean; radius: number } {
+    if (on && this.measureMode) this.setMeasureMode(false);
+    if (on && this.boxSelectMode) {
+      this.boxSelectMode = false;
+      this.cancelBoxDrag();
+    }
+    this.circleSelectMode = on && !this.placementEntry;
+    if (!this.circleSelectMode) this.endCircleStroke(false);
+    this.refreshModeChrome();
+    this.requestRender();
+    return this.circleSelectInfo();
+  }
+
+  circleSelectInfo(): { active: boolean; radius: number; stroking: boolean } {
+    return {
+      active: this.circleSelectMode ?? false,
+      radius: this.circleRadius ?? CIRCLE_RADIUS_DEFAULT,
+      stroking: Boolean(this.circleStroke),
+    };
+  }
+
+  setCircleRadius(radius: number): { active: boolean; radius: number; stroking: boolean } {
+    this.circleRadius = clampCircleRadius(radius);
+    return this.circleSelectInfo();
+  }
+
+  /** Esc/klik kanan: keluar mode; sapuan berjalan dibatalkan. */
+  cancelCircleSelect(): { active: boolean; radius: number; stroking: boolean } {
+    this.endCircleStroke(true);
+    this.circleSelectMode = false;
+    this.refreshModeChrome();
+    this.requestRender();
+    return this.circleSelectInfo();
+  }
+
+  private endCircleStroke(revert: boolean): void {
+    if (this.circleStroke && revert) {
+      this.events.onSelectionChange([...this.circleStroke.before]);
+    }
+    this.circleStroke = null;
+    if (this.circleOverlay) {
+      this.circleOverlay.remove();
+      this.circleOverlay = null;
+    }
+  }
+
+  private drawCircleOverlay(clientX: number, clientY: number): void {
+    if (!this.circleOverlay) {
+      const div = document.createElement("div");
+      div.dataset.circleSelectOverlay = "true";
+      div.style.cssText =
+        "position:fixed;z-index:60;pointer-events:none;border-radius:50%;" +
+        "border:1px solid #e87d0d;background:rgba(232,125,13,0.08);";
+      document.body.appendChild(div);
+      this.circleOverlay = div;
+    }
+    const r = this.circleRadius;
+    this.circleOverlay.style.left = `${clientX - r}px`;
+    this.circleOverlay.style.top = `${clientY - r}px`;
+    this.circleOverlay.style.width = `${r * 2}px`;
+    this.circleOverlay.style.height = `${r * 2}px`;
+  }
+
+  /** Satu sapuan lingkaran pada titik klien (handler pointer asli). */
+  applyCircleAt(clientX: number, clientY: number, remove: boolean): string[] {
+    const hit = circleSelectIds(
+      this.projectedPivots(), clientX, clientY, this.circleRadius,
+    );
+    const next = combineCircleSelection(this.selection, hit, remove ? "remove" : "add");
+    if (next.length !== this.selection.length ||
+        next.some((id, i) => id !== this.selection[i])) {
+      this.events.onSelectionChange(next);
+    }
+    return next;
+  }
+
+  private onWheel = (event: WheelEvent): void => {
+    if (!this.circleSelectMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.circleRadius = circleRadiusFromWheel(this.circleRadius, event.deltaY);
+    this.events.onCircleRadiusChange?.(this.circleRadius);
+    this.drawCircleOverlay(event.clientX, event.clientY);
+  };
 
   boxSelectInfo(): { active: boolean; dragging: boolean } {
     return { active: this.boxSelectMode ?? false, dragging: Boolean(this.boxDrag) };
@@ -1363,22 +1566,14 @@ export class Studio3D {
       this.boxSelectMode = false;
       this.cancelBoxDrag();
     }
+    if (on && this.circleSelectMode) this.setCircleSelectMode(false);
     this.measureMode = on && !this.placementEntry;
     if (!this.measureMode) {
       this.measureState = { ...EMPTY_MEASURE_STATE };
       this.measureHover = null;
       this.clearMeasureVisuals();
     }
-    this.applyOrbitMouseButtons(this.placementEntry !== null);
-    this.transform.enabled =
-      !this.measureMode && !this.boxSelectMode && !this.placementEntry;
-    this.transform.getHelper().visible =
-      !this.measureMode && !this.boxSelectMode && !this.placementEntry &&
-      this.selection.length > 0;
-    this.renderer.domElement.style.cursor =
-      this.measureMode || this.boxSelectMode || this.placementEntry
-        ? "crosshair"
-        : "";
+    this.refreshModeChrome();
     this.requestRender();
     const info = this.measureInfo();
     this.events.onMeasureChange?.(info);
@@ -1604,11 +1799,8 @@ export class Studio3D {
       this.cancelBoxDrag();
     }
     if (placing && this.measureMode) this.setMeasureMode(false);
-    this.applyOrbitMouseButtons(placing);
-    this.transform.enabled = !placing && !this.measureMode;
-    this.transform.getHelper().visible =
-      !placing && !this.measureMode && this.selection.length > 0;
-    this.renderer.domElement.style.cursor = placing || this.measureMode ? "crosshair" : "";
+    if (placing && this.circleSelectMode) this.setCircleSelectMode(false);
+    this.refreshModeChrome();
     if (!placing) {
       this.requestRender();
       return this.placementInfo();
@@ -2943,13 +3135,18 @@ export class Studio3D {
     box.getSize(size);
     box.getCenter(center);
     const radius = Math.max(size.length() * 0.5, 0.5);
-    const fov = (this.camera.fov * Math.PI) / 180;
+    const fov = (this.perspectiveFov() * Math.PI) / 180;
     const distance = (radius / Math.tan(fov / 2)) * 1.35;
     const dir = direction.clone().normalize();
     this.orbit.target.copy(center);
     this.camera.position.copy(center).addScaledVector(dir, distance);
     this.camera.near = Math.max(distance * 0.001, 0.05);
     this.camera.far = Math.max(distance * 200, 5000);
+    if (this.camera instanceof THREE.OrthographicCamera) {
+      // Framing ortho ditentukan frustum, bukan jarak kamera.
+      this.orthoFrustumHeight = radius * 2 * 1.35;
+      this.applyOrthoFrustum();
+    }
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(center);
     this.orbit.update();
@@ -2970,6 +3167,135 @@ export class Studio3D {
       return;
     }
     this.fitToBox(box, new THREE.Vector3(1, 0.8, 1));
+  }
+
+  /** B3 Home: bingkai semua objek terlihat (seleksi diabaikan). */
+  frameAll(): boolean {
+    const box = new THREE.Box3();
+    for (const group of this.items.values()) {
+      if (!group.visible) continue;
+      box.union(this.itemBox(group));
+    }
+    if (box.isEmpty()) {
+      this.frameSelection();
+      return false;
+    }
+    const dir = this.camera.position.clone().sub(this.orbit.target);
+    this.fitToBox(box, dir.lengthSq() > 0.01 ? dir : new THREE.Vector3(1, 0.8, 1));
+    return true;
+  }
+
+  /** B3 Numpad .: fokus ke seleksi saja; false bila tidak ada. */
+  focusSelected(): boolean {
+    if (this.selection.length === 0) return false;
+    const box = new THREE.Box3();
+    for (const id of this.selection) {
+      const group = this.items.get(id);
+      if (!group || !group.visible) continue;
+      box.union(this.itemBox(group));
+    }
+    if (box.isEmpty()) return false;
+    const dir = this.camera.position.clone().sub(this.orbit.target);
+    this.fitToBox(box, dir.lengthSq() > 0.01 ? dir : new THREE.Vector3(1, 0.8, 1));
+    return true;
+  }
+
+  /**
+   * B3 preset tampilan Blender dalam koordinat GTA: Front kamera di
+   * selatan target melihat ke utara (+Y), Right kamera di timur
+   * melihat ke barat (-X), Top dari atas (epsilon kecil agar orbit
+   * stabil). Target dan jarak kamera dipertahankan.
+   */
+  setViewPreset(preset: "front" | "right" | "top"): void {
+    const distance = Math.max(
+      this.camera.position.distanceTo(this.orbit.target), 1,
+    );
+    const offsetGta: [number, number, number] =
+      preset === "front"
+        ? [0, -distance, 0]
+        : preset === "right"
+          ? [distance, 0, 0]
+          : [0, -distance * 0.001, distance];
+    const targetGta = this.viewTargetGta();
+    const camGta: [number, number, number] = [
+      targetGta[0] + offsetGta[0],
+      targetGta[1] + offsetGta[1],
+      targetGta[2] + offsetGta[2],
+    ];
+    const camThree = gtaToThreePosition(camGta);
+    this.camera.position.set(camThree[0], camThree[1], camThree[2]);
+    this.camera.lookAt(this.orbit.target);
+    this.orbit.update();
+    this.updateGridFollow();
+    this.requestRender();
+  }
+
+  /**
+   * B3 Numpad 5: toggle ortografik/perspektif nyata. Posisi, arah,
+   * dan target dipertahankan; frustum ortho dipilih agar tinggi
+   * dunia yang terlihat di target sama seperti perspektif (dan
+   * sebaliknya jarak dipertahankan apa adanya). OrbitControls dan
+   * TransformControls diarahkan ke kamera aktif.
+   */
+  setOrthographic(on: boolean): { projection: "perspective" | "orthographic" } {
+    const wantOrtho = on;
+    const isOrtho = this.camera instanceof THREE.OrthographicCamera;
+    if (wantOrtho !== isOrtho) {
+      const from = this.camera;
+      const to = wantOrtho ? this.orthographicCamera : this.perspectiveCamera;
+      to.position.copy(from.position);
+      to.quaternion.copy(from.quaternion);
+      to.up.copy(from.up);
+      const distance = Math.max(from.position.distanceTo(this.orbit.target), 0.1);
+      if (wantOrtho) {
+        const fov = (this.perspectiveCamera.fov * Math.PI) / 180;
+        this.orthoFrustumHeight = 2 * distance * Math.tan(fov / 2);
+        this.applyOrthoFrustum();
+        to.near = Math.max(distance * 0.001, 0.05);
+        to.far = Math.max(distance * 200, 20000);
+      } else {
+        to.near = Math.max(distance * 0.001, 0.05);
+        to.far = Math.max(distance * 200, 5000);
+      }
+      to.updateProjectionMatrix();
+      this.camera = to;
+      this.orbit.object = to;
+      this.transform.camera = to;
+      this.orbit.update();
+      this.updateGridFollow();
+      this.requestRender();
+    }
+    return {
+      projection:
+        this.camera instanceof THREE.OrthographicCamera
+          ? "orthographic"
+          : "perspective",
+    };
+  }
+
+  toggleOrthographic(): { projection: "perspective" | "orthographic" } {
+    return this.setOrthographic(
+      !(this.camera instanceof THREE.OrthographicCamera),
+    );
+  }
+
+  /** Keadaan kamera untuk validasi B3 (koordinat GTA). */
+  cameraInfo(): {
+    camera: GtaVec3;
+    target: GtaVec3;
+    projection: "perspective" | "orthographic";
+    distance: number;
+    orthoFrustumHeight: number | null;
+  } {
+    const state = this.cameraStateGta();
+    const ortho = this.camera instanceof THREE.OrthographicCamera;
+    return {
+      camera: state.camera,
+      target: state.target,
+      projection: ortho ? "orthographic" : "perspective",
+      distance: round6(this.camera.position.distanceTo(this.orbit.target)),
+      orthoFrustumHeight: ortho ? round6(this.orthoFrustumHeight) : null,
+    };
   }
 
   /** Orbit target in GTA coordinates — used as the default spawn point. */
@@ -3083,7 +3409,7 @@ export class Studio3D {
     // World length of the 0.5-unit handle offset, mirroring TransformControls:
     // handle scale = distance * min(1.9*tan(fov/2), 7) * size / 4.
     const distance = center.distanceTo(this.camera.position);
-    const factor = distance * Math.min(1.9 * Math.tan((Math.PI * this.camera.fov) / 360), 7);
+    const factor = distance * Math.min(1.9 * Math.tan((Math.PI * this.perspectiveFov()) / 360), 7);
     const handleRadius = 0.5 * ((factor * this.transform.size) / 4);
 
     const axisVec = new THREE.Vector3(

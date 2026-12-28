@@ -191,7 +191,7 @@ await runMain("validate-grid-pan", async () => {
     const vp = base.viewport ?? {};
     checks.mouseButtonsConfig =
       vp.mouseButtons?.LEFT === "rotate" &&
-      vp.mouseButtons?.MIDDLE === "dolly" &&
+      vp.mouseButtons?.MIDDLE === "rotate" &&
       vp.mouseButtons?.RIGHT === "pan" &&
       vp.screenSpacePanning === false &&
       vp.panEnabled === true;

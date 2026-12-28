@@ -29,9 +29,12 @@ export interface OrbitMouseButtons {
 }
 
 /**
- * Tombol mouse viewport. Normal: kiri memutar kamera, tengah zoom,
- * kanan pan kamera. Mode letak (P9-5): kiri dimatikan agar klik bisa
- * meletakkan objek, pan kanan + zoom tetap. Tidak ada tombol yang
+ * Tombol mouse viewport. Normal ala Blender (B3): kiri memutar
+ * kamera, tengah memutar kamera (Shift+tengah pan — perilaku bawaan
+ * OrbitControls untuk tombol ROTATE), kanan pan kamera, roda mouse
+ * zoom. Mode letak/box/circle/ukur: kiri dimatikan agar klik bisa
+ * meletakkan/memilih/mengukur, pan kanan + orbit tengah tetap.
+ * Tidak ada tombol yang
  * mengikat drag objek — objek hanya bergerak lewat gizmo klik kiri
  * pada handle (TransformControls sendiri menolak button !== 0).
  */
@@ -39,12 +42,14 @@ export function orbitMouseButtons(
   placing: boolean,
   boxSelecting = false,
   measuring = false,
+  circleSelecting = false,
 ): OrbitMouseButtons {
-  // Mode letak (P9-5), box select (P10-3), dan ukur (P10-12) sama-sama
-  // mengambil klik kiri untuk dirinya; pan kanan + zoom tengah tetap.
-  return placing || boxSelecting || measuring
-    ? { LEFT: "none", MIDDLE: "dolly", RIGHT: "pan" }
-    : { LEFT: "rotate", MIDDLE: "dolly", RIGHT: "pan" };
+  // Mode letak (P9-5), box select (P10-3), circle select (B3), dan
+  // ukur (P10-12) sama-sama mengambil klik kiri untuk dirinya; pan
+  // kanan + orbit tengah (Shift+tengah pan) tetap.
+  return placing || boxSelecting || measuring || circleSelecting
+    ? { LEFT: "none", MIDDLE: "rotate", RIGHT: "pan" }
+    : { LEFT: "rotate", MIDDLE: "rotate", RIGHT: "pan" };
 }
 
 /** Pan menyusuri bidang tanah, bukan naik/turun mengikuti layar. */

@@ -99,8 +99,8 @@ check("status teks A dan selesai",
 
 // --- orbit buttons: measure owns left, pan/zoom stay; normal restored
 const measuring = vp.orbitMouseButtons(false, false, true);
-check("mode ukur kiri none, tengah dolly, kanan pan",
-  measuring.LEFT === "none" && measuring.MIDDLE === "dolly" && measuring.RIGHT === "pan");
+check("mode ukur kiri none, tengah rotate, kanan pan",
+  measuring.LEFT === "none" && measuring.MIDDLE === "rotate" && measuring.RIGHT === "pan");
 check("normal kiri rotate lagi", vp.orbitMouseButtons(false, false, false).LEFT === "rotate");
 check("placement/box tetap kiri none",
   vp.orbitMouseButtons(true).LEFT === "none" &&

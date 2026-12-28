@@ -145,6 +145,27 @@ import {
 } from "../studio/library";
 import { SHORTCUTS, matchShortcut, shortcutGroups } from "../studio/shortcuts";
 import {
+  buildContextMenu,
+  isContextMenuClick,
+  type ContextMenuModel,
+} from "../studio/context-menu";
+import {
+  buildPieMenu,
+  pieItemForKey,
+  pieMenuBlocked,
+  type PieMenuModel,
+} from "../studio/pie-menu";
+import { groupPathFromDisplay, validateGroupPath } from "../studio/groups";
+import {
+  applyModalDelta,
+  createModalState,
+  feedModalKey,
+  modalDelta,
+  modalIndicatorText,
+  type ModalMode,
+  type ModalState,
+} from "../studio/modal-transform";
+import {
   applyTransform,
   itemFromRow,
   newInstanceId,
@@ -255,6 +276,8 @@ interface StudioPrefs {
   removeBuildingMarkersVisible: boolean;
   /** P10-8 gizmo surface snap; default off (approved drag feel). */
   surfaceSnapEnabled: boolean;
+  /** B5 circle-select radius in client px (wheel-adjustable). */
+  circleRadius: number;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -277,6 +300,7 @@ const DEFAULT_PREFS: StudioPrefs = {
   autosaveEnabled: true,
   removeBuildingMarkersVisible: true,
   surfaceSnapEnabled: false,
+  circleRadius: 60,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -380,11 +404,23 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // P10-3 box select mode (view state, toolbar toggle). Mutually
   // exclusive with placement mode; selection only, never undo.
   let boxSelectMode = false;
+  // B3 circle select mode (C). Eksklusif dengan letak/box/ukur/modal.
+  let circleSelectMode = false;
   // P10-12 measure mode (view state, toolbar toggle). Mutually
   // exclusive with placement and box select; viewport-only, never
   // scene data / selection / undo.
   let measureMode = false;
   let measureState: MeasureInfo | null = null;
+  // Blender B2 modal transform: snapshot of the unlocked selection at
+  // modal start; preview applies modalDelta to the snapshot, confirm
+  // records one TransformCommand, cancel re-applies the snapshot
+  // exactly (no undo entry, no partial change).
+  let modalTransform: {
+    state: ModalState;
+    ids: string[];
+    before: Map<string, TransformValues>;
+    mouseOrigin: { x: number; y: number } | null;
+  } | null = null;
   // P9-6 environment: camera bookmarks for the open scene (persisted
   // per scene; held in memory until an unsaved scene is first saved),
   // jump-to-coordinate field state (survives toolbar rebuilds), and
@@ -606,7 +642,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     el(
       "div",
       { class: "studio-pane-head" },
-      el("h2", { class: "panel-title", text: "Object Library" }),
+      el("h2", { class: "panel-title", text: "Add Asset" }),
       libCount,
     ),
     el(
@@ -639,11 +675,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hidden: true,
     "data-placement-bar": "true",
   });
+  const modalBar = el("div", {
+    class: "studio-placement-bar blender-modal-bar",
+    hidden: true,
+    "data-modal-bar": "true",
+  });
   const stage = el(
     "section",
     { class: "studio-stage" },
     toolbar,
-    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar),
+    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar, modalBar),
   );
 
   const hierarchyHost = el("div", {
@@ -713,13 +754,63 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hierarchyFilterCount,
   );
   const inspectorHost = el("div", { class: "studio-inspector" });
+  // B1 Blender workspace: Properties with vertical icon tabs. Existing
+  // inspector sections are tagged data-prop-tab in refreshInspector;
+  // switching tabs only toggles visibility, edit handlers unchanged.
+  type PropTab = "object" | "transform" | "material" | "scene" | "export";
+  let propTab: PropTab = "object";
+  const propTabDefs: { key: PropTab; icon: string; label: string }[] = [
+    { key: "object", icon: "⬢", label: "Object" },
+    { key: "transform", icon: "✥", label: "Transform" },
+    { key: "material", icon: "◐", label: "Material" },
+    { key: "scene", icon: "▦", label: "Scene" },
+    { key: "export", icon: "⇪", label: "Export" },
+  ];
+  const propTabButtons = new Map<PropTab, HTMLButtonElement>();
+  function applyPropTab(): void {
+    for (const [key, btn] of propTabButtons) {
+      btn.classList.toggle("blender-prop-tab--active", key === propTab);
+      btn.setAttribute("aria-pressed", String(key === propTab));
+    }
+    for (const section of inspectorHost.querySelectorAll<HTMLElement>("[data-prop-tab]")) {
+      section.hidden = section.dataset.propTab !== propTab;
+    }
+  }
+  function setPropTab(tab: PropTab): void {
+    propTab = tab;
+    applyPropTab();
+  }
+  const propTabRail = el(
+    "div",
+    { class: "blender-prop-tabs", role: "tablist", "aria-label": "Properties" },
+    ...propTabDefs.map((def) => {
+      const btn = el("button", {
+        class: "blender-prop-tab",
+        type: "button",
+        text: def.icon,
+        title: `Properties: ${def.label}`,
+        "aria-label": `Properties ${def.label}`,
+        "data-prop-tab-btn": def.key,
+        onclick: () => setPropTab(def.key),
+      });
+      propTabButtons.set(def.key, btn);
+      return btn;
+    }),
+  );
+  const propertiesHost = el(
+    "div",
+    { class: "blender-properties" },
+    el("div", { class: "studio-pane-head blender-properties-head" },
+      el("h2", { class: "panel-title", text: "Properties" })),
+    el("div", { class: "blender-properties-body" }, inspectorHost, propTabRail),
+  );
   const rightPane = el(
     "aside",
     { class: "studio-pane studio-pane--right" },
-    el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Scene Hierarchy" }), sceneLabelEl),
+    el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Outliner" }), sceneLabelEl),
     hierarchyFilterBar,
     hierarchyHost,
-    inspectorHost,
+    propertiesHost,
   );
 
   const statusLeft = el("span", { class: "studio-status-item", text: "0 objek" });
@@ -727,7 +818,178 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const statusRight = el("span", { class: "studio-status-item studio-status-item--right", text: "Export: —" });
   const footer = el("footer", { class: "studio-status" }, statusLeft, statusCenter, statusRight);
 
-  const root = el("div", { class: "studio-shell" }, leftPane, stage, rightPane, footer);
+  // B1 Blender header menus: every item calls an existing command;
+  // no toolbar command is removed (rows stay in the stage for now,
+  // menus are the Blender-style entry points to the same handlers).
+  const headerSceneEl = el("span", { class: "blender-header-scene", text: "belum disimpan" });
+  let openMenuName: string | null = null;
+  const menuHosts = new Map<string, HTMLElement>();
+  function closeMenus(): void {
+    openMenuName = null;
+    for (const host of menuHosts.values()) host.hidden = true;
+  }
+  function blenderMenu(
+    name: string,
+    items: { label: string; title?: string; action: () => void }[],
+  ): HTMLElement {
+    const dropdown = el(
+      "div",
+      { class: "blender-menu-dropdown", hidden: true, "data-blender-menu": name },
+      ...items.map((item) =>
+        el("button", {
+          class: "blender-menu-item",
+          type: "button",
+          text: item.label,
+          title: item.title ?? item.label,
+          onclick: () => {
+            closeMenus();
+            item.action();
+          },
+        }),
+      ),
+    );
+    menuHosts.set(name, dropdown);
+    return el(
+      "div",
+      { class: "blender-menu" },
+      el("button", {
+        class: "blender-menu-btn",
+        type: "button",
+        text: name,
+        "data-blender-menu-btn": name,
+        onclick: () => {
+          const was = openMenuName === name;
+          closeMenus();
+          if (!was) {
+            openMenuName = name;
+            dropdown.hidden = false;
+          }
+        },
+      }),
+      dropdown,
+    );
+  }
+  let addAssetCollapsed = false;
+  function setAddAssetCollapsed(on: boolean): void {
+    addAssetCollapsed = on;
+    leftPane.hidden = on;
+    root.classList.toggle("blender-add-collapsed", on);
+  }
+  const header = el(
+    "header",
+    { class: "blender-header" },
+    blenderMenu("File", [
+      { label: "Baru", action: () => void newSceneFlow() },
+      { label: "Scenes…", action: openSceneManager },
+      { label: "Simpan (Ctrl+S)", action: () => void saveScene() },
+      { label: "Save As…", action: () => void saveSceneAs() },
+      { label: "Import Pawn…", action: openImportDialog },
+      { label: "Export Pawn…", action: () => void openExportDialog() },
+    ]),
+    blenderMenu("Edit", [
+      { label: "Undo (Ctrl+Z)", action: () => history.undo() },
+      { label: "Redo (Ctrl+Y)", action: () => history.redo() },
+      { label: "Salin (Ctrl+C)", action: () => copySelection() },
+      { label: "Tempel (Ctrl+V)", action: () => pasteClipboard("in-place") },
+      { label: "Tempel di Kamera", action: () => pasteClipboard("at-camera") },
+      { label: "Duplikat (Ctrl+D)", action: () => duplicateSelection() },
+      { label: "Duplicate + Grab (Shift+D)", action: duplicateAndGrab },
+      { label: "Hapus… (X/Delete)", action: () => void deleteSelectionWithConfirm() },
+      { label: "? Pintasan & Riwayat", action: openShortcutsDialog },
+    ]),
+    blenderMenu("Add", [
+      { label: "Add Asset… (Shift+A)", action: openAddAssetMenu },
+      { label: "Add Asset panel on/off", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+      { label: "Template…", action: () => void openTemplatesDialog() },
+      { label: "RemoveBuilding…", action: () => openRemoveBuildingsDialog() },
+    ]),
+    blenderMenu("Object", [
+      { label: "Move to Collection… (M)", action: moveSelectionToCollection },
+      { label: "Join ke Grup (Ctrl+J)", action: () => groupSelection() },
+      { label: "Group (Ctrl+G)", action: () => groupSelection() },
+      { label: "Separate dari Grup (P)", action: ungroupSelection },
+      { label: "Ungroup (Ctrl+Shift+G)", action: ungroupSelection },
+      { label: "Rename… (F2)", action: () => { const only = selectedIds()[0]; if (only) void renameItem(only); } },
+      { label: "🔒 Kunci seleksi (L)", action: lockSelection },
+      { label: "Align", action: alignSelection },
+      { label: "Distribute", action: distributeSelection },
+      { label: "Mirror", action: mirrorSelection },
+      { label: "Array…", action: () => void arraySelectionFlow() },
+      { label: "Turunkan ke Permukaan", action: () => dropSelectionToSurface() },
+      { label: "Cek Scene…", action: openSceneCheckDialog },
+    ]),
+    blenderMenu("Select", [
+      { label: "Select All (A)", action: () => selectAllBlender() },
+      { label: "Deselect All (Alt+A)", action: () => selectIds([]) },
+      { label: "Box Select (B)", action: () => setBoxSelectMode(!boxSelectMode) },
+      { label: "Circle Select (C)", title: "Lingkaran kursor; Shift+seret mengurangi; roda mouse radius; Esc keluar", action: () => setCircleSelectMode(!circleSelectMode) },
+      { label: "Hide Selected (H)", action: () => toggleVisibilitySelection() },
+      { label: "Unhide All (Alt+H)", action: () => unhideAll() },
+      { label: "Hide Unselected (Shift+H)", action: () => hideUnselected() },
+      { label: "Ukur (Measure)", action: () => setMeasureMode(!measureMode) },
+    ]),
+    blenderMenu("View", [
+      { label: "Front (Numpad 1)", title: "Tampilan depan; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("front") },
+      { label: "Right (Numpad 3)", title: "Tampilan kanan; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("right") },
+      { label: "Top (Numpad 7)", title: "Tampilan atas; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("top") },
+      { label: "Ortografik/Perspektif (Numpad 5)", action: () => { ensureStudio().toggleOrthographic(); refreshStatus(); } },
+      { label: "Focus Selected (Numpad .)", action: () => focusSelectedView() },
+      { label: "Frame All (Home)", action: () => ensureStudio().frameAll() },
+      { label: "Fit / Fokus (F)", action: () => ensureStudio().frameSelection() },
+      { label: "Grid on/off", action: () => {
+        prefs.gridVisible = !prefs.gridVisible;
+        savePrefs(prefs);
+        ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
+        refreshToolbar();
+      } },
+      { label: "Axes on/off", action: () => {
+        prefs.axesVisible = !prefs.axesVisible;
+        savePrefs(prefs);
+        ensureStudio().setAxesVisible(prefs.axesVisible);
+        refreshToolbar();
+      } },
+      { label: "Penanda RemoveBuilding on/off", action: () => {
+        prefs.removeBuildingMarkersVisible = !prefs.removeBuildingMarkersVisible;
+        savePrefs(prefs);
+        syncRemoveBuildingMarkers();
+        refreshToolbar();
+      } },
+      { label: "Add Asset panel", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+    ]),
+    el("span", { class: "blender-header-spacer" }),
+    headerSceneEl,
+  );
+  header.addEventListener("click", (event) => event.stopPropagation());
+  document.addEventListener("click", closeMenus);
+
+  // B1 left tool rail (Blender T-panel pattern), wired to existing modes.
+  const toolRail = el(
+    "nav",
+    { class: "blender-tool-rail", "aria-label": "Tools" },
+    ...([
+      ["⬚", "Select Box (B) — seret kotak seleksi", () => setBoxSelectMode(!boxSelectMode)],
+      ["◯", "Circle Select (C) — lingkaran kursor, Shift mengurangi, roda mouse radius", () => setCircleSelectMode(!circleSelectMode)],
+      ["✛", "Cursor — mode pilih biasa (keluar Box/Circle/Ukur)", () => { setBoxSelectMode(false); setCircleSelectMode(false); setMeasureMode(false); }],
+      ["✥", "Move (W)", () => setMode("translate")],
+      ["⟳", "Rotate (E)", () => setMode("rotate")],
+      ["⤢", "Scale (R)", () => setMode("scale")],
+      ["✦", "Transform — Move gizmo", () => setMode("translate")],
+      ["📏", "Annotate / Measure — ukur jarak", () => setMeasureMode(!measureMode)],
+    ] as [string, string, () => void][]).map(([icon, title, action], index) =>
+      el("button", {
+        class: "blender-tool-btn",
+        type: "button",
+        text: icon,
+        title,
+        "aria-label": title,
+        "data-blender-tool": String(index),
+        onclick: action,
+      }),
+    ),
+  );
+
+  const mainRow = el("div", { class: "blender-main" }, leftPane, toolRail, stage, rightPane);
+  const root = el("div", { class: "studio-shell blender-shell" }, header, mainRow, footer);
   replace(container, root);
 
   // --------------------------------------------------------------- utilities
@@ -847,6 +1109,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           measureMode = info.active;
           refreshStatus();
         },
+        onCircleRadiusChange(radius: number) {
+          prefs.circleRadius = radius;
+          savePrefs(prefs);
+        },
+        onCircleSelectExit() {
+          circleSelectMode = false;
+          refreshToolbar();
+          refreshStatus();
+        },
         onLockedClick(id: string) {
           const item = doc.get(id);
           if (!item) return;
@@ -935,6 +1206,180 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     refreshAll();
   });
+
+  // ------------------------------------------------- B2 modal transform
+  function modalReady(): boolean {
+    return (
+      !placementEntry && !boxSelectMode && !circleSelectMode && !measureMode &&
+      doc.selectedItems().some((item) => !item.locked)
+    );
+  }
+
+  function refreshModalBar(): void {
+    if (!modalTransform) {
+      modalBar.hidden = true;
+      modalBar.textContent = "";
+      return;
+    }
+    modalBar.hidden = false;
+    modalBar.textContent = modalIndicatorText(modalTransform.state);
+  }
+
+  function applyModalPreview(): void {
+    if (!modalTransform) return;
+    const delta = modalDelta(modalTransform.state, {
+      worldPerPixel: 0.05,
+      uniformScale: prefs.uniformScale,
+    });
+    for (const id of modalTransform.ids) {
+      const item = doc.get(id);
+      const before = modalTransform.before.get(id);
+      if (item && before && !item.locked) {
+        applyTransform(item, applyModalDelta(before, delta));
+      }
+    }
+    syncVisualsPartial(modalTransform.ids);
+    updateInspectorValues();
+    refreshModalBar();
+    refreshStatus();
+  }
+
+  function onModalPointerMove(event: PointerEvent): void {
+    if (!modalTransform) return;
+    if (!modalTransform.mouseOrigin) {
+      modalTransform.mouseOrigin = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    modalTransform.state = {
+      ...modalTransform.state,
+      mouseDx: event.clientX - modalTransform.mouseOrigin.x,
+      mouseDy: event.clientY - modalTransform.mouseOrigin.y,
+    };
+    applyModalPreview();
+  }
+
+  function swallowNextPointerUp(event: PointerEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    window.removeEventListener("pointerup", swallowNextPointerUp, true);
+  }
+
+  function onModalPointerDown(event: PointerEvent): void {
+    if (!modalTransform) return;
+    if (event.button !== 0 && event.button !== 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The matching pointerup must not reach viewport picking.
+    window.addEventListener("pointerup", swallowNextPointerUp, true);
+    if (event.button === 0) confirmModalTransform();
+    else cancelModalTransform();
+  }
+
+  function onModalContextMenu(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function detachModalPointer(): void {
+    window.removeEventListener("pointermove", onModalPointerMove, true);
+    window.removeEventListener("pointerdown", onModalPointerDown, true);
+    window.removeEventListener("contextmenu", onModalContextMenu, true);
+  }
+
+  function startModalTransform(mode: ModalMode): boolean {
+    if (modalTransform) {
+      modalTransform.state = { ...modalTransform.state, mode };
+      applyModalPreview();
+      return true;
+    }
+    if (placementEntry || boxSelectMode || circleSelectMode || measureMode) {
+      toast("Selesaikan mode letak/box/circle select/ukur dulu untuk transform modal", "info");
+      return false;
+    }
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast(
+        doc.selection.size > 0
+          ? "Objek terpilih terkunci — buka kunci dulu untuk transform modal"
+          : "Pilih objek dulu untuk transform modal (G/R/S)",
+        "info",
+      );
+      return false;
+    }
+    modalTransform = {
+      state: createModalState(mode),
+      ids: items.map((item) => item.instanceId),
+      before: new Map(items.map((item) => [item.instanceId, transformOf(item)])),
+      mouseOrigin: null,
+    };
+    window.addEventListener("pointermove", onModalPointerMove, true);
+    window.addEventListener("pointerdown", onModalPointerDown, true);
+    window.addEventListener("contextmenu", onModalContextMenu, true);
+    refreshModalBar();
+    refreshStatus();
+    return true;
+  }
+
+  function confirmModalTransform(): boolean {
+    if (!modalTransform) return false;
+    const { ids, before, state } = modalTransform;
+    modalTransform = null;
+    detachModalPointer();
+    refreshModalBar();
+    const changes: TransformChange[] = [];
+    for (const id of ids) {
+      const item = doc.get(id);
+      const prev = before.get(id);
+      if (!item || !prev || item.locked) continue;
+      const after = transformOf(item);
+      if (!transformEquals(prev, after)) changes.push({ id, before: prev, after });
+    }
+    if (changes.length === 0) {
+      refreshStatus();
+      return true;
+    }
+    const label =
+      state.mode === "grab" ? `Grab ${changes.length} objek (modal)` :
+      state.mode === "rotate" ? `Putar ${changes.length} objek (modal)` :
+      `Skala ${changes.length} objek (modal)`;
+    history.pushApplied(new TransformCommand(doc, changes, label));
+    return true;
+  }
+
+  function cancelModalTransform(): boolean {
+    if (!modalTransform) return false;
+    const { ids, before } = modalTransform;
+    modalTransform = null;
+    detachModalPointer();
+    for (const id of ids) {
+      const item = doc.get(id);
+      const prev = before.get(id);
+      if (item && prev && !item.locked) applyTransform(item, { ...prev });
+    }
+    syncVisualsPartial(ids);
+    updateInspectorValues();
+    refreshModalBar();
+    refreshStatus();
+    return true;
+  }
+
+  function modalTransformInfo(): Record<string, unknown> {
+    if (!modalTransform) return { active: false };
+    const { state, ids } = modalTransform;
+    return {
+      active: true,
+      mode: state.mode,
+      axis: state.axis,
+      plane: state.plane,
+      numeric: state.numeric,
+      mouseDx: state.mouseDx,
+      mouseDy: state.mouseDy,
+      ids: [...ids],
+      indicator: modalIndicatorText(state),
+      barVisible: !modalBar.hidden,
+      barText: modalBar.textContent,
+    };
+  }
 
   // ---------------------------------------------------------------- library
   async function refreshFavorites(): Promise<void> {
@@ -1236,6 +1681,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   async function startPlacement(entry: LibraryEntry): Promise<void> {
     if (boxSelectMode) setBoxSelectMode(false);
+    if (circleSelectMode) setCircleSelectMode(false);
     if (measureMode) setMeasureMode(false);
     placementEntry = entry;
     placementRotationDeg = 0;
@@ -1546,11 +1992,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
-  function duplicateSelection(): void {
+  function duplicateSelection(): string[] {
     // Locked items cannot be duplicated (P9-1); selection already
     // excludes them, the filter is defence in depth.
     const items = doc.selectedItems().filter((item) => !item.locked);
-    if (items.length === 0) return;
+    if (items.length === 0) return [];
     const base = doc.items.length;
     const cloneIds: string[] = [];
     const entries: IndexedItem[] = items.map((item, i) => {
@@ -1575,6 +2021,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     refreshInspector();
     refreshStatus();
     toast(`${entries.length} objek diduplikasi`, "ok");
+    return cloneIds;
   }
 
   // ------------------------------------------- P10-2 copy-paste / P10-3 box
@@ -1903,6 +2350,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function setMeasureMode(on: boolean): void {
     if (on && placementEntry) void cancelPlacement();
     if (on && boxSelectMode) setBoxSelectMode(false);
+    if (on && circleSelectMode) setCircleSelectMode(false);
     measureMode = on;
     measureState = ensureStudio().setMeasureMode(on);
     measureMode = measureState.active;
@@ -1919,6 +2367,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function setBoxSelectMode(on: boolean): void {
     if (on && placementEntry) void cancelPlacement();
     if (on && measureMode) setMeasureMode(false);
+    if (on && circleSelectMode) setCircleSelectMode(false);
     boxSelectMode = on;
     ensureStudio().setBoxSelectMode(on);
     refreshToolbar();
@@ -1928,6 +2377,34 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         "Mode Box Select: seret kotak untuk memilih (pivot di dalam kotak; terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)",
         "info",
       );
+    }
+  }
+
+  function setCircleSelectMode(on: boolean): void {
+    if (on && placementEntry) void cancelPlacement();
+    if (on && measureMode) setMeasureMode(false);
+    if (on && boxSelectMode) setBoxSelectMode(false);
+    if (on) ensureStudio().setCircleRadius(prefs.circleRadius);
+    const info = ensureStudio().setCircleSelectMode(on);
+    circleSelectMode = info.active;
+    refreshToolbar();
+    refreshStatus();
+    if (on && circleSelectMode) {
+      toast(
+        "Mode Circle Select: klik/seret menambah pivot di dalam lingkaran (terkunci/tak terlihat dilewati); Shift+seret mengurangi; roda mouse radius; Esc/klik kanan keluar",
+        "info",
+      );
+    }
+  }
+
+  /** B3 A: pilih semua tidak terkunci (sama seperti Ctrl+A lama). */
+  function selectAllBlender(): void {
+    selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
+  }
+
+  function focusSelectedView(): void {
+    if (!ensureStudio().focusSelected()) {
+      toast("Tidak ada seleksi untuk difokuskan (Numpad .)", "info");
     }
   }
 
@@ -2159,6 +2636,433 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       after: groupParentPath(item.group),
     }));
     history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
+  }
+
+  // ------------------------------------------- B4 object workflow
+  /** Shift+D: duplicate (one undo) then Grab modal on the copies.
+   * Cancelling Grab keeps the duplicate in place (Blender-like);
+   * confirming Grab is a second undo step. Material/transform are
+   * preserved by duplicateSelection (deep-copied slots, +2 offset). */
+  function duplicateAndGrab(): void {
+    if (placementEntry || boxSelectMode || circleSelectMode || measureMode) {
+      toast("Selesaikan mode letak/box/circle select/ukur dulu untuk Shift+D", "info");
+      return;
+    }
+    const clones = duplicateSelection();
+    if (clones.length === 0) {
+      toast("Pilih objek tidak terkunci dulu untuk duplikat (Shift+D)", "info");
+      return;
+    }
+    startModalTransform("grab");
+  }
+
+  /** X/Delete/context Delete: confirm first, then the existing
+   * RemoveItemsCommand delete (one undo). Locked never included. */
+  async function deleteSelectionWithConfirm(): Promise<void> {
+    const ids = selectedIds().filter((id) => !doc.get(id)?.locked);
+    if (ids.length === 0) {
+      toast("Tidak ada objek terpilih yang bisa dihapus", "info");
+      return;
+    }
+    const names = ids
+      .map((id) => doc.get(id)?.instanceName ?? id)
+      .slice(0, 5)
+      .join(", ");
+    const ok = await confirmAction({
+      title: "Hapus Objek",
+      message:
+        `Hapus ${ids.length} objek terpilih (${names}${ids.length > 5 ? ", …" : ""})? ` +
+        "Bisa di-undo (Ctrl+Z). Objek terkunci tidak ikut terhapus.",
+      confirmLabel: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
+    const entries: IndexedItem[] = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined && !item.locked)
+      .map((item) => ({ item, index: doc.indexOf(item.instanceId) }));
+    if (entries.length === 0) return;
+    history.execute(new RemoveItemsCommand(doc, entries));
+    toast(`${entries.length} objek dihapus`, "ok");
+  }
+
+  /** M: move selection to an existing nested Collection or a new
+   * group path typed as "Rumah / Dapur". One GroupCommand undo;
+   * locked skipped (never selected, filtered again here). */
+  function moveSelectionToCollection(): void {
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast("Pilih objek tidak terkunci dulu untuk Move to Collection (M)", "info");
+      return;
+    }
+    const apply = (target: string): void => {
+      const problem = validateGroupPath(target);
+      if (problem) {
+        toast(problem, "error");
+        return;
+      }
+      const changes = items
+        .filter((item) => item.group !== target)
+        .map((item) => ({ id: item.instanceId, before: item.group, after: target }));
+      if (changes.length === 0) {
+        toast("Seleksi sudah di Collection itu", "info");
+        return;
+      }
+      history.execute(
+        new GroupCommand(
+          doc,
+          changes,
+          `Move to Collection ${target ? groupDisplayPath(target) : "(tanpa grup)"} (${changes.length} objek)`,
+        ),
+      );
+      toast(
+        `${changes.length} objek → ${target ? groupDisplayPath(target) : "(tanpa grup)"}`,
+        "ok",
+      );
+    };
+    const groups = groupSummaries(doc.items);
+    const newName = el("input", {
+      class: "input",
+      type: "text",
+      placeholder: "Collection baru, mis. Rumah / Dapur",
+      autocomplete: "off",
+      "data-move-collection-new": "1",
+    });
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text: `Pindahkan ${items.length} objek terpilih ke Collection (nested group yang sama, bukan sistem baru). Satu undo.`,
+      }),
+      ...groups.map((summary) =>
+        el("button", {
+          class: "btn btn--compact blender-collection-choice",
+          type: "button",
+          text: `${"— ".repeat(summary.depth - 1)}${groupDisplayPath(summary.group)} (${summary.memberIds.length})`,
+          "data-move-collection": summary.group,
+          onclick: () => {
+            handle.close();
+            apply(summary.group);
+          },
+        }),
+      ),
+      el("button", {
+        class: "btn btn--compact blender-collection-choice",
+        type: "button",
+        text: "(Tanpa grup / Scene Collection)",
+        "data-move-collection": "",
+        onclick: () => {
+          handle.close();
+          apply("");
+        },
+      }),
+      newName,
+    );
+    const handle = openModal({
+      title: "Move to Collection (M)",
+      body,
+      width: 460,
+      actions: [
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: "Batal",
+          onclick: () => handle.close(),
+        }),
+        el("button", {
+          class: "btn btn--accent",
+          type: "button",
+          text: "Buat & Pindahkan",
+          "data-move-collection-create": "1",
+          onclick: () => {
+            const target = groupPathFromDisplay(newName.value.trim());
+            if (!target) {
+              toast("Nama Collection baru tidak boleh kosong", "error");
+              newName.focus();
+              return;
+            }
+            handle.close();
+            apply(target);
+          },
+        }),
+      ],
+    });
+    window.setTimeout(() => newName.focus(), 0);
+  }
+
+  /** Shift+A: open the Add Asset panel and focus library search. */
+  function openAddAssetMenu(): void {
+    setAddAssetCollapsed(false);
+    libState.tab = "objects";
+    renderLibrary();
+    window.setTimeout(() => {
+      libSearch.focus();
+      libSearch.select();
+    }, 0);
+    toast("Add Asset: cari lalu klik/seret objek ke viewport (Shift+A)", "info");
+  }
+
+  // B4 viewport context menu (right click without drag; right-drag
+  // still pans). Menu model is pure (context-menu.ts); every item
+  // calls an existing handler.
+  let contextMenuEl: HTMLElement | null = null;
+  let contextMenuState: {
+    model: ContextMenuModel;
+    lockedId: string | null;
+    x: number;
+    y: number;
+  } | null = null;
+  let rightDownAt: { x: number; y: number } | null = null;
+
+  function closeContextMenu(): void {
+    contextMenuEl?.remove();
+    contextMenuEl = null;
+    contextMenuState = null;
+  }
+
+  function contextMenuInfo(): Record<string, unknown> {
+    if (!contextMenuState) return { open: false, items: [] };
+    return {
+      open: true,
+      kind: contextMenuState.model.kind,
+      title: contextMenuState.model.title,
+      lockedId: contextMenuState.lockedId,
+      x: contextMenuState.x,
+      y: contextMenuState.y,
+      selected: selectedIds(),
+      items: contextMenuState.model.items.map((entry) => ({ ...entry })),
+    };
+  }
+
+  function runContextMenuAction(id: string): void {
+    const lockedId = contextMenuState?.lockedId ?? null;
+    closeContextMenu();
+    runObjectMenuAction(id, lockedId);
+  }
+
+  /** Shared B4/B5 action runner: context menu and pie menu ids map
+   * to the same existing handlers, never two implementations. */
+  function runObjectMenuAction(id: string, lockedId: string | null): void {
+    switch (id) {
+      case "unlock":
+        if (lockedId) toggleLock(lockedId);
+        return;
+      case "focus":
+        if (lockedId) {
+          const item = doc.get(lockedId);
+          if (item) {
+            refreshHierarchy(lockedId);
+            jumpToPoint([item.x, item.y, item.z]);
+          }
+        } else {
+          focusSelectedView();
+        }
+        return;
+      case "properties":
+        setPropTab(lockedId || doc.selection.size === 0 ? "scene" : "object");
+        if (lockedId) refreshHierarchy(lockedId);
+        return;
+      case "move":
+        startModalTransform("grab");
+        return;
+      case "rotate":
+        startModalTransform("rotate");
+        return;
+      case "scale":
+        startModalTransform("scale");
+        return;
+      case "duplicate-grab":
+        duplicateAndGrab();
+        return;
+      case "rename": {
+        const only = selectedIds()[0];
+        if (only) void renameItem(only);
+        return;
+      }
+      case "move-collection":
+        moveSelectionToCollection();
+        return;
+      case "join-group":
+        groupSelection();
+        return;
+      case "separate":
+        ungroupSelection();
+        return;
+      case "hide":
+        toggleVisibilitySelection();
+        return;
+      case "lock":
+        lockSelection();
+        return;
+      case "delete":
+        void deleteSelectionWithConfirm();
+        return;
+      case "add-asset":
+        openAddAssetMenu();
+        return;
+      case "select-all":
+        selectAllBlender();
+        return;
+      case "frame-all":
+        ensureStudio().frameAll();
+        return;
+      default:
+        return;
+    }
+  }
+
+  function openContextMenuAt(clientX: number, clientY: number): Record<string, unknown> {
+    closeContextMenu();
+    closeMenus();
+    const s = ensureStudio();
+    const hitId = s.pickAt(clientX, clientY);
+    const lockedId = hitId === null ? s.pickAt(clientX, clientY, true) : null;
+    if (hitId !== null && !doc.selection.has(hitId)) {
+      // Blender: right-clicking an unselected object selects it first.
+      selectIds([hitId]);
+    }
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const model = buildContextMenu({
+      lockedId,
+      selectedIds: lockedId ? [] : selected.map((item) => item.instanceId),
+      groupedSelectedCount: selected.filter((item) => item.group !== "").length,
+      anySelectedVisible: selected.some((item) => item.visible),
+    });
+    contextMenuState = { model, lockedId, x: clientX, y: clientY };
+    const menu = el(
+      "div",
+      {
+        class: "blender-context-menu",
+        role: "menu",
+        "data-context-menu": model.kind,
+        style: `left:${clientX}px;top:${clientY}px`,
+      },
+      el("div", { class: "blender-context-title", text: model.title }),
+      ...model.items.map((entry) =>
+        el("button", {
+          class:
+            "blender-context-item" +
+            (entry.danger ? " blender-context-item--danger" : "") +
+            (entry.separatorBefore ? " blender-context-item--sep" : ""),
+          type: "button",
+          role: "menuitem",
+          disabled: !entry.enabled,
+          "data-context-action": entry.id,
+          onclick: () => runContextMenuAction(entry.id),
+        },
+        el("span", { text: entry.label }),
+        entry.shortcut
+          ? el("span", { class: "blender-context-shortcut", text: entry.shortcut })
+          : null,
+        ),
+      ),
+    );
+    document.body.appendChild(menu);
+    contextMenuEl = menu;
+    // Keep the whole menu inside the window.
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth) {
+      menu.style.left = `${Math.max(4, window.innerWidth - rect.width - 4)}px`;
+    }
+    if (rect.bottom > window.innerHeight) {
+      menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 4)}px`;
+    }
+    return contextMenuInfo();
+  }
+
+
+  // B5 pie menu (Q / ~): radial subset of the context-menu actions
+  // at the cursor. Blocked during modal transform, typing, dialogs,
+  // and placement/box/circle/measure modes; Esc, Q/~, or an outside
+  // click cancels; digit/letter keys run an item.
+  let pieMenuEl: HTMLElement | null = null;
+  let pieMenuState: { model: PieMenuModel; x: number; y: number } | null = null;
+  let lastViewportPointer: { x: number; y: number } | null = null;
+
+  function closePieMenu(): void {
+    pieMenuEl?.remove();
+    pieMenuEl = null;
+    pieMenuState = null;
+  }
+
+  function pieMenuInfo(): Record<string, unknown> {
+    if (!pieMenuState) return { open: false, items: [] };
+    return {
+      open: true,
+      kind: pieMenuState.model.kind,
+      title: pieMenuState.model.title,
+      x: pieMenuState.x,
+      y: pieMenuState.y,
+      selected: selectedIds(),
+      items: pieMenuState.model.items.map((entry) => ({ ...entry })),
+    };
+  }
+
+  function runPieMenuAction(id: string): void {
+    if (!pieMenuState) return;
+    const known = pieMenuState.model.items.some((entry) => entry.id === id);
+    closePieMenu();
+    if (known) runObjectMenuAction(id, null);
+  }
+
+  function openPieMenuAt(clientX?: number, clientY?: number): Record<string, unknown> {
+    if (pieMenuState) {
+      closePieMenu();
+      return pieMenuInfo();
+    }
+    const blocked = pieMenuBlocked({
+      modalTransform: modalTransform !== null,
+      dialogOpen: modalIsOpen(),
+      placement: placementEntry !== null,
+      boxSelect: boxSelectMode,
+      circleSelect: circleSelectMode,
+      measure: measureMode,
+    });
+    if (blocked) return { open: false, blocked, items: [] };
+    closeContextMenu();
+    closeMenus();
+    const rect = viewportHost.getBoundingClientRect();
+    const x = clientX ?? lastViewportPointer?.x ?? rect.left + rect.width / 2;
+    const y = clientY ?? lastViewportPointer?.y ?? rect.top + rect.height / 2;
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const model = buildPieMenu({
+      selectedCount: selected.length,
+      anySelectedVisible: selected.some((item) => item.visible),
+    });
+    pieMenuState = { model, x, y };
+    const radius = 118;
+    const menu = el(
+      "div",
+      {
+        class: "blender-pie-menu",
+        role: "menu",
+        "data-pie-menu": model.kind,
+        style: `left:${x}px;top:${y}px`,
+      },
+      el("div", { class: "blender-pie-title", text: model.title }),
+      ...model.items.map((entry) => {
+        const rad = (entry.angleDeg * Math.PI) / 180;
+        const dx = Math.cos(rad) * radius;
+        const dy = -Math.sin(rad) * radius;
+        return el("button", {
+          class:
+            "blender-pie-item" + (entry.danger ? " blender-pie-item--danger" : ""),
+          type: "button",
+          role: "menuitem",
+          "data-pie-action": entry.id,
+          title: `${entry.label} — tombol ${entry.digit} / ${entry.hotkey.toUpperCase()}`,
+          style: `transform:translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`,
+          onclick: () => runPieMenuAction(entry.id),
+        },
+        el("span", { class: "blender-pie-digit", text: entry.digit }),
+        el("span", { text: entry.label }),
+        );
+      }),
+    );
+    document.body.appendChild(menu);
+    pieMenuEl = menu;
+    return pieMenuInfo();
   }
 
   // ------------------------------------------------- P9-4 group actions
@@ -2482,6 +3386,52 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         "info",
       );
     }
+  }
+
+  /**
+   * B3 Alt+H: tampilkan semua tersembunyi. Objek terkunci tidak
+   * pernah diubah (yang terkunci+tersembunyi tetap tersembunyi dan
+   * terhitung di toast). Satu VisibilityCommand = satu undo.
+   */
+  function unhideAll(): void {
+    const changes = doc.items
+      .filter((item) => !item.locked && !item.visible)
+      .map((item) => ({ id: item.instanceId, before: false, after: true }));
+    const lockedHidden = doc.items.filter((item) => item.locked && !item.visible).length;
+    if (changes.length === 0) {
+      toast(
+        lockedHidden > 0
+          ? `Tidak ada yang ditampilkan; ${lockedHidden} terkunci tersembunyi tidak diubah`
+          : "Tidak ada objek tersembunyi",
+        "info",
+      );
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(doc, changes, `Tampilkan ${changes.length} objek (Alt+H)`),
+    );
+    toast(
+      `${changes.length} objek ditampilkan${lockedHidden > 0 ? ` · ${lockedHidden} terkunci tersembunyi tidak diubah` : ""}`,
+      "ok",
+    );
+  }
+
+  /**
+   * B3 Shift+H: sembunyikan yang tidak dipilih. Terkunci tidak
+   * pernah diubah; seleksi sendiri tidak berubah. Satu undo.
+   */
+  function hideUnselected(): void {
+    const changes = doc.items
+      .filter((item) => !item.locked && item.visible && !doc.selection.has(item.instanceId))
+      .map((item) => ({ id: item.instanceId, before: true, after: false }));
+    if (changes.length === 0) {
+      toast("Tidak ada objek tak terpilih yang terlihat untuk disembunyikan", "info");
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(doc, changes, `Sembunyikan ${changes.length} objek tak terpilih (Shift+H)`),
+    );
+    toast(`${changes.length} objek disembunyikan — Alt+H menampilkan semua`, "info");
   }
 
   /** P10-7: help panel generated from the same SHORTCUTS registry the
@@ -3589,7 +4539,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function materialSection(item: SceneItem): HTMLElement {
     return el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "material" },
       el("h3", { class: "inspector-title", text: `Material tekstur/warna + teks (${item.materials.length}/16)` }),
       el("div", {
         class: "inspector-empty",
@@ -3719,7 +4669,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
     return el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "transform" },
       el("h3", {
         class: "inspector-title",
         text: multi
@@ -3765,6 +4715,43 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
+  // B1 Scene/Export property tabs: existing scene/export commands and
+  // real counts only (no fabricated statistics).
+  function sceneExportSections(): HTMLElement[] {
+    const sceneSection = el(
+      "section",
+      { class: "inspector-block", "data-prop-tab": "scene" },
+      el("h3", { class: "inspector-title", text: "Scene" }),
+      el("div", { class: "inspector-empty",
+        text: `${sceneMeta?.name ?? sceneName} · ${doc.items.length} objek · ` +
+          `${doc.items.filter((i) => i.locked).length} terkunci · ` +
+          `RemoveBuilding ${removeBuildings.length} · bookmark ${bookmarks.length}` }),
+      el("div", { class: "studio-btn-row" },
+        el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", onclick: openSceneManager }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", onclick: openSceneCheckDialog }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Template…", onclick: () => void openTemplatesDialog() }),
+        el("button", { class: "btn btn--compact", type: "button",
+          text: `RemoveBuilding (${removeBuildings.length})`,
+          onclick: () => openRemoveBuildingsDialog() }),
+      ),
+    );
+    const exportSection = el(
+      "section",
+      { class: "inspector-block", "data-prop-tab": "export" },
+      el("h3", { class: "inspector-title", text: "Export" }),
+      el("div", { class: "inspector-empty",
+        text: exportPreset
+          ? `Preset: target ${exportPreset.target}, scope ${exportPreset.scope}, presisi ${exportPreset.precision}. Riwayat ekspor scene ini: ${exportHistory.length}.`
+          : `Belum ada preset scene. Riwayat ekspor scene ini: ${exportHistory.length}.` }),
+      el("div", { class: "studio-btn-row" },
+        el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…",
+          onclick: () => void openExportDialog() }),
+        el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", onclick: openImportDialog }),
+      ),
+    );
+    return [sceneSection, exportSection];
+  }
+
   function refreshInspector(): void {
     inspectorInputs = {};
     inspectorCurrentLine = null;
@@ -3776,14 +4763,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         inspectorHost,
         el(
           "section",
-          { class: "inspector-block" },
+          { class: "inspector-block", "data-prop-tab": "object" },
           el("h3", { class: "inspector-title", text: "Selected Object Inspector" }),
           el("div", {
             class: "inspector-empty",
             text: "Belum ada objek terpilih. Klik objek di viewport atau hierarchy.",
           }),
         ),
+        ...sceneExportSections(),
       );
+      applyPropTab();
       return;
     }
 
@@ -3796,7 +4785,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         inspectorHost,
         el(
           "section",
-          { class: "inspector-block" },
+          { class: "inspector-block", "data-prop-tab": "object" },
           el("h3", { class: "inspector-title", text: `Multi-selection (${selected.length})` }),
           el("div", { class: "inspector-empty", text: names + (selected.length > 6 ? ", …" : "") }),
           el("div", { class: "inspector-empty", text: `Material — ${materialSummary}` }),
@@ -3819,14 +4808,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           ),
         ),
         buildTransformSection(selected),
+        ...sceneExportSections(),
       );
+      applyPropTab();
       return;
     }
 
     const item = selected[0];
     const headerSection = el(
       "section",
-      { class: "inspector-block studio-inspector-head" },
+      { class: "inspector-block studio-inspector-head", "data-prop-tab": "object" },
       el("h3", { class: "inspector-title", text: "Selected Object" }),
       el(
         "label",
@@ -3889,7 +4880,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
     const modelSection = el(
       "section",
-      { class: "inspector-block" },
+      { class: "inspector-block", "data-prop-tab": "object" },
       el("h3", { class: "inspector-title", text: "Model Information" }),
       el(
         "dl",
@@ -3919,7 +4910,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       });
     }
 
-    replace(inspectorHost, headerSection, transformSection, materialSection(item), modelSection);
+    replace(inspectorHost, headerSection, transformSection, materialSection(item), modelSection, ...sceneExportSections());
+    applyPropTab();
   }
 
   // -------------------------------------------------------------- persistence
@@ -5824,6 +6816,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Tempel di Kamera", title: "Tempel dengan jangkar salinan di target kamera, susunan relatif utuh", onclick: () => pasteClipboard("at-camera") }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Template…", title: "Template/prefab grup: simpan seleksi, sisipkan ke scene mana pun (satu undo)", onclick: () => void openTemplatesDialog() }),
       segButton("Box Select", boxSelectMode, "Mode kotak seleksi: seret untuk memilih pivot di dalam kotak (terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)", () => setBoxSelectMode(!boxSelectMode)),
+      segButton("Circle Select", circleSelectMode, "Mode lingkaran seleksi (C): klik/seret menambah pivot di dalam lingkaran (terkunci/tak terlihat dilewati; Shift+seret mengurangi; roda mouse radius; Esc keluar)", () => setCircleSelectMode(!circleSelectMode)),
       segButton("Ukur", measureMode, "Mode ukur jarak: klik titik A lalu B di permukaan objek/grid; jarak 3D + ΔX/ΔY/ΔZ tampil di viewport; klik ketiga ukur baru; Esc keluar; seleksi/objek/undo tidak berubah", () => setMeasureMode(!measureMode)),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
@@ -6081,6 +7074,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ? `tersimpan ${formatTimestamp(sceneMeta.updatedAt)}`
         : "belum disimpan";
     sceneLabelEl.textContent = sceneMeta ? `${truncate(sceneMeta.name, 18)} · ${state}` : `${sceneName} · ${state}`;
+    headerSceneEl.textContent = sceneLabelEl.textContent;
   }
 
   function refreshStatus(): void {
@@ -6106,7 +7100,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       dirty && lastAutosavedAt
         ? ` · draft autosave ${formatTimestamp(lastAutosavedAt)}`
         : "";
-    statusCenter.textContent = placementEntry
+    statusCenter.textContent = modalTransform
+      ? modalIndicatorText(modalTransform.state)
+      : placementEntry
       ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
       : measureMode
         ? formatMeasureState({
@@ -6115,6 +7111,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           }) + (measureState?.hover && measureState?.label && !measureState?.b
             ? ` · pratinjau ${measureState.label}`
             : "")
+      : circleSelectMode
+        ? "Mode Circle Select · klik/seret menambah pivot di dalam lingkaran · Shift+seret mengurangi · roda mouse radius · Esc/klik kanan keluar"
       : boxSelectMode
         ? "Mode Box Select · seret kotak (pivot di dalam kotak; terkunci/tak terlihat dilewati) · Shift+seret menambah · Esc keluar"
       : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${draftPart}${perf}`;
@@ -6138,6 +7136,38 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function onKeyDown(event: KeyboardEvent): void {
     if (disposed) return;
+    // B2: while the modal transform runs, its keys are consumed here
+    // through the pure feedModalKey state machine (registry entries
+    // escape-modal/modal-axis/modal-numeric/modal-confirm document
+    // them for the help panel; no key runs two commands).
+    if (modalTransform && !modalIsOpen() && !isTypingTarget(event.target)) {
+      const result = feedModalKey(modalTransform.state, event.key, event.shiftKey);
+      if (result.handled) {
+        event.preventDefault();
+        modalTransform.state = result.state;
+        if (result.action === "confirm") confirmModalTransform();
+        else if (result.action === "cancel") cancelModalTransform();
+        else applyModalPreview();
+        return;
+      }
+    }
+    // B5: while the pie menu is open its digit/letter/Esc/Q keys win;
+    // typing and dialogs never reach here (pie cannot open over them,
+    // and a dialog opening closes it via the outside-click handler).
+    if (pieMenuState && !modalIsOpen() && !isTypingTarget(event.target)) {
+      const key = event.key.toLowerCase();
+      if (key === "escape" || key === "q" || key === "~") {
+        event.preventDefault();
+        closePieMenu();
+        return;
+      }
+      const entry = pieItemForKey(pieMenuState.model, event.key);
+      if (entry && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        runPieMenuAction(entry.id);
+        return;
+      }
+    }
     // P10-7: dispatch comes from the SHORTCUTS registry, the same list
     // the help panel renders. Guards (modal blocks everything, typing
     // only allows Ctrl+S, placement Esc/R win) live in matchShortcut.
@@ -6146,7 +7176,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       typing: isTypingTarget(event.target),
       placement: placementEntry !== null,
       boxSelect: boxSelectMode,
+      circleSelect: circleSelectMode,
       measure: measureMode,
+      modalReady: modalReady(),
+      modalTransform: modalTransform !== null,
     });
     if (!id) return;
     switch (id) {
@@ -6201,13 +7234,72 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       case "delete":
       case "delete-backspace":
+      case "delete-x":
         event.preventDefault();
-        deleteSelection();
+        void deleteSelectionWithConfirm();
+        return;
+      case "duplicate-grab":
+        event.preventDefault();
+        duplicateAndGrab();
+        return;
+      case "move-collection":
+        event.preventDefault();
+        moveSelectionToCollection();
+        return;
+      case "add-menu":
+        event.preventDefault();
+        openAddAssetMenu();
+        return;
+      case "rename-f2": {
+        event.preventDefault();
+        const only = selectedIds()[0];
+        if (only) void renameItem(only);
+        else toast("Pilih satu objek untuk rename (F2)", "info");
+        return;
+      }
+      case "join-group":
+        event.preventDefault();
+        groupSelection();
+        return;
+      case "separate-group":
+        event.preventDefault();
+        ungroupSelection();
         return;
       case "escape-box-select":
         event.preventDefault();
         ensureStudio().cancelBoxDrag();
         setBoxSelectMode(false);
+        return;
+      case "select-all-blender":
+        event.preventDefault();
+        selectAllBlender();
+        return;
+      case "deselect-all":
+        event.preventDefault();
+        selectIds([]);
+        return;
+      case "box-select-mode":
+        event.preventDefault();
+        setBoxSelectMode(!boxSelectMode);
+        return;
+      case "circle-select-mode":
+        event.preventDefault();
+        setCircleSelectMode(!circleSelectMode);
+        return;
+      case "escape-circle-select":
+        event.preventDefault();
+        ensureStudio().cancelCircleSelect();
+        circleSelectMode = false;
+        refreshToolbar();
+        refreshStatus();
+        return;
+      case "unhide-all":
+        event.preventDefault();
+        unhideAll();
+        return;
+      case "hide-unselected":
+        event.preventDefault();
+        hideUnselected();
         return;
       case "escape-measure":
         event.preventDefault();
@@ -6229,6 +7321,29 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         // Shift/Alt are the coarse/fine modifiers read by nudgeSelection.
         if (nudgeSelection(event)) event.preventDefault();
         return;
+      case "modal-grab":
+        event.preventDefault();
+        startModalTransform("grab");
+        return;
+      case "modal-rotate":
+        event.preventDefault();
+        startModalTransform("rotate");
+        return;
+      case "modal-scale":
+        event.preventDefault();
+        startModalTransform("scale");
+        return;
+      case "escape-modal":
+        event.preventDefault();
+        cancelModalTransform();
+        return;
+      case "modal-axis":
+      case "modal-numeric":
+      case "modal-confirm":
+        // Consumed by the modal intercept above; unreachable in
+        // practice, kept so the switch stays exhaustive over ids.
+        event.preventDefault();
+        return;
       case "gizmo-translate":
         setMode("translate");
         return;
@@ -6240,6 +7355,36 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       case "frame-selection":
         ensureStudio().frameSelection();
+        return;
+      case "view-front":
+        event.preventDefault();
+        ensureStudio().setViewPreset("front");
+        return;
+      case "view-right":
+        event.preventDefault();
+        ensureStudio().setViewPreset("right");
+        return;
+      case "view-top":
+        event.preventDefault();
+        ensureStudio().setViewPreset("top");
+        return;
+      case "view-ortho-toggle":
+        event.preventDefault();
+        ensureStudio().toggleOrthographic();
+        refreshStatus();
+        return;
+      case "view-focus-selected":
+        event.preventDefault();
+        focusSelectedView();
+        return;
+      case "view-frame-all":
+        event.preventDefault();
+        ensureStudio().frameAll();
+        return;
+      case "pie-menu":
+      case "pie-menu-tilde":
+        event.preventDefault();
+        openPieMenuAt();
         return;
       case "help":
         event.preventDefault();
@@ -6301,6 +7446,43 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   };
   viewportHost.addEventListener("dragover", onViewportDragOver);
   viewportHost.addEventListener("drop", onViewportDrop);
+
+  // B4 context menu: right click without drag opens it; right-drag
+  // keeps panning (OrbitControls owns the drag, we only observe).
+  // Modal transform right-click cancels the modal (B2) and placement/
+  // box/circle/measure modes keep their own right-button meaning.
+  const onViewportPointerDown = (event: PointerEvent): void => {
+    if (event.button === 0) closeContextMenu();
+    if (event.button !== 2) return;
+    rightDownAt = { x: event.clientX, y: event.clientY };
+  };
+  const onViewportPointerUp = (event: PointerEvent): void => {
+    if (event.button !== 2) return;
+    const down = rightDownAt;
+    rightDownAt = null;
+    if (modalTransform || placementEntry || boxSelectMode || circleSelectMode || measureMode) return;
+    if (modalIsOpen()) return;
+    if (!isContextMenuClick(down, { x: event.clientX, y: event.clientY })) return;
+    openContextMenuAt(event.clientX, event.clientY);
+  };
+  const onViewportContextMenu = (event: Event): void => {
+    event.preventDefault();
+  };
+  const onDocumentPointerDown = (event: PointerEvent): void => {
+    if (contextMenuEl && !contextMenuEl.contains(event.target as Node)) {
+      closeContextMenu();
+    }
+    if (pieMenuEl && !pieMenuEl.contains(event.target as Node)) {
+      closePieMenu();
+    }
+  };
+  viewportHost.addEventListener("pointermove", (event: PointerEvent) => {
+    lastViewportPointer = { x: event.clientX, y: event.clientY };
+  });
+  viewportHost.addEventListener("pointerdown", onViewportPointerDown);
+  viewportHost.addEventListener("pointerup", onViewportPointerUp);
+  viewportHost.addEventListener("contextmenu", onViewportContextMenu);
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
 
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
@@ -6486,6 +7668,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         shiftKey: modifiers?.shiftKey ?? false,
         altKey: modifiers?.altKey ?? false,
       } as KeyboardEvent),
+    // Blender B2 modal transform hooks: drive the real handlers.
+    startModalTransform: (mode: ModalMode) => startModalTransform(mode),
+    modalTransformInfo: () => modalTransformInfo(),
+    feedModalKey: (key: string, modifiers?: { shiftKey?: boolean }) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key,
+        shiftKey: modifiers?.shiftKey ?? false,
+        bubbles: true,
+        cancelable: true,
+      }));
+      return modalTransformInfo();
+    },
+    confirmModalTransform: () => confirmModalTransform(),
+    cancelModalTransform: () => cancelModalTransform(),
     duplicateSelected: () => duplicateSelection(),
     // P10-2/P10-3 clipboard + box select introspection for validation.
     clipboardInfo: () => ({
@@ -6515,6 +7711,61 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     setBoxSelectMode: (on: boolean) => {
       setBoxSelectMode(on);
       return debugApi.clipboardInfo();
+    },
+    // B3 selection/view hooks: drive the real handlers.
+    circleSelectInfo: () => ({
+      circleSelectMode,
+      studio: studio ? studio.circleSelectInfo() : null,
+      selected: selectedIds(),
+      viewport: studio ? studio.viewportInfo() : null,
+    }),
+    setCircleSelectMode: (on: boolean) => {
+      setCircleSelectMode(on);
+      return debugApi.circleSelectInfo();
+    },
+    setCircleRadius: (radius: number) => {
+      prefs.circleRadius = ensureStudio().setCircleRadius(radius).radius;
+      savePrefs(prefs);
+      return debugApi.circleSelectInfo();
+    },
+    applyCircleAt: (x: number, y: number, remove = false) => {
+      ensureStudio().applyCircleAt(x, y, remove);
+      return debugApi.circleSelectInfo();
+    },
+    cameraInfo: () => (studio ? studio.cameraInfo() : null),
+    setViewPreset: (preset: "front" | "right" | "top") => {
+      ensureStudio().setViewPreset(preset);
+      return debugApi.cameraInfo();
+    },
+    setOrthographic: (on: boolean) => {
+      ensureStudio().setOrthographic(on);
+      return debugApi.cameraInfo();
+    },
+    frameAll: () => {
+      const ok = ensureStudio().frameAll();
+      return { ok, camera: debugApi.cameraInfo() };
+    },
+    focusSelected: () => {
+      const ok = ensureStudio().focusSelected();
+      return { ok, camera: debugApi.cameraInfo() };
+    },
+    pressKey: (key: string, modifiers?: {
+      shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; code?: string;
+    }) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key,
+        code: modifiers?.code ?? "",
+        shiftKey: modifiers?.shiftKey ?? false,
+        altKey: modifiers?.altKey ?? false,
+        ctrlKey: modifiers?.ctrlKey ?? false,
+        bubbles: true,
+        cancelable: true,
+      }));
+      return {
+        selected: selectedIds(),
+        circle: debugApi.circleSelectInfo(),
+        camera: debugApi.cameraInfo(),
+      };
     },
     projectedPivots: () => (studio ? studio.projectedPivots() : []),
     // P10-12 measurement introspection/control for validation.
@@ -6953,6 +8204,40 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     setExportFolder: (path: string) => exportFolderSet(path),
     resetExportFolder: () => exportFolderReset(),
     exportHistory: () => exportHistory.map((e) => ({ ...e })),
+    // B1 Blender layout introspection/control for validation.
+    blenderLayout: () => ({
+      menus: [...menuHosts.keys()],
+      openMenu: openMenuName,
+      propTab,
+      addAssetCollapsed,
+      outlinerHeight: hierarchyHost.clientHeight,
+      outlinerRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
+      propertiesTabs: propTabDefs.map((d) => d.key),
+      toolButtons: toolRail.querySelectorAll("[data-blender-tool]").length,
+      headerScene: headerSceneEl.textContent,
+    }),
+    setPropTab: (tab: PropTab) => { setPropTab(tab); return propTab; },
+    setAddAssetCollapsed: (on: boolean) => { setAddAssetCollapsed(on); return addAssetCollapsed; },
+    // B4 context menu / object workflow hooks (real handlers).
+    contextMenuInfo: () => contextMenuInfo(),
+    openContextMenuAt: (x: number, y: number) => openContextMenuAt(x, y),
+    closeContextMenu: () => { closeContextMenu(); return contextMenuInfo(); },
+    runContextMenuAction: (id: string) => { runContextMenuAction(id); return contextMenuInfo(); },
+    pieMenuInfo: () => pieMenuInfo(),
+    openPieMenu: (x?: number, y?: number) => openPieMenuAt(x, y),
+    runPieMenuAction: (id: string) => { runPieMenuAction(id); return pieMenuInfo(); },
+    duplicateAndGrab: () => { duplicateAndGrab(); return modalTransformInfo(); },
+    deleteSelectionWithConfirm: () => deleteSelectionWithConfirm(),
+    moveSelectionToCollection: () => moveSelectionToCollection(),
+    openAddAssetMenu: () => { openAddAssetMenu(); return { addAssetCollapsed }; },
+    openBlenderMenu: (name: string) => {
+      closeMenus();
+      const host = menuHosts.get(name);
+      if (!host) return false;
+      openMenuName = name;
+      host.hidden = false;
+      return true;
+    },
     removeBuildingMarkers: () =>
       studio?.removeBuildingMarkerInfo() ?? { count: 0, visible: prefs.removeBuildingMarkersVisible, drawCalls: 0, skipped: 0 },
     setRemoveBuildingMarkersVisible: (on: boolean) => {
@@ -7085,9 +8370,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const cleanup = (): void => {
     if (disposed) return;
     disposed = true;
+    cancelModalTransform();
     window.removeEventListener("keydown", onKeyDown);
     viewportHost.removeEventListener("dragover", onViewportDragOver);
     viewportHost.removeEventListener("drop", onViewportDrop);
+    viewportHost.removeEventListener("pointerdown", onViewportPointerDown);
+    viewportHost.removeEventListener("pointerup", onViewportPointerUp);
+    viewportHost.removeEventListener("contextmenu", onViewportContextMenu);
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    closeContextMenu();
     if (hierarchyScrollRaf !== 0) window.cancelAnimationFrame(hierarchyScrollRaf);
     hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);

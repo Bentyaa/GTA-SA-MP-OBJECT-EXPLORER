@@ -75,7 +75,16 @@
     "test:measurement": "node scripts/test-measurement.mjs",
     "validate:measurement": "node scripts/validate-measurement.mjs",
     "test:export-folder": "node scripts/test-export-folder.mjs",
-    "validate:export-folder": "node scripts/validate-export-folder.mjs"
+    "validate:export-folder": "node scripts/validate-export-folder.mjs",
+    "validate:blender-layout": "node scripts/validate-blender-layout.mjs",
+    "test:modal-transform": "node scripts/test-modal-transform.mjs",
+    "validate:blender-transform": "node scripts/validate-blender-transform.mjs",
+    "test:circle-select": "node scripts/test-circle-select.mjs",
+    "validate:blender-shortcuts": "node scripts/validate-blender-shortcuts.mjs",
+    "test:context-menu": "node scripts/test-context-menu.mjs",
+    "validate:blender-context-menu": "node scripts/validate-blender-context-menu.mjs",
+    "test:pie-menu": "node scripts/test-pie-menu.mjs",
+    "validate:blender-circle-pie": "node scripts/validate-blender-circle-pie.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

@@ -46,6 +46,7 @@ function check(name, condition, detail = "") {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ev = (key, mods = {}) => ({
   key,
+  code: mods.code ?? "",
   ctrlKey: Boolean(mods.ctrl),
   metaKey: Boolean(mods.meta),
   shiftKey: Boolean(mods.shift),
@@ -58,10 +59,21 @@ const EXPECTED_IDS = [
   "undo", "redo", "redo-alt",
   "duplicate", "copy", "paste-in-place", "paste-at-camera",
   "group", "ungroup", "delete", "delete-backspace",
-  "select-all", "escape-box-select", "escape-measure", "escape-clear-selection",
-  "toggle-visibility", "toggle-lock",
-  "nudge", "gizmo-translate", "gizmo-rotate", "gizmo-scale",
-  "frame-selection", "help",
+  "duplicate-grab", "delete-x", "move-collection", "add-menu",
+  "rename-f2", "join-group", "separate-group",
+  "pie-menu", "pie-menu-tilde",
+  "select-all", "escape-box-select", "escape-measure",
+  "escape-circle-select", "escape-clear-selection",
+  "toggle-visibility", "select-all-blender", "deselect-all",
+  "box-select-mode", "circle-select-mode",
+  "unhide-all", "hide-unselected", "toggle-lock",
+  "nudge",
+  "escape-modal", "modal-axis", "modal-numeric", "modal-confirm",
+  "modal-grab", "modal-rotate", "modal-scale",
+  "gizmo-translate", "gizmo-rotate", "gizmo-scale",
+  "frame-selection", "view-front", "view-right", "view-top",
+  "view-ortho-toggle", "view-focus-selected", "view-frame-all",
+  "help",
 ];
 check("registry ids exact and in priority order",
   eq(SHORTCUTS.map((s) => s.id), EXPECTED_IDS),
@@ -78,6 +90,7 @@ for (const def of SHORTCUTS) {
 function syntheticEvent(def) {
   const key = Array.isArray(def.match.key) ? def.match.key[0] : def.match.key;
   return ev(key, {
+    code: def.code ?? "",
     ctrl: def.match.mod === true,
     shift: def.match.shift === true,
     alt: def.match.alt === true,
@@ -86,7 +99,10 @@ function syntheticEvent(def) {
 function ownContext(def) {
   if (def.context === "placement") return { placement: true };
   if (def.context === "box-select") return { boxSelect: true };
+  if (def.context === "circle-select") return { circleSelect: true };
   if (def.context === "measure") return { measure: true };
+  if (def.context === "modal-ready") return { modalReady: true };
+  if (def.context === "modal") return { modalTransform: true };
   return {};
 }
 for (const def of SHORTCUTS) {
@@ -97,8 +113,11 @@ for (const def of SHORTCUTS) {
 // Meta counts as mod, exactly like the old handler.
 check("Cmd+S saves", matchShortcut(ev("s", { meta: true })) === "save");
 check("Cmd+Shift+Z redoes", matchShortcut(ev("z", { meta: true, shift: true })) === "redo-alt");
-// Key case is normalized (Shift+H arrives as "H").
-check("capital H toggles visibility", matchShortcut(ev("H", { shift: true })) === "toggle-visibility");
+// Key case is normalized. B3: Shift+H is hide-unselected, plain h
+// toggles the selection, Alt+H unhides all — three distinct ids.
+check("plain h toggles visibility", matchShortcut(ev("h")) === "toggle-visibility");
+check("Shift+H hides unselected", matchShortcut(ev("H", { shift: true })) === "hide-unselected");
+check("Alt+H unhides all", matchShortcut(ev("h", { alt: true })) === "unhide-all");
 check("capital W is gizmo translate", matchShortcut(ev("W", { shift: true })) === "gizmo-translate");
 
 // --- help panel groups are the registry, nothing added or lost
@@ -167,6 +186,22 @@ check("Ctrl+D duplicate", matchShortcut(ev("d", { ctrl: true })) === "duplicate"
 check("Ctrl+A select all", matchShortcut(ev("a", { ctrl: true })) === "select-all");
 check("Delete deletes", matchShortcut(ev("Delete")) === "delete");
 check("Backspace deletes", matchShortcut(ev("Backspace")) === "delete-backspace");
+// --- B4 object workflow entries
+check("Shift+D duplicate+grab", matchShortcut(ev("D", { shift: true })) === "duplicate-grab");
+check("plain D is nothing", matchShortcut(ev("d")) === null);
+check("X deletes with confirm", matchShortcut(ev("x")) === "delete-x");
+check("Shift+X outside modal deletes", matchShortcut(ev("X", { shift: true })) === "delete-x");
+check("X in modal is axis, not delete",
+  matchShortcut(ev("x"), { modalTransform: true }) === "modal-axis");
+check("M move to collection", matchShortcut(ev("m")) === "move-collection");
+check("Shift+A add menu, not select all",
+  matchShortcut(ev("A", { shift: true })) === "add-menu");
+check("F2 rename", matchShortcut(ev("F2")) === "rename-f2");
+check("Ctrl+J join group", matchShortcut(ev("j", { ctrl: true })) === "join-group");
+check("P separate", matchShortcut(ev("p")) === "separate-group");
+check("Ctrl+M/P/X not hijacked",
+  matchShortcut(ev("m", { ctrl: true })) === null &&
+  matchShortcut(ev("p", { ctrl: true })) === null);
 
 // --- new P10-7 entries H / L / ?
 check("H toggles visibility", matchShortcut(ev("h")) === "toggle-visibility");
@@ -179,8 +214,7 @@ check("Ctrl+H/L/? are not hijacked",
   matchShortcut(ev("h", { ctrl: true })) === null &&
   matchShortcut(ev("l", { ctrl: true })) === null &&
   matchShortcut(ev("?", { ctrl: true, shift: true })) === null);
-check("Alt+H/L are nothing",
-  matchShortcut(ev("h", { alt: true })) === null &&
+check("Alt+L is nothing (Alt+H kini unhide B3)",
   matchShortcut(ev("l", { alt: true })) === null);
 
 // --- nudge: six keys, Shift coarse / Alt fine, Ctrl stays with the OS
@@ -200,10 +234,9 @@ check("Ctrl+Delete still deletes (old)", matchShortcut(ev("Delete", { ctrl: true
 check("Ctrl+W still gizmo translate (old)", matchShortcut(ev("w", { ctrl: true })) === "gizmo-translate");
 check("Ctrl+E still gizmo rotate (old)", matchShortcut(ev("e", { ctrl: true })) === "gizmo-rotate");
 check("Ctrl+F still frames selection (old)", matchShortcut(ev("f", { ctrl: true })) === "frame-selection");
-check("plain S/Z/V/G/A/D/C are nothing",
-  ["s", "z", "v", "g", "a", "d", "c"].every((k) => matchShortcut(ev(k)) === null));
+check("plain S/Z/V/G/D are nothing (A/C kini B3)",
+  ["s", "z", "v", "g", "d"].every((k) => matchShortcut(ev(k)) === null));
 check("unknown keys are nothing",
-  matchShortcut(ev("x")) === null &&
   matchShortcut(ev("x", { ctrl: true })) === null &&
   matchShortcut(ev("F1")) === null &&
   matchShortcut(ev("Enter")) === null);
@@ -217,6 +250,9 @@ const contexts = [
   ["placement", { placement: true }],
   ["box", { boxSelect: true }],
   ["placement+box", { placement: true, boxSelect: true }],
+  ["modal-ready", { modalReady: true }],
+  ["modal", { modalTransform: true }],
+  ["placement+modal-ready", { placement: true, modalReady: true }],
 ];
 for (const [ctxName, ctx] of contexts) {
   let unexpected = [];
@@ -227,13 +263,17 @@ for (const [ctxName, ctx] of contexts) {
       const active = SHORTCUTS.filter((d) =>
         (!d.context ||
           (d.context === "placement" && ctx.placement) ||
-          (d.context === "box-select" && ctx.boxSelect)) &&
+          (d.context === "box-select" && ctx.boxSelect) ||
+          (d.context === "measure" && ctx.measure) ||
+          (d.context === "modal-ready" && ctx.modalReady) ||
+          (d.context === "modal" && ctx.modalTransform)) &&
         matchesShortcut(d, event));
       if (active.length > 1) {
         // Allowed only when a context entry shadows general entries and
         // matchShortcut resolves to the first (highest-priority) one.
         const hasContextEntry = active.some((d) => d.context);
-        if (hasContextEntry && matchShortcut(event, ctx) === active[0].id) {
+        const resolved = active.find((d) => d.id === matchShortcut(event, ctx));
+        if (hasContextEntry && resolved && (resolved === active[0] || resolved.context)) {
           shadowed += 1;
         } else {
           unexpected.push(`${key}/${bits}:${active.map((d) => d.id).join("+")}`);
@@ -251,10 +291,17 @@ for (const [ctxName, ctx] of contexts) {
     unexpected.length === 0, unexpected.slice(0, 5).join("; "));
   // Exact shadow counts: Esc has 8 modifier combos, placement R has 4
   // (mod off, Shift/Alt any). Anything else means a new overlap appeared.
+  // B2: modal-ready R (mod off, Alt off, Shift any = 2 combos) shadows
+  // gizmo-scale; modal Esc (8) + Backspace numeric (2) shadow the
+  // general Esc/Backspace entries. B4: modal X axis (Shift any = 2)
+  // shadows delete-x, so modal shadows = 12.
   const expectedShadowed =
     ctxName === "plain" ? 0 :
     ctxName === "placement" ? 12 :
-    ctxName === "box" ? 8 : 12;
+    ctxName === "box" ? 8 :
+    ctxName === "modal-ready" ? 2 :
+    ctxName === "modal" ? 12 :
+    ctxName === "placement+modal-ready" ? 12 : 12;
   check(`only explicit context shadows in ${ctxName} (${expectedShadowed})`,
     shadowed === expectedShadowed, `got ${shadowed}`);
 }
@@ -379,6 +426,26 @@ function makeHistory() {
   check("jump back across merged+applied entries",
     history.jumpTo(2) === true && value === 3);
 }
+
+// --- B3 Blender selection/view: no same-context double claim
+check("A selects all", matchShortcut(ev("a")) === "select-all-blender");
+check("Alt+A deselects", matchShortcut(ev("a", { alt: true })) === "deselect-all");
+check("Ctrl+A still select-all lama", matchShortcut(ev("a", { ctrl: true })) === "select-all");
+check("Shift+A add menu (B4)", matchShortcut(ev("A", { shift: true })) === "add-menu");
+check("B box mode", matchShortcut(ev("b")) === "box-select-mode");
+check("C circle mode", matchShortcut(ev("c")) === "circle-select-mode");
+check("Ctrl+C copy untouched by C", matchShortcut(ev("c", { ctrl: true })) === "copy");
+check("Esc in circle exits circle", matchShortcut(ev("Escape"), { circleSelect: true }) === "escape-circle-select");
+check("Numpad1 front", matchShortcut(ev("1", { code: "Numpad1" })) === "view-front");
+check("top-row 1 does not trigger front", matchShortcut(ev("1", { code: "Digit1" })) === null);
+check("Numpad3 right", matchShortcut(ev("3", { code: "Numpad3" })) === "view-right");
+check("Numpad7 top", matchShortcut(ev("7", { code: "Numpad7" })) === "view-top");
+check("Numpad5 ortho", matchShortcut(ev("5", { code: "Numpad5" })) === "view-ortho-toggle");
+check("Numpad. focus", matchShortcut(ev(".", { code: "NumpadDecimal" })) === "view-focus-selected");
+check("plain dot does not focus", matchShortcut(ev(".", { code: "Period" })) === null);
+check("Home frame all", matchShortcut(ev("Home")) === "view-frame-all");
+check("typing guard A", matchShortcut(ev("a"), { typing: true }) === null);
+check("typing guard numpad", matchShortcut(ev("1", { code: "Numpad1" }), { typing: true }) === null);
 
 console.log(`test-shortcuts-history: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
