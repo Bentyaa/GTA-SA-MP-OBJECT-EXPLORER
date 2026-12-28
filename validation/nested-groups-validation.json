@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-28T11:47:59.951Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: nest/promote/subgrup, siklus ditolak, aksi rekursif skip locked satu undo, collapse leluhur, ekspor jalur grup, simpan/muat scene uji unik, scene uji terhapus. Scene studio dibersihkan.",
+  "checks": {
+    "nestGroup": true,
+    "nestUndo": true,
+    "nestRedo": true,
+    "cycleRefused": true,
+    "promoteGroup": true,
+    "subgroupFromSelection": true,
+    "subgroupRenamed": true,
+    "renameRecursiveSkipsLocked": true,
+    "renameRecursiveUndo": true,
+    "selectRecursiveSkipsLocked": true,
+    "visibilityRecursive": true,
+    "visibilityRecursiveBack": true,
+    "collapseAncestorHidesSubtree": true,
+    "expandRestoresRows": true,
+    "subgroupHeadRenderedIndented": true,
+    "duplicateSubtree": true,
+    "duplicateSubtreeUndo": true,
+    "ungroupPromotes": true,
+    "ungroupUndo": true,
+    "deleteSubgroup": true,
+    "deleteSubgroupUndo": true,
+    "dragCycleRefused": true,
+    "exportGroupPathComment": true,
+    "uniqueSceneSaved": true,
+    "saveReloadNestedPersisted": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=86 grup=[\"Rumah\",\"Rumah\\u001fDapur\",\"Gate\",\"Rumah\\u001fGarasi\"]"
+  ],
+  "measurements": {
+    "objects": 10,
+    "groups": 4
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\nested-groups.png",
+    "bytes": 410486
+  },
+  "failureCount": 0,
+  "failures": []
+}

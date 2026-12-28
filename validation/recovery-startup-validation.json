@@ -1,0 +1,39 @@
+{
+  "generatedAt": "2026-12-28T11:42:47.100Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: scene uji unik, reload ke dashboard membuktikan modal startup, Nanti tanpa pengulangan sesi, Buang dari dashboard membuktikan simpan manual utuh, Pulihkan dari dashboard memuat draft dirty di Studio tanpa modal kedua. Draft Bent dijawab Nanti. Tutup paksa nyata tetap uji manual.",
+  "checks": {
+    "uniqueSceneAndDraft": true,
+    "startupModalOnDashboard": true,
+    "startupModalForTestDraft": true,
+    "nantiCloses": true,
+    "nantiNoRepeatOnDashboard": true,
+    "nantiKeepsDraft": true,
+    "nantiNoModalInStudio": true,
+    "buangModalShown": true,
+    "buangClicked": true,
+    "buangRemovesDraft": true,
+    "buangManualSaveIntact": true,
+    "pulihkanModalShown": true,
+    "pulihkanClicked": true,
+    "pulihkanLoadsDirtyInStudio": true,
+    "pulihkanNoSecondModal": true
+  },
+  "notes": [
+    "scene uji id=78 nama=P10-1 Validasi 1798458155897 draft=scene:78",
+    "modal dashboard: {\"title\":\"Pulihkan draft autosave?\",\"body\":\"Draft autosave \\\"P10-1 Validasi 1798458155897\\\" ditemukan (1 objek, 28 Des 2026, 18.42). Draft ini belum tersimpan manual — kemungkinan aplikasi tertutup/crash sebelum sempat menyimpan. Scene tersimpan tidak berubah.\",\"buttons\":[\"\",\"Nanti\",\"Buang draft\",\"Pulihkan draft\"],\"hash\":\"#/dashboard\"}",
+    "modal setelah Nanti: {\"title\":\"Pulihkan draft autosave?\",\"body\":\"Draft autosave \\\"Uji Recovery\\\" ditemukan (2 objek, 28 Des 2026, 17.03). Draft ini belum tersimpan manual — kemungkinan aplikasi tertutup/crash sebelum sempat menyimpan. Scene tersimpan tidak berubah.\",\"buttons\":[\"\",\"Nanti\",\"Buang draft\",\"Pulihkan draft\"],\"hash\":\"#/dashboard\"}",
+    "manual setelah Buang: {\"count\":1,\"x\":0,\"dirty\":false}",
+    "setelah Pulihkan: {\"hash\":\"#/studio\",\"count\":1,\"x\":44,\"dirty\":true,\"modal\":false}"
+  ],
+  "measurements": {
+    "sceneId": 78,
+    "sceneName": "P10-1 Validasi 1798458155897"
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\recovery-startup.png",
+    "bytes": 118346
+  },
+  "failureCount": 0,
+  "failures": []
+}

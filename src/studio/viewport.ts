@@ -35,8 +35,14 @@ export interface OrbitMouseButtons {
  * mengikat drag objek — objek hanya bergerak lewat gizmo klik kiri
  * pada handle (TransformControls sendiri menolak button !== 0).
  */
-export function orbitMouseButtons(placing: boolean): OrbitMouseButtons {
-  return placing
+export function orbitMouseButtons(
+  placing: boolean,
+  boxSelecting = false,
+  measuring = false,
+): OrbitMouseButtons {
+  // Mode letak (P9-5), box select (P10-3), dan ukur (P10-12) sama-sama
+  // mengambil klik kiri untuk dirinya; pan kanan + zoom tengah tetap.
+  return placing || boxSelecting || measuring
     ? { LEFT: "none", MIDDLE: "dolly", RIGHT: "pan" }
     : { LEFT: "rotate", MIDDLE: "dolly", RIGHT: "pan" };
 }

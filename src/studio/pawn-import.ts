@@ -36,6 +36,7 @@ import {
   validateMaterials,
   type MaterialSlot,
 } from "./material";
+import { groupPathFromDisplay } from "./groups";
 import { PAWN_CELL_MAX, PAWN_FLOAT_MAX, type PawnCallOptions, type PawnTarget } from "./pawn";
 
 export interface PawnImportParams {
@@ -785,7 +786,7 @@ export function parsePawnImport(source: string): PawnImportResult {
       const groupMatch = /^Group:\s*(.+)$/.exec(comment.text);
       if (groupMatch) {
         const name = groupMatch[1].replace(/\s*\(lanjutan\)\s*$/, "").trim();
-        currentGroup = name === "(tanpa grup)" ? "" : name;
+        currentGroup = name === "(tanpa grup)" ? "" : groupPathFromDisplay(name);
         pendingName = null;
         continue;
       }

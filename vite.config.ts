@@ -21,5 +21,19 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     assetsInlineLimit: 0,
+    rollupOptions: {
+      output: {
+        // P10-13 code-splitting: views are lazy chunks (src/main.ts);
+        // three.js core and its examples are separate vendor chunks so
+        // no single chunk carries the whole app + renderer. The chunk
+        // size warning limit is NOT raised to hide this.
+        manualChunks(id) {
+          if (id.includes("node_modules/three/examples/")) return "three-examples";
+          if (id.includes("node_modules/three/")) return "three-core";
+          if (id.includes("node_modules/@tauri-apps/")) return "tauri-api";
+          return undefined;
+        },
+      },
+    },
   },
 });

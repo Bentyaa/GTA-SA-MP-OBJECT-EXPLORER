@@ -409,6 +409,7 @@ fn six_conflict_names_read_winner_bytes_on_every_path() {
             limit: None,
             offset: None,
             with_model_id: None,
+            ..Default::default()
         },
     )
     .unwrap();
@@ -678,6 +679,7 @@ fn winner_flip_makes_old_cache_stale_and_reconversion_does_not_overwrite() {
             limit: None,
             offset: None,
             with_model_id: None,
+            ..Default::default()
         },
     )
     .unwrap();

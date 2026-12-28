@@ -1465,7 +1465,7 @@ mod tests {
         // Explorer + viewer show the resolver-winning definition.
         let page = explorer::explorer_models(
             &conn,
-            &explorer::ExplorerQuery { query: "house".into(), limit: None, offset: None, with_model_id: None },
+            &explorer::ExplorerQuery { query: "house".into(), ..Default::default() },
         )
         .unwrap();
         let house = page.items.iter().find(|i| i.entry_name == "house.dff").unwrap();

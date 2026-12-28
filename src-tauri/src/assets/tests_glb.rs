@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 const IMG_PATH: &str = r"D:\GTA\GTA SAMP ORI\models\gta3.img";
 const IDE_PATH: &str = r"D:\GTA\GTA SAMP ORI\data\default.ide";

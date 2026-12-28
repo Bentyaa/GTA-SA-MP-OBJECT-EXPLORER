@@ -66,6 +66,7 @@ fn explorer_models_lists_dffs_and_paginates() {
             limit: Some(1),
             offset: Some(0),
             with_model_id: None,
+            ..Default::default()
         },
     )
     .expect("page");
@@ -82,6 +83,7 @@ fn explorer_models_lists_dffs_and_paginates() {
             limit: Some(1),
             offset: Some(1),
             with_model_id: None,
+            ..Default::default()
         },
     )
     .expect("page2");
@@ -99,6 +101,7 @@ fn explorer_models_filters_by_query() {
             limit: None,
             offset: None,
             with_model_id: None,
+            ..Default::default()
         },
     )
     .expect("page");
@@ -343,4 +346,326 @@ fn convert_entry_populates_bbox_dimensions_and_textures() {
         .query_row("SELECT COUNT(*) FROM conversion_cache", [], |r| r.get(0))
         .expect("count");
     assert_eq!(count, 0, "failed conversion must not create a cache row");
+}
+
+// ---------------------------------------------------------- P10-6 search
+
+/// P10-6 fixture through the real import paths (no hand-inserted
+/// ide_models/model_assets rows): one IMG plus four IDE files whose
+/// paths give core/gameplay/samp/unknown categories via the resolver
+/// path heuristic.
+///
+/// Catalogue DFFs (size in sectors):
+///   house_a 3 (core/objs 100, txd+col resolved)
+///   house_b 1 (core/objs 101, txd missing, col resolved)
+///   house_c 2 (core/tobj 102, txd resolved, col missing)
+///   wall_x  2 (gameplay/veh 102, txd+col missing)
+///   dup_model 1 (samp/objs 200 winner over unknown/objs 201 loser,
+///                txd resolved, col missing, ide_definitions = 2)
+///   orphan  1 (no IDE definition at all)
+fn prepare_p10_6_db() -> rusqlite::Connection {
+    let dir = temp_dir("p10-6");
+    let entries: [(&str, u32); 9] = [
+        ("house_a.dff", 3),
+        ("house_b.dff", 1),
+        ("house_c.dff", 2),
+        ("wall_x.dff", 2),
+        ("dup_model.dff", 1),
+        ("orphan.dff", 1),
+        ("tex_a.txd", 1),
+        ("tex_dup.txd", 1),
+        ("objs.col", 1),
+    ];
+    let total_sectors: usize = 1 + entries.iter().map(|(_, s)| *s as usize).sum::<usize>();
+    let mut buf = vec![0u8; 2048 * total_sectors];
+    buf[0..4].copy_from_slice(b"VER2");
+    buf[4..8].copy_from_slice(&(entries.len() as u32).to_le_bytes());
+    let mut offset = 1u32;
+    let mut col_sector = 0usize;
+    for (i, (name, size)) in entries.iter().enumerate() {
+        let base = 8 + i * 32;
+        buf[base..base + 4].copy_from_slice(&offset.to_le_bytes());
+        buf[base + 4..base + 8].copy_from_slice(&size.to_le_bytes());
+        buf[base + 8..base + 8 + name.len()].copy_from_slice(name.as_bytes());
+        if *name == "objs.col" {
+            col_sector = offset as usize;
+        }
+        offset += size;
+    }
+    // Two body-valid empty COL3 models inside objs.col: house_a/100
+    // and house_b/101 (same shape as the tree1 fixture in tests.rs).
+    for (slot, (name, id)) in [("house_a", 100u16), ("house_b", 101)].iter().enumerate() {
+        let at = col_sector * 2048 + slot * 0x78;
+        buf[at..at + 4].copy_from_slice(b"COL3");
+        buf[at + 4..at + 8].copy_from_slice(&((0x78 - 8) as u32).to_le_bytes());
+        buf[at + 8..at + 8 + name.len()].copy_from_slice(name.as_bytes());
+        buf[at + 0x1e..at + 0x20].copy_from_slice(&id.to_le_bytes());
+    }
+    let img_path = dir.join("gta3.img");
+    std::fs::write(&img_path, buf).expect("write img");
+
+    let mut conn = open_in_memory().expect("db");
+    store::import_img(&mut conn, &img_path, &AtomicBool::new(false)).expect("import img");
+
+    let ide_files: [(&str, &str); 4] = [
+        (
+            "data/default.ide",
+            "objs\n100, house_a, tex_a, 100, 0\n101, house_b, tex_missing, 100, 0\nend\n\
+             tobj\n102, house_c, tex_a, 100, 0, 0, 0\nend\n",
+        ),
+        ("data/vehicles.ide", "veh\n102, wall_x, tex_missing2, 100, 0\nend\n"),
+        ("samp/samp.ide", "objs\n200, dup_model, tex_dup, 100, 0\nend\n"),
+        ("random/other.ide", "objs\n201, dup_model, tex_missing, 100, 0\nend\n"),
+    ];
+    for (rel, text) in ide_files {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&path, text).expect("write ide");
+        store::import_ide(&mut conn, &path, &AtomicBool::new(false)).expect("import ide");
+    }
+    conn
+}
+
+fn p10_6_names(page: &explorer::ExplorerPage) -> Vec<&str> {
+    page.items.iter().map(|i| i.entry_name.as_str()).collect()
+}
+
+fn p10_6_facets(facets: &[explorer::ExplorerFacet]) -> Vec<(&str, i64)> {
+    facets.iter().map(|f| (f.value.as_str(), f.count)).collect()
+}
+
+fn p10_6_query(
+    conn: &rusqlite::Connection,
+    mutate: impl FnOnce(&mut explorer::ExplorerQuery),
+) -> explorer::ExplorerPage {
+    let mut req = explorer::ExplorerQuery {
+        limit: Some(200),
+        ..Default::default()
+    };
+    mutate(&mut req);
+    explorer::explorer_models(conn, &req).expect("explorer page")
+}
+
+#[test]
+fn p10_6_category_and_section_filters_use_resolver_winner() {
+    let conn = prepare_p10_6_db();
+
+    let core = p10_6_query(&conn, |q| q.category = Some("core".into()));
+    assert_eq!(core.total, 3);
+    assert_eq!(p10_6_names(&core), ["house_a.dff", "house_b.dff", "house_c.dff"]);
+
+    // "none" = catalogue entry without any IDE definition.
+    let none = p10_6_query(&conn, |q| q.category = Some("none".into()));
+    assert_eq!(none.total, 1);
+    assert_eq!(p10_6_names(&none), ["orphan.dff"]);
+    let orphan = &none.items[0];
+    assert!(orphan.dff_resolved, "listed entry exists in catalogue");
+    assert_eq!(orphan.txd_resolved, None, "no IDE => unknown, not missing");
+    assert_eq!(orphan.col_resolved, None);
+    assert!(!orphan.relations_stale);
+    assert_eq!(orphan.ide_definitions, 0);
+
+    // The losing dup_model definition is category unknown, but the
+    // winner is samp: filtering by the loser's category must not
+    // match, and the duplicate stays reported, not hidden.
+    let unknown = p10_6_query(&conn, |q| q.category = Some("unknown".into()));
+    assert_eq!(unknown.total, 0, "loser category must not match");
+    let samp = p10_6_query(&conn, |q| q.category = Some("samp".into()));
+    assert_eq!(p10_6_names(&samp), ["dup_model.dff"]);
+    assert_eq!(samp.items[0].model_id, Some(200), "winner displayed");
+    assert_eq!(samp.items[0].ide_definitions, 2, "loser still reported");
+
+    // ...but text search still finds the loser by its Model ID.
+    let loser = p10_6_query(&conn, |q| q.query = "201".into());
+    assert_eq!(p10_6_names(&loser), ["dup_model.dff"]);
+
+    let tobj = p10_6_query(&conn, |q| q.section = Some("tobj".into()));
+    assert_eq!(p10_6_names(&tobj), ["house_c.dff"]);
+    let no_section = p10_6_query(&conn, |q| q.section = Some("none".into()));
+    assert_eq!(p10_6_names(&no_section), ["orphan.dff"]);
+    // Unmatched open values are an honest empty result, not an error.
+    let bogus = p10_6_query(&conn, |q| q.category = Some("bogus".into()));
+    assert_eq!(bogus.total, 0);
+}
+
+#[test]
+fn p10_6_status_filters_resolved_missing_unknown() {
+    let conn = prepare_p10_6_db();
+
+    let txd_ok = p10_6_query(&conn, |q| q.txd_status = Some("resolved".into()));
+    assert_eq!(p10_6_names(&txd_ok), ["dup_model.dff", "house_a.dff", "house_c.dff"]);
+    let txd_missing = p10_6_query(&conn, |q| q.txd_status = Some("missing".into()));
+    assert_eq!(p10_6_names(&txd_missing), ["house_b.dff", "wall_x.dff"]);
+    let txd_unknown = p10_6_query(&conn, |q| q.txd_status = Some("unknown".into()));
+    assert_eq!(p10_6_names(&txd_unknown), ["orphan.dff"]);
+
+    let col_ok = p10_6_query(&conn, |q| q.col_status = Some("resolved".into()));
+    assert_eq!(p10_6_names(&col_ok), ["house_a.dff", "house_b.dff"]);
+    assert_eq!(col_ok.items[0].col_resolved, Some(true));
+    assert_eq!(col_ok.items[0].txd_resolved, Some(true));
+    let col_missing = p10_6_query(&conn, |q| q.col_status = Some("missing".into()));
+    assert_eq!(
+        p10_6_names(&col_missing),
+        ["dup_model.dff", "house_c.dff", "wall_x.dff"]
+    );
+    let col_unknown = p10_6_query(&conn, |q| q.col_status = Some("unknown".into()));
+    assert_eq!(p10_6_names(&col_unknown), ["orphan.dff"]);
+
+    // Every listed DFF exists in the catalogue: resolved matches all,
+    // missing/unknown honestly match none.
+    let dff_ok = p10_6_query(&conn, |q| q.dff_status = Some("resolved".into()));
+    assert_eq!(dff_ok.total, 6);
+    assert!(dff_ok.items.iter().all(|i| i.dff_resolved));
+    for value in ["missing", "unknown"] {
+        let page = p10_6_query(&conn, |q| q.dff_status = Some(value.into()));
+        assert_eq!(page.total, 0, "dffStatus={value}");
+    }
+
+    // Empty / all / semua = no filter; unknown values error honestly.
+    for value in ["", "all", "semua", " ALL "] {
+        let page = p10_6_query(&conn, |q| {
+            q.txd_status = Some(value.into());
+            q.category = Some(value.into());
+        });
+        assert_eq!(page.total, 6, "value {value:?} means no filter");
+    }
+    let err = explorer::explorer_models(
+        &conn,
+        &explorer::ExplorerQuery {
+            txd_status: Some("bogus".into()),
+            ..Default::default()
+        },
+    )
+    .expect_err("unknown status must error");
+    assert!(err.to_string().contains("txdStatus"), "{err}");
+}
+
+#[test]
+fn p10_6_sorts_are_stable_with_entry_name_tiebreak() {
+    let conn = prepare_p10_6_db();
+    let sorted = |sort: &str| {
+        p10_6_names(&p10_6_query(&conn, |q| q.sort = Some(sort.into())))
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+
+    // Default (no sort) is the pre-P10-6 name-asc order.
+    let default = p10_6_query(&conn, |_| {});
+    assert_eq!(
+        p10_6_names(&default),
+        ["dup_model.dff", "house_a.dff", "house_b.dff", "house_c.dff", "orphan.dff", "wall_x.dff"]
+    );
+    assert_eq!(sorted("name-asc"), p10_6_names(&default));
+    assert_eq!(
+        sorted("name-desc"),
+        ["wall_x.dff", "orphan.dff", "house_c.dff", "house_b.dff", "house_a.dff", "dup_model.dff"]
+    );
+    // Model ID 102 is shared by house_c/wall_x: entryName tiebreak.
+    // Orphan has no Model ID and stays last in both directions.
+    assert_eq!(
+        sorted("model-id-asc"),
+        ["house_a.dff", "house_b.dff", "house_c.dff", "wall_x.dff", "dup_model.dff", "orphan.dff"]
+    );
+    assert_eq!(
+        sorted("model-id-desc"),
+        ["dup_model.dff", "house_c.dff", "wall_x.dff", "house_b.dff", "house_a.dff", "orphan.dff"]
+    );
+    // Size ties (1 sector: dup/house_b/orphan, 2: house_c/wall_x)
+    // break by entryName ascending in both directions.
+    assert_eq!(
+        sorted("size-asc"),
+        ["dup_model.dff", "house_b.dff", "orphan.dff", "house_c.dff", "wall_x.dff", "house_a.dff"]
+    );
+    assert_eq!(
+        sorted("size-desc"),
+        ["house_a.dff", "house_c.dff", "wall_x.dff", "dup_model.dff", "house_b.dff", "orphan.dff"]
+    );
+
+    let err = explorer::explorer_models(
+        &conn,
+        &explorer::ExplorerQuery {
+            sort: Some("random".into()),
+            ..Default::default()
+        },
+    )
+    .expect_err("unknown sort must error");
+    assert!(err.to_string().contains("sort"), "{err}");
+}
+
+#[test]
+fn p10_6_facets_count_text_match_set_before_filters() {
+    let conn = prepare_p10_6_db();
+
+    let all = p10_6_query(&conn, |_| {});
+    assert_eq!(all.total, 6);
+    assert_eq!(
+        p10_6_facets(&all.category_facets),
+        [("core", 3), ("gameplay", 1), ("none", 1), ("samp", 1)]
+    );
+    assert_eq!(
+        p10_6_facets(&all.section_facets),
+        [("objs", 3), ("none", 1), ("tobj", 1), ("veh", 1)]
+    );
+    assert!(all.query_ms >= 0.0);
+
+    // Facets follow the text query...
+    let house = p10_6_query(&conn, |q| q.query = "house".into());
+    assert_eq!(house.total, 3);
+    assert_eq!(p10_6_facets(&house.category_facets), [("core", 3)]);
+    assert_eq!(
+        p10_6_facets(&house.section_facets),
+        [("objs", 2), ("tobj", 1)]
+    );
+
+    // ...but not the P10-6 filters: a filter that empties the result
+    // still reports the choices that were available for the query.
+    let filtered_out = p10_6_query(&conn, |q| {
+        q.query = "house".into();
+        q.category = Some("gameplay".into());
+        q.txd_status = Some("unknown".into());
+    });
+    assert_eq!(filtered_out.total, 0);
+    assert_eq!(p10_6_facets(&filtered_out.category_facets), [("core", 3)]);
+    assert_eq!(
+        p10_6_facets(&filtered_out.section_facets),
+        [("objs", 2), ("tobj", 1)]
+    );
+}
+
+#[test]
+fn p10_6_query_filter_sort_and_pagination_combine() {
+    let conn = prepare_p10_6_db();
+
+    let combined = p10_6_query(&conn, |q| {
+        q.query = "house".into();
+        q.txd_status = Some("missing".into());
+    });
+    assert_eq!(combined.total, 1);
+    assert_eq!(p10_6_names(&combined), ["house_b.dff"]);
+
+    let combined2 = p10_6_query(&conn, |q| {
+        q.query = "house".into();
+        q.section = Some("tobj".into());
+        q.col_status = Some("missing".into());
+    });
+    assert_eq!(p10_6_names(&combined2), ["house_c.dff"]);
+
+    // total stays honest under pagination; sort applies before paging.
+    let page1 = p10_6_query(&conn, |q| {
+        q.category = Some("core".into());
+        q.sort = Some("model-id-desc".into());
+        q.limit = Some(2);
+        q.offset = Some(0);
+    });
+    assert_eq!(page1.total, 3);
+    assert_eq!(p10_6_names(&page1), ["house_c.dff", "house_b.dff"]);
+    let page2 = p10_6_query(&conn, |q| {
+        q.category = Some("core".into());
+        q.sort = Some("model-id-desc".into());
+        q.limit = Some(2);
+        q.offset = Some(2);
+    });
+    assert_eq!(page2.total, 3);
+    assert_eq!(p10_6_names(&page2), ["house_a.dff"]);
 }

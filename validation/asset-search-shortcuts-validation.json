@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-28T11:43:22.448Z",
+  "method": "CDP WebView2: facets/filter kategori+section+status TXD/COL terhadap indeks asli, urutan Model ID/ukuran, mode letak dari hasil filter, tab Favorites/Recent; key event H/Ctrl+C/V/Ctrl+Shift+V/L/? + guard mengetik/modal; panel = registry; riwayat lompat Awal->ujung.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "indexNonEmpty": true,
+    "categoryFacetsSumToTotal": true,
+    "sectionFacetsSumToTotal": true,
+    "categoryFilterExact": true,
+    "sectionFilterExact": true,
+    "txdStatusPartition": true,
+    "txdStatusItemsMatch": true,
+    "colResolvedItemsMatch": true,
+    "modelIdSortStable": true,
+    "sizeSortStable": true,
+    "queryMsReported": true,
+    "placementFromFilteredRow": true,
+    "escapeCancelsPlacement": true,
+    "favoritesRecentTabsRender": true,
+    "hHidesSelection": true,
+    "hShowsSelection": true,
+    "ctrlVPasteInPlace": true,
+    "ctrlShiftVPasteAtCamera": true,
+    "lLocksSelection": true,
+    "lockedUnchangedByH": true,
+    "typingGuard": true,
+    "helpPanelEqualsRegistry": true,
+    "historyPanelVisible": true,
+    "modalGuard": true,
+    "historyJumpToStart": true,
+    "historyJumpBackToEnd": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=80 a=obj-a4c12052-2 b=obj-73d2b90f-3",
+    "total=15333 queryMs=379 kategoriTerbesar={\"value\":\"map\",\"count\":14258} sectionTerbesar={\"value\":\"objs\",\"count\":14044} txd={\"resolved\":14526,\"missing\":52,\"unknown\":755} colAda=10662",
+    "tab={\"favorites\":\"0 favorit\",\"recent\":\"12 terakhir\",\"objects\":\"14.258 DFF · 384 ms\"}",
+    "panel=Pintasan & Riwayat pintasan=26 riwayat=7/7"
+  ],
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\asset-search-shortcuts.png",
+    "bytes": 187315
+  },
+  "failureCount": 0,
+  "failures": []
+}

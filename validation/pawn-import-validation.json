@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2026-12-27T22:44:36.464Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: round-trip ekspor streamer -> import -> ekspor identik (material tekstur+teks, nama, grup), baris tak dikenal/variabel dilaporkan, model tidak dikenal berlabel, satu undo per import, mode ganti mempertahankan locked, dialog import ter-render dan mengimpor. File mapping Bent sendiri tidak dibuktikan di sini.",
+  "checks": {
+    "setupMaterial": true,
+    "exportHasMaterial": true,
+    "roundTripImported": true,
+    "roundTripFields": true,
+    "roundTripMaterials": true,
+    "roundTripCallLinesIdentical": true,
+    "messyImportedKnownAndUnknown": true,
+    "unknownModelLabelled": true,
+    "unknownLinesReported": true,
+    "variableRejected": true,
+    "oneUndoPerImport": true,
+    "redoImport": true,
+    "replaceKeepsLocked": true,
+    "replaceUndoRestores": true,
+    "dialogRendered": true,
+    "dialogPreviewCounts": true,
+    "dialogConfirmEnabled": true,
+    "dialogImported": true
+  },
+  "notes": [
+    "anggota grup sebelum ekspor=2",
+    "round-trip entry hasil resolusi=bar_gatebar01.dff grup=Group 1",
+    "messy skipped=[{\"line\":1,\"text\":\"#include <streamer>\",\"reason\":\"preprocessor/include tidak diimpor\"},{\"line\":3,\"text\":\"public OnGameModeInit()\",\"reason\":\"bukan panggilan objek/material yang dikenal\"},{\"line\":5,\"text\":\"CreateDynamicObject(966, someX, -2593.0, 13.5, 0.0, 0.0, 0.0)\",\"reason\":\"argumen x bukan literal angka (variabel/konstanta someX)\"},{\"line\":6,\"text\":\"SendClientMessageToAll(-1, \\\"halo\\\")\",\"reason\":\"panggilan SendClientMessageToAll tidak dikenal untuk import objek\"},{\"line\":7,\"text\":\"return 1\",\"reason\":\"bukan panggilan objek/material yang dikenal\"}]",
+    "dialog import selesai dalam 739 ms, objek=3/3, modalTerbuka=false, toast=Import Pawn: 1 objek, 0 material, 1 baris dilewati"
+  ],
+  "measurements": {
+    "roundTripEntry": "bar_gatebar01.dff",
+    "messySkipped": 5,
+    "unknownModelIds": [
+      999999
+    ],
+    "finalObjects": 3
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\pawn-import.png",
+    "bytes": 341267
+  },
+  "failureCount": 0,
+  "failures": []
+}

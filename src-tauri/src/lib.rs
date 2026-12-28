@@ -8,6 +8,7 @@ pub mod img_discovery;
 pub mod resolver;
 pub mod models;
 pub mod scenes;
+pub mod templates;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
@@ -73,7 +74,17 @@ pub fn run() {
             commands::scene_draft_list,
             commands::scene_draft_load,
             commands::scene_draft_clear,
+            commands::scene_export_preset_save,
+            commands::export_preset_global_load,
+            commands::scene_export_history_record,
+            commands::group_template_list,
+            commands::group_template_save,
+            commands::group_template_rename,
+            commands::group_template_delete,
             commands::export_pawn_file,
+            commands::export_folder_get,
+            commands::export_folder_set,
+            commands::export_folder_reset,
             commands::ide_discover,
             commands::ide_latest_discovery,
             commands::ide_coverage,

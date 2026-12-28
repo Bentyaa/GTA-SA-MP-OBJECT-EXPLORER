@@ -19,6 +19,11 @@
 //! per scene (migration 0015). A draft is stored separately from the
 //! scene rows and never overwrites the manual save; a manual save
 //! deletes that scene's draft in the same transaction.
+//!
+//! Phase 10 P10-4 Stage 3: export-dialog presets (per scene plus one
+//! global fallback row) and per-scene export history (migration
+//! 0017). Scenes saved before this have no preset (None) and no
+//! history; duplicating a scene copies its preset, never its history.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -47,6 +52,15 @@ const MAX_REMOVE_BUILDINGS: usize = 20_000;
 /// Largest finite Pawn Float (32-bit cell), as in src/studio/pawn.ts.
 const PAWN_FLOAT_MAX: f64 = 3.4028234663852886e38;
 const PAWN_CELL_MAX: i64 = 2_147_483_647;
+/// Export preset/history limits (P10-4 Stage 3). Targets mirror
+/// `PawnTarget`/`TARGET_LABELS` in src/studio/pawn.ts exactly.
+const EXPORT_SCOPES: [&str; 2] = ["all", "selected"];
+const EXPORT_TARGETS: [&str; 4] = ["samp", "player", "streamer", "streamer-ex"];
+/// History rows kept per scene (pruned on record) / returned on load.
+const EXPORT_HISTORY_KEEP: i64 = 50;
+const EXPORT_HISTORY_LOAD_LIMIT: i64 = 20;
+const EXPORT_FILE_NAME_MAX: usize = 512;
+const EXPORT_PATH_MAX: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -200,6 +214,82 @@ pub struct SceneRemoveBuildingRow {
     pub radius: f64,
 }
 
+/// Export-dialog settings (P10-4 Stage 3), persisted as JSON in
+/// `scene_export_presets` / `export_global_preset`. Field names and
+/// defaults mirror the export dialog state and
+/// `DEFAULT_EXPORT_PRESET` in src/studio/export-preset.ts exactly;
+/// missing fields deserialize to those defaults so a partial/older
+/// stored document still loads. `scope` is "all" | "selected",
+/// `target` a PawnTarget ("samp" | "player" | "streamer" |
+/// "streamer-ex"); both are validated on save and on load.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPresetRow {
+    #[serde(default = "default_export_scope")]
+    pub scope: String,
+    #[serde(default = "default_export_target")]
+    pub target: String,
+    #[serde(default = "default_export_precision")]
+    pub precision: i64,
+    #[serde(default = "yes")]
+    pub comments: bool,
+    #[serde(default = "yes")]
+    pub group_comments: bool,
+    #[serde(default)]
+    pub player_id: i64,
+    #[serde(default)]
+    pub draw_distance: f64,
+    #[serde(default = "minus_one")]
+    pub world_id: i64,
+    #[serde(default = "minus_one")]
+    pub interior_id: i64,
+    #[serde(default = "minus_one")]
+    pub streamer_player_id: i64,
+    #[serde(default = "default_stream_distance")]
+    pub stream_distance: f64,
+    #[serde(default)]
+    pub streamer_draw_distance: f64,
+    #[serde(default = "minus_one")]
+    pub area_id: i64,
+    #[serde(default)]
+    pub priority: i64,
+    #[serde(default = "yes")]
+    pub skip_invisible: bool,
+}
+
+fn default_export_scope() -> String {
+    "all".to_string()
+}
+
+fn default_export_target() -> String {
+    "streamer".to_string()
+}
+
+fn default_export_precision() -> i64 {
+    3
+}
+
+fn minus_one() -> i64 {
+    -1
+}
+
+fn default_stream_distance() -> f64 {
+    300.0
+}
+
+/// One completed export of a scene (P10-4 Stage 3), newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportHistoryRow {
+    pub id: i64,
+    pub scene_id: i64,
+    pub exported_at: String,
+    pub target: String,
+    pub object_count: i64,
+    pub file_name: String,
+    pub path: String,
+}
+
 /// Autosave draft metadata (P9-6), without the object payload.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -243,6 +333,11 @@ pub struct SceneDetail {
     pub bookmarks: Vec<SceneBookmarkRow>,
     /// RemoveBuilding entries; empty for pre-feature scenes.
     pub remove_buildings: Vec<SceneRemoveBuildingRow>,
+    /// Last export-dialog settings for this scene (P10-4 Stage 3);
+    /// None for scenes never exported / pre-feature scenes.
+    pub export_preset: Option<ExportPresetRow>,
+    /// Newest export-history rows (max 20); empty if never exported.
+    pub export_history: Vec<ExportHistoryRow>,
 }
 
 fn clean_name(raw: &str) -> AppResult<String> {
@@ -406,6 +501,8 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
     drop(stmt);
     let bookmarks = load_bookmarks(conn, id)?;
     let remove_buildings = load_remove_buildings(conn, id)?;
+    let export_preset = load_export_preset(conn, id)?;
+    let export_history = load_export_history(conn, id)?;
     Ok(SceneDetail {
         id: summary.id,
         name: summary.name,
@@ -416,6 +513,8 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
         objects,
         bookmarks,
         remove_buildings,
+        export_preset,
+        export_history,
     })
 }
 
@@ -456,7 +555,76 @@ fn validate_object(o: &SceneObjectRow) -> AppResult<()> {
             )));
         }
     }
+    validate_group_path(&o.group_name).map_err(|reason| {
+        AppError::InvalidInput(format!("objek '{}': {reason}", o.instance_name))
+    })?;
     validate_materials(o)?;
+    Ok(())
+}
+
+/// Nested group path validation (P10-10), mirroring src/studio/groups.ts:
+/// "" = ungrouped; otherwise segments joined by U+001F, each non-empty
+/// after trimming, depth <= 8, no other control characters. A flat
+/// pre-P10-10 name is a valid one-segment path unchanged.
+pub const GROUP_PATH_SEPARATOR: char = '\u{1f}';
+pub const GROUP_MAX_DEPTH: usize = 8;
+
+/// Public wrapper for templates.rs (P10-11): same validation, one rule.
+pub fn validate_group_path_pub(path: &str) -> Result<(), String> {
+    validate_group_path(path)
+}
+
+fn validate_group_path(path: &str) -> Result<(), String> {
+    if path.is_empty() {
+        return Ok(());
+    }
+    let segments: Vec<&str> = path.split(GROUP_PATH_SEPARATOR).collect();
+    if segments.len() > GROUP_MAX_DEPTH {
+        return Err(format!("grup bersarang maksimal {GROUP_MAX_DEPTH} tingkat"));
+    }
+    for segment in segments {
+        if segment.trim().is_empty() {
+            return Err("nama grup tidak boleh kosong".to_string());
+        }
+        if segment.chars().any(|c| c.is_control()) {
+            return Err("nama grup mengandung karakter kontrol".to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Rebuilds the materialized group tree (migration 0018) for a scene
+/// from its objects' group paths, ancestors included, inside the
+/// caller's transaction.
+fn rebuild_scene_groups(
+    tx: &rusqlite::Transaction,
+    scene_id: i64,
+    objects: &[SceneObjectRow],
+) -> AppResult<()> {
+    tx.execute("DELETE FROM scene_groups WHERE scene_id = ?1", params![scene_id])?;
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut stmt = tx.prepare(
+        "INSERT INTO scene_groups (scene_id, path, name, parent_path, depth)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for o in objects {
+        if o.group_name.is_empty() {
+            continue;
+        }
+        let segments: Vec<&str> = o.group_name.split(GROUP_PATH_SEPARATOR).collect();
+        for i in 1..=segments.len() {
+            let path = segments[..i].join(&GROUP_PATH_SEPARATOR.to_string());
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let parent = if i == 1 {
+                String::new()
+            } else {
+                segments[..i - 1].join(&GROUP_PATH_SEPARATOR.to_string())
+            };
+            stmt.execute(params![scene_id, path, segments[i - 1], parent, i as i64])?;
+        }
+    }
     Ok(())
 }
 
@@ -675,6 +843,7 @@ pub fn save(conn: &Connection, id: i64, objects: &[SceneObjectRow]) -> AppResult
             }
         }
     }
+    rebuild_scene_groups(&tx, id, objects)?;
     tx.execute(
         "UPDATE scenes SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?1",
         params![id],
@@ -764,6 +933,21 @@ pub fn duplicate(conn: &Connection, id: i64) -> AppResult<SceneSummary> {
             (scene_id, model_id, x, y, z, radius, sort_order)
          SELECT ?1, model_id, x, y, z, radius, sort_order
          FROM scene_remove_buildings WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
+        params![new_id, id],
+    )?;
+    // The nested group tree follows the copy (P10-10).
+    tx.execute(
+        "INSERT INTO scene_groups (scene_id, path, name, parent_path, depth)
+         SELECT ?1, path, name, parent_path, depth
+         FROM scene_groups WHERE scene_id = ?2",
+        params![new_id, id],
+    )?;
+    // The export preset follows the copy (P10-4 Stage 3); export
+    // history deliberately does not — the copy was never exported.
+    tx.execute(
+        "INSERT INTO scene_export_presets (scene_id, settings_json, updated_at)
+         SELECT ?1, settings_json, updated_at
+         FROM scene_export_presets WHERE scene_id = ?2",
         params![new_id, id],
     )?;
     tx.execute(
@@ -957,6 +1141,254 @@ pub fn save_remove_buildings(
     load_remove_buildings(conn, scene_id)
 }
 
+// ------------------------------------------- P10-4 export preset/history
+
+fn validate_export_target(target: &str) -> AppResult<()> {
+    if EXPORT_TARGETS.contains(&target) {
+        Ok(())
+    } else {
+        Err(AppError::InvalidInput(format!(
+            "target ekspor '{target}' tidak valid (harus salah satu: {})",
+            EXPORT_TARGETS.join(", ")
+        )))
+    }
+}
+
+/// Validates a preset to the export dialog's own bounds: enum scope/
+/// target, precision 0..=6, integer fields inside the signed 32-bit
+/// Pawn cell, distance fields finite Pawn Floats. Nothing is clamped
+/// silently — an out-of-range preset is rejected whole.
+fn validate_export_preset(preset: &ExportPresetRow) -> AppResult<()> {
+    if !EXPORT_SCOPES.contains(&preset.scope.as_str()) {
+        return Err(AppError::InvalidInput(format!(
+            "scope ekspor '{}' tidak valid (harus salah satu: {})",
+            preset.scope,
+            EXPORT_SCOPES.join(", ")
+        )));
+    }
+    validate_export_target(&preset.target)?;
+    if !(0..=6).contains(&preset.precision) {
+        return Err(AppError::InvalidInput(format!(
+            "precision ekspor {} tidak valid (harus 0..=6)",
+            preset.precision
+        )));
+    }
+    for (label, v) in [
+        ("playerId", preset.player_id),
+        ("worldId", preset.world_id),
+        ("interiorId", preset.interior_id),
+        ("streamerPlayerId", preset.streamer_player_id),
+        ("areaId", preset.area_id),
+        ("priority", preset.priority),
+    ] {
+        if v < i64::from(i32::MIN) || v > i64::from(i32::MAX) {
+            return Err(AppError::InvalidInput(format!(
+                "{label} ekspor {v} di luar rentang integer 32-bit"
+            )));
+        }
+    }
+    for (label, v) in [
+        ("drawDistance", preset.draw_distance),
+        ("streamDistance", preset.stream_distance),
+        ("streamerDrawDistance", preset.streamer_draw_distance),
+    ] {
+        if !v.is_finite() || v.abs() > PAWN_FLOAT_MAX {
+            return Err(AppError::InvalidInput(format!(
+                "{label} ekspor bukan Float Pawn finite"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn parse_export_preset(settings_json: &str) -> AppResult<ExportPresetRow> {
+    let preset: ExportPresetRow = serde_json::from_str(settings_json).map_err(|e| {
+        AppError::InvalidInput(format!("preset ekspor tersimpan rusak: {e}"))
+    })?;
+    validate_export_preset(&preset)?;
+    Ok(preset)
+}
+
+fn export_preset_json(preset: &ExportPresetRow) -> AppResult<String> {
+    validate_export_preset(preset)?;
+    serde_json::to_string(preset)
+        .map_err(|e| AppError::InvalidInput(format!("preset ekspor tidak bisa disimpan: {e}")))
+}
+
+/// Loads a scene's export preset; None when the scene was never
+/// exported (including every pre-feature scene).
+pub fn load_export_preset(
+    conn: &Connection,
+    scene_id: i64,
+) -> AppResult<Option<ExportPresetRow>> {
+    let json: Option<String> = conn
+        .query_row(
+            "SELECT settings_json FROM scene_export_presets WHERE scene_id = ?1",
+            params![scene_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    json.as_deref().map(parse_export_preset).transpose()
+}
+
+/// Upserts a scene's export preset. Returns the persisted preset.
+pub fn save_export_preset(
+    conn: &Connection,
+    scene_id: i64,
+    preset: &ExportPresetRow,
+) -> AppResult<ExportPresetRow> {
+    let json = export_preset_json(preset)?;
+    summary_for(conn, scene_id)?;
+    conn.execute(
+        "INSERT INTO scene_export_presets (scene_id, settings_json, updated_at)
+         VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+         ON CONFLICT(scene_id) DO UPDATE SET
+            settings_json = excluded.settings_json,
+            updated_at = excluded.updated_at",
+        params![scene_id, json],
+    )?;
+    Ok(preset.clone())
+}
+
+/// Loads the global fallback preset; None before the first export.
+pub fn load_global_export_preset(conn: &Connection) -> AppResult<Option<ExportPresetRow>> {
+    let json: Option<String> = conn
+        .query_row(
+            "SELECT settings_json FROM export_global_preset WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    json.as_deref().map(parse_export_preset).transpose()
+}
+
+/// Upserts the global fallback preset (singleton row id = 1).
+pub fn save_global_export_preset(
+    conn: &Connection,
+    preset: &ExportPresetRow,
+) -> AppResult<ExportPresetRow> {
+    let json = export_preset_json(preset)?;
+    conn.execute(
+        "INSERT INTO export_global_preset (id, settings_json, updated_at)
+         VALUES (1, ?1, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+         ON CONFLICT(id) DO UPDATE SET
+            settings_json = excluded.settings_json,
+            updated_at = excluded.updated_at",
+        params![json],
+    )?;
+    Ok(preset.clone())
+}
+
+/// Saves a preset as the global fallback always, and as the scene's
+/// own preset when `scene_id` is Some (None = never-saved work, only
+/// the global row moves). One transaction: an invalid preset or an
+/// unknown scene persists nothing, not even the global row.
+pub fn save_export_preset_and_global(
+    conn: &Connection,
+    scene_id: Option<i64>,
+    preset: &ExportPresetRow,
+) -> AppResult<ExportPresetRow> {
+    let json = export_preset_json(preset)?;
+    let tx = conn.unchecked_transaction()?;
+    if let Some(id) = scene_id {
+        summary_for(&tx, id)?;
+        tx.execute(
+            "INSERT INTO scene_export_presets (scene_id, settings_json, updated_at)
+             VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+             ON CONFLICT(scene_id) DO UPDATE SET
+                settings_json = excluded.settings_json,
+                updated_at = excluded.updated_at",
+            params![id, json],
+        )?;
+    }
+    tx.execute(
+        "INSERT INTO export_global_preset (id, settings_json, updated_at)
+         VALUES (1, ?1, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+         ON CONFLICT(id) DO UPDATE SET
+            settings_json = excluded.settings_json,
+            updated_at = excluded.updated_at",
+        params![json],
+    )?;
+    tx.commit()?;
+    Ok(preset.clone())
+}
+
+/// Newest export-history rows for a scene (max 20, newest first).
+pub fn load_export_history(
+    conn: &Connection,
+    scene_id: i64,
+) -> AppResult<Vec<ExportHistoryRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, scene_id, exported_at, target, object_count, file_name, path
+         FROM scene_export_history WHERE scene_id = ?1
+         ORDER BY id DESC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![scene_id, EXPORT_HISTORY_LOAD_LIMIT], |r| {
+        Ok(ExportHistoryRow {
+            id: r.get(0)?,
+            scene_id: r.get(1)?,
+            exported_at: r.get(2)?,
+            target: r.get(3)?,
+            object_count: r.get(4)?,
+            file_name: r.get(5)?,
+            path: r.get(6)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+/// Records one completed export, prunes the scene's history to the
+/// 50 newest rows, and returns the newest 20 (same shape as load).
+pub fn record_export_history(
+    conn: &Connection,
+    scene_id: i64,
+    target: &str,
+    object_count: i64,
+    file_name: &str,
+    path: &str,
+) -> AppResult<Vec<ExportHistoryRow>> {
+    validate_export_target(target)?;
+    if object_count < 0 || object_count > i64::from(i32::MAX) {
+        return Err(AppError::InvalidInput(format!(
+            "objectCount riwayat ekspor {object_count} tidak valid (harus 0..={})",
+            i32::MAX
+        )));
+    }
+    let file_name = file_name.trim();
+    if file_name.is_empty() || file_name.chars().count() > EXPORT_FILE_NAME_MAX {
+        return Err(AppError::InvalidInput(format!(
+            "fileName riwayat ekspor tidak boleh kosong dan maksimal {EXPORT_FILE_NAME_MAX} karakter"
+        )));
+    }
+    let path = path.trim();
+    if path.is_empty() || path.chars().count() > EXPORT_PATH_MAX {
+        return Err(AppError::InvalidInput(format!(
+            "path riwayat ekspor tidak boleh kosong dan maksimal {EXPORT_PATH_MAX} karakter"
+        )));
+    }
+    summary_for(conn, scene_id)?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO scene_export_history (scene_id, target, object_count, file_name, path)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![scene_id, target, object_count, file_name, path],
+    )?;
+    tx.execute(
+        "DELETE FROM scene_export_history
+         WHERE scene_id = ?1 AND id NOT IN (
+            SELECT id FROM scene_export_history
+            WHERE scene_id = ?1 ORDER BY id DESC LIMIT ?2
+         )",
+        params![scene_id, EXPORT_HISTORY_KEEP],
+    )?;
+    tx.commit()?;
+    load_export_history(conn, scene_id)
+}
+
 /// Draft storage key: one draft per saved scene, one for unsaved work.
 pub fn draft_key_for(scene_id: Option<i64>) -> String {
     match scene_id {
@@ -1118,9 +1550,23 @@ pub fn draft_clear(conn: &Connection, key: &str) -> AppResult<i64> {
     Ok(changed as i64)
 }
 
-/// Deletes a scene and its objects (ON DELETE CASCADE). Returns rows removed.
+/// Deletes a scene and its objects (ON DELETE CASCADE; the
+/// connection enables `PRAGMA foreign_keys = ON`, see db::configure).
+/// The export preset/history rows are also deleted explicitly first,
+/// so they never outlive their scene even on a connection where the
+/// pragma is off. Returns scene rows removed.
 pub fn delete(conn: &Connection, id: i64) -> AppResult<i64> {
-    let changed = conn.execute("DELETE FROM scenes WHERE id = ?1", params![id])?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM scene_export_presets WHERE scene_id = ?1",
+        params![id],
+    )?;
+    tx.execute(
+        "DELETE FROM scene_export_history WHERE scene_id = ?1",
+        params![id],
+    )?;
+    let changed = tx.execute("DELETE FROM scenes WHERE id = ?1", params![id])?;
+    tx.commit()?;
     Ok(changed as i64)
 }
 
@@ -1184,6 +1630,65 @@ mod tests {
             text: text.to_string(),
             ..material(slot, -1, "", "", 0)
         }
+    }
+
+    #[test]
+    fn nested_groups_roundtrip_duplicate_and_invalid_rejected() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Bersarang", "").expect("create");
+        let sep = GROUP_PATH_SEPARATOR;
+        let mut a = item(0);
+        a.group_name = format!("Rumah{sep}Lantai 1{sep}Dapur");
+        let mut b = item(1);
+        b.group_name = format!("Rumah{sep}Lantai 1");
+        let mut c = item(2);
+        c.group_name = "Gate".to_string();
+        save(&conn, scene.id, &[a.clone(), b.clone(), c.clone()]).expect("save nested");
+        let loaded = load(&conn, scene.id).expect("load");
+        assert_eq!(loaded.objects, vec![a, b, c], "group paths round-trip verbatim");
+
+        let group_rows = |scene_id: i64| -> Vec<(String, String, String, i64)> {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT path, name, parent_path, depth FROM scene_groups
+                     WHERE scene_id = ?1 ORDER BY depth, path",
+                )
+                .unwrap();
+            stmt.query_map(params![scene_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+        };
+        let rows = group_rows(scene.id);
+        assert_eq!(rows.len(), 4, "ancestors materialized: {rows:?}");
+        assert!(rows.contains(&("Gate".into(), "Gate".into(), String::new(), 1)));
+        assert!(rows.contains(&(
+            format!("Rumah{sep}Lantai 1{sep}Dapur"),
+            "Dapur".into(),
+            format!("Rumah{sep}Lantai 1"),
+            3
+        )));
+
+        // Duplicate carries the tree; deleting the copy cascades it.
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        assert_eq!(group_rows(copy.id), rows);
+        delete(&conn, copy.id).expect("delete copy");
+        assert!(group_rows(copy.id).is_empty(), "cascade on scene delete");
+
+        // Invalid paths are rejected, never stored.
+        for bad in [
+            format!("Rumah{sep}{sep}Dapur"),
+            format!("Rumah{sep}  "),
+            (0..9).map(|i| format!("G{i}")).collect::<Vec<_>>().join(&sep.to_string()),
+        ] {
+            let mut bad_item = item(9);
+            bad_item.group_name = bad;
+            assert!(save(&conn, scene.id, &[bad_item]).is_err(), "invalid path rejected");
+        }
+        // Failed saves changed nothing.
+        assert_eq!(group_rows(scene.id), rows);
     }
 
     #[test]
@@ -1666,6 +2171,201 @@ mod tests {
         assert!(save_remove_buildings(&conn, 9_999, &[]).is_err(), "unknown scene rejected");
         assert_eq!(load(&conn, scene.id).expect("load").remove_buildings, Vec::new(),
             "rejected saves persist nothing");
+    }
+
+    fn export_preset() -> ExportPresetRow {
+        ExportPresetRow {
+            scope: "selected".to_string(),
+            target: "streamer-ex".to_string(),
+            precision: 4,
+            comments: false,
+            group_comments: true,
+            player_id: 7,
+            draw_distance: 250.5,
+            world_id: 2,
+            interior_id: 3,
+            streamer_player_id: -1,
+            stream_distance: 450.0,
+            streamer_draw_distance: 0.0,
+            area_id: -1,
+            priority: 5,
+            skip_invisible: false,
+        }
+    }
+
+    #[test]
+    fn export_preset_scene_and_global_roundtrip() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Ekspor", "").expect("create");
+        // Pre-feature / never-exported scene: no preset, no history.
+        let detail = load(&conn, scene.id).expect("load");
+        assert_eq!(detail.export_preset, None);
+        assert_eq!(detail.export_history, Vec::new());
+        assert_eq!(load_global_export_preset(&conn).expect("global"), None);
+
+        let preset = export_preset();
+        let saved = save_export_preset_and_global(&conn, Some(scene.id), &preset)
+            .expect("save scene+global");
+        assert_eq!(saved, preset);
+        assert_eq!(load_export_preset(&conn, scene.id).expect("load scene"), Some(preset.clone()));
+        assert_eq!(load_global_export_preset(&conn).expect("load global"), Some(preset.clone()));
+        assert_eq!(load(&conn, scene.id).expect("detail").export_preset, Some(preset.clone()));
+
+        // Scene-only and global-only saves move only their own row.
+        let mut scene_only = preset.clone();
+        scene_only.target = "samp".to_string();
+        save_export_preset(&conn, scene.id, &scene_only).expect("scene only");
+        assert_eq!(load_global_export_preset(&conn).expect("global").unwrap().target, "streamer-ex");
+        let mut global_only = preset.clone();
+        global_only.scope = "all".to_string();
+        save_global_export_preset(&conn, &global_only).expect("global only");
+        assert_eq!(load_export_preset(&conn, scene.id).expect("scene").unwrap().scope, "selected");
+
+        // scene_id None (never-saved work) updates only the global row.
+        let mut unsaved = preset.clone();
+        unsaved.precision = 6;
+        save_export_preset_and_global(&conn, None, &unsaved).expect("unsaved");
+        assert_eq!(load_global_export_preset(&conn).expect("global").unwrap().precision, 6);
+        assert_eq!(load_export_preset(&conn, scene.id).expect("scene").unwrap().precision, 4);
+
+        // Partial stored JSON takes the documented dialog defaults.
+        conn.execute(
+            "UPDATE export_global_preset SET settings_json = '{\"target\":\"player\"}' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        let partial = load_global_export_preset(&conn).expect("partial").unwrap();
+        assert_eq!(partial.target, "player");
+        assert_eq!(partial.scope, "all");
+        assert_eq!(partial.precision, 3);
+        assert!(partial.comments && partial.group_comments && partial.skip_invisible);
+        assert_eq!(partial.stream_distance, 300.0);
+        assert_eq!((partial.world_id, partial.area_id), (-1, -1));
+    }
+
+    #[test]
+    fn export_preset_rejects_invalid_and_persists_nothing() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Ekspor invalid", "").expect("create");
+        let base = export_preset();
+        let mut cases: Vec<ExportPresetRow> = Vec::new();
+        let mut bad = base.clone();
+        bad.scope = "semua".to_string();
+        cases.push(bad);
+        let mut bad = base.clone();
+        bad.target = "dynamic".to_string();
+        cases.push(bad);
+        for precision in [-1, 7] {
+            let mut bad = base.clone();
+            bad.precision = precision;
+            cases.push(bad);
+        }
+        let mut bad = base.clone();
+        bad.player_id = i64::from(i32::MAX) + 1;
+        cases.push(bad);
+        let mut bad = base.clone();
+        bad.priority = i64::from(i32::MIN) - 1;
+        cases.push(bad);
+        for draw in [f64::NAN, f64::INFINITY, PAWN_FLOAT_MAX * 2.0] {
+            let mut bad = base.clone();
+            bad.draw_distance = draw;
+            cases.push(bad);
+        }
+        let mut bad = base.clone();
+        bad.stream_distance = f64::NEG_INFINITY;
+        cases.push(bad);
+        for preset in &cases {
+            assert!(save_export_preset(&conn, scene.id, preset).is_err(), "{preset:?}");
+            assert!(save_global_export_preset(&conn, preset).is_err(), "{preset:?}");
+            assert!(save_export_preset_and_global(&conn, Some(scene.id), preset).is_err());
+        }
+        // Unknown scene: the combined save must not move the global row.
+        assert!(save_export_preset_and_global(&conn, Some(9_999), &base).is_err());
+        assert!(save_export_preset(&conn, 9_999, &base).is_err());
+        assert_eq!(load_export_preset(&conn, scene.id).expect("scene"), None,
+            "rejected saves persist nothing");
+        assert_eq!(load_global_export_preset(&conn).expect("global"), None);
+        // Corrupt stored JSON is an error, never a silent default.
+        conn.execute(
+            "INSERT INTO scene_export_presets (scene_id, settings_json) VALUES (?1, 'bukan json')",
+            params![scene.id],
+        )
+        .unwrap();
+        assert!(load_export_preset(&conn, scene.id).is_err());
+    }
+
+    #[test]
+    fn export_history_record_prune_duplicate_and_cascade() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Riwayat", "").expect("create");
+        save_export_preset(&conn, scene.id, &export_preset()).expect("preset");
+
+        let history = record_export_history(
+            &conn, scene.id, "streamer", 351, "house.pwn", "C:/exports/house.pwn",
+        )
+        .expect("record");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].scene_id, scene.id);
+        assert_eq!(history[0].target, "streamer");
+        assert_eq!(history[0].object_count, 351);
+        assert_eq!(history[0].file_name, "house.pwn");
+        assert_eq!(history[0].path, "C:/exports/house.pwn");
+        assert!(!history[0].exported_at.is_empty(), "exported_at defaults to now");
+        assert_eq!(load(&conn, scene.id).expect("detail").export_history, history);
+
+        // Invalid records are rejected and persist nothing.
+        for (target, count, file, path) in [
+            ("dynamic", 1, "a.pwn", "C:/a.pwn"),
+            ("samp", -1, "a.pwn", "C:/a.pwn"),
+            ("samp", 1, "   ", "C:/a.pwn"),
+            ("samp", 1, "a.pwn", ""),
+        ] {
+            assert!(record_export_history(&conn, scene.id, target, count, file, path).is_err());
+        }
+        assert!(record_export_history(&conn, 9_999, "samp", 1, "a.pwn", "C:/a.pwn").is_err());
+        assert_eq!(load_export_history(&conn, scene.id).expect("history").len(), 1);
+
+        // 55 more records: stored pruned to 50, load returns newest 20.
+        for n in 0..55 {
+            record_export_history(
+                &conn, scene.id, "player", n, &format!("f{n}.pwn"), &format!("C:/e/f{n}.pwn"),
+            )
+            .expect("record many");
+        }
+        let stored: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM scene_export_history WHERE scene_id = ?1",
+                params![scene.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, EXPORT_HISTORY_KEEP, "pruned to the 50 newest");
+        let newest = load_export_history(&conn, scene.id).expect("newest");
+        assert_eq!(newest.len(), 20);
+        assert_eq!(newest[0].file_name, "f54.pwn", "newest first");
+        assert_eq!(newest[19].file_name, "f35.pwn");
+
+        // Duplicate copies the preset only, never the history.
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        let copy_detail = load(&conn, copy.id).expect("load copy");
+        assert_eq!(copy_detail.export_preset, Some(export_preset()));
+        assert_eq!(copy_detail.export_history, Vec::new(),
+            "history must not follow the copy");
+
+        // Delete cascades preset + history of the original only.
+        delete(&conn, scene.id).expect("delete original");
+        for table in ["scene_export_presets", "scene_export_history"] {
+            let orphans: i64 = conn
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM {table} WHERE scene_id = ?1"),
+                    params![scene.id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(orphans, 0, "{table} cascades with its scene");
+        }
+        assert_eq!(load(&conn, copy.id).expect("copy survives").export_preset,
+            Some(export_preset()));
     }
 
     #[test]

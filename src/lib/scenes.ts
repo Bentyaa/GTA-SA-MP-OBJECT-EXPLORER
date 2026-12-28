@@ -1,15 +1,18 @@
 // IPC wrappers for Mapping Studio scenes (SQLite persistence, Phase 4).
 
 import { call } from "./api";
-import type { ExportFileResult } from "./export-file";
+import type { ExportFileResult, ExportFolderInfo } from "./export-file";
 import type {
   SceneBookmark,
   SceneDetail,
   SceneDraft,
   SceneDraftSummary,
+  SceneExportHistoryEntry,
+  SceneExportPreset,
   SceneObjectRow,
   SceneRemoveBuilding,
   SceneSummary,
+  GroupTemplateRow,
 } from "./types";
 
 export function sceneList(): Promise<SceneSummary[]> {
@@ -91,6 +94,68 @@ export function sceneDraftClear(draftKey: string): Promise<number> {
   return call<number>("scene_draft_clear", { draftKey });
 }
 
+/**
+ * Saves export-dialog settings (P10-4 Stage 3) as the global
+ * fallback always, plus the scene's own preset when sceneId is not
+ * null (null = never-saved work). Returns the persisted preset.
+ */
+export function sceneExportPresetSave(
+  sceneId: number | null,
+  preset: SceneExportPreset,
+): Promise<SceneExportPreset> {
+  return call<SceneExportPreset>("scene_export_preset_save", { sceneId, preset });
+}
+
+/** Global fallback export preset; null before the first export. */
+export function exportPresetGlobalLoad(): Promise<SceneExportPreset | null> {
+  return call<SceneExportPreset | null>("export_preset_global_load");
+}
+
+/**
+ * Records one completed export in the scene's history (pruned to
+ * the 50 newest server-side); returns the newest 20, newest first.
+ */
+export function sceneExportHistoryRecord(
+  sceneId: number,
+  target: string,
+  objectCount: number,
+  fileName: string,
+  path: string,
+): Promise<SceneExportHistoryEntry[]> {
+  return call<SceneExportHistoryEntry[]>("scene_export_history_record", {
+    sceneId,
+    target,
+    objectCount,
+    fileName,
+    path,
+  });
+}
+
+/** Lists all group templates (P10-11), payload JSON verbatim. */
+export function groupTemplateList(): Promise<GroupTemplateRow[]> {
+  return call<GroupTemplateRow[]>("group_template_list");
+}
+
+/** Saves a new template; duplicate names are rejected server-side. */
+export function groupTemplateSave(
+  name: string,
+  payloadJson: string,
+): Promise<GroupTemplateRow> {
+  return call<GroupTemplateRow>("group_template_save", { name, payloadJson });
+}
+
+export function groupTemplateRename(
+  id: number,
+  name: string,
+): Promise<GroupTemplateRow> {
+  return call<GroupTemplateRow>("group_template_rename", { id, name });
+}
+
+/** Deletes only the template row; scenes are never touched. */
+export function groupTemplateDelete(id: number): Promise<number> {
+  return call<number>("group_template_delete", { id });
+}
+
 /** Guarded `.pwn` export (P0-1): conflict unless overwrite is confirmed. */
 export function exportPawnFile(
   fileName: string,
@@ -102,4 +167,23 @@ export function exportPawnFile(
   return call<ExportFileResult>("export_pawn_file", {
     fileName, content, overwrite, expectedSize, expectedModifiedMs,
   });
+}
+
+/** Current export folder: user choice when set, else the default (P10-13). */
+export function exportFolderGet(): Promise<ExportFolderInfo> {
+  return call<ExportFolderInfo>("export_folder_get");
+}
+
+/**
+ * Validates + persists a user-chosen export folder. The backend
+ * rejects production paths (incl. symlink/junction targets),
+ * non-folders, and unwritable folders; rejection changes nothing.
+ */
+export function exportFolderSet(path: string): Promise<ExportFolderInfo> {
+  return call<ExportFolderInfo>("export_folder_set", { path });
+}
+
+/** Back to the default Documents exports folder. */
+export function exportFolderReset(): Promise<ExportFolderInfo> {
+  return call<ExportFolderInfo>("export_folder_reset");
 }

@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2026-12-28T11:41:44.980Z",
+  "method": "CDP WebView2: salin 2 objek grup+material scene uji A, paste in place scene uji B persis + satu undo/redo, paste at camera relatif utuh, box select drag kotak sungguhan pivot-dalam-kotak dengan terkunci/tak-terlihat dilewati + Shift menambah, objek/undo utuh.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "copyTwoGrouped": true,
+    "pasteInPlaceExact": true,
+    "pasteGroupMaterialKept": true,
+    "pasteNamesUniqueUnlocked": true,
+    "pasteOneUndo": true,
+    "pasteSelectsCopies": true,
+    "pasteAtCameraRelative": true,
+    "boxPivotsProjected": true,
+    "boxFarOutsideRect": true,
+    "boxModeOwnsLeftDrag": true,
+    "boxSelectsPivotInside": true,
+    "boxObjectsUnchanged": true,
+    "boxNoUndoEntry": true,
+    "boxShiftAdds": true,
+    "boxModeOffRestoresRotate": true,
+    "testScenesDeleted": true
+  },
+  "notes": [
+    "scene A id=76 tersalin=2",
+    "scene B id=77 tempel=bistrobar,bistrobar 2",
+    "paste kamera=[[97,200,10],[103,200,10]]",
+    "kotak={\"left\":722.1905701719767,\"top\":670.2949107807862,\"right\":805.1192231490236,\"bottom\":741.6249837109114} far={\"id\":\"obj-bfab56c2-11\",\"x\":1868.0516817215948,\"y\":1137.3644635555315,\"locked\":false,\"visible\":true}",
+    "setelah kotak terpilih=[\"obj-d669531e-7\",\"obj-492e1ef3-8\"]",
+    "shift tambah terpilih=[\"obj-d669531e-7\",\"obj-bfab56c2-11\"]"
+  ],
+  "measurements": {},
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\clipboard-box.png",
+    "bytes": 402756
+  },
+  "failureCount": 0,
+  "failures": []
+}

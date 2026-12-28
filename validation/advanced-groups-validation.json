@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T21:47:42.330Z",
+  "generatedAt": "2026-12-27T22:44:22.223Z",
   "entry": "bistrobar.dff",
   "count": 5000,
   "method": "CDP WebView2: rename grup + penolakan clash/kosong, collapse vs filter/ekspor, aksi grup skip locked satu undo, drag HTML5 sintetis objek+grup, grup locked menolak pindah, collapse scene besar 1 baris logis. Scene studio dibersihkan.",
@@ -44,14 +44,14 @@
   ],
   "measurements": {
     "count": 5000,
-    "collapseMs": 15.600000001490116,
-    "renderMs": 7.5,
+    "collapseMs": 17.200000002980232,
+    "renderMs": 9.799999997019768,
     "renderedRows": 0,
     "renderedElements": 12
   },
   "screenshot": {
     "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\advanced-groups.png",
-    "bytes": 683617
+    "bytes": 585348
   },
   "failureCount": 0,
   "failures": []

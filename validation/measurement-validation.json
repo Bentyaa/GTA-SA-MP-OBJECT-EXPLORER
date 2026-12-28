@@ -1,0 +1,88 @@
+{
+  "generatedAt": "2026-12-28T11:49:02.926Z",
+  "method": "CDP WebView2: mode Ukur toolbar, dua klik sungguhan titik grid diketahui (jarak/delta persis dari titik terprobe), hover pratinjau, label+garis+screenshot, klik ketiga ukur baru, Esc bersih, titik permukaan objek, eksklusif box/placement, pan kanan saat ukur, seleksi/objek/undo utuh. Rasa klik/label dinilai manual Bent.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "uniqueSceneSaved": true,
+    "toolbarUkurPresent": true,
+    "modeOnOrbitButtons": true,
+    "statusPromptA": true,
+    "probeGridHits": true,
+    "clickASetsPoint": true,
+    "hoverPreviewNoCommit": true,
+    "clickBDistanceExact": true,
+    "labelAndLineVisible": true,
+    "selectionObjectUndoUntouched": true,
+    "rightDragPansPointsStay": true,
+    "thirdClickFreshA": true,
+    "escapeExitsClean": true,
+    "objectSurfacePoint": true,
+    "exclusiveWithBox": true,
+    "exclusiveWithPlacement": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "A=[96.825746,98.054547,0] B=[100.092593,101.911934,0] label=Jarak 5.055 · ΔX +3.267 ΔY +3.857 ΔZ +0.000"
+  ],
+  "measurements": {
+    "testSceneId": 89,
+    "probeA": {
+      "point": [
+        96.825746,
+        98.054547,
+        0
+      ],
+      "surface": "grid",
+      "hitId": null
+    },
+    "probeB": {
+      "point": [
+        100.092593,
+        101.911934,
+        0
+      ],
+      "surface": "grid",
+      "hitId": null
+    },
+    "measured": {
+      "a": [
+        96.825746,
+        98.054547,
+        0
+      ],
+      "b": [
+        100.092593,
+        101.911934,
+        0
+      ],
+      "delta": [
+        3.266847,
+        3.857387,
+        0
+      ],
+      "absDelta": [
+        3.266847,
+        3.857387,
+        0
+      ],
+      "distance": 5.054871,
+      "horizontal": 5.054871
+    },
+    "label": "Jarak 5.055 · ΔX +3.267 ΔY +3.857 ΔZ +0.000",
+    "objectHit": {
+      "point": [
+        -7.508419,
+        7.507279,
+        -3.970987
+      ],
+      "surface": "object",
+      "hitId": "obj-fb4e42f1-52"
+    }
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\measurement.png",
+    "bytes": 403154
+  },
+  "failureCount": 0,
+  "failures": []
+}

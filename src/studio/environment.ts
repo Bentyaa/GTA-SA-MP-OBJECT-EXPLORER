@@ -192,3 +192,56 @@ export function autosaveDelayMs(opts: {
 export function draftKeyForScene(sceneId: number | null): string {
   return sceneId === null ? "unsaved" : `scene:${sceneId}`;
 }
+
+/**
+ * Identity of one recovery offer: the same draft row at the same
+ * version. A newer autosave of the same scene is a different offer.
+ */
+export function recoveryPromptKey(draft: DraftMeta): string {
+  return `${draft.draftKey}@${draft.updatedAt}`;
+}
+
+/**
+ * P10-1 session gate: a recovery modal is shown at most once per draft
+ * version per app session, whether it was offered at startup
+ * (dashboard) or on entering Mapping Studio. Choosing Nanti (or
+ * closing the modal) therefore never re-prompts in the same session,
+ * and entering Studio after the startup prompt never shows a second
+ * modal for the same draft. A different/newer draft may still prompt.
+ */
+export class RecoveryPromptGate {
+  private readonly seen = new Set<string>();
+
+  shouldPrompt(draft: DraftMeta): boolean {
+    return !this.seen.has(recoveryPromptKey(draft));
+  }
+
+  markPrompted(draft: DraftMeta): void {
+    this.seen.add(recoveryPromptKey(draft));
+  }
+
+  /** Keys already offered this session (validation/introspection). */
+  promptedKeys(): string[] {
+    return [...this.seen];
+  }
+}
+
+/**
+ * Recoverable drafts from the listed summaries, newest first as listed
+ * by the backend. `sceneUpdatedAtById` carries each saved scene's
+ * current manual-save timestamp; a draft whose scene no longer exists
+ * is judged against its base version only.
+ */
+export function selectRecoverableDrafts<T extends DraftMeta>(
+  listed: T[],
+  sceneUpdatedAtById: ReadonlyMap<number, string>,
+): T[] {
+  return listed.filter((draft) =>
+    draftIsRecoverable(
+      draft,
+      draft.sceneId !== null
+        ? (sceneUpdatedAtById.get(draft.sceneId) ?? null)
+        : null,
+    ),
+  );
+}

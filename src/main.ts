@@ -1,38 +1,77 @@
 import "./styles/theme.css";
 
 import { getDbStatus, isTauriRuntime } from "./lib/api";
+import {
+  findRecoverableDrafts,
+  promptRecoveryDraft,
+  promptRecoveryError,
+  recoveryGate,
+  setPendingRecovery,
+} from "./lib/recovery";
 import type { BadgeTone, RouteId, ViewContext } from "./lib/context";
 import type { DbStatus } from "./lib/types";
 import { el, icon, replace } from "./ui/dom";
 import { createShell, type ViewRenderer } from "./ui/shell";
-import { renderAssets } from "./views/assets";
-import { renderCollision } from "./views/collision";
-import { renderDashboard } from "./views/dashboard";
-import { renderFavorites } from "./views/favorites";
-import { renderIdeCatalog } from "./views/ide";
-import { renderObjects } from "./views/objects";
-import { renderSettings } from "./views/settings";
-import { renderStudio } from "./views/studio";
-import { renderTextures } from "./views/textures";
-import { renderViewer } from "./views/viewer";
+
 
 interface RouteDefinition {
   title: string;
-  render: ViewRenderer;
+  /**
+   * P10-13 code-splitting: each view is its own chunk, loaded on first
+   * navigation (three.js only ships with viewer/studio chunks). The
+   * initial bundle is the shell + dashboard path only.
+   */
+  load: () => Promise<ViewRenderer>;
 }
 
 const ROUTES: Record<RouteId, RouteDefinition> = {
-  dashboard: { title: "Dashboard", render: renderDashboard },
-  objects: { title: "Object Database", render: renderObjects },
-  viewer: { title: "3D Explorer", render: renderViewer },
-  studio: { title: "Mapping Studio", render: renderStudio },
-  textures: { title: "Texture Browser", render: renderTextures },
-  collision: { title: "Collision Explorer", render: renderCollision },
-  favorites: { title: "Favorites", render: renderFavorites },
-  assets: { title: "Asset Importer", render: renderAssets },
-  ide: { title: "IDE Catalog", render: renderIdeCatalog },
-  settings: { title: "Settings", render: renderSettings },
+  dashboard: {
+    title: "Dashboard",
+    load: () => import("./views/dashboard").then((m) => m.renderDashboard),
+  },
+  objects: {
+    title: "Object Database",
+    load: () => import("./views/objects").then((m) => m.renderObjects),
+  },
+  viewer: {
+    title: "3D Explorer",
+    load: () => import("./views/viewer").then((m) => m.renderViewer),
+  },
+  studio: {
+    title: "Mapping Studio",
+    load: () => import("./views/studio").then((m) => m.renderStudio),
+  },
+  textures: {
+    title: "Texture Browser",
+    load: () => import("./views/textures").then((m) => m.renderTextures),
+  },
+  collision: {
+    title: "Collision Explorer",
+    load: () => import("./views/collision").then((m) => m.renderCollision),
+  },
+  favorites: {
+    title: "Favorites",
+    load: () => import("./views/favorites").then((m) => m.renderFavorites),
+  },
+  assets: {
+    title: "Asset Importer",
+    load: () => import("./views/assets").then((m) => m.renderAssets),
+  },
+  ide: {
+    title: "IDE Catalog",
+    load: () => import("./views/ide").then((m) => m.renderIdeCatalog),
+  },
+  settings: {
+    title: "Settings",
+    load: () => import("./views/settings").then((m) => m.renderSettings),
+  },
 };
+
+/** Loaded view renderers, cached so revisits render synchronously. */
+const rendererCache = new Map<RouteId, ViewRenderer>();
+/** Monotonic render token: a slow chunk load must not paint over a
+ * newer navigation. */
+let renderToken = 0;
 
 const ROUTE_IDS: RouteId[] = [
   "dashboard",
@@ -64,7 +103,14 @@ async function bootstrap(): Promise<void> {
     status: DbStatus | null;
     backendError: string | null;
     route: RouteId;
-  } = { status: null, backendError: null, route: parseRoute(window.location.hash) };
+    /** P10-1 one-line recovery outcome shown above the view. */
+    recoveryNotice: string | null;
+  } = {
+    status: null,
+    backendError: null,
+    route: parseRoute(window.location.hash),
+    recoveryNotice: null,
+  };
 
   const ctx: ViewContext = {
     get status() {
@@ -130,7 +176,57 @@ async function bootstrap(): Promise<void> {
     );
   }
 
+  function renderRecoveryNotice(): HTMLElement | null {
+    if (!state.recoveryNotice) return null;
+    return el(
+      "div",
+      { class: "notice notice--info", style: "margin-bottom:18px" },
+      icon("alert", 18),
+      el("div", {}, el("div", { class: "notice-text", text: state.recoveryNotice })),
+    );
+  }
+
+  /**
+   * P10-1: offer crash-recovery at app startup, on the dashboard (or
+   * whichever non-Studio route opens first) — not only after entering
+   * Mapping Studio. The shared session gate guarantees no second
+   * modal when Studio is entered afterwards; Pulihkan opens Studio
+   * with the draft loaded dirty; Buang/Nanti change nothing else.
+   * IPC failure is shown honestly with a retry, never swallowed.
+   */
+  async function checkStartupRecovery(): Promise<void> {
+    if (state.route === "studio") return; // Studio prompts itself.
+    let drafts;
+    try {
+      drafts = await findRecoverableDrafts();
+    } catch (error) {
+      promptRecoveryError(
+        error instanceof Error ? error.message : String(error),
+        () => void checkStartupRecovery(),
+      );
+      return;
+    }
+    const draft = drafts.find((d) => recoveryGate.shouldPrompt(d));
+    if (!draft) return;
+    promptRecoveryDraft(draft, {
+      onRecover: (d) => {
+        setPendingRecovery(d.draftKey);
+        ctx.navigate("studio");
+      },
+      onDiscard: () => {
+        state.recoveryNotice =
+          "Draft autosave dibuang. Scene tersimpan manual tidak berubah.";
+        void render(state.route);
+      },
+      onError: (message) => {
+        state.recoveryNotice = message;
+        void render(state.route);
+      },
+    });
+  }
+
   async function render(route: RouteId): Promise<void> {
+    const token = ++renderToken;
     state.route = route;
     shell.setActive(route);
     const definition = ROUTES[route];
@@ -139,11 +235,45 @@ async function bootstrap(): Promise<void> {
     const host = el("div", { class: "route-host" });
     const banner = renderBackendBanner();
 
-    replace(shell.view, banner ?? "", host);
+    replace(shell.view, banner ?? "", renderRecoveryNotice() ?? "", host);
+
+    let renderer = rendererCache.get(route);
+    if (!renderer) {
+      replace(host, el("div", { class: "notice", text: "Memuat tampilan…" }));
+      try {
+        renderer = await definition.load();
+      } catch (error) {
+        // Chunk load failure is shown honestly with a retry, never a
+        // blank view.
+        if (token !== renderToken) return;
+        const retry = el("button", {
+          class: "btn",
+          type: "button",
+          text: "Coba lagi",
+          onclick: () => void render(route),
+        });
+        replace(
+          host,
+          el(
+            "div",
+            { class: "notice notice--danger" },
+            el("div", {
+              class: "notice-text",
+              text: `Tampilan gagal dimuat: ${error instanceof Error ? error.message : String(error)}`,
+            }),
+            retry,
+          ),
+        );
+        return;
+      }
+      rendererCache.set(route, renderer);
+      if (token !== renderToken) return; // navigated away while loading
+      replace(host);
+    }
 
     // Views render into their own container; the view root has no padding of
     // its own so `.view` padding on the shell is not doubled.
-    definition.render(host, ctx);
+    renderer(host, ctx);
   }
 
   window.addEventListener("hashchange", () => void render(parseRoute(window.location.hash)));
@@ -169,6 +299,15 @@ async function bootstrap(): Promise<void> {
 
   await ctx.reloadStatus();
   await render(state.route);
+  // Validation/introspection hook (same pattern as the Studio hook).
+  (window as unknown as Record<string, unknown>).__objectExplorerRecovery = {
+    checkStartup: () => checkStartupRecovery(),
+    findDrafts: () => findRecoverableDrafts(),
+    promptedKeys: () => recoveryGate.promptedKeys(),
+    route: () => state.route,
+  };
+  // P10-1: recovery is offered at startup, not only inside Studio.
+  void checkStartupRecovery();
 }
 
 void bootstrap();

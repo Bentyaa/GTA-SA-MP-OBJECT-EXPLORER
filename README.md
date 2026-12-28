@@ -288,6 +288,7 @@ npm run test:hierarchy
 npm run test:runtime
 npm run test:guard
 npm run test:export
+npm run test:export-folder
 ```
 
 Script validasi Windows (aset asli, pawncc, server terisolasi) antara lain
@@ -295,7 +296,8 @@ Script validasi Windows (aset asli, pawncc, server terisolasi) antara lain
 `npm run validate:material` (preview Studio, kompilasi material/material-text
 keempat target, runtime terisolasi, lane visual), dan
 `npm run validate:export-overwrite` (dialog overwrite P0-1 digerakkan lewat CDP
-dan diasersikan dari file nyata di disk).
+dan diasersikan dari file nyata di disk), dan `npm run validate:export-folder`
+(folder ekspor pilihan P10-13: guard, timpa, byte identik vs default).
 
 > [!TIP]
 > Menjalankan `npm run dev` di browser biasa hanya menampilkan UI dengan banner
@@ -365,8 +367,9 @@ terpisah dari database yang sama, dan scene dari Mapping Studio diekspor menjadi
 
 - **Engine:** SQLite lokal (bundled), mode WAL.
 - **Lokasi:** `%APPDATA%\com.databyte.gtasamp.objectexplorer\objects.sqlite3`.
-- **Migrasi:** forward-only dan idempoten, dilacak lewat `PRAGMA user_version`; migrasi lama
-  tidak pernah diubah, skema baru selalu aditif.
+- **Migrasi:** forward-only dan idempoten, dilacak lewat `PRAGMA user_version`; SQL migrasi lama
+  tidak pernah diubah (satu pengecualian komentar-saja di 0008 pada P10-13, tanpa checksum
+  yang bisa mismatch), skema baru selalu aditif.
 - **Isi utama:**
   - katalog aset: sumber impor, riwayat pemindaian, entry IMG, definisi IDE, dan relasi model
     beserta tier resolusi dan provenance-nya;

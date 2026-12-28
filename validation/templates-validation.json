@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-28T21:42:30.565Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: simpan template grup bersarang+material (payload clipboard P10-2 v1), duplikat nama ditolak, sisip kamera/tempat ke scene uji lain relatif utuh satu undo/redo, dialog, rename, hapus template, dua scene uji + template uji terhapus. Scene studio dibersihkan.",
+  "checks": {
+    "nestedSetup": true,
+    "templateSaved": true,
+    "payloadIsClipboardV1": true,
+    "payloadNestedMaterial": true,
+    "duplicateNameRefused": true,
+    "sceneASaved": true,
+    "sceneBClean": true,
+    "insertAtCameraCount": true,
+    "insertRelativeIntact": true,
+    "insertGroupsIntact": true,
+    "insertMaterialIntact": true,
+    "insertUnlockedSelected": true,
+    "insertInPlaceExact": true,
+    "insertNamesUnique": true,
+    "oneUndoInsert": true,
+    "redoInsert": true,
+    "dialogListsTemplate": true,
+    "templateRenamed": true,
+    "templateDeleted": true,
+    "sceneBSaved": true,
+    "testScenesDeleted": true
+  },
+  "notes": [
+    "ids=[\"obj-caa01f9a-6\",\"obj-42b5ccc5-7\",\"obj-c740ce29-8\",\"obj-5d120656-9\"] items=4",
+    "grup a=\"Rumah\" b=\"Rumah\\u001fDapur\" semua=[\"Rumah\",\"Rumah\\u001fDapur\",\"\",\"Rumah\\u001fDapur\"]",
+    "sceneA=91 sceneB=92 template=Template Validasi 1798494148910"
+  ],
+  "measurements": {
+    "objects": 4
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\templates.png",
+    "bytes": 423439
+  },
+  "failureCount": 0,
+  "failures": []
+}

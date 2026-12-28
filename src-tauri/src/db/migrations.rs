@@ -74,9 +74,25 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 16,
         sql: include_str!("../../migrations/0016_remove_buildings.sql"),
     },
+    Migration {
+        version: 17,
+        sql: include_str!("../../migrations/0017_export_presets_history.sql"),
+    },
+    Migration {
+        version: 18,
+        sql: include_str!("../../migrations/0018_nested_groups.sql"),
+    },
+    Migration {
+        version: 19,
+        sql: include_str!("../../migrations/0019_group_templates.sql"),
+    },
+    Migration {
+        version: 20,
+        sql: include_str!("../../migrations/0020_app_settings.sql"),
+    },
 ];
 
-pub const LATEST_VERSION: i64 = 16;
+pub const LATEST_VERSION: i64 = 20;
 
 fn current_version(conn: &Connection) -> AppResult<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)
@@ -412,6 +428,165 @@ mod tests {
             )
             .unwrap();
         assert_eq!(draft_json, "[]", "pre-feature draft reads back empty");
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0016_to_0017_export_tables_keep_old_scenes() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..16] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // A scene saved before P10-4 Stage 3, with an object and a
+        // RemoveBuilding entry: all of it must survive untouched.
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, model_id)
+             VALUES (1, 1, 'inst-1', 'flowera.dff', 325)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO scene_remove_buildings (scene_id, model_id, x, y, z, radius)
+             VALUES (1, 706, 1.0, 2.0, 3.0, 0.25)",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(apply(&mut conn).expect("upgrade to latest"), LATEST_VERSION);
+        assert!(LATEST_VERSION >= 17);
+        let (name, objects, removals): (String, i64, i64) = conn
+            .query_row(
+                "SELECT s.name,
+                        (SELECT COUNT(*) FROM scene_objects o WHERE o.scene_id = s.id),
+                        (SELECT COUNT(*) FROM scene_remove_buildings r WHERE r.scene_id = s.id)
+                 FROM scenes s WHERE s.id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((name.as_str(), objects, removals), ("Lama", 1, 1),
+            "pre-feature scene is preserved whole");
+        for table in [
+            "scene_export_presets",
+            "export_global_preset",
+            "scene_export_history",
+        ] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(count, 0, "{table} starts empty, nothing backfilled");
+        }
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0017_to_0018_flat_groups_become_top_level() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..17] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        // Old scene with flat groups, one name containing " / " (must
+        // stay a single top-level leaf, not become nested).
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        for (id, group) in [(1, "Gate"), (2, "Gate"), (3, "Rumah / Dapur"), (4, "")] {
+            conn.execute(
+                "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, group_name)
+                 VALUES (?1, 1, ?2, 'flowera.dff', ?3)",
+                rusqlite::params![id, format!("inst-{id}"), group],
+            )
+            .unwrap();
+        }
+        assert_eq!(apply(&mut conn).expect("upgrade"), LATEST_VERSION);
+        assert!(LATEST_VERSION >= 19);
+        let mut stmt = conn
+            .prepare(
+                "SELECT path, name, parent_path, depth FROM scene_groups
+                 WHERE scene_id = 1 ORDER BY path",
+            )
+            .unwrap();
+        let rows: Vec<(String, String, String, i64)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("Gate".to_string(), "Gate".to_string(), String::new(), 1),
+                (
+                    "Rumah / Dapur".to_string(),
+                    "Rumah / Dapur".to_string(),
+                    String::new(),
+                    1
+                ),
+            ],
+            "flat groups map to identical top-level rows"
+        );
+        // Objects untouched.
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scene_objects WHERE scene_id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 4);
+        drop(stmt);
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0018_to_0019_templates_keep_old_scenes() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..18] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO scene_objects (id, scene_id, instance_id, entry_name, group_name)
+             VALUES (1, 1, 'inst-1', 'flowera.dff', 'Gate')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(apply(&mut conn).expect("upgrade"), LATEST_VERSION);
+        assert!(LATEST_VERSION >= 19);
+        let templates: i64 = conn
+            .query_row("SELECT COUNT(*) FROM group_templates", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(templates, 0, "template table starts empty, nothing backfilled");
+        let objects: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scene_objects WHERE scene_id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(objects, 1, "old scene objects untouched");
+        assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
+    }
+
+    #[test]
+    fn migration_0019_to_0020_app_settings_keep_old_scenes() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for m in &MIGRATIONS[..19] {
+            conn.execute_batch(m.sql).expect("apply old");
+            conn.pragma_update(None, "user_version", m.version)
+                .expect("set version");
+        }
+        conn.execute("INSERT INTO scenes (id, name) VALUES (1, 'Lama')", [])
+            .unwrap();
+        assert_eq!(apply(&mut conn).expect("upgrade"), LATEST_VERSION);
+        assert_eq!(LATEST_VERSION, 20);
+        let settings: i64 = conn
+            .query_row("SELECT COUNT(*) FROM app_settings", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(settings, 0, "settings start empty: default export folder");
+        let scenes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scenes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(scenes, 1, "old scenes untouched");
         assert_eq!(apply(&mut conn).expect("re-apply"), LATEST_VERSION);
     }
 

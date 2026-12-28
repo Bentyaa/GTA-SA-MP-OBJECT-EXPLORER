@@ -13,6 +13,16 @@ export interface ExportFileResult {
   existingModifiedMs: number | null;
 }
 
+/** Export-folder state from the backend (P10-13). */
+export interface ExportFolderInfo {
+  customPath: string | null;
+  defaultPath: string;
+  effectivePath: string;
+  isCustom: boolean;
+  /** Honest problem with the stored folder right now, or null. */
+  problem: string | null;
+}
+
 export type ExportAttempt = (
   fileName: string,
   overwrite: boolean,
