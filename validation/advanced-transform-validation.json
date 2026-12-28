@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T21:37:08.527Z",
+  "generatedAt": "2026-12-27T22:44:07.558Z",
   "entry": "bistrobar.dff",
   "method": "CDP WebView2: inspector multi nilai campuran, commit lewat input inspector, mode relatif Δ, uniform scale, reset per bagian, KeyboardEvent nudge nyata, locked tidak berubah, batch 100 satu undo. Scene studio dibersihkan, tidak ada scene pengguna disimpan.",
   "checks": {
@@ -27,15 +27,15 @@
     "batch100OneUndo": true
   },
   "notes": [
-    "langkah nudge snapTranslate=1"
+    "langkah nudge snapTranslate=2"
   ],
   "measurements": {
-    "batch100Ms": 10.699999999254942,
-    "snapTranslate": 1
+    "batch100Ms": 15.799999997019768,
+    "snapTranslate": 2
   },
   "screenshot": {
     "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\advanced-transform.png",
-    "bytes": 542953
+    "bytes": 447359
   },
   "failureCount": 0,
   "failures": []

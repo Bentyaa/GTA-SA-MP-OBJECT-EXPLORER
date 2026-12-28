@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-28T11:47:47.048Z",
+  "method": "CDP WebView2: scene uji unik 1 objek + RemoveBuilding 706; preset ekspor diubah, tutup-buka dialog, reload scene; ekspor .pwn tercatat riwayat, Batal timpa tidak tercatat; penanda toggle/klik/hapus/undo; baris ekspor RemoveBuilding utuh.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "markerShownOneDrawCall": true,
+    "removalImported": true,
+    "markerToggle": true,
+    "markerPointProjected": true,
+    "markerClickOpensList": true,
+    "presetPersistedInDialog": true,
+    "presetReopenSame": true,
+    "historyRecordedAfterWrite": true,
+    "historyNotRecordedOnCancel": true,
+    "presetSurvivesReload": true,
+    "historySurvivesReload": true,
+    "markerSurvivesReload": true,
+    "exportRemovalLineIntact": true,
+    "markerDeleteOneUndo": true,
+    "testDataDeleted": true
+  },
+  "notes": [
+    "scene uji id=84 markers={\"count\":1,\"visible\":true,\"drawCalls\":1,\"skipped\":0}",
+    "titik penanda={\"x\":775.3816435342233,\"y\":710.2514379593307} probe={\"pick\":0,\"selected\":[\"obj-cec3f2b8-23\"],\"canvas\":[518,582.25,486,247.75]}",
+    "klik penanda={\"rows\":1,\"title\":\"RemoveBuilding (1)\",\"focused\":true}",
+    "preset={\"scope\":\"all\",\"target\":\"samp\",\"precision\":3,\"comments\":true,\"groupComments\":true,\"playerId\":0,\"drawDistance\":0,\"worldId\":-1,\"interiorId\":-1,\"streamerPlayerId\":-1,\"streamDistance\":450,\"streamerDrawDistance\":0,\"areaId\":-1,\"priority\":0,\"skipInvisible\":false}",
+    "riwayat={\"id\":3,\"sceneId\":84,\"exportedAt\":\"2026-12-28 11:47:45.566\",\"target\":\"samp\",\"objectCount\":1,\"fileName\":\"Export_Preset_Markers_1798458462135.pwn\",\"path\":\"C:\\\\Users\\\\Pongo\\\\Documents\\\\GTA SA-MP Object Explorer\\\\exports\\\\Export_Preset_Markers_1798458462135.pwn\"}"
+  ],
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\export-preset-markers.png",
+    "bytes": 457437
+  },
+  "failureCount": 0,
+  "failures": []
+}

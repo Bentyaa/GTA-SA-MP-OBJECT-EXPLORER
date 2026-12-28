@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-12-27T22:44:28.592Z",
+  "entry": "bistrobar.dff",
+  "replaceEntry": "bar_gatebar01.dff",
+  "method": "CDP WebView2: klik library mode letak + ghost, klik grid persis berulang satu undo, R rotasi 15, permukaan objek persis, snap x/y z persis, Esc tanpa tambah, drag library sekali letak, replace model transform tetap slot dibuang dilaporkan locked menolak. Scene studio dibersihkan.",
+  "checks": {
+    "libraryRowRendered": true,
+    "libraryClickStartsPlacement": true,
+    "placementBarVisible": true,
+    "ghostTemplateLoaded": true,
+    "ghostOnObjectSurface": true,
+    "surfacePlacementExact": true,
+    "ghostOnGrid": true,
+    "clickPlacesExact": true,
+    "placeModeRepeats": true,
+    "secondPlacement": true,
+    "oneUndoPerPlacement": true,
+    "redoPlacement": true,
+    "rRotatesGhost15": true,
+    "rotatedPlacementRz15": true,
+    "shiftRRotatesBack": true,
+    "snapGridXY": true,
+    "snapKeepsSurfaceZ": true,
+    "escExitsNoAdd": true,
+    "dragDropPlacesOnce": true,
+    "dragDropExitsPlacement": true,
+    "replaceChangesModel": true,
+    "replaceKeepsTransform": true,
+    "replaceMaterialSlotsReported": true,
+    "replaceOneUndo": true,
+    "replaceRedo": true,
+    "replaceLockedRefused": true,
+    "finalGhostVisible": true
+  },
+  "notes": [
+    "permukaan hit={\"point\":[-4.963113,4.96174,-3.970921],\"rawPoint\":[-4.963113,4.96174,-3.970921],\"surface\":\"object\",\"hitId\":\"obj-6b69e158-10145\"}",
+    "titik permukaan: [-4.963113,4.96174,-3.970921]",
+    "grid1 target=[9.192,-9.192,0] hit={\"point\":[9.192,-9.192,0],\"rawPoint\":[9.192,-9.192,0],\"surface\":\"grid\",\"hitId\":null}",
+    "grid2 target=[11.258,6.5,0] hit={\"point\":[11.258,6.5,0],\"rawPoint\":[11.258,6.5,0],\"surface\":\"grid\",\"hitId\":null}",
+    "grid3 target=[-6.5,-11.258,0] hit={\"point\":[-6.5,-11.258,0],\"rawPoint\":[-6.5,-11.258,0],\"surface\":\"grid\",\"hitId\":null}",
+    "snap target=[5,-18.1,0] hit={\"point\":[6,-18,0],\"rawPoint\":[5,-18.1,0],\"surface\":\"grid\",\"hitId\":null}",
+    "drag rect sebelum start=[518,476.5,486,353.5]",
+    "drag rect sesudah start=[518,476.5,486,353.5]",
+    "drag target=[-5.176,19.319,0] hit={\"point\":[-5.176,19.319,0],\"rawPoint\":[-5.176,19.319,0],\"surface\":\"grid\",\"hitId\":null}",
+    "drag client={\"x\":827,\"y\":597} subpiksel={\"x\":826.958504635016,\"y\":597.083920225733} hitPiksel={\"point\":[-5.192595,19.351993,0],\"rawPoint\":[-5.192595,19.351993,0],\"surface\":\"grid\",\"hitId\":null}",
+    "drag dragover hit={\"point\":[-5.192595,19.351993,0],\"rawPoint\":[-5.192595,19.351993,0],\"surface\":\"grid\",\"hitId\":null} rect=[518,476.5,486,353.5]",
+    "drag target=[-5.192595,19.351993,0] dropped=[-5.192595,19.351993,0]"
+  ],
+  "measurements": {
+    "objectCount": 6,
+    "surfacePoint": [
+      -4.963113,
+      4.96174,
+      -3.970921
+    ],
+    "placedEntry": "2labigone_bits.dff"
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\placement.png",
+    "bytes": 378498
+  },
+  "failureCount": 0,
+  "failures": []
+}

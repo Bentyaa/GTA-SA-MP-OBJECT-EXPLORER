@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-12-27T22:44:31.149Z",
+  "entry": "bistrobar.dff",
+  "method": "CDP WebView2: scene uji unik, jump persis + offset tetap + invalid ditolak, grid follow ter-snap/origin, bookmark persisten + reload + nama unik + hapus, draft autosave terpisah dari simpan manual + recovery + simpan manual menghapus draft. Scene uji + draft dihapus, preferensi dipulihkan. Prompt recovery startup tidak dibuktikan di sini.",
+  "checks": {
+    "uniqueSceneSaved": true,
+    "jumpTargetExact": true,
+    "jumpKeepsOffset": true,
+    "jumpInvalidRefused": true,
+    "jumpPastedText": true,
+    "gridFollowSnapped": true,
+    "gridFollowOffOrigin": true,
+    "bookmarkPersisted": true,
+    "bookmarkRestoresCamera": true,
+    "bookmarkDuplicateNumbered": true,
+    "bookmarkDelete": true,
+    "bookmarkSurvivesReload": true,
+    "editDirty": true,
+    "draftWritten": true,
+    "draftListed": true,
+    "draftHasEdit": true,
+    "manualSaveUntouched": true,
+    "recoveryRestoresDraft": true,
+    "manualSaveClearsDraft": true,
+    "noRecoveryAfterManualSave": true,
+    "finalBookmarkView": true
+  },
+  "notes": [
+    "scene uji id=68 nama=P9-6 Validasi 1798411469327",
+    "grid follow centre=[1500,-2595]",
+    "nama bookmark uji=Area Uji 1798411469615",
+    "bookmark duplikat={\"id\":33,\"name\":\"Area Uji 1798411469615 2\",\"camera\":[126.125858,173.874142,30.900686],\"target\":[100,200,10]}",
+    "bookmark sebelum reload={\"id\":34,\"name\":\"Area Uji 1798411469615\",\"camera\":[126.125858,173.874142,30.900686],\"target\":[100,200,10]}",
+    "bookmark sesudah reload={\"id\":34,\"name\":\"Area Uji 1798411469615\",\"camera\":[126.125858,173.874142,30.900686],\"target\":[100,200,10]}"
+  ],
+  "measurements": {
+    "sceneId": 68,
+    "sceneName": "P9-6 Validasi 1798411469327",
+    "bookmark": {
+      "id": 31,
+      "name": "Area Uji 1798411469615",
+      "camera": [
+        126.125858,
+        173.874142,
+        30.900686
+      ],
+      "target": [
+        100,
+        200,
+        10
+      ]
+    }
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\environment.png",
+    "bytes": 239914
+  },
+  "failureCount": 0,
+  "failures": []
+}

@@ -1,0 +1,51 @@
+{
+  "generatedAt": "2026-12-28T11:47:57.408Z",
+  "method": "CDP WebView2 scene bertumpuk: drop ke atap mesh Z persis, menempel tidak berubah, undo/redo, drop grid z=0 (diri dikecualikan), multi satu undo, terkunci dilewati, drag gizmo horizontal snap on menempel permukaan akhir / off Z tetap, screenshot. Permukaan = mesh scene + grid, bukan tanah GTA; rasa snap dinilai manual Bent.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "uniqueSceneSaved": true,
+    "roofSurfaceProbed": true,
+    "toolbarButtonsPresent": true,
+    "snapToggleOffState": true,
+    "dropToRoofExact": true,
+    "dropRestingUnchanged": true,
+    "dropUndoRestores": true,
+    "dropRedoReapplies": true,
+    "dropToGridZero": true,
+    "multiDropOneUndo": true,
+    "lockedSkippedUnchanged": true,
+    "gizmoSnapOnSticks": true,
+    "gizmoSnapOffKeepsZ": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "atap terprobe topZ=-2.808949 hits=3"
+  ],
+  "measurements": {
+    "testSceneId": 85,
+    "roofTopZ": -2.808949,
+    "dropRoofZ": -2.808949,
+    "snapDragFrom": [
+      0,
+      0,
+      -2.808949
+    ],
+    "snapDragTo": [
+      10.734217,
+      0,
+      -2.808949
+    ],
+    "snapExpectedZ": -2.808949,
+    "snapOffDragTo": [
+      10.734217,
+      0,
+      17.191051
+    ]
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\surface.png",
+    "bytes": 429683
+  },
+  "failureCount": 0,
+  "failures": []
+}

@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-28T21:41:33.625Z",
+  "method": "CDP WebView2: scene uji unik 1 objek; guard produksi/junction palsu/relatif/file ditolak tanpa mengubah pengaturan; folder uji sementara dipakai lewat dialog, ekspor + riwayat di folder itu, Batal/Timpa timpa di folder pilihan, reset default, byte identik folder pilihan vs default.",
+  "entry": "bistrobar.dff",
+  "checks": {
+    "guardProductionRejected": true,
+    "guardJunctionRejected": true,
+    "guardRelativeRejected": true,
+    "guardFileRejected": true,
+    "settingUnchangedByRejection": true,
+    "customFolderPersisted": true,
+    "dialogShowsCustomFolder": true,
+    "historyPathInCustomFolder": true,
+    "customFileWritten": true,
+    "overwriteCancelInCustomFolder": true,
+    "fileUnchangedAfterCancel": true,
+    "overwriteTimpaInCustomFolder": true,
+    "fileBytesSameAfterTimpa": true,
+    "resetToDefault": true,
+    "byteIdenticalDefaultVsCustom": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "folder awal={\"customPath\":null,\"defaultPath\":\"C:\\\\Users\\\\Pongo\\\\Documents\\\\GTA SA-MP Object Explorer\\\\exports\",\"effectivePath\":\"C:\\\\Users\\\\Pongo\\\\Documents\\\\GTA SA-MP Object Explorer\\\\exports\",\"isCustom\":false,\"problem\":null}",
+    "guard={\"production\":\"invalid input: path ekspor ditolak library guard (SERVER_SAMP_CEF)\",\"junction\":\"invalid input: path ekspor ditolak library guard (SERVER_SAMP_CEF)\",\"relative\":\"invalid input: folder ekspor harus path absolut (mis. D:\\\\Exports): relatif\\\\exports\",\"file\":\"invalid input: folder ekspor bukan folder (file sudah ada di path itu): C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\gtoe-export-folder-2qv22K\\\\bukan-folder.txt\"}",
+    "riwayat folder pilihan={\"id\":4,\"sceneId\":90,\"exportedAt\":\"2026-12-28 21:41:30.190\",\"target\":\"samp\",\"objectCount\":1,\"fileName\":\"Export_Folder_1798494088692.pwn\",\"path\":\"C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\gtoe-export-folder-2qv22K\\\\pilihan\\\\Export_Folder_1798494088692.pwn\"}",
+    "file default=C:\\Users\\Pongo\\Documents\\GTA SA-MP Object Explorer\\exports\\Export_Folder_1798494088692.pwn byte=1096"
+  ],
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\export-folder.png",
+    "bytes": 198643
+  },
+  "failureCount": 0,
+  "failures": []
+}
