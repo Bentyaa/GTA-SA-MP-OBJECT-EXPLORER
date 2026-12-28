@@ -2425,6 +2425,12 @@ svg {
 .studio-placement-bar[hidden] {
   display: none;
 }
+/* Blender B2 modal transform indicator: orange Blender accent. */
+.blender-modal-bar {
+  border-color: rgba(232, 125, 13, 0.65);
+  background: rgba(35, 35, 35, 0.94);
+  color: #ffd9ae;
+}
 .studio-placement-hint {
   opacity: 0.75;
 }

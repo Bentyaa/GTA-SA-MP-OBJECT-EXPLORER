@@ -21,6 +21,14 @@
 // otherwise. Registry order is match priority, so the context entries are
 // listed before the general ones they shadow. Those are the only entries
 // that can match the same key combination in the same context.
+//
+// Blender B2 modal transform: G/R/S start the modal only in the
+// "modal-ready" context (unlocked selection exists, no placement /
+// box-select / measure mode), so R keeps gizmo-scale with no selection
+// and placement-rotate while placing. While the modal runs
+// ("modal" context) Esc/X/Y/Z/digits/Enter belong to it; the view
+// intercepts those keys through feedModalKey, the registry entries
+// keep the help panel complete and prove no double-claim.
 
 /** Exact modifier requirement, or "any" when the old handler ignored it. */
 export type ModifierMatch = boolean | "any";
@@ -44,7 +52,7 @@ export interface ShortcutDef {
   group: string;
   match: ShortcutMatch;
   /** Entry is only active in this mode; absent = always active. */
-  context?: "placement" | "box-select" | "measure";
+  context?: "placement" | "box-select" | "measure" | "modal-ready" | "modal";
   /** Only Ctrl+S: fires while typing in an input (old handler behaviour). */
   allowWhileTyping?: boolean;
 }
@@ -208,6 +216,65 @@ export const SHORTCUTS = [
     },
   },
   {
+    id: "escape-modal",
+    keys: "Esc",
+    label: "Batalkan transform modal (kembali persis)",
+    group: "Transformasi",
+    match: { key: "escape", mod: "any", shift: "any", alt: "any" },
+    context: "modal",
+  },
+  {
+    id: "modal-axis",
+    keys: "X / Y / Z (Shift: bidang)",
+    label: "Kunci sumbu / bidang transform modal",
+    group: "Transformasi",
+    match: { key: ["x", "y", "z"], mod: false, shift: "any", alt: false },
+    context: "modal",
+  },
+  {
+    id: "modal-numeric",
+    keys: "0-9 . - Backspace",
+    label: "Nilai persis transform modal",
+    group: "Transformasi",
+    match: {
+      key: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", "-", "backspace"],
+      mod: false, shift: "any", alt: false,
+    },
+    context: "modal",
+  },
+  {
+    id: "modal-confirm",
+    keys: "Enter / klik kiri",
+    label: "Konfirmasi transform modal (Esc / klik kanan batal)",
+    group: "Transformasi",
+    match: { key: "enter", mod: "any", shift: "any", alt: "any" },
+    context: "modal",
+  },
+  {
+    id: "modal-grab",
+    keys: "G",
+    label: "Grab/geser seleksi (transform modal ala Blender)",
+    group: "Transformasi",
+    match: { key: "g", mod: false, shift: "any", alt: false },
+    context: "modal-ready",
+  },
+  {
+    id: "modal-rotate",
+    keys: "R",
+    label: "Putar seleksi (transform modal; tanpa seleksi R = gizmo skala)",
+    group: "Transformasi",
+    match: { key: "r", mod: false, shift: "any", alt: false },
+    context: "modal-ready",
+  },
+  {
+    id: "modal-scale",
+    keys: "S",
+    label: "Skala seleksi (transform modal ala Blender)",
+    group: "Transformasi",
+    match: { key: "s", mod: false, shift: "any", alt: false },
+    context: "modal-ready",
+  },
+  {
     id: "gizmo-translate",
     keys: "W",
     label: "Mode gizmo geser (translate)",
@@ -266,6 +333,10 @@ export interface ShortcutContext {
   boxSelect?: boolean;
   /** Measure mode (P10-12) is active: its Esc entry beats clearing. */
   measure?: boolean;
+  /** B2: unlocked selection exists and no placement/box/measure mode. */
+  modalReady?: boolean;
+  /** B2: modal transform is running; its keys beat everything else. */
+  modalTransform?: boolean;
 }
 
 function modifierMatches(want: ModifierMatch, actual: boolean): boolean {
@@ -292,6 +363,8 @@ function contextActive(def: ShortcutDef, context: ShortcutContext): boolean {
   if (def.context === "placement") return Boolean(context.placement);
   if (def.context === "box-select") return Boolean(context.boxSelect);
   if (def.context === "measure") return Boolean(context.measure);
+  if (def.context === "modal-ready") return Boolean(context.modalReady);
+  if (def.context === "modal") return Boolean(context.modalTransform);
   return true;
 }
 
@@ -308,6 +381,16 @@ export function matchShortcut(
   context: ShortcutContext = {},
 ): ShortcutId | null {
   if (context.modalOpen) return null;
+  // B2: while the modal transform runs its keys beat every general
+  // entry (Esc must cancel the modal, not clear the selection),
+  // regardless of registry position.
+  if (context.modalTransform) {
+    for (const def of SHORTCUTS) {
+      if (!("context" in def) || def.context !== "modal") continue;
+      if (context.typing) continue;
+      if (matchesShortcut(def, event)) return def.id;
+    }
+  }
   for (const def of SHORTCUTS) {
     if (!contextActive(def, context)) continue;
     if (context.typing && !("allowWhileTyping" in def && def.allowWhileTyping)) continue;

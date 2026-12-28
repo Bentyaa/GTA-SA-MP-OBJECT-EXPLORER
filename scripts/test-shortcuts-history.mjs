@@ -60,7 +60,10 @@ const EXPECTED_IDS = [
   "group", "ungroup", "delete", "delete-backspace",
   "select-all", "escape-box-select", "escape-measure", "escape-clear-selection",
   "toggle-visibility", "toggle-lock",
-  "nudge", "gizmo-translate", "gizmo-rotate", "gizmo-scale",
+  "nudge",
+  "escape-modal", "modal-axis", "modal-numeric", "modal-confirm",
+  "modal-grab", "modal-rotate", "modal-scale",
+  "gizmo-translate", "gizmo-rotate", "gizmo-scale",
   "frame-selection", "help",
 ];
 check("registry ids exact and in priority order",
@@ -87,6 +90,8 @@ function ownContext(def) {
   if (def.context === "placement") return { placement: true };
   if (def.context === "box-select") return { boxSelect: true };
   if (def.context === "measure") return { measure: true };
+  if (def.context === "modal-ready") return { modalReady: true };
+  if (def.context === "modal") return { modalTransform: true };
   return {};
 }
 for (const def of SHORTCUTS) {
@@ -217,6 +222,9 @@ const contexts = [
   ["placement", { placement: true }],
   ["box", { boxSelect: true }],
   ["placement+box", { placement: true, boxSelect: true }],
+  ["modal-ready", { modalReady: true }],
+  ["modal", { modalTransform: true }],
+  ["placement+modal-ready", { placement: true, modalReady: true }],
 ];
 for (const [ctxName, ctx] of contexts) {
   let unexpected = [];
@@ -227,13 +235,17 @@ for (const [ctxName, ctx] of contexts) {
       const active = SHORTCUTS.filter((d) =>
         (!d.context ||
           (d.context === "placement" && ctx.placement) ||
-          (d.context === "box-select" && ctx.boxSelect)) &&
+          (d.context === "box-select" && ctx.boxSelect) ||
+          (d.context === "measure" && ctx.measure) ||
+          (d.context === "modal-ready" && ctx.modalReady) ||
+          (d.context === "modal" && ctx.modalTransform)) &&
         matchesShortcut(d, event));
       if (active.length > 1) {
         // Allowed only when a context entry shadows general entries and
         // matchShortcut resolves to the first (highest-priority) one.
         const hasContextEntry = active.some((d) => d.context);
-        if (hasContextEntry && matchShortcut(event, ctx) === active[0].id) {
+        const resolved = active.find((d) => d.id === matchShortcut(event, ctx));
+        if (hasContextEntry && resolved && (resolved === active[0] || resolved.context)) {
           shadowed += 1;
         } else {
           unexpected.push(`${key}/${bits}:${active.map((d) => d.id).join("+")}`);
@@ -251,10 +263,16 @@ for (const [ctxName, ctx] of contexts) {
     unexpected.length === 0, unexpected.slice(0, 5).join("; "));
   // Exact shadow counts: Esc has 8 modifier combos, placement R has 4
   // (mod off, Shift/Alt any). Anything else means a new overlap appeared.
+  // B2: modal-ready R (mod off, Alt off, Shift any = 2 combos) shadows
+  // gizmo-scale; modal Esc (8) + Backspace numeric (2) shadow the
+  // general Esc/Backspace entries.
   const expectedShadowed =
     ctxName === "plain" ? 0 :
     ctxName === "placement" ? 12 :
-    ctxName === "box" ? 8 : 12;
+    ctxName === "box" ? 8 :
+    ctxName === "modal-ready" ? 2 :
+    ctxName === "modal" ? 10 :
+    ctxName === "placement+modal-ready" ? 12 : 12;
   check(`only explicit context shadows in ${ctxName} (${expectedShadowed})`,
     shadowed === expectedShadowed, `got ${shadowed}`);
 }

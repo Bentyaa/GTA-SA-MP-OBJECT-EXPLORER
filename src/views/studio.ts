@@ -145,6 +145,15 @@ import {
 } from "../studio/library";
 import { SHORTCUTS, matchShortcut, shortcutGroups } from "../studio/shortcuts";
 import {
+  applyModalDelta,
+  createModalState,
+  feedModalKey,
+  modalDelta,
+  modalIndicatorText,
+  type ModalMode,
+  type ModalState,
+} from "../studio/modal-transform";
+import {
   applyTransform,
   itemFromRow,
   newInstanceId,
@@ -385,6 +394,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // scene data / selection / undo.
   let measureMode = false;
   let measureState: MeasureInfo | null = null;
+  // Blender B2 modal transform: snapshot of the unlocked selection at
+  // modal start; preview applies modalDelta to the snapshot, confirm
+  // records one TransformCommand, cancel re-applies the snapshot
+  // exactly (no undo entry, no partial change).
+  let modalTransform: {
+    state: ModalState;
+    ids: string[];
+    before: Map<string, TransformValues>;
+    mouseOrigin: { x: number; y: number } | null;
+  } | null = null;
   // P9-6 environment: camera bookmarks for the open scene (persisted
   // per scene; held in memory until an unsaved scene is first saved),
   // jump-to-coordinate field state (survives toolbar rebuilds), and
@@ -639,11 +658,16 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     hidden: true,
     "data-placement-bar": "true",
   });
+  const modalBar = el("div", {
+    class: "studio-placement-bar blender-modal-bar",
+    hidden: true,
+    "data-modal-bar": "true",
+  });
   const stage = el(
     "section",
     { class: "studio-stage" },
     toolbar,
-    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar),
+    el("div", { class: "studio-canvas-wrap" }, viewportHost, overlay, placementBar, modalBar),
   );
 
   const hierarchyHost = el("div", {
@@ -1137,6 +1161,180 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }
     refreshAll();
   });
+
+  // ------------------------------------------------- B2 modal transform
+  function modalReady(): boolean {
+    return (
+      !placementEntry && !boxSelectMode && !measureMode &&
+      doc.selectedItems().some((item) => !item.locked)
+    );
+  }
+
+  function refreshModalBar(): void {
+    if (!modalTransform) {
+      modalBar.hidden = true;
+      modalBar.textContent = "";
+      return;
+    }
+    modalBar.hidden = false;
+    modalBar.textContent = modalIndicatorText(modalTransform.state);
+  }
+
+  function applyModalPreview(): void {
+    if (!modalTransform) return;
+    const delta = modalDelta(modalTransform.state, {
+      worldPerPixel: 0.05,
+      uniformScale: prefs.uniformScale,
+    });
+    for (const id of modalTransform.ids) {
+      const item = doc.get(id);
+      const before = modalTransform.before.get(id);
+      if (item && before && !item.locked) {
+        applyTransform(item, applyModalDelta(before, delta));
+      }
+    }
+    syncVisualsPartial(modalTransform.ids);
+    updateInspectorValues();
+    refreshModalBar();
+    refreshStatus();
+  }
+
+  function onModalPointerMove(event: PointerEvent): void {
+    if (!modalTransform) return;
+    if (!modalTransform.mouseOrigin) {
+      modalTransform.mouseOrigin = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    modalTransform.state = {
+      ...modalTransform.state,
+      mouseDx: event.clientX - modalTransform.mouseOrigin.x,
+      mouseDy: event.clientY - modalTransform.mouseOrigin.y,
+    };
+    applyModalPreview();
+  }
+
+  function swallowNextPointerUp(event: PointerEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    window.removeEventListener("pointerup", swallowNextPointerUp, true);
+  }
+
+  function onModalPointerDown(event: PointerEvent): void {
+    if (!modalTransform) return;
+    if (event.button !== 0 && event.button !== 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The matching pointerup must not reach viewport picking.
+    window.addEventListener("pointerup", swallowNextPointerUp, true);
+    if (event.button === 0) confirmModalTransform();
+    else cancelModalTransform();
+  }
+
+  function onModalContextMenu(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function detachModalPointer(): void {
+    window.removeEventListener("pointermove", onModalPointerMove, true);
+    window.removeEventListener("pointerdown", onModalPointerDown, true);
+    window.removeEventListener("contextmenu", onModalContextMenu, true);
+  }
+
+  function startModalTransform(mode: ModalMode): boolean {
+    if (modalTransform) {
+      modalTransform.state = { ...modalTransform.state, mode };
+      applyModalPreview();
+      return true;
+    }
+    if (placementEntry || boxSelectMode || measureMode) {
+      toast("Selesaikan mode letak/box select/ukur dulu untuk transform modal", "info");
+      return false;
+    }
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast(
+        doc.selection.size > 0
+          ? "Objek terpilih terkunci — buka kunci dulu untuk transform modal"
+          : "Pilih objek dulu untuk transform modal (G/R/S)",
+        "info",
+      );
+      return false;
+    }
+    modalTransform = {
+      state: createModalState(mode),
+      ids: items.map((item) => item.instanceId),
+      before: new Map(items.map((item) => [item.instanceId, transformOf(item)])),
+      mouseOrigin: null,
+    };
+    window.addEventListener("pointermove", onModalPointerMove, true);
+    window.addEventListener("pointerdown", onModalPointerDown, true);
+    window.addEventListener("contextmenu", onModalContextMenu, true);
+    refreshModalBar();
+    refreshStatus();
+    return true;
+  }
+
+  function confirmModalTransform(): boolean {
+    if (!modalTransform) return false;
+    const { ids, before, state } = modalTransform;
+    modalTransform = null;
+    detachModalPointer();
+    refreshModalBar();
+    const changes: TransformChange[] = [];
+    for (const id of ids) {
+      const item = doc.get(id);
+      const prev = before.get(id);
+      if (!item || !prev || item.locked) continue;
+      const after = transformOf(item);
+      if (!transformEquals(prev, after)) changes.push({ id, before: prev, after });
+    }
+    if (changes.length === 0) {
+      refreshStatus();
+      return true;
+    }
+    const label =
+      state.mode === "grab" ? `Grab ${changes.length} objek (modal)` :
+      state.mode === "rotate" ? `Putar ${changes.length} objek (modal)` :
+      `Skala ${changes.length} objek (modal)`;
+    history.pushApplied(new TransformCommand(doc, changes, label));
+    return true;
+  }
+
+  function cancelModalTransform(): boolean {
+    if (!modalTransform) return false;
+    const { ids, before } = modalTransform;
+    modalTransform = null;
+    detachModalPointer();
+    for (const id of ids) {
+      const item = doc.get(id);
+      const prev = before.get(id);
+      if (item && prev && !item.locked) applyTransform(item, { ...prev });
+    }
+    syncVisualsPartial(ids);
+    updateInspectorValues();
+    refreshModalBar();
+    refreshStatus();
+    return true;
+  }
+
+  function modalTransformInfo(): Record<string, unknown> {
+    if (!modalTransform) return { active: false };
+    const { state, ids } = modalTransform;
+    return {
+      active: true,
+      mode: state.mode,
+      axis: state.axis,
+      plane: state.plane,
+      numeric: state.numeric,
+      mouseDx: state.mouseDx,
+      mouseDy: state.mouseDy,
+      ids: [...ids],
+      indicator: modalIndicatorText(state),
+      barVisible: !modalBar.hidden,
+      barText: modalBar.textContent,
+    };
+  }
 
   // ---------------------------------------------------------------- library
   async function refreshFavorites(): Promise<void> {
@@ -6351,7 +6549,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       dirty && lastAutosavedAt
         ? ` · draft autosave ${formatTimestamp(lastAutosavedAt)}`
         : "";
-    statusCenter.textContent = placementEntry
+    statusCenter.textContent = modalTransform
+      ? modalIndicatorText(modalTransform.state)
+      : placementEntry
       ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
       : measureMode
         ? formatMeasureState({
@@ -6383,6 +6583,21 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   function onKeyDown(event: KeyboardEvent): void {
     if (disposed) return;
+    // B2: while the modal transform runs, its keys are consumed here
+    // through the pure feedModalKey state machine (registry entries
+    // escape-modal/modal-axis/modal-numeric/modal-confirm document
+    // them for the help panel; no key runs two commands).
+    if (modalTransform && !modalIsOpen() && !isTypingTarget(event.target)) {
+      const result = feedModalKey(modalTransform.state, event.key, event.shiftKey);
+      if (result.handled) {
+        event.preventDefault();
+        modalTransform.state = result.state;
+        if (result.action === "confirm") confirmModalTransform();
+        else if (result.action === "cancel") cancelModalTransform();
+        else applyModalPreview();
+        return;
+      }
+    }
     // P10-7: dispatch comes from the SHORTCUTS registry, the same list
     // the help panel renders. Guards (modal blocks everything, typing
     // only allows Ctrl+S, placement Esc/R win) live in matchShortcut.
@@ -6392,6 +6607,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       placement: placementEntry !== null,
       boxSelect: boxSelectMode,
       measure: measureMode,
+      modalReady: modalReady(),
+      modalTransform: modalTransform !== null,
     });
     if (!id) return;
     switch (id) {
@@ -6473,6 +6690,29 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         // Ctrl/Meta+arrow stays with the OS/browser (registry mod:false);
         // Shift/Alt are the coarse/fine modifiers read by nudgeSelection.
         if (nudgeSelection(event)) event.preventDefault();
+        return;
+      case "modal-grab":
+        event.preventDefault();
+        startModalTransform("grab");
+        return;
+      case "modal-rotate":
+        event.preventDefault();
+        startModalTransform("rotate");
+        return;
+      case "modal-scale":
+        event.preventDefault();
+        startModalTransform("scale");
+        return;
+      case "escape-modal":
+        event.preventDefault();
+        cancelModalTransform();
+        return;
+      case "modal-axis":
+      case "modal-numeric":
+      case "modal-confirm":
+        // Consumed by the modal intercept above; unreachable in
+        // practice, kept so the switch stays exhaustive over ids.
+        event.preventDefault();
         return;
       case "gizmo-translate":
         setMode("translate");
@@ -6731,6 +6971,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         shiftKey: modifiers?.shiftKey ?? false,
         altKey: modifiers?.altKey ?? false,
       } as KeyboardEvent),
+    // Blender B2 modal transform hooks: drive the real handlers.
+    startModalTransform: (mode: ModalMode) => startModalTransform(mode),
+    modalTransformInfo: () => modalTransformInfo(),
+    feedModalKey: (key: string, modifiers?: { shiftKey?: boolean }) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key,
+        shiftKey: modifiers?.shiftKey ?? false,
+        bubbles: true,
+        cancelable: true,
+      }));
+      return modalTransformInfo();
+    },
+    confirmModalTransform: () => confirmModalTransform(),
+    cancelModalTransform: () => cancelModalTransform(),
     duplicateSelected: () => duplicateSelection(),
     // P10-2/P10-3 clipboard + box select introspection for validation.
     clipboardInfo: () => ({
@@ -7352,6 +7606,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const cleanup = (): void => {
     if (disposed) return;
     disposed = true;
+    cancelModalTransform();
     window.removeEventListener("keydown", onKeyDown);
     viewportHost.removeEventListener("dragover", onViewportDragOver);
     viewportHost.removeEventListener("drop", onViewportDrop);
