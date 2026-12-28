@@ -847,6 +847,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           measureMode = info.active;
           refreshStatus();
         },
+        onLockedClick(id: string) {
+          const item = doc.get(id);
+          if (!item) return;
+          toast(
+            `"${item.instanceName}" terkunci — klik 🔒 di baris hierarchy-nya untuk membuka kunci`,
+            "info",
+          );
+          refreshHierarchy(id);
+        },
         onRemoveBuildingMarker(index: number) {
           // P10-5: marker click opens the entry list focused on that
           // entry. Objects always win picking in Studio3D, so this
@@ -2467,6 +2476,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         `${after ? "Tampilkan" : "Sembunyikan"} ${changes.length} objek terpilih`,
       ),
     );
+    if (!after) {
+      toast(
+        `${changes.length} objek disembunyikan — tekan H lagi untuk menampilkan, atau klik ○ di hierarchy`,
+        "info",
+      );
+    }
   }
 
   /** P10-7: help panel generated from the same SHORTCUTS registry the

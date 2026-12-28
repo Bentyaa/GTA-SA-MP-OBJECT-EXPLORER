@@ -148,6 +148,10 @@ export interface StudioEvents {
    * entry index; object selection is left unchanged.
    */
   onRemoveBuildingMarker?(index: number): void;
+  /** A locked object was clicked and no unlocked object was hit:
+   * selection stays unchanged; the view reveals its hierarchy row
+   * so the unlock button is findable (manual check 2026-12-29). */
+  onLockedClick?(id: string): void;
   /** P10-12 measure state changed (click A/B, hover, clear, mode). */
   onMeasureChange?(info: MeasureInfo): void;
 }
@@ -1063,6 +1067,11 @@ export class Studio3D {
       // of an object never blocks selecting that object. A marker
       // click reports the entry and leaves selection unchanged;
       // without a listener it behaves like empty space (deselect).
+      const lockedId = this.pickAt(event.clientX, event.clientY, true);
+      if (lockedId !== null && this.events.onLockedClick) {
+        this.events.onLockedClick(lockedId);
+        return;
+      }
       const markerIndex = this.pickRemoveBuildingMarkerAt(event.clientX, event.clientY);
       if (markerIndex !== null && this.events.onRemoveBuildingMarker) {
         this.events.onRemoveBuildingMarker(markerIndex);
@@ -1083,7 +1092,7 @@ export class Studio3D {
   };
 
   /** Raycast pick at client coordinates; resolves InstancedMesh slots to item ids. */
-  pickAt(clientX: number, clientY: number): string | null {
+  pickAt(clientX: number, clientY: number, lockedOnly = false): string | null {
     this.flushInstanced();
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
@@ -1110,7 +1119,7 @@ export class Studio3D {
       if (entry && typeof hit.instanceId === "number") {
         const id = this.instanced.get(entry)?.slotToId[hit.instanceId];
         // Locked: picking passes through to the next hit behind it.
-        if (id && this.items.get(id)?.visible && !this.isLocked(id)) return id;
+        if (id && this.items.get(id)?.visible && this.isLocked(id) === lockedOnly) return id;
         continue;
       }
       let node: THREE.Object3D | null = hit.object;
@@ -1123,7 +1132,7 @@ export class Studio3D {
         }
         node = node.parent;
       }
-      if (candidate && this.items.get(candidate)?.visible && !this.isLocked(candidate)) return candidate;
+      if (candidate && this.items.get(candidate)?.visible && this.isLocked(candidate) === lockedOnly) return candidate;
     }
     return null;
   }

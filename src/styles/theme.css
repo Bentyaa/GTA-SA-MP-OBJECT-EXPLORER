@@ -1714,7 +1714,11 @@ svg {
 }
 .studio-hierarchy {
   border-bottom: 1px solid var(--line-subtle);
-  max-height: 44%;
+  /* Fixed share of the pane: the inspector below must never squeeze
+     the list to zero height (manual check 2026-12-29). */
+  flex: 0 0 auto;
+  height: min(320px, 40vh);
+  min-height: 170px;
   overflow-y: auto;
   padding: 6px 0;
   outline: none;
@@ -1933,6 +1937,7 @@ svg {
 .studio-inspector {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
 }
 .studio-grid-3 {
   display: grid;
