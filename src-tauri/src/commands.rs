@@ -800,16 +800,35 @@ pub fn scene_bookmarks_save(
 }
 
 #[tauri::command]
+pub fn scene_remove_buildings_save(
+    state: DbState<'_>,
+    scene_id: i64,
+    remove_buildings: Vec<crate::scenes::SceneRemoveBuildingRow>,
+) -> AppResult<Vec<crate::scenes::SceneRemoveBuildingRow>> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::scenes::save_remove_buildings(&conn, scene_id, &remove_buildings)
+}
+
+#[tauri::command]
 pub fn scene_draft_save(
     state: DbState<'_>,
     scene_id: Option<i64>,
     scene_name: String,
     base_updated_at: String,
     objects: Vec<crate::scenes::SceneObjectRow>,
+    remove_buildings: Option<Vec<crate::scenes::SceneRemoveBuildingRow>>,
 ) -> AppResult<crate::scenes::SceneDraftSummary> {
     let db = database(&state)?;
     let conn = db.lock()?;
-    crate::scenes::draft_save(&conn, scene_id, &scene_name, &base_updated_at, &objects)
+    crate::scenes::draft_save(
+        &conn,
+        scene_id,
+        &scene_name,
+        &base_updated_at,
+        &objects,
+        remove_buildings.as_deref().unwrap_or(&[]),
+    )
 }
 
 #[tauri::command]

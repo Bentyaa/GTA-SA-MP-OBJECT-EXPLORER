@@ -13,6 +13,18 @@ import type { Command } from "./history";
 import { cloneMaterials, type MaterialSlot } from "./material";
 import { applyTransform, type SceneDoc, type SceneItem, type TransformValues } from "./model";
 import type { ReplaceModelChange } from "./placement";
+import type { SceneRemoveBuilding } from "../lib/types";
+
+export type { SceneRemoveBuilding };
+
+/** Binding so import/delete commands can undo scene-level removals. */
+export interface RemoveBuildingBinding {
+  get: () => SceneRemoveBuilding[];
+  set: (entries: SceneRemoveBuilding[]) => void;
+}
+
+const cloneRemovals = (entries: SceneRemoveBuilding[]): SceneRemoveBuilding[] =>
+  entries.map((e) => ({ ...e }));
 
 export interface IndexedItem {
   item: SceneItem;
@@ -470,12 +482,22 @@ export class ImportItemsCommand implements Command {
   private beforeItems: SceneItem[];
   private beforeSelection: string[];
   private afterItems: SceneItem[];
+  private beforeRemovals: SceneRemoveBuilding[] | null = null;
+  private afterRemovals: SceneRemoveBuilding[] | null = null;
 
   constructor(
     private doc: SceneDoc,
     imported: SceneItem[],
     private mode: "append" | "replace",
+    private removals?: RemoveBuildingBinding & { imported: SceneRemoveBuilding[] },
   ) {
+    if (removals) {
+      this.beforeRemovals = cloneRemovals(removals.get());
+      this.afterRemovals =
+        mode === "append"
+          ? [...cloneRemovals(this.beforeRemovals), ...cloneRemovals(removals.imported)]
+          : cloneRemovals(removals.imported);
+    }
     this.beforeItems = doc.items.map(cloneForInsert);
     this.beforeSelection = Array.from(doc.selection);
     const incoming = imported.map(cloneForInsert);
@@ -492,13 +514,20 @@ export class ImportItemsCommand implements Command {
         ...incoming.map((item) => item.instanceId),
       ]),
     );
+    const removalCount = removals?.imported.length ?? 0;
     this.label =
       mode === "append"
-        ? `Import Pawn: tambah ${incoming.length} objek`
-        : `Import Pawn: ganti isi scene (${incoming.length} objek)`;
+        ? `Import Pawn: tambah ${incoming.length} objek` +
+          (removalCount ? ` + ${removalCount} remove building` : "")
+        : `Import Pawn: ganti isi scene (${incoming.length} objek` +
+          (removalCount ? `, ${removalCount} remove building` : "") +
+          ")";
   }
 
   execute(): void {
+    if (this.removals && this.afterRemovals) {
+      this.removals.set(cloneRemovals(this.afterRemovals));
+    }
     this.doc.items = this.afterItems.map(cloneForInsert);
     this.doc.selection = new Set(
       this.afterItems
@@ -512,8 +541,40 @@ export class ImportItemsCommand implements Command {
   }
 
   undo(): void {
+    if (this.removals && this.beforeRemovals) {
+      this.removals.set(cloneRemovals(this.beforeRemovals));
+    }
     this.doc.items = this.beforeItems.map(cloneForInsert);
     this.doc.selection = new Set(this.beforeSelection);
     this.doc.pruneSelection();
+  }
+}
+
+/** Delete one RemoveBuilding entry (undoable, scene-level data). */
+export class RemoveBuildingDeleteCommand implements Command {
+  label: string;
+  affectedIds: readonly string[] = [];
+  affectsVisuals = false;
+  private before: SceneRemoveBuilding[];
+  private after: SceneRemoveBuilding[];
+
+  constructor(
+    private binding: RemoveBuildingBinding,
+    index: number,
+  ) {
+    this.before = cloneRemovals(binding.get());
+    this.after = this.before.filter((_, i) => i !== index).map((e) => ({ ...e }));
+    const entry = this.before[index];
+    this.label = entry
+      ? `Hapus RemoveBuilding model ${entry.modelId}`
+      : "Hapus RemoveBuilding";
+  }
+
+  execute(): void {
+    this.binding.set(cloneRemovals(this.after));
+  }
+
+  undo(): void {
+    this.binding.set(cloneRemovals(this.before));
   }
 }

@@ -8,6 +8,8 @@
 //   CreateDynamicObject / CreateDynamicObjectEx
 //   SetObjectMaterial[Text] / SetPlayerObjectMaterial[Text] /
 //   SetDynamicObjectMaterial[Text]
+//   RemoveBuildingForPlayer (scene-level data of its own: the native
+//   is per-player, so it is never turned into a scene object)
 //
 // Honesty rules, mirroring the exporter:
 //  * Only literal arguments are read (numbers, strings, the documented
@@ -73,6 +75,16 @@ export interface ImportedPawnObject {
   params: PawnImportParams;
 }
 
+export interface ImportedRemoveBuilding {
+  /** 1-based line of the call in the source. */
+  line: number;
+  modelId: number;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+
 export interface PawnImportSkipped {
   line: number;
   text: string;
@@ -81,6 +93,7 @@ export interface PawnImportSkipped {
 
 export interface PawnImportResult {
   objects: ImportedPawnObject[];
+  removeBuildings: ImportedRemoveBuilding[];
   skipped: PawnImportSkipped[];
   warnings: string[];
   /** Comment lines seen (exporter group/name comments are consumed). */
@@ -91,6 +104,7 @@ export interface PawnImportResult {
 }
 
 export const PAWN_IMPORT_MAX_OBJECTS = 20000;
+export const PAWN_IMPORT_MAX_REMOVE_BUILDINGS = 20000;
 export const PAWN_IMPORT_MAX_CHARS = 8 * 1024 * 1024;
 
 const CREATE_FUNCTIONS: Record<string, PawnTarget> = {
@@ -640,6 +654,40 @@ function parseMaterial(call: ParsedCall): { handle: string; slot: MaterialSlot }
   };
 }
 
+function parseRemoveBuilding(
+  call: ParsedCall,
+  line: number,
+  warnings: string[],
+): ImportedRemoveBuilding {
+  ensureLiteralArgs(call);
+  checkArgCount(call.fn, call.args, 6, 6);
+  const player = call.args[0];
+  if (!(player.kind === "identifier" && player.name === "playerid")) {
+    if (player.kind === "number" && Number.isInteger(player.value)) {
+      warnings.push(
+        `baris ${line}: RemoveBuildingForPlayer memakai playerid literal ${player.value}; ` +
+          "scene tidak menyimpannya, ekspor ulang memakai variabel playerid (OnPlayerConnect)",
+      );
+    } else {
+      throw new ArgError("playerid bukan literal/playerid");
+    }
+  }
+  const modelId = intArg(call.args, 1, "modelid");
+  if (modelId <= 0) throw new ArgError(`modelid ${modelId} tidak valid (harus > 0)`);
+  if (modelId > PAWN_CELL_MAX) {
+    throw new ArgError(`modelid ${modelId} melewati cell Pawn 32-bit`);
+  }
+  const names = ["x", "y", "z", "radius"];
+  const values = names.map((name, i) => numArg(call.args, 2 + i, name));
+  values.forEach((value, i) => {
+    if (Math.abs(value) > PAWN_FLOAT_MAX) {
+      throw new ArgError(`${names[i]} melewati Float Pawn finite terbesar`);
+    }
+  });
+  if (values[3] < 0) throw new ArgError(`radius ${values[3]} negatif`);
+  return { line, modelId, x: values[0], y: values[1], z: values[2], radius: values[3] };
+}
+
 // -------------------------------------------------------------------- main
 
 function uniformSuggestedExport(objects: ImportedPawnObject[], warnings: string[]): PawnCallOptions | null {
@@ -698,11 +746,13 @@ export function parsePawnImport(source: string): PawnImportResult {
   const warnings: string[] = [];
   const skipped: PawnImportSkipped[] = [];
   const objects: ImportedPawnObject[] = [];
+  const removeBuildings: ImportedRemoveBuilding[] = [];
   let materialCalls = 0;
 
   if (source.length > PAWN_IMPORT_MAX_CHARS) {
     return {
       objects,
+      removeBuildings,
       skipped: [{ line: 1, text: "", reason: `sumber melebihi ${PAWN_IMPORT_MAX_CHARS} karakter` }],
       warnings,
       commentLines: 0,
@@ -741,7 +791,7 @@ export function parsePawnImport(source: string): PawnImportResult {
       }
       if (
         comment.text &&
-        !/^(GTA SA-MP Object Explorer|Scene:|Target:|Objects:|Material:|Catatan|---|SKIPPED|WARNING|\(tidak ada objek)/.test(
+        !/^(GTA SA-MP Object Explorer|Scene:|Target:|Objects:|Material:|Catatan|---|SKIPPED|WARNING|\(tidak ada objek|RemoveBuilding)/.test(
           comment.text,
         )
       ) {
@@ -835,6 +885,34 @@ export function parsePawnImport(source: string): PawnImportResult {
       continue;
     }
 
+    if (call.fn === "RemoveBuildingForPlayer") {
+      if (call.handle !== null) {
+        skipped.push({
+          line: statement.line,
+          text: snippet,
+          reason: "RemoveBuildingForPlayer dengan handle tidak dikenal (native ini tidak mengembalikan objek)",
+        });
+      } else if (removeBuildings.length >= PAWN_IMPORT_MAX_REMOVE_BUILDINGS) {
+        skipped.push({
+          line: statement.line,
+          text: snippet,
+          reason: `melebihi batas import ${PAWN_IMPORT_MAX_REMOVE_BUILDINGS} remove building`,
+        });
+      } else {
+        try {
+          removeBuildings.push(parseRemoveBuilding(call, statement.line, warnings));
+        } catch (error) {
+          skipped.push({
+            line: statement.line,
+            text: snippet,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      pendingName = null;
+      continue;
+    }
+
     skipped.push({
       line: statement.line,
       text: snippet,
@@ -845,6 +923,7 @@ export function parsePawnImport(source: string): PawnImportResult {
 
   return {
     objects,
+    removeBuildings,
     skipped,
     warnings,
     commentLines: comments.length,

@@ -42,6 +42,11 @@ const MATERIAL_SIZES: [i64; 14] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110,
 const MAX_BOOKMARKS: usize = 100;
 const BOOKMARK_NAME_MAX: usize = 80;
 const COORD_LIMIT: f64 = 20_000.0;
+/// RemoveBuilding entries per scene (import cap mirrors the parser).
+const MAX_REMOVE_BUILDINGS: usize = 20_000;
+/// Largest finite Pawn Float (32-bit cell), as in src/studio/pawn.ts.
+const PAWN_FLOAT_MAX: f64 = 3.4028234663852886e38;
+const PAWN_CELL_MAX: i64 = 2_147_483_647;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +184,22 @@ pub struct SceneBookmarkRow {
     pub target: [f64; 3],
 }
 
+/// One RemoveBuildingForPlayer entry stored with the scene. Scene
+/// data of its own, not an object: the native is per-player, so
+/// export emits it in an OnPlayerConnect section for every target.
+/// `id` is None until persisted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRemoveBuildingRow {
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub model_id: i64,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub radius: f64,
+}
+
 /// Autosave draft metadata (P9-6), without the object payload.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -204,6 +225,8 @@ pub struct SceneDraft {
     pub object_count: i64,
     pub updated_at: String,
     pub objects: Vec<SceneObjectRow>,
+    /// RemoveBuilding entries; empty for pre-feature drafts.
+    pub remove_buildings: Vec<SceneRemoveBuildingRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -218,6 +241,8 @@ pub struct SceneDetail {
     pub objects: Vec<SceneObjectRow>,
     /// Camera bookmarks (P9-6); empty for pre-P9-6 scenes.
     pub bookmarks: Vec<SceneBookmarkRow>,
+    /// RemoveBuilding entries; empty for pre-feature scenes.
+    pub remove_buildings: Vec<SceneRemoveBuildingRow>,
 }
 
 fn clean_name(raw: &str) -> AppResult<String> {
@@ -380,6 +405,7 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
     }
     drop(stmt);
     let bookmarks = load_bookmarks(conn, id)?;
+    let remove_buildings = load_remove_buildings(conn, id)?;
     Ok(SceneDetail {
         id: summary.id,
         name: summary.name,
@@ -389,6 +415,7 @@ pub fn load(conn: &Connection, id: i64) -> AppResult<SceneDetail> {
         updated_at: summary.updated_at,
         objects,
         bookmarks,
+        remove_buildings,
     })
 }
 
@@ -731,6 +758,14 @@ pub fn duplicate(conn: &Connection, id: i64) -> AppResult<SceneSummary> {
          FROM scene_bookmarks WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
         params![new_id, id],
     )?;
+    // RemoveBuilding entries follow the scene copy too.
+    tx.execute(
+        "INSERT INTO scene_remove_buildings
+            (scene_id, model_id, x, y, z, radius, sort_order)
+         SELECT ?1, model_id, x, y, z, radius, sort_order
+         FROM scene_remove_buildings WHERE scene_id = ?2 ORDER BY sort_order ASC, id ASC",
+        params![new_id, id],
+    )?;
     tx.execute(
         "UPDATE scenes SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?1",
         params![new_id],
@@ -837,6 +872,91 @@ pub fn save_bookmarks(
     load_bookmarks(conn, scene_id)
 }
 
+fn load_remove_buildings(
+    conn: &Connection,
+    scene_id: i64,
+) -> AppResult<Vec<SceneRemoveBuildingRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, model_id, x, y, z, radius
+         FROM scene_remove_buildings WHERE scene_id = ?1
+         ORDER BY sort_order ASC, id ASC",
+    )?;
+    let rows = stmt.query_map(params![scene_id], |r| {
+        Ok(SceneRemoveBuildingRow {
+            id: Some(r.get(0)?),
+            model_id: r.get(1)?,
+            x: r.get(2)?,
+            y: r.get(3)?,
+            z: r.get(4)?,
+            radius: r.get(5)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+fn validate_remove_buildings(entries: &[SceneRemoveBuildingRow]) -> AppResult<()> {
+    if entries.len() > MAX_REMOVE_BUILDINGS {
+        return Err(AppError::InvalidInput(format!(
+            "remove building melebihi batas {MAX_REMOVE_BUILDINGS} per scene"
+        )));
+    }
+    for e in entries {
+        if e.model_id <= 0 || e.model_id > PAWN_CELL_MAX {
+            return Err(AppError::InvalidInput(format!(
+                "remove building modelid {} tidak valid (harus 1..={PAWN_CELL_MAX})",
+                e.model_id
+            )));
+        }
+        for (label, v) in [("x", e.x), ("y", e.y), ("z", e.z), ("radius", e.radius)] {
+            if !v.is_finite() || v.abs() > PAWN_FLOAT_MAX {
+                return Err(AppError::InvalidInput(format!(
+                    "remove building model {} punya {label} bukan Float Pawn finite",
+                    e.model_id
+                )));
+            }
+        }
+        if e.radius < 0.0 {
+            return Err(AppError::InvalidInput(format!(
+                "remove building model {} punya radius negatif",
+                e.model_id
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Replaces a scene's RemoveBuilding entries inside one transaction.
+/// Returns the persisted list (with database ids).
+pub fn save_remove_buildings(
+    conn: &Connection,
+    scene_id: i64,
+    entries: &[SceneRemoveBuildingRow],
+) -> AppResult<Vec<SceneRemoveBuildingRow>> {
+    validate_remove_buildings(entries)?;
+    summary_for(conn, scene_id)?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM scene_remove_buildings WHERE scene_id = ?1",
+        params![scene_id],
+    )?;
+    {
+        let mut stmt = tx.prepare(
+            "INSERT INTO scene_remove_buildings
+                (scene_id, model_id, x, y, z, radius, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for (i, e) in entries.iter().enumerate() {
+            stmt.execute(params![scene_id, e.model_id, e.x, e.y, e.z, e.radius, i as i64])?;
+        }
+    }
+    tx.commit()?;
+    load_remove_buildings(conn, scene_id)
+}
+
 /// Draft storage key: one draft per saved scene, one for unsaved work.
 pub fn draft_key_for(scene_id: Option<i64>) -> String {
     match scene_id {
@@ -854,24 +974,30 @@ pub fn draft_save(
     scene_name: &str,
     base_updated_at: &str,
     objects: &[SceneObjectRow],
+    remove_buildings: &[SceneRemoveBuildingRow],
 ) -> AppResult<SceneDraftSummary> {
     validate_objects(objects)?;
+    validate_remove_buildings(remove_buildings)?;
     if let Some(id) = scene_id {
         summary_for(conn, id)?;
     }
     let key = draft_key_for(scene_id);
     let objects_json = serde_json::to_string(objects)
         .map_err(|e| AppError::InvalidInput(format!("draft tidak bisa diserialisasi: {e}")))?;
+    let remove_buildings_json = serde_json::to_string(remove_buildings)
+        .map_err(|e| AppError::InvalidInput(format!("draft tidak bisa diserialisasi: {e}")))?;
     conn.execute(
         "INSERT INTO scene_drafts
-            (draft_key, scene_id, scene_name, base_updated_at, objects_json, object_count, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+            (draft_key, scene_id, scene_name, base_updated_at, objects_json, object_count,
+             remove_buildings_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%d %H:%M:%f', 'now'))
          ON CONFLICT(draft_key) DO UPDATE SET
             scene_id = excluded.scene_id,
             scene_name = excluded.scene_name,
             base_updated_at = excluded.base_updated_at,
             objects_json = excluded.objects_json,
             object_count = excluded.object_count,
+            remove_buildings_json = excluded.remove_buildings_json,
             updated_at = excluded.updated_at",
         params![
             key,
@@ -879,7 +1005,8 @@ pub fn draft_save(
             scene_name.trim(),
             base_updated_at,
             objects_json,
-            objects.len() as i64
+            objects.len() as i64,
+            remove_buildings_json
         ],
     )?;
     draft_summary(conn, &key)?
@@ -936,7 +1063,7 @@ pub fn draft_load(conn: &Connection, key: &str) -> AppResult<Option<SceneDraft>>
     let row = conn
         .query_row(
             "SELECT draft_key, scene_id, scene_name, base_updated_at, objects_json,
-                    object_count, updated_at
+                    object_count, updated_at, remove_buildings_json
              FROM scene_drafts WHERE draft_key = ?1",
             params![key],
             |r| {
@@ -950,17 +1077,26 @@ pub fn draft_load(conn: &Connection, key: &str) -> AppResult<Option<SceneDraft>>
                         updated_at: r.get(6)?,
                     },
                     r.get::<_, String>(4)?,
+                    r.get::<_, String>(7)?,
                 ))
             },
         )
         .optional()?;
-    let Some((summary, objects_json)) = row else {
+    let Some((summary, objects_json, remove_buildings_json)) = row else {
         return Ok(None);
     };
     let objects: Vec<SceneObjectRow> = serde_json::from_str(&objects_json).map_err(|e| {
         AppError::InvalidInput(format!("draft '{}' rusak dan tidak bisa dipulihkan: {e}", summary.draft_key))
     })?;
     validate_objects(&objects)?;
+    let remove_buildings: Vec<SceneRemoveBuildingRow> =
+        serde_json::from_str(&remove_buildings_json).map_err(|e| {
+            AppError::InvalidInput(format!(
+                "draft '{}' rusak dan tidak bisa dipulihkan: {e}",
+                summary.draft_key
+            ))
+        })?;
+    validate_remove_buildings(&remove_buildings)?;
     Ok(Some(SceneDraft {
         draft_key: summary.draft_key,
         scene_id: summary.scene_id,
@@ -969,6 +1105,7 @@ pub fn draft_load(conn: &Connection, key: &str) -> AppResult<Option<SceneDraft>>
         object_count: summary.object_count,
         updated_at: summary.updated_at,
         objects,
+        remove_buildings,
     }))
 }
 
@@ -1398,7 +1535,7 @@ mod tests {
         let base = load(&conn, scene.id).expect("load").updated_at;
 
         // Autosave a changed document: scene rows stay at the manual save.
-        let summary = draft_save(&conn, Some(scene.id), "Draft", &base, &[item(0), item(1)])
+        let summary = draft_save(&conn, Some(scene.id), "Draft", &base, &[item(0), item(1)], &[])
             .expect("draft save");
         assert_eq!(summary.draft_key, format!("scene:{}", scene.id));
         assert_eq!(summary.object_count, 2);
@@ -1411,7 +1548,7 @@ mod tests {
         assert_eq!(draft.base_updated_at, base);
 
         // Replacing the draft keeps one row per scene.
-        draft_save(&conn, Some(scene.id), "Draft", &base, &[item(2)]).expect("draft replace");
+        draft_save(&conn, Some(scene.id), "Draft", &base, &[item(2)], &[]).expect("draft replace");
         assert_eq!(draft_list(&conn).expect("list").len(), 1);
         assert_eq!(
             draft_load(&conn, &summary.draft_key).expect("load").expect("exists").objects,
@@ -1428,7 +1565,7 @@ mod tests {
     #[test]
     fn unsaved_draft_and_validation_and_clear() {
         let conn = crate::db::open_in_memory().expect("db");
-        let summary = draft_save(&conn, None, "Untitled Scene", "", &[item(3)])
+        let summary = draft_save(&conn, None, "Untitled Scene", "", &[item(3)], &[])
             .expect("unsaved draft");
         assert_eq!(summary.draft_key, "unsaved");
         assert_eq!(summary.scene_id, None);
@@ -1440,8 +1577,8 @@ mod tests {
         // Draft objects are held to the manual-save standard.
         let mut bad = item(0);
         bad.x = f64::INFINITY;
-        assert!(draft_save(&conn, None, "X", "", &[bad]).is_err());
-        assert!(draft_save(&conn, Some(9_999), "X", "", &[item(0)]).is_err(),
+        assert!(draft_save(&conn, None, "X", "", &[bad], &[]).is_err());
+        assert!(draft_save(&conn, Some(9_999), "X", "", &[item(0)], &[]).is_err(),
             "draft for unknown scene rejected");
         // The good unsaved draft survived the rejected writes.
         assert_eq!(draft_list(&conn).expect("list").len(), 1);
@@ -1452,9 +1589,83 @@ mod tests {
 
         // Deleting a scene cascades its draft.
         let scene = create(&conn, "Hapus", "").expect("create");
-        draft_save(&conn, Some(scene.id), "Hapus", "", &[item(0)]).expect("draft");
+        draft_save(&conn, Some(scene.id), "Hapus", "", &[item(0)], &[]).expect("draft");
         delete(&conn, scene.id).expect("delete scene");
         assert_eq!(draft_list(&conn).expect("list").len(), 0);
+    }
+
+    fn removal(model_id: i64) -> SceneRemoveBuildingRow {
+        SceneRemoveBuildingRow {
+            id: None,
+            model_id,
+            x: 485.078,
+            y: -172.141,
+            z: 32.07,
+            radius: 0.25,
+        }
+    }
+
+    #[test]
+    fn remove_buildings_roundtrip_duplicate_draft_and_cascade() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "House", "").expect("create");
+        assert_eq!(load(&conn, scene.id).expect("load").remove_buildings, Vec::new(),
+            "pre-feature scene loads with no remove buildings");
+
+        let saved = save_remove_buildings(&conn, scene.id, &[removal(706), removal(1234)])
+            .expect("save removals");
+        assert_eq!(saved.len(), 2);
+        assert!(saved.iter().all(|e| e.id.is_some()));
+        assert_eq!(saved[0].model_id, 706);
+        assert_eq!(saved[0].radius, 0.25);
+        assert_eq!(load(&conn, scene.id).expect("load").remove_buildings, saved);
+
+        // Draft carries removals without touching the manual save.
+        draft_save(&conn, Some(scene.id), "House", "", &[item(0)], &[removal(999)])
+            .expect("draft save");
+        let draft = draft_load(&conn, &draft_key_for(Some(scene.id)))
+            .expect("load draft").expect("draft exists");
+        assert_eq!(draft.remove_buildings.len(), 1);
+        assert_eq!(draft.remove_buildings[0].model_id, 999);
+        assert_eq!(load(&conn, scene.id).expect("load").remove_buildings.len(), 2,
+            "autosave must not overwrite manual removals");
+
+        // Duplicate carries removals; deleting the original cascades.
+        let copy = duplicate(&conn, scene.id).expect("duplicate");
+        assert_eq!(load(&conn, copy.id).expect("load copy").remove_buildings.len(), 2);
+        delete(&conn, scene.id).expect("delete original");
+        let orphans: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM scene_remove_buildings WHERE scene_id = ?1",
+                params![scene.id],
+                |r| r.get(0),
+            )
+            .expect("orphan count");
+        assert_eq!(orphans, 0, "remove buildings cascade with their scene");
+        assert_eq!(load(&conn, copy.id).expect("load copy").remove_buildings.len(), 2);
+    }
+
+    #[test]
+    fn save_remove_buildings_rejects_invalid() {
+        let conn = crate::db::open_in_memory().expect("db");
+        let scene = create(&conn, "Removal invalid", "").expect("create");
+        let mut nan = removal(706);
+        nan.x = f64::NAN;
+        let mut neg_radius = removal(706);
+        neg_radius.radius = -1.0;
+        let cases: Vec<Vec<SceneRemoveBuildingRow>> = vec![
+            vec![removal(0)],
+            vec![removal(-5)],
+            vec![removal(PAWN_CELL_MAX + 1)],
+            vec![nan],
+            vec![neg_radius],
+        ];
+        for entries in cases {
+            assert!(save_remove_buildings(&conn, scene.id, &entries).is_err());
+        }
+        assert!(save_remove_buildings(&conn, 9_999, &[]).is_err(), "unknown scene rejected");
+        assert_eq!(load(&conn, scene.id).expect("load").remove_buildings, Vec::new(),
+            "rejected saves persist nothing");
     }
 
     #[test]

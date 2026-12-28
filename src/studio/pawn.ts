@@ -149,7 +149,23 @@ export interface PawnCallOptions {
   priority?: number;
 }
 
+/** One RemoveBuildingForPlayer entry (scene-level, per-player native). */
+export interface RemoveBuildingInput {
+  modelId: number;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+
 export interface PawnExportOptions extends PawnCallOptions {
+  /**
+   * Scene RemoveBuilding entries. Emitted for every target in their
+   * own OnPlayerConnect section: RemoveBuildingForPlayer is a native
+   * SA-MP per-player call, not a streamer/object call, so it never
+   * belongs in the OnGameModeInit object section.
+   */
+  removeBuildings?: RemoveBuildingInput[];
   /** Emit `// <instance name>` comments above each call. */
   comments: boolean;
   /** Emit `// Group: <name>` headers when the group changes. */
@@ -169,6 +185,8 @@ export interface SkippedObject {
 export interface PawnExportResult {
   code: string;
   exported: number;
+  /** RemoveBuildingForPlayer lines emitted (invalid ones are warned). */
+  removeBuildingsExported: number;
   skipped: SkippedObject[];
   warnings: string[];
 }
@@ -722,6 +740,32 @@ function buildMaterialTextCall(
   return `SetObjectMaterialText(${handle}, ${text}, ${slot.slot}, ${tail.join(", ")});${comment}`;
 }
 
+/** Why a RemoveBuilding entry cannot be exported, or null. */
+export function removeBuildingSkipReason(entry: RemoveBuildingInput): string | null {
+  if (!Number.isInteger(entry.modelId) || entry.modelId <= 0) {
+    return `modelid ${entry.modelId} tidak valid (harus bilangan bulat > 0)`;
+  }
+  if (entry.modelId > PAWN_CELL_MAX) {
+    return `modelid ${entry.modelId} melewati cell Pawn 32-bit`;
+  }
+  for (const [name, value] of [["x", entry.x], ["y", entry.y], ["z", entry.z], ["radius", entry.radius]] as const) {
+    if (!Number.isFinite(value) || Math.abs(value) > PAWN_FLOAT_MAX) {
+      return `${name} bukan Float Pawn finite`;
+    }
+  }
+  if (entry.radius < 0) return `radius ${entry.radius} negatif`;
+  return null;
+}
+
+/** One RemoveBuildingForPlayer line; entry must pass the check above. */
+export function buildRemoveBuildingCall(entry: RemoveBuildingInput, precision: number): string {
+  const n = (v: number) => formatPawnNumber(v, precision);
+  return (
+    `RemoveBuildingForPlayer(playerid, ${intText(entry.modelId)}, ` +
+    `${n(entry.x)}, ${n(entry.y)}, ${n(entry.z)}, ${n(entry.radius)});`
+  );
+}
+
 /**
  * The one shared Pawn call generator (Studio exporter + viewer).
  * Pure function — no DOM, no IPC. Throws a clear error when a global
@@ -868,6 +912,16 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     );
   }
 
+  const removalLines: string[] = [];
+  for (const entry of options.removeBuildings ?? []) {
+    const reason = removeBuildingSkipReason(entry);
+    if (reason !== null) {
+      warnings.push(`[RemoveBuilding model ${entry.modelId}] tidak diekspor: ${reason}`);
+      continue;
+    }
+    removalLines.push(buildRemoveBuildingCall(entry, resolved.precision));
+  }
+
   const includeName = options.target === "samp" || options.target === "player" ? "a_samp" : "streamer";
   const lines: string[] = [];
   lines.push("// GTA SA-MP Object Explorer — Mapping Studio");
@@ -875,7 +929,10 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     lines.push(`// Scene: ${commentText(options.sceneName)}`);
   }
   lines.push(`// Target: ${TARGET_LABELS[options.target]} (${options.target})`);
-  lines.push(`// Objects: exported ${exported}, skipped ${skipped.length}, warnings ${warnings.length}`);
+  lines.push(
+    `// Objects: exported ${exported}, skipped ${skipped.length}, warnings ${warnings.length}` +
+      (removalLines.length > 0 ? `, removeBuilding ${removalLines.length}` : ""),
+  );
   lines.push(
     `// Material: slot tekstur+warna diekspor sebagai ${materialFunctionName(options.target)}, ` +
       `slot teks sebagai ${materialTextFunctionName(options.target)} ` +
@@ -942,6 +999,15 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
     lines.push(...body);
   }
 
+  if (removalLines.length > 0) {
+    lines.push("");
+    lines.push(
+      "// --- Bagian 3: RemoveBuildingForPlayer — native SA-MP per-player, BUKAN streamer; " +
+        "tempel di dalam OnPlayerConnect (memakai variabel playerid), jangan di OnGameModeInit ---",
+    );
+    lines.push(...removalLines);
+  }
+
   if (skipped.length > 0 || warnings.length > 0) {
     lines.push("");
     lines.push(`// --- Catatan export (${skipped.length} dilewati, ${warnings.length} peringatan) ---`);
@@ -956,5 +1022,11 @@ export function exportPawn(items: PawnExportItem[], options: PawnExportOptions):
   }
   lines.push("");
 
-  return { code: lines.join("\r\n"), exported, skipped, warnings };
+  return {
+    code: lines.join("\r\n"),
+    exported,
+    removeBuildingsExported: removalLines.length,
+    skipped,
+    warnings,
+  };
 }

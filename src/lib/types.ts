@@ -643,6 +643,20 @@ export interface SceneBookmark {
   target: [number, number, number];
 }
 
+/**
+ * One RemoveBuildingForPlayer entry stored with the scene. It is
+ * scene data of its own, not an object: the native is per-player, so
+ * export emits it in an OnPlayerConnect section for every target.
+ */
+export interface SceneRemoveBuilding {
+  id?: number | null;
+  modelId: number;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+
 /** Autosave draft metadata (P9-6), without the object payload. */
 export interface SceneDraftSummary {
   draftKey: string;
@@ -657,12 +671,16 @@ export interface SceneDraftSummary {
 /** One autosave draft with objects; separate from the manual save. */
 export interface SceneDraft extends SceneDraftSummary {
   objects: SceneObjectRow[];
+  /** RemoveBuilding entries; absent in pre-feature drafts. */
+  removeBuildings?: SceneRemoveBuilding[];
 }
 
 export interface SceneDetail extends SceneSummary {
   objects: SceneObjectRow[];
   /** Camera bookmarks (P9-6); absent in pre-P9-6 payloads. */
   bookmarks?: SceneBookmark[];
+  /** RemoveBuilding entries; absent in pre-feature payloads. */
+  removeBuildings?: SceneRemoveBuilding[];
 }
 
 // -------------------------------------------------- Phase 5 (IDE catalogue)

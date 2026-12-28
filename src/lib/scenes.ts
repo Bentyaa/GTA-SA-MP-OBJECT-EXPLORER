@@ -8,6 +8,7 @@ import type {
   SceneDraft,
   SceneDraftSummary,
   SceneObjectRow,
+  SceneRemoveBuilding,
   SceneSummary,
 } from "./types";
 
@@ -47,6 +48,17 @@ export function sceneBookmarksSave(
   return call<SceneBookmark[]>("scene_bookmarks_save", { sceneId, bookmarks });
 }
 
+/** Replaces a scene's RemoveBuilding entries; returns persisted list. */
+export function sceneRemoveBuildingsSave(
+  sceneId: number,
+  removeBuildings: SceneRemoveBuilding[],
+): Promise<SceneRemoveBuilding[]> {
+  return call<SceneRemoveBuilding[]>("scene_remove_buildings_save", {
+    sceneId,
+    removeBuildings,
+  });
+}
+
 /**
  * Writes the autosave draft (P9-6) for a scene, or for never-saved
  * work when sceneId is null. Never touches the manual save rows.
@@ -56,12 +68,14 @@ export function sceneDraftSave(
   sceneName: string,
   baseUpdatedAt: string,
   objects: SceneObjectRow[],
+  removeBuildings: SceneRemoveBuilding[] = [],
 ): Promise<SceneDraftSummary> {
   return call<SceneDraftSummary>("scene_draft_save", {
     sceneId,
     sceneName,
     baseUpdatedAt,
     objects,
+    removeBuildings,
   });
 }
 

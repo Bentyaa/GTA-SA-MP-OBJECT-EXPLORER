@@ -20,6 +20,7 @@ import {
   sceneDuplicate,
   sceneList,
   sceneLoad,
+  sceneRemoveBuildingsSave,
   sceneRename,
   sceneSave,
 } from "../lib/scenes";
@@ -28,6 +29,7 @@ import type {
   SceneBookmark,
   SceneDetail,
   SceneDraftSummary,
+  SceneRemoveBuilding,
   SceneSummary,
 } from "../lib/types";
 import { exportWithOverwriteDialog } from "../lib/export-file";
@@ -47,6 +49,7 @@ import {
   ImportItemsCommand,
   LockCommand,
   MaterialCommand,
+  RemoveBuildingDeleteCommand,
   RemoveItemsCommand,
   RenameCommand,
   ReplaceModelCommand,
@@ -316,6 +319,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // never overwrites the manual save.
   let bookmarks: SceneBookmark[] = [];
   let selectedBookmarkName = "";
+  // RemoveBuilding entries: scene-level data of their own (per-player
+  // native), persisted with the scene and in the autosave draft.
+  let removeBuildings: SceneRemoveBuilding[] = [];
+  const removeBuildingBinding = {
+    get: () => removeBuildings.map((e) => ({ ...e })),
+    set: (entries: SceneRemoveBuilding[]) => {
+      removeBuildings = entries.map((e) => ({ ...e }));
+    },
+  };
   const jumpFields = { x: "", y: "", z: "" };
   let autosaveTimer = 0;
   let firstDirtyAt: number | null = null;
@@ -3032,6 +3044,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     history.clear();
     bookmarks = (detail.bookmarks ?? []).map((b) => ({ ...b }));
     selectedBookmarkName = bookmarks[0]?.name ?? "";
+    removeBuildings = (detail.removeBuildings ?? []).map((e) => ({ ...e }));
     resetAutosaveBookkeeping();
     sceneMeta = {
       id: detail.id,
@@ -3061,6 +3074,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       resetAutosaveBookkeeping();
       rememberSceneId(summary.id);
       await persistBookmarks();
+      if (!(await persistRemoveBuildings())) dirty = true;
       refreshAll();
       toast(`Scene "${summary.name}" tersimpan (${summary.objectCount} objek)`, "ok");
       return true;
@@ -3089,6 +3103,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       resetAutosaveBookkeeping();
       rememberSceneId(saved.id);
       await persistBookmarks();
+      if (!(await persistRemoveBuildings())) dirty = true;
       // The never-saved draft is now superseded by this manual save.
       await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
       refreshAll();
@@ -3122,6 +3137,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     history.clear();
     bookmarks = [];
     selectedBookmarkName = "";
+    removeBuildings = [];
     resetAutosaveBookkeeping();
     sceneMeta = null;
     sceneName = "Untitled Scene";
@@ -3222,6 +3238,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         sceneMeta?.name ?? sceneName,
         sceneMeta?.updatedAt ?? "",
         doc.toRows(),
+        removeBuildings,
       );
       lastAutosavedAt = summary.updatedAt;
       firstDirtyAt = null;
@@ -3251,6 +3268,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         `Bookmark gagal tersimpan: ${error instanceof Error ? error.message : String(error)}`,
         "error",
       );
+    }
+  }
+
+  async function persistRemoveBuildings(): Promise<boolean> {
+    if (!sceneMeta) return true;
+    try {
+      removeBuildings = await sceneRemoveBuildingsSave(sceneMeta.id, removeBuildings);
+      return true;
+    } catch (error) {
+      toast(
+        `RemoveBuilding gagal tersimpan: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      return false;
     }
   }
 
@@ -3359,6 +3390,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         bookmarks = [];
       }
       selectedBookmarkName = bookmarks[0]?.name ?? "";
+      removeBuildings = (draft.removeBuildings ?? []).map((e) => ({ ...e }));
       doc.replaceAll(draft.objects.map(itemFromRow));
       collapsedGroups.clear();
       doc.selection.clear();
@@ -3646,6 +3678,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     unknownModelIds: number[];
     lockedRetained: number;
     materialCalls: number;
+    removeBuildings: number;
     suggestedExport: PawnImportResult["suggestedExport"];
   }
 
@@ -3657,7 +3690,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const warnings = [...result.warnings];
     const lockedRetained =
       mode === "replace" ? doc.items.filter((item) => item.locked).length : 0;
-    if (result.objects.length === 0) {
+    if (result.objects.length === 0 && result.removeBuildings.length === 0) {
       return {
         imported: 0,
         ids: [],
@@ -3666,6 +3699,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         unknownModelIds: [],
         lockedRetained,
         materialCalls: result.materialCalls,
+        removeBuildings: 0,
         suggestedExport: result.suggestedExport,
       };
     }
@@ -3751,8 +3785,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       };
     });
 
-    history.execute(new ImportItemsCommand(doc, items, mode));
-    ensureStudio().frameSelection();
+    history.execute(
+      new ImportItemsCommand(doc, items, mode, {
+        ...removeBuildingBinding,
+        imported: result.removeBuildings.map((e) => ({
+          id: null,
+          modelId: e.modelId,
+          x: e.x,
+          y: e.y,
+          z: e.z,
+          radius: e.radius,
+        })),
+      }),
+    );
+    if (items.length > 0) ensureStudio().frameSelection();
     return {
       imported: items.length,
       ids: items.map((item) => item.instanceId),
@@ -3761,6 +3807,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       unknownModelIds,
       lockedRetained,
       materialCalls: result.materialCalls,
+      removeBuildings: result.removeBuildings.length,
       suggestedExport: result.suggestedExport,
     };
   }
@@ -3788,10 +3835,19 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       }
       summary.textContent =
         `Siap import ${parsed.objects.length} objek · ${parsed.materialCalls} material · ` +
+        `${parsed.removeBuildings.length} remove building · ` +
         `${parsed.skipped.length} baris dilewati · ${parsed.warnings.length} peringatan`;
       const shownSkipped = parsed.skipped.slice(0, 100);
       replace(
         reportHost,
+        ...parsed.removeBuildings.slice(0, 100).map((e) =>
+          el("div", {
+            class: "studio-warning studio-warning--scale",
+            text:
+              `RemoveBuilding baris ${e.line}: model ${e.modelId} di ` +
+              `(${e.x}, ${e.y}, ${e.z}) radius ${e.radius} — data scene per-player, bukan objek`,
+          }),
+        ),
         ...parsed.warnings.map((w) =>
           el("div", { class: "studio-warning studio-warning--scale", text: w }),
         ),
@@ -3810,7 +3866,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
             ]
           : []),
       );
-      importButton.disabled = parsed.objects.length === 0;
+      importButton.disabled = parsed.objects.length === 0 && parsed.removeBuildings.length === 0;
     };
 
     const area = el("textarea", {
@@ -3873,7 +3929,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         class: "studio-export-summary",
         text:
           "Mendukung CreateObject, CreatePlayerObject, CreateDynamicObject, " +
-          "CreateDynamicObjectEx, dan Set…Material/Text yang terhubung handle. " +
+          "CreateDynamicObjectEx, Set…Material/Text yang terhubung handle, dan " +
+          "RemoveBuildingForPlayer (data scene per-player, diekspor di bagian OnPlayerConnect). " +
           "Argumen harus literal; baris lain dilaporkan dilewati, tidak ditebak. " +
           "Model ID yang tidak ada di indeks tetap diimpor berlabel tidak dikenal. " +
           "Satu import = satu undo.",
@@ -3894,14 +3951,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         importButton.disabled = true;
         try {
           const result = await importPawnText(area.value, mode);
-          if (result.imported === 0) {
-            toast("Tidak ada objek yang bisa diimpor dari kode itu", "error");
+          if (result.imported === 0 && result.removeBuildings === 0) {
+            toast("Tidak ada objek/remove building yang bisa diimpor dari kode itu", "error");
             update();
             return;
           }
           handle.close();
           toast(
             `Import Pawn: ${result.imported} objek, ${result.materialCalls} material, ` +
+              `${result.removeBuildings} remove building, ` +
               `${result.skipped.length} baris dilewati` +
               (result.unknownModelIds.length
                 ? `, model tidak dikenal: ${result.unknownModelIds.join(", ")}`
@@ -3922,6 +3980,85 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     const handle = openModal({ title: "Import Pawn", body, actions, width: 840 });
     update();
     window.setTimeout(() => area.focus(), 0);
+  }
+
+  // ------------------------------------------------------ remove building
+  function deleteRemoveBuilding(index: number): boolean {
+    if (index < 0 || index >= removeBuildings.length) return false;
+    history.execute(new RemoveBuildingDeleteCommand(removeBuildingBinding, index));
+    return true;
+  }
+
+  function openRemoveBuildingsDialog(): void {
+    const host = el("div", { class: "studio-export-warnings" });
+    const render = (): void => {
+      if (removeBuildings.length === 0) {
+        replace(
+          host,
+          el("div", {
+            class: "modal-text",
+            text:
+              "Belum ada RemoveBuilding di scene ini. Import Pawn yang memuat " +
+              "RemoveBuildingForPlayer akan menambahkannya sebagai data scene.",
+          }),
+        );
+        return;
+      }
+      replace(
+        host,
+        ...removeBuildings.map((entry, index) =>
+          el(
+            "div",
+            { class: "studio-btn-row", "data-remove-building-row": String(index) },
+            el("span", {
+              text:
+                `Model ${entry.modelId} · (${entry.x}, ${entry.y}, ${entry.z}) · radius ${entry.radius}`,
+            }),
+            el("button", {
+              class: "btn btn--compact",
+              type: "button",
+              text: "Lihat",
+              title: "Pindahkan kamera ke titik RemoveBuilding ini",
+              onclick: () => {
+                handle.close();
+                jumpToPoint([entry.x, entry.y, entry.z]);
+              },
+            }),
+            el("button", {
+              class: "btn btn--danger btn--compact",
+              type: "button",
+              text: "Hapus",
+              title: "Hapus entry ini (satu undo)",
+              "data-remove-building-delete": String(index),
+              onclick: () => {
+                if (deleteRemoveBuilding(index)) render();
+              },
+            }),
+          ),
+        ),
+      );
+    };
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text:
+          "RemoveBuildingForPlayer adalah native SA-MP per-player: entry di bawah " +
+          "diekspor di bagian OnPlayerConnect untuk semua target, bukan sebagai objek. " +
+          "Tersimpan bersama scene dan draft autosave.",
+      }),
+      host,
+    );
+    const handle = openModal({
+      title: `RemoveBuilding (${removeBuildings.length})`,
+      body,
+      actions: [
+        el("button", { class: "btn", type: "button", text: "Tutup", onclick: () => handle.close() }),
+      ],
+      width: 720,
+    });
+    render();
   }
 
   // ----------------------------------------------------------- pawn exporter
@@ -4233,6 +4370,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         areaId: state.areaId,
         priority: state.priority,
         skipInvisible: state.skipInvisible,
+        // Scene-level per-player data: only with the whole scene,
+        // never silently attached to a selected-objects export.
+        removeBuildings: state.scope === "all" ? removeBuildings : [],
       };
       // P9-9 pre-export check: reported, clickable, never blocking.
       lastCheck = runSceneCheck(state.scope, state.target, state.skipInvisible);
@@ -4254,7 +4394,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       }
       preview.textContent = lastResult.code;
       summary.textContent =
-        `Export ${lastResult.exported} objek · ${lastResult.skipped.length} dilewati · ` +
+        `Export ${lastResult.exported} objek · ${lastResult.removeBuildingsExported} remove building · ` +
+        `${lastResult.skipped.length} dilewati · ` +
         `${lastResult.warnings.length} peringatan` +
         (lastCheck && lastCheck.counts.total > 0
           ? ` · cek scene: ${lastCheck.counts.error} error, ${lastCheck.counts.warning} peringatan, ${lastCheck.counts.info} info (ekspor tetap boleh)`
@@ -4411,6 +4552,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           "Material tekstur+warna dan teks diekspor per slot (Set…Material/Set…MaterialText " +
           "per target, handle obj_<n> hanya untuk objek bermaterial); " +
           "collision belum didukung ekspor ini. " +
+          "RemoveBuilding scene diekspor di bagian OnPlayerConnect (native per-player) " +
+          "hanya pada scope semua objek. " +
           "Target player menulis playerid literal sesuai field di atas. " +
           "Header hasil ekspor memisahkan bagian #include dan bagian panggilan sesuai target " +
           "(OnGameModeInit, atau konteks player untuk target player).",
@@ -4656,6 +4799,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
       el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
+      el("button", { class: "btn btn--compact", type: "button", text: `RemoveBuilding (${removeBuildings.length})`, title: "Lihat/hapus entry RemoveBuildingForPlayer scene ini", onclick: openRemoveBuildingsDialog }),
       el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", title: "Pemeriksaan scene sebelum ekspor (P9-9)", onclick: openSceneCheckDialog }),
       el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: openExportDialog }),
     );
@@ -4878,7 +5022,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function refreshStatus(): void {
     const undoPart = history.canUndo() ? ` · undo: ${history.undoLabel()}` : "";
     const lockedCount = doc.items.filter((item) => item.locked).length;
-    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${lockedCount > 0 ? ` · 🔒 ${formatNumber(lockedCount)}` : ""}${undoPart}`;
+    statusLeft.textContent = `${formatNumber(doc.items.length)} objek · ${formatNumber(doc.selection.size)} dipilih${lockedCount > 0 ? ` · 🔒 ${formatNumber(lockedCount)}` : ""}${removeBuildings.length > 0 ? ` · RemoveBuilding ${formatNumber(removeBuildings.length)}` : ""}${undoPart}`;
 
     const state = dirty
       ? "belum disimpan"
@@ -5084,6 +5228,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         follow: prefs.gridFollow,
       },
       bookmarks: bookmarks.map((b) => ({ ...b })),
+      removeBuildings: removeBuildings.map((e) => ({ ...e })),
       autosave: { enabled: prefs.autosaveEnabled, lastAutosavedAt },
     }),
     items: () => doc.items.map(rowFromItem),
@@ -5481,6 +5626,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         resetAutosaveBookkeeping();
         rememberSceneId(saved.id);
         await persistBookmarks();
+        if (!(await persistRemoveBuildings())) dirty = true;
         await sceneDraftClear(draftKeyForScene(null)).catch(() => 0);
         refreshAll();
         return saved;
@@ -5493,6 +5639,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     newScene: () => newSceneFlow(),
     clearScene: () => {
       void cancelPlacement();
+      removeBuildings = [];
       doc.replaceAll([]);
       collapsedGroups.clear();
       doc.selection.clear();
@@ -5512,10 +5659,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         comments: true,
         groupComments: true,
         sceneName: sceneMeta?.name ?? sceneName,
+        removeBuildings: scope === "all" ? removeBuildings : [],
         ...extra,
       });
       return {
         exported: result.exported,
+        removeBuildingsExported: result.removeBuildingsExported,
         skipped: result.skipped.length,
         warnings: result.warnings.length,
         code: result.code,
@@ -5560,6 +5709,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     importPawnText: (text: string, mode: "append" | "replace" = "append") =>
       importPawnText(text, mode),
     openImportDialog: () => openImportDialog(),
+    removeBuildings: () => removeBuildings.map((e) => ({ ...e })),
+    deleteRemoveBuilding: (index: number) => deleteRemoveBuilding(index),
+    openRemoveBuildingsDialog: () => openRemoveBuildingsDialog(),
     frame: () => ensureStudio().frameSelection(),
     templateStats: (entryName: string) => studio?.templateStats(entryName) ?? null,
     templateMaterials: (entryName: string) =>

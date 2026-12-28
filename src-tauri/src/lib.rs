@@ -68,6 +68,7 @@ pub fn run() {
             commands::scene_duplicate,
             commands::scene_delete,
             commands::scene_bookmarks_save,
+            commands::scene_remove_buildings_save,
             commands::scene_draft_save,
             commands::scene_draft_list,
             commands::scene_draft_load,
