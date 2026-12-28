@@ -105,16 +105,17 @@ function validationExpression(entry) {
     try {
       d.setHierarchyFilter({ query: "", visibleOnly: false, lockedOnly: false });
       d.clearScene();
-      const ids = await d.addMany(${JSON.stringify(entry)}, 3, { modelId: null, spacing: 10 });
+      const ids = await d.addMany(${JSON.stringify(entry)}, 4, { modelId: 966, spacing: 10 });
       await d.loadTemplate(${JSON.stringify(entry)});
-      const [a, b, c] = ids;
+      const [a, b, c, e] = ids;
       const before = { a: { ...item(a) }, b: { ...item(b) } };
 
       // --- grup bersarang + material pada seleksi
       d.select([a, b]);
       d.groupSelected();
       d.renameGroup(item(a).groupName, "Rumah");
-      d.select([b]);
+      // Subgrup butuh minimal 2 anggota (groupSelected menolak 1).
+      d.select([b, e]);
       d.groupSelectedInto("Rumah");
       d.renameGroup(item(b).groupName, "Dapur");
       checks.nestedSetup = item(a).groupName === "Rumah" &&
