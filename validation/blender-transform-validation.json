@@ -1,0 +1,38 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "indicatorVisible": true,
+    "previewBeforeConfirm": true,
+    "grabAxisX": true,
+    "grabAxisY": true,
+    "grabAxisZ": true,
+    "grabNoAxisRepeated": true,
+    "rotateTyped": true,
+    "scaleTyped": true,
+    "planeShiftX": true,
+    "negativeDecimal": true,
+    "invalidRejected": true,
+    "escCancelExact": true,
+    "cancelNoUndoEntry": true,
+    "multiSelect": true,
+    "oneUndoMulti": true,
+    "lockedUnchanged": true,
+    "lockedOnlyNoModal": true,
+    "mousePreview": true,
+    "leftClickConfirm": true,
+    "rightClickCancel": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=100 indikator={\"active\":true,\"mode\":\"grab\",\"axis\":\"x\",\"plane\":null,\"numeric\":\"5\",\"mouseDx\":0,\"mouseDy\":0,\"ids\":[\"obj-c07bf93f-32\"],\"indicator\":\"Grab (geser) · sumbu X · 5 · Enter/klik konfirmasi · Esc/klik kanan batal\",\"barVisible\":true,\"barText\":\"Grab (geser) · sumbu X · 5 · Enter/klik konfirmasi · Esc/klik kanan batal\"}",
+    "numeric invalid=1.23 undoSetelahBatal=Grab 1 objek (modal)",
+    "mouse preview x=19.5 dari 14.5 info={\"active\":true,\"mode\":\"grab\",\"axis\":\"x\",\"plane\":null,\"numeric\":\"\",\"mouseDx\":100,\"mouseDy\":0,\"ids\":[\"obj-c07bf93f-32\"],\"indicator\":\"Grab (geser) · sumbu X · Enter/klik konfirmasi · Esc/klik kanan batal\",\"barVisible\":true,\"barText\":\"Grab (geser) · sumbu X · Enter/klik konfirmasi · Esc/klik kanan batal\"}",
+    "klik kiri x=19.5 klik kanan batal x=19.5",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\blender-transform.png",
+    "bytes": 830154
+  }
+}

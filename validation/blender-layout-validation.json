@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "menusPresent": true,
+    "toolRailPresent": true,
+    "outlinerHeightPositive": true,
+    "propertiesTabsPresent": true,
+    "menuOpensAndCloses": true,
+    "propertiesTabsSwitch": true,
+    "propertiesEditWorks": true,
+    "toolRailModes": true,
+    "addAssetCollapses": true,
+    "statusBarVisible": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=99 layout={\"menus\":[\"File\",\"Edit\",\"Add\",\"Object\",\"Select\",\"View\"],\"openMenu\":null,\"propTab\":\"object\",\"addAssetCollapsed\":false,\"outlinerHeight\":319,\"outlinerRows\":2,\"propertiesTabs\":[\"object\",\"transform\",\"material\",\"scene\",\"export\"],\"toolButtons\":8,\"headerScene\":\"Blender Layout Va… · tersimpan 29 Des 2026, 06.17\"}",
+    "tab={\"object\":true,\"transform\":true,\"material\":true,\"scene\":true,\"export\":true}",
+    "tool rail modes=[\"translate\",\"rotate\",\"scale\"] viewport={\"mouseButtons\":{\"LEFT\":\"rotate\",\"MIDDLE\":\"rotate\",\"RIGHT\":\"pan\"},\"screenSpacePanning\":false,\"panEnabled\":true,\"placing\":false,\"boxSelecting\":false,\"circleSelecting\":false,\"measuring\":false,\"projection\":\"perspective\",\"surfaceSnap\":false,\"gizmoMode\":\"scale\",\"grid\":{\"visible\":true,\"size\":100,\"step\":1,\"follow\":true,\"centerGta\":[8,1],\"endless\":true,\"extent\":480.475969,\"fadeStart\":132,\"fadeEnd\":240,\"fadeCenterGta\":[7.86682,0.80277]}}",
+    "status=\"2 objek · 1 dipilih · undo: Debug transformBlender Layout Validasi 1798499868367 · belum disimpan · 38 draw · 1.500 tri · RAM 16.5 MBExport: —\"",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\blender-layout.png",
+    "bytes": 684448
+  }
+}

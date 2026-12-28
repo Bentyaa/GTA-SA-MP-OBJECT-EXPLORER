@@ -1,0 +1,37 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "rightClickSingleMenu": true,
+    "rightDragPansNoMenu": true,
+    "manyMenu": true,
+    "emptyMenu": true,
+    "shiftDDuplicateGrab": true,
+    "duplicateMaterialPreserved": true,
+    "undoGrabKeepsDuplicate": true,
+    "undoRedoDuplicate": true,
+    "deleteDialogCancel": true,
+    "deleteConfirmUndoRedo": true,
+    "moveToCollectionNested": true,
+    "separateP": true,
+    "joinCtrlJUndo": true,
+    "renameF2": true,
+    "addAssetShiftA": true,
+    "lockedMenuSafe": true,
+    "unlockFromMenu": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=104 pivotA={\"id\":\"obj-0aaf6916-56\",\"x\":937.9507015377321,\"y\":674.3311517357408,\"locked\":false,\"visible\":true}",
+    "titik klik a={\"x\":925.9507015377321,\"y\":662.3311517357408,\"pick\":\"obj-0aaf6916-56\"}",
+    "menu single kind=single selected=[\"obj-0aaf6916-56\"] items=move,rotate,scale,duplicate-grab,rename,move-collection,join-group,separate,hide,lock,focus,properties,delete",
+    "pan target [15.000173,0.007051,0.002406] -> [24.636344,0.346516,0.002406]",
+    "Shift+D cloneX=[7,17] grupM=[\"Rumah Uji\\u001fDapur\",\"Rumah Uji\\u001fDapur\"] grupJoin=[\"Group 1\",\"Group 1\",\"Group 1\"]",
+    "menu locked items=unlock,focus,properties",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\blender-context-menu.png",
+    "bytes": 707381
+  }
+}

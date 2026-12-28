@@ -1,0 +1,44 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "selectAllUnlockedOnly": true,
+    "deselectAll": true,
+    "boxModeBAndEsc": true,
+    "hideSelectedH": true,
+    "unhideAllAltH": true,
+    "hideUnselectedShiftH": true,
+    "hideOneUndo": true,
+    "viewFront": true,
+    "viewRight": true,
+    "viewTop": true,
+    "topRowDigitIgnored": true,
+    "orthoToggle": true,
+    "focusSelected": true,
+    "frameAllHome": true,
+    "circleDragAdds": true,
+    "circleShiftRemoves": true,
+    "circleEscExitsKeepsSelection": true,
+    "circleRightClickExits": true,
+    "middleDragOrbit": true,
+    "shiftMiddlePan": true,
+    "rightDragPanKept": true,
+    "mouseButtonsBlender": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=101 front={\"camera\":[12.000166,-69.658449,0.002308],\"target\":[12.000173,0.007051,0.002406],\"projection\":\"perspective\",\"distance\":69.6655,\"orthoFrustumHeight\":null}",
+    "ortho={\"camera\":[12.000173,-0.062766,69.667906],\"target\":[12.000173,0.007051,0.002406],\"projection\":\"orthographic\",\"distance\":69.665534,\"orthoFrustumHeight\":64.971144} fokus={\"camera\":[0.000173,-0.035565,42.45188],\"target\":[0.000173,0.007051,0.002406],\"projection\":\"perspective\",\"distance\":42.449495,\"orthoFrustumHeight\":null} frameAll={\"camera\":[12.000173,-0.06294,69.667871],\"target\":[12.000173,0.007051,0.002406],\"projection\":\"perspective\",\"distance\":69.6655,\"orthoFrustumHeight\":null}",
+    "circle seret terpilih=[\"obj-8e0be828-35\",\"obj-1ec56108-36\"]",
+    "circle shift terpilih=[\"obj-8e0be828-35\"]",
+    "menu konteks setelah klik kanan circle=true (ditutup sebelum seret kamera)",
+    "orbit tengah kamera=[12.000113,0.007017,69.667906] target=[12.000173,0.007051,0.002406]",
+    "pan shift+tengah target=[7.196967,8.366227,0.002406]",
+    "tombol mouse={\"LEFT\":\"rotate\",\"MIDDLE\":\"rotate\",\"RIGHT\":\"pan\"}",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\blender-shortcuts.png",
+    "bytes": 371290
+  }
+}
