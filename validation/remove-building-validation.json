@@ -1,0 +1,37 @@
+{
+  "generatedAt": "2026-12-28T09:39:25.699Z",
+  "method": "CDP WebView2: import bentuk Texture Studio, ekspor 4 target bagian OnPlayerConnect, scope terpilih tanpa entry, satu undo import, pratinjau dialog, daftar+Hapus+undo, simpan/muat ulang persisten (migrasi 0016), draft autosave, scene uji dihapus. Perilaku in-game native tidak dibuktikan di sini.",
+  "checks": {
+    "importCounts": true,
+    "removalExact": true,
+    "exportAllTargets": true,
+    "exportSelectedExcludes": true,
+    "oneUndoImport": true,
+    "redoImport": true,
+    "dialogPreviewShowsRemoval": true,
+    "dialogCancelNoChange": true,
+    "listRendered": true,
+    "listDelete": true,
+    "listDeleteUndo": true,
+    "uniqueSceneSaved": true,
+    "clearDropsEntry": true,
+    "saveReloadPersisted": true,
+    "draftCarriesRemoval": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "entry={\"id\":null,\"modelId\":706,\"x\":485.078,\"y\":-172.141,\"z\":32.07,\"radius\":0.25}",
+    "scene uji id=70 entry={\"id\":1,\"modelId\":706,\"x\":485.078,\"y\":-172.141,\"z\":32.07,\"radius\":0.25}"
+  ],
+  "measurements": {
+    "testSceneId": 70,
+    "finalObjects": 1,
+    "finalRemovals": 1
+  },
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\remove-building.png",
+    "bytes": 175466
+  },
+  "failureCount": 0,
+  "failures": []
+}
