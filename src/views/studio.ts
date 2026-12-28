@@ -145,6 +145,12 @@ import {
 } from "../studio/library";
 import { SHORTCUTS, matchShortcut, shortcutGroups } from "../studio/shortcuts";
 import {
+  buildContextMenu,
+  isContextMenuClick,
+  type ContextMenuModel,
+} from "../studio/context-menu";
+import { groupPathFromDisplay, validateGroupPath } from "../studio/groups";
+import {
   applyModalDelta,
   createModalState,
   feedModalKey,
@@ -877,18 +883,24 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       { label: "Salin (Ctrl+C)", action: () => copySelection() },
       { label: "Tempel (Ctrl+V)", action: () => pasteClipboard("in-place") },
       { label: "Tempel di Kamera", action: () => pasteClipboard("at-camera") },
-      { label: "Duplikat (Ctrl+D)", action: duplicateSelection },
-      { label: "Hapus (Delete)", action: deleteSelection },
+      { label: "Duplikat (Ctrl+D)", action: () => duplicateSelection() },
+      { label: "Duplicate + Grab (Shift+D)", action: duplicateAndGrab },
+      { label: "Hapus… (X/Delete)", action: () => void deleteSelectionWithConfirm() },
       { label: "? Pintasan & Riwayat", action: openShortcutsDialog },
     ]),
     blenderMenu("Add", [
-      { label: "Add Asset panel", title: "Tampil/sembunyi panel Add Asset", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+      { label: "Add Asset… (Shift+A)", action: openAddAssetMenu },
+      { label: "Add Asset panel on/off", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
       { label: "Template…", action: () => void openTemplatesDialog() },
       { label: "RemoveBuilding…", action: () => openRemoveBuildingsDialog() },
     ]),
     blenderMenu("Object", [
+      { label: "Move to Collection… (M)", action: moveSelectionToCollection },
+      { label: "Join ke Grup (Ctrl+J)", action: () => groupSelection() },
       { label: "Group (Ctrl+G)", action: () => groupSelection() },
+      { label: "Separate dari Grup (P)", action: ungroupSelection },
       { label: "Ungroup (Ctrl+Shift+G)", action: ungroupSelection },
+      { label: "Rename… (F2)", action: () => { const only = selectedIds()[0]; if (only) void renameItem(only); } },
       { label: "🔒 Kunci seleksi (L)", action: lockSelection },
       { label: "Align", action: alignSelection },
       { label: "Distribute", action: distributeSelection },
@@ -1967,11 +1979,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
-  function duplicateSelection(): void {
+  function duplicateSelection(): string[] {
     // Locked items cannot be duplicated (P9-1); selection already
     // excludes them, the filter is defence in depth.
     const items = doc.selectedItems().filter((item) => !item.locked);
-    if (items.length === 0) return;
+    if (items.length === 0) return [];
     const base = doc.items.length;
     const cloneIds: string[] = [];
     const entries: IndexedItem[] = items.map((item, i) => {
@@ -1996,6 +2008,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     refreshInspector();
     refreshStatus();
     toast(`${entries.length} objek diduplikasi`, "ok");
+    return cloneIds;
   }
 
   // ------------------------------------------- P10-2 copy-paste / P10-3 box
@@ -2609,6 +2622,333 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       after: groupParentPath(item.group),
     }));
     history.execute(new GroupCommand(doc, changes, `Ungroup ${items.length} objek`));
+  }
+
+  // ------------------------------------------- B4 object workflow
+  /** Shift+D: duplicate (one undo) then Grab modal on the copies.
+   * Cancelling Grab keeps the duplicate in place (Blender-like);
+   * confirming Grab is a second undo step. Material/transform are
+   * preserved by duplicateSelection (deep-copied slots, +2 offset). */
+  function duplicateAndGrab(): void {
+    if (placementEntry || boxSelectMode || circleSelectMode || measureMode) {
+      toast("Selesaikan mode letak/box/circle select/ukur dulu untuk Shift+D", "info");
+      return;
+    }
+    const clones = duplicateSelection();
+    if (clones.length === 0) {
+      toast("Pilih objek tidak terkunci dulu untuk duplikat (Shift+D)", "info");
+      return;
+    }
+    startModalTransform("grab");
+  }
+
+  /** X/Delete/context Delete: confirm first, then the existing
+   * RemoveItemsCommand delete (one undo). Locked never included. */
+  async function deleteSelectionWithConfirm(): Promise<void> {
+    const ids = selectedIds().filter((id) => !doc.get(id)?.locked);
+    if (ids.length === 0) {
+      toast("Tidak ada objek terpilih yang bisa dihapus", "info");
+      return;
+    }
+    const names = ids
+      .map((id) => doc.get(id)?.instanceName ?? id)
+      .slice(0, 5)
+      .join(", ");
+    const ok = await confirmAction({
+      title: "Hapus Objek",
+      message:
+        `Hapus ${ids.length} objek terpilih (${names}${ids.length > 5 ? ", …" : ""})? ` +
+        "Bisa di-undo (Ctrl+Z). Objek terkunci tidak ikut terhapus.",
+      confirmLabel: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
+    const entries: IndexedItem[] = ids
+      .map((id) => doc.get(id))
+      .filter((item): item is SceneItem => item !== undefined && !item.locked)
+      .map((item) => ({ item, index: doc.indexOf(item.instanceId) }));
+    if (entries.length === 0) return;
+    history.execute(new RemoveItemsCommand(doc, entries));
+    toast(`${entries.length} objek dihapus`, "ok");
+  }
+
+  /** M: move selection to an existing nested Collection or a new
+   * group path typed as "Rumah / Dapur". One GroupCommand undo;
+   * locked skipped (never selected, filtered again here). */
+  function moveSelectionToCollection(): void {
+    const items = doc.selectedItems().filter((item) => !item.locked);
+    if (items.length === 0) {
+      toast("Pilih objek tidak terkunci dulu untuk Move to Collection (M)", "info");
+      return;
+    }
+    const apply = (target: string): void => {
+      const problem = validateGroupPath(target);
+      if (problem) {
+        toast(problem, "error");
+        return;
+      }
+      const changes = items
+        .filter((item) => item.group !== target)
+        .map((item) => ({ id: item.instanceId, before: item.group, after: target }));
+      if (changes.length === 0) {
+        toast("Seleksi sudah di Collection itu", "info");
+        return;
+      }
+      history.execute(
+        new GroupCommand(
+          doc,
+          changes,
+          `Move to Collection ${target ? groupDisplayPath(target) : "(tanpa grup)"} (${changes.length} objek)`,
+        ),
+      );
+      toast(
+        `${changes.length} objek → ${target ? groupDisplayPath(target) : "(tanpa grup)"}`,
+        "ok",
+      );
+    };
+    const groups = groupSummaries(doc.items);
+    const newName = el("input", {
+      class: "input",
+      type: "text",
+      placeholder: "Collection baru, mis. Rumah / Dapur",
+      autocomplete: "off",
+      "data-move-collection-new": "1",
+    });
+    const body = el(
+      "div",
+      { class: "studio-export" },
+      el("div", {
+        class: "studio-export-summary",
+        text: `Pindahkan ${items.length} objek terpilih ke Collection (nested group yang sama, bukan sistem baru). Satu undo.`,
+      }),
+      ...groups.map((summary) =>
+        el("button", {
+          class: "btn btn--compact blender-collection-choice",
+          type: "button",
+          text: `${"— ".repeat(summary.depth - 1)}${groupDisplayPath(summary.group)} (${summary.memberIds.length})`,
+          "data-move-collection": summary.group,
+          onclick: () => {
+            handle.close();
+            apply(summary.group);
+          },
+        }),
+      ),
+      el("button", {
+        class: "btn btn--compact blender-collection-choice",
+        type: "button",
+        text: "(Tanpa grup / Scene Collection)",
+        "data-move-collection": "",
+        onclick: () => {
+          handle.close();
+          apply("");
+        },
+      }),
+      newName,
+    );
+    const handle = openModal({
+      title: "Move to Collection (M)",
+      body,
+      width: 460,
+      actions: [
+        el("button", {
+          class: "btn",
+          type: "button",
+          text: "Batal",
+          onclick: () => handle.close(),
+        }),
+        el("button", {
+          class: "btn btn--accent",
+          type: "button",
+          text: "Buat & Pindahkan",
+          "data-move-collection-create": "1",
+          onclick: () => {
+            const target = groupPathFromDisplay(newName.value.trim());
+            if (!target) {
+              toast("Nama Collection baru tidak boleh kosong", "error");
+              newName.focus();
+              return;
+            }
+            handle.close();
+            apply(target);
+          },
+        }),
+      ],
+    });
+    window.setTimeout(() => newName.focus(), 0);
+  }
+
+  /** Shift+A: open the Add Asset panel and focus library search. */
+  function openAddAssetMenu(): void {
+    setAddAssetCollapsed(false);
+    libState.tab = "objects";
+    renderLibrary();
+    window.setTimeout(() => {
+      libSearch.focus();
+      libSearch.select();
+    }, 0);
+    toast("Add Asset: cari lalu klik/seret objek ke viewport (Shift+A)", "info");
+  }
+
+  // B4 viewport context menu (right click without drag; right-drag
+  // still pans). Menu model is pure (context-menu.ts); every item
+  // calls an existing handler.
+  let contextMenuEl: HTMLElement | null = null;
+  let contextMenuState: {
+    model: ContextMenuModel;
+    lockedId: string | null;
+    x: number;
+    y: number;
+  } | null = null;
+  let rightDownAt: { x: number; y: number } | null = null;
+
+  function closeContextMenu(): void {
+    contextMenuEl?.remove();
+    contextMenuEl = null;
+    contextMenuState = null;
+  }
+
+  function contextMenuInfo(): Record<string, unknown> {
+    if (!contextMenuState) return { open: false, items: [] };
+    return {
+      open: true,
+      kind: contextMenuState.model.kind,
+      title: contextMenuState.model.title,
+      lockedId: contextMenuState.lockedId,
+      x: contextMenuState.x,
+      y: contextMenuState.y,
+      selected: selectedIds(),
+      items: contextMenuState.model.items.map((entry) => ({ ...entry })),
+    };
+  }
+
+  function runContextMenuAction(id: string): void {
+    const lockedId = contextMenuState?.lockedId ?? null;
+    closeContextMenu();
+    switch (id) {
+      case "unlock":
+        if (lockedId) toggleLock(lockedId);
+        return;
+      case "focus":
+        if (lockedId) {
+          const item = doc.get(lockedId);
+          if (item) {
+            refreshHierarchy(lockedId);
+            jumpToPoint([item.x, item.y, item.z]);
+          }
+        } else {
+          focusSelectedView();
+        }
+        return;
+      case "properties":
+        setPropTab(lockedId || doc.selection.size === 0 ? "scene" : "object");
+        if (lockedId) refreshHierarchy(lockedId);
+        return;
+      case "move":
+        startModalTransform("grab");
+        return;
+      case "rotate":
+        startModalTransform("rotate");
+        return;
+      case "scale":
+        startModalTransform("scale");
+        return;
+      case "duplicate-grab":
+        duplicateAndGrab();
+        return;
+      case "rename": {
+        const only = selectedIds()[0];
+        if (only) void renameItem(only);
+        return;
+      }
+      case "move-collection":
+        moveSelectionToCollection();
+        return;
+      case "join-group":
+        groupSelection();
+        return;
+      case "separate":
+        ungroupSelection();
+        return;
+      case "hide":
+        toggleVisibilitySelection();
+        return;
+      case "lock":
+        lockSelection();
+        return;
+      case "delete":
+        void deleteSelectionWithConfirm();
+        return;
+      case "add-asset":
+        openAddAssetMenu();
+        return;
+      case "select-all":
+        selectAllBlender();
+        return;
+      case "frame-all":
+        ensureStudio().frameAll();
+        return;
+      default:
+        return;
+    }
+  }
+
+  function openContextMenuAt(clientX: number, clientY: number): Record<string, unknown> {
+    closeContextMenu();
+    closeMenus();
+    const s = ensureStudio();
+    const hitId = s.pickAt(clientX, clientY);
+    const lockedId = hitId === null ? s.pickAt(clientX, clientY, true) : null;
+    if (hitId !== null && !doc.selection.has(hitId)) {
+      // Blender: right-clicking an unselected object selects it first.
+      selectIds([hitId]);
+    }
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const model = buildContextMenu({
+      lockedId,
+      selectedIds: lockedId ? [] : selected.map((item) => item.instanceId),
+      groupedSelectedCount: selected.filter((item) => item.group !== "").length,
+      anySelectedVisible: selected.some((item) => item.visible),
+    });
+    contextMenuState = { model, lockedId, x: clientX, y: clientY };
+    const menu = el(
+      "div",
+      {
+        class: "blender-context-menu",
+        role: "menu",
+        "data-context-menu": model.kind,
+        style: `left:${clientX}px;top:${clientY}px`,
+      },
+      el("div", { class: "blender-context-title", text: model.title }),
+      ...model.items.map((entry) =>
+        el("button", {
+          class:
+            "blender-context-item" +
+            (entry.danger ? " blender-context-item--danger" : "") +
+            (entry.separatorBefore ? " blender-context-item--sep" : ""),
+          type: "button",
+          role: "menuitem",
+          disabled: !entry.enabled,
+          "data-context-action": entry.id,
+          onclick: () => runContextMenuAction(entry.id),
+        },
+        el("span", { text: entry.label }),
+        entry.shortcut
+          ? el("span", { class: "blender-context-shortcut", text: entry.shortcut })
+          : null,
+        ),
+      ),
+    );
+    document.body.appendChild(menu);
+    contextMenuEl = menu;
+    // Keep the whole menu inside the window.
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth) {
+      menu.style.left = `${Math.max(4, window.innerWidth - rect.width - 4)}px`;
+    }
+    if (rect.bottom > window.innerHeight) {
+      menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 4)}px`;
+    }
+    return contextMenuInfo();
   }
 
   // ------------------------------------------------- P9-4 group actions
@@ -6763,8 +7103,36 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       case "delete":
       case "delete-backspace":
+      case "delete-x":
         event.preventDefault();
-        deleteSelection();
+        void deleteSelectionWithConfirm();
+        return;
+      case "duplicate-grab":
+        event.preventDefault();
+        duplicateAndGrab();
+        return;
+      case "move-collection":
+        event.preventDefault();
+        moveSelectionToCollection();
+        return;
+      case "add-menu":
+        event.preventDefault();
+        openAddAssetMenu();
+        return;
+      case "rename-f2": {
+        event.preventDefault();
+        const only = selectedIds()[0];
+        if (only) void renameItem(only);
+        else toast("Pilih satu objek untuk rename (F2)", "info");
+        return;
+      }
+      case "join-group":
+        event.preventDefault();
+        groupSelection();
+        return;
+      case "separate-group":
+        event.preventDefault();
+        ungroupSelection();
         return;
       case "escape-box-select":
         event.preventDefault();
@@ -6942,6 +7310,37 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   };
   viewportHost.addEventListener("dragover", onViewportDragOver);
   viewportHost.addEventListener("drop", onViewportDrop);
+
+  // B4 context menu: right click without drag opens it; right-drag
+  // keeps panning (OrbitControls owns the drag, we only observe).
+  // Modal transform right-click cancels the modal (B2) and placement/
+  // box/circle/measure modes keep their own right-button meaning.
+  const onViewportPointerDown = (event: PointerEvent): void => {
+    if (event.button === 0) closeContextMenu();
+    if (event.button !== 2) return;
+    rightDownAt = { x: event.clientX, y: event.clientY };
+  };
+  const onViewportPointerUp = (event: PointerEvent): void => {
+    if (event.button !== 2) return;
+    const down = rightDownAt;
+    rightDownAt = null;
+    if (modalTransform || placementEntry || boxSelectMode || circleSelectMode || measureMode) return;
+    if (modalIsOpen()) return;
+    if (!isContextMenuClick(down, { x: event.clientX, y: event.clientY })) return;
+    openContextMenuAt(event.clientX, event.clientY);
+  };
+  const onViewportContextMenu = (event: Event): void => {
+    event.preventDefault();
+  };
+  const onDocumentPointerDown = (event: PointerEvent): void => {
+    if (contextMenuEl && !contextMenuEl.contains(event.target as Node)) {
+      closeContextMenu();
+    }
+  };
+  viewportHost.addEventListener("pointerdown", onViewportPointerDown);
+  viewportHost.addEventListener("pointerup", onViewportPointerUp);
+  viewportHost.addEventListener("contextmenu", onViewportContextMenu);
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
 
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
@@ -7676,6 +8075,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     }),
     setPropTab: (tab: PropTab) => { setPropTab(tab); return propTab; },
     setAddAssetCollapsed: (on: boolean) => { setAddAssetCollapsed(on); return addAssetCollapsed; },
+    // B4 context menu / object workflow hooks (real handlers).
+    contextMenuInfo: () => contextMenuInfo(),
+    openContextMenuAt: (x: number, y: number) => openContextMenuAt(x, y),
+    closeContextMenu: () => { closeContextMenu(); return contextMenuInfo(); },
+    runContextMenuAction: (id: string) => { runContextMenuAction(id); return contextMenuInfo(); },
+    duplicateAndGrab: () => { duplicateAndGrab(); return modalTransformInfo(); },
+    deleteSelectionWithConfirm: () => deleteSelectionWithConfirm(),
+    moveSelectionToCollection: () => moveSelectionToCollection(),
+    openAddAssetMenu: () => { openAddAssetMenu(); return { addAssetCollapsed }; },
     openBlenderMenu: (name: string) => {
       closeMenus();
       const host = menuHosts.get(name);
@@ -7820,6 +8228,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     window.removeEventListener("keydown", onKeyDown);
     viewportHost.removeEventListener("dragover", onViewportDragOver);
     viewportHost.removeEventListener("drop", onViewportDrop);
+    viewportHost.removeEventListener("pointerdown", onViewportPointerDown);
+    viewportHost.removeEventListener("pointerup", onViewportPointerUp);
+    viewportHost.removeEventListener("contextmenu", onViewportContextMenu);
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    closeContextMenu();
     if (hierarchyScrollRaf !== 0) window.cancelAnimationFrame(hierarchyScrollRaf);
     hierarchyResizeObserver?.disconnect();
     window.clearTimeout(overlayTimer);

@@ -15,7 +15,7 @@ CDN baru, tanpa migrasi untuk UI, tanpa format scene baru.
 | B1 | Layout: tema Blender Dark + oranye, header menu File/Edit/Add/Object/Select/View, tool rail kiri, Outliner, Properties bertab Object/Transform/Material/Scene/Export, Add Asset lipat, status bar, responsif | Implementasi + headless selesai 29 Des 2026; validasi Windows pending (`npm run validate:blender-layout`) |
 | B2 | Modal transform G/R/S + kunci sumbu X/Y/Z, bidang Shift+X/Y/Z, input angka, Enter/klik konfirmasi, Esc/klik kanan batal, satu undo, terkunci tidak berubah | Implementasi + headless selesai 29 Des 2026; validasi Windows pending (`npm run validate:blender-transform`) |
 | B3 | Shortcut seleksi/view: A, Alt+A, B box, C circle, H, Alt+H, Shift+H; numpad 1/3/7/5/., Home; tengah-drag orbit, Shift+tengah pan, kanan-drag pan dipertahankan | Implementasi + headless selesai 29 Des 2026; validasi Windows pending (`npm run validate:blender-shortcuts`) |
-| B4 | Menu klik kanan kontekstual; Shift+D duplikat+grab, X/Delete konfirmasi, M Collection, Shift+A Add, F2 rename, Ctrl+J grup, P pisah grup | Belum mulai |
+| B4 | Menu klik kanan kontekstual; Shift+D duplikat+grab, X/Delete konfirmasi, M Collection, Shift+A Add, F2 rename, Ctrl+J grup, P pisah grup | Implementasi + headless selesai 29 Des 2026; validasi Windows pending (`npm run validate:blender-context-menu`) |
 | B5 | Circle select final (radius, tambah/kurang, terkunci/tersembunyi, performa) + pie menu Q/`~` bila aman | Belum mulai |
 
 Setiap tahap: test headless (JS/Rust/tsc/build/diff-check), script
@@ -29,5 +29,5 @@ geometry nodes, animasi, rendering. Collections = nested groups
 P10-10 yang sudah ada.
 
 Detail: `BLENDER_B1_LAYOUT_REPORT.md`, `BLENDER_B2_TRANSFORM_REPORT.md`,
-`BLENDER_B3_SHORTCUTS_VIEW_REPORT.md`,
+`BLENDER_B3_SHORTCUTS_VIEW_REPORT.md`, `BLENDER_B4_CONTEXT_MENU_REPORT.md`,
 `PHASE_10_REPORT_DAN_RENCANA_BLENDER.md` bagian 3–4.

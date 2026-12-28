@@ -179,7 +179,7 @@ check("Esc cancels modal first", sc.matchShortcut({ key: "Escape" }, { ...inModa
 check("X axis in modal", sc.matchShortcut({ key: "x" }, inModal) === "modal-axis");
 check("digit numeric in modal", sc.matchShortcut({ key: "5" }, inModal) === "modal-numeric");
 check("Enter confirms in modal", sc.matchShortcut({ key: "Enter" }, inModal) === "modal-confirm");
-check("X inert outside modal", sc.matchShortcut({ key: "x" }, {}) === null);
+check("X is delete-x outside modal (B4), axis inside", sc.matchShortcut({ key: "x" }, {}) === "delete-x");
 
 console.log(`\nmodal-transform tests: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

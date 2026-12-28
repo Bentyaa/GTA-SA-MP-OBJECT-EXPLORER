@@ -28,6 +28,11 @@
 // and Alt+H (unhide all) are distinct; Ctrl+C copy is untouched by
 // plain C circle select (mod must be false there).
 //
+// Blender B4 object workflow: Shift+D/X/M/Shift+A/F2/Ctrl+J/P in
+// the Edit group. X is shadowed by modal-axis while the modal runs
+// (feedModalKey consumes it first); typing guard keeps M/P/X out of
+// text fields. Delete/Backspace now confirm before deleting.
+//
 // Blender B2 modal transform: G/R/S start the modal only in the
 // "modal-ready" context (unlocked selection exists, no placement /
 // box-select / measure mode), so R keeps gizmo-scale with no selection
@@ -156,16 +161,65 @@ export const SHORTCUTS = [
   {
     id: "delete",
     keys: "Delete",
-    label: "Hapus seleksi",
+    label: "Hapus seleksi (konfirmasi)",
     group: "Edit",
     match: { key: "delete", mod: "any", shift: "any", alt: "any" },
   },
   {
     id: "delete-backspace",
     keys: "Backspace",
-    label: "Hapus seleksi",
+    label: "Hapus seleksi (konfirmasi)",
     group: "Edit",
     match: { key: "backspace", mod: "any", shift: "any", alt: "any" },
+  },
+  {
+    id: "duplicate-grab",
+    keys: "Shift+D",
+    label: "Duplikat seleksi lalu Grab (Blender; batal Grab mempertahankan duplikat)",
+    group: "Edit",
+    match: { key: "d", mod: false, shift: true, alt: false },
+  },
+  {
+    id: "delete-x",
+    keys: "X",
+    label: "Hapus seleksi dengan konfirmasi (Blender; saat modal X = kunci sumbu)",
+    group: "Edit",
+    match: { key: "x", mod: false, shift: "any", alt: false },
+  },
+  {
+    id: "move-collection",
+    keys: "M",
+    label: "Pindahkan seleksi ke Collection/grup (Blender)",
+    group: "Edit",
+    match: { key: "m", mod: false, shift: "any", alt: false },
+  },
+  {
+    id: "add-menu",
+    keys: "Shift+A",
+    label: "Add Asset (buka panel library, Blender)",
+    group: "Edit",
+    match: { key: "a", mod: false, shift: true, alt: false },
+  },
+  {
+    id: "rename-f2",
+    keys: "F2",
+    label: "Rename objek terpilih",
+    group: "Edit",
+    match: { key: "f2", mod: false, shift: "any", alt: false },
+  },
+  {
+    id: "join-group",
+    keys: "Ctrl+J",
+    label: "Gabungkan seleksi ke grup/Collection baru (Blender, min. 2 objek)",
+    group: "Edit",
+    match: { key: "j", mod: true, shift: "any", alt: "any" },
+  },
+  {
+    id: "separate-group",
+    keys: "P",
+    label: "Pisahkan seleksi dari grup satu tingkat (Blender)",
+    group: "Edit",
+    match: { key: "p", mod: false, shift: "any", alt: false },
   },
   {
     id: "select-all",

@@ -59,6 +59,8 @@ const EXPECTED_IDS = [
   "undo", "redo", "redo-alt",
   "duplicate", "copy", "paste-in-place", "paste-at-camera",
   "group", "ungroup", "delete", "delete-backspace",
+  "duplicate-grab", "delete-x", "move-collection", "add-menu",
+  "rename-f2", "join-group", "separate-group",
   "select-all", "escape-box-select", "escape-measure",
   "escape-circle-select", "escape-clear-selection",
   "toggle-visibility", "select-all-blender", "deselect-all",
@@ -182,6 +184,22 @@ check("Ctrl+D duplicate", matchShortcut(ev("d", { ctrl: true })) === "duplicate"
 check("Ctrl+A select all", matchShortcut(ev("a", { ctrl: true })) === "select-all");
 check("Delete deletes", matchShortcut(ev("Delete")) === "delete");
 check("Backspace deletes", matchShortcut(ev("Backspace")) === "delete-backspace");
+// --- B4 object workflow entries
+check("Shift+D duplicate+grab", matchShortcut(ev("D", { shift: true })) === "duplicate-grab");
+check("plain D is nothing", matchShortcut(ev("d")) === null);
+check("X deletes with confirm", matchShortcut(ev("x")) === "delete-x");
+check("Shift+X outside modal deletes", matchShortcut(ev("X", { shift: true })) === "delete-x");
+check("X in modal is axis, not delete",
+  matchShortcut(ev("x"), { modalTransform: true }) === "modal-axis");
+check("M move to collection", matchShortcut(ev("m")) === "move-collection");
+check("Shift+A add menu, not select all",
+  matchShortcut(ev("A", { shift: true })) === "add-menu");
+check("F2 rename", matchShortcut(ev("F2")) === "rename-f2");
+check("Ctrl+J join group", matchShortcut(ev("j", { ctrl: true })) === "join-group");
+check("P separate", matchShortcut(ev("p")) === "separate-group");
+check("Ctrl+M/P/X not hijacked",
+  matchShortcut(ev("m", { ctrl: true })) === null &&
+  matchShortcut(ev("p", { ctrl: true })) === null);
 
 // --- new P10-7 entries H / L / ?
 check("H toggles visibility", matchShortcut(ev("h")) === "toggle-visibility");
@@ -217,7 +235,6 @@ check("Ctrl+F still frames selection (old)", matchShortcut(ev("f", { ctrl: true 
 check("plain S/Z/V/G/D are nothing (A/C kini B3)",
   ["s", "z", "v", "g", "d"].every((k) => matchShortcut(ev(k)) === null));
 check("unknown keys are nothing",
-  matchShortcut(ev("x")) === null &&
   matchShortcut(ev("x", { ctrl: true })) === null &&
   matchShortcut(ev("F1")) === null &&
   matchShortcut(ev("Enter")) === null);
@@ -274,13 +291,14 @@ for (const [ctxName, ctx] of contexts) {
   // (mod off, Shift/Alt any). Anything else means a new overlap appeared.
   // B2: modal-ready R (mod off, Alt off, Shift any = 2 combos) shadows
   // gizmo-scale; modal Esc (8) + Backspace numeric (2) shadow the
-  // general Esc/Backspace entries.
+  // general Esc/Backspace entries. B4: modal X axis (Shift any = 2)
+  // shadows delete-x, so modal shadows = 12.
   const expectedShadowed =
     ctxName === "plain" ? 0 :
     ctxName === "placement" ? 12 :
     ctxName === "box" ? 8 :
     ctxName === "modal-ready" ? 2 :
-    ctxName === "modal" ? 10 :
+    ctxName === "modal" ? 12 :
     ctxName === "placement+modal-ready" ? 12 : 12;
   check(`only explicit context shadows in ${ctxName} (${expectedShadowed})`,
     shadowed === expectedShadowed, `got ${shadowed}`);
@@ -411,7 +429,7 @@ function makeHistory() {
 check("A selects all", matchShortcut(ev("a")) === "select-all-blender");
 check("Alt+A deselects", matchShortcut(ev("a", { alt: true })) === "deselect-all");
 check("Ctrl+A still select-all lama", matchShortcut(ev("a", { ctrl: true })) === "select-all");
-check("Shift+A unclaimed (B4 Add menu)", matchShortcut(ev("A", { shift: true })) === null);
+check("Shift+A add menu (B4)", matchShortcut(ev("A", { shift: true })) === "add-menu");
 check("B box mode", matchShortcut(ev("b")) === "box-select-mode");
 check("C circle mode", matchShortcut(ev("c")) === "circle-select-mode");
 check("Ctrl+C copy untouched by C", matchShortcut(ev("c", { ctrl: true })) === "copy");
