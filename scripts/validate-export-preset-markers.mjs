@@ -114,7 +114,7 @@ await runMain("validate-export-preset-markers", async () => {
       await d.cancelPlacement();
       d.setBoxSelectMode(false);
       d.clearScene();
-      const a = await d.addObject(${JSON.stringify(flags.entry)}, { at: [0, 0, 0] });
+      const a = await d.addObject(${JSON.stringify(flags.entry)}, { modelId: 966, at: [0, 60, 0] });
       await d.loadTemplate(${JSON.stringify(flags.entry)});
       const imported = await d.importPawnText(
         "RemoveBuildingForPlayer(playerid, 706, 12, 0, 1, 2.5);", "append");

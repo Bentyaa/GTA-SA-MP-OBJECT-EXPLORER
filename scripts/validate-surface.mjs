@@ -285,7 +285,9 @@ await runMain("validate-surface", async () => {
       const item = d.items().find((i) => i.instanceId === ${JSON.stringify(drop1.id)});
       const hits = d.surfaceHitsBelow(item.x, item.y, ${floatZ}, [item.instanceId]);
       const below = hits.filter((h) => h.z <= ${topZ} + 0.001);
-      const expected = below.length ? Math.max(...below.map((h) => h.z)) : 0;
+      // Di bawah grid tidak pernah dinaikkan (kontrak snap): tanpa
+      // permukaan di bawah pivot, Z tetap seperti sebelum drag.
+      const expected = below.length ? Math.max(...below.map((h) => h.z)) : ${beforeSnapDrag.z};
       return { item, expected, info: d.surfaceInfo() };
     })()`);
     measurements.snapDragFrom = [beforeSnapDrag.x, beforeSnapDrag.y, beforeSnapDrag.z];

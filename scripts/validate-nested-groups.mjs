@@ -98,7 +98,7 @@ function validationExpression(entry) {
       d.setHierarchyVirtualization(true);
       d.setHierarchyFilter({ query: "", visibleOnly: false, lockedOnly: false });
       d.clearScene();
-      const ids = await d.addMany(${JSON.stringify(entry)}, 10, { modelId: null, spacing: 8 });
+      const ids = await d.addMany(${JSON.stringify(entry)}, 10, { modelId: 966, spacing: 8 });
       await d.loadTemplate(${JSON.stringify(entry)});
       d.frame();
       await sleep(400);
