@@ -2741,3 +2741,55 @@ svg {
   text-align: left;
   margin-bottom: 4px;
 }
+
+/* Blender B5 pie menu (Q / ~): radial items around the cursor. */
+.blender-pie-menu {
+  position: fixed;
+  z-index: 121;
+  width: 0;
+  height: 0;
+}
+.blender-pie-title {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #2b2b2b;
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.blender-pie-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 132px;
+  justify-content: center;
+  padding: 7px 10px;
+  background: #2b2b2b;
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.blender-pie-item:hover { background: #4772b3; color: #fff; }
+.blender-pie-item--danger { color: #ff9d8a; }
+.blender-pie-item--danger:hover { background: #8a3324; color: #fff; }
+.blender-pie-digit {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #e87d0d;
+}
+.blender-pie-item:hover .blender-pie-digit { color: #ffd9ae; }

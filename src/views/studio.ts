@@ -149,6 +149,12 @@ import {
   isContextMenuClick,
   type ContextMenuModel,
 } from "../studio/context-menu";
+import {
+  buildPieMenu,
+  pieItemForKey,
+  pieMenuBlocked,
+  type PieMenuModel,
+} from "../studio/pie-menu";
 import { groupPathFromDisplay, validateGroupPath } from "../studio/groups";
 import {
   applyModalDelta,
@@ -270,6 +276,8 @@ interface StudioPrefs {
   removeBuildingMarkersVisible: boolean;
   /** P10-8 gizmo surface snap; default off (approved drag feel). */
   surfaceSnapEnabled: boolean;
+  /** B5 circle-select radius in client px (wheel-adjustable). */
+  circleRadius: number;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -292,6 +300,7 @@ const DEFAULT_PREFS: StudioPrefs = {
   autosaveEnabled: true,
   removeBuildingMarkersVisible: true,
   surfaceSnapEnabled: false,
+  circleRadius: 60,
 };
 
 function loadPrefs(): StudioPrefs {
@@ -1099,6 +1108,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           measureState = info;
           measureMode = info.active;
           refreshStatus();
+        },
+        onCircleRadiusChange(radius: number) {
+          prefs.circleRadius = radius;
+          savePrefs(prefs);
         },
         onCircleSelectExit() {
           circleSelectMode = false;
@@ -2371,6 +2384,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     if (on && placementEntry) void cancelPlacement();
     if (on && measureMode) setMeasureMode(false);
     if (on && boxSelectMode) setBoxSelectMode(false);
+    if (on) ensureStudio().setCircleRadius(prefs.circleRadius);
     const info = ensureStudio().setCircleSelectMode(on);
     circleSelectMode = info.active;
     refreshToolbar();
@@ -2824,6 +2838,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function runContextMenuAction(id: string): void {
     const lockedId = contextMenuState?.lockedId ?? null;
     closeContextMenu();
+    runObjectMenuAction(id, lockedId);
+  }
+
+  /** Shared B4/B5 action runner: context menu and pie menu ids map
+   * to the same existing handlers, never two implementations. */
+  function runObjectMenuAction(id: string, lockedId: string | null): void {
     switch (id) {
       case "unlock":
         if (lockedId) toggleLock(lockedId);
@@ -2949,6 +2969,100 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 4)}px`;
     }
     return contextMenuInfo();
+  }
+
+
+  // B5 pie menu (Q / ~): radial subset of the context-menu actions
+  // at the cursor. Blocked during modal transform, typing, dialogs,
+  // and placement/box/circle/measure modes; Esc, Q/~, or an outside
+  // click cancels; digit/letter keys run an item.
+  let pieMenuEl: HTMLElement | null = null;
+  let pieMenuState: { model: PieMenuModel; x: number; y: number } | null = null;
+  let lastViewportPointer: { x: number; y: number } | null = null;
+
+  function closePieMenu(): void {
+    pieMenuEl?.remove();
+    pieMenuEl = null;
+    pieMenuState = null;
+  }
+
+  function pieMenuInfo(): Record<string, unknown> {
+    if (!pieMenuState) return { open: false, items: [] };
+    return {
+      open: true,
+      kind: pieMenuState.model.kind,
+      title: pieMenuState.model.title,
+      x: pieMenuState.x,
+      y: pieMenuState.y,
+      selected: selectedIds(),
+      items: pieMenuState.model.items.map((entry) => ({ ...entry })),
+    };
+  }
+
+  function runPieMenuAction(id: string): void {
+    if (!pieMenuState) return;
+    const known = pieMenuState.model.items.some((entry) => entry.id === id);
+    closePieMenu();
+    if (known) runObjectMenuAction(id, null);
+  }
+
+  function openPieMenuAt(clientX?: number, clientY?: number): Record<string, unknown> {
+    if (pieMenuState) {
+      closePieMenu();
+      return pieMenuInfo();
+    }
+    const blocked = pieMenuBlocked({
+      modalTransform: modalTransform !== null,
+      dialogOpen: modalIsOpen(),
+      placement: placementEntry !== null,
+      boxSelect: boxSelectMode,
+      circleSelect: circleSelectMode,
+      measure: measureMode,
+    });
+    if (blocked) return { open: false, blocked, items: [] };
+    closeContextMenu();
+    closeMenus();
+    const rect = viewportHost.getBoundingClientRect();
+    const x = clientX ?? lastViewportPointer?.x ?? rect.left + rect.width / 2;
+    const y = clientY ?? lastViewportPointer?.y ?? rect.top + rect.height / 2;
+    const selected = doc.selectedItems().filter((item) => !item.locked);
+    const model = buildPieMenu({
+      selectedCount: selected.length,
+      anySelectedVisible: selected.some((item) => item.visible),
+    });
+    pieMenuState = { model, x, y };
+    const radius = 118;
+    const menu = el(
+      "div",
+      {
+        class: "blender-pie-menu",
+        role: "menu",
+        "data-pie-menu": model.kind,
+        style: `left:${x}px;top:${y}px`,
+      },
+      el("div", { class: "blender-pie-title", text: model.title }),
+      ...model.items.map((entry) => {
+        const rad = (entry.angleDeg * Math.PI) / 180;
+        const dx = Math.cos(rad) * radius;
+        const dy = -Math.sin(rad) * radius;
+        return el("button", {
+          class:
+            "blender-pie-item" + (entry.danger ? " blender-pie-item--danger" : ""),
+          type: "button",
+          role: "menuitem",
+          "data-pie-action": entry.id,
+          title: `${entry.label} — tombol ${entry.digit} / ${entry.hotkey.toUpperCase()}`,
+          style: `transform:translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`,
+          onclick: () => runPieMenuAction(entry.id),
+        },
+        el("span", { class: "blender-pie-digit", text: entry.digit }),
+        el("span", { text: entry.label }),
+        );
+      }),
+    );
+    document.body.appendChild(menu);
+    pieMenuEl = menu;
+    return pieMenuInfo();
   }
 
   // ------------------------------------------------- P9-4 group actions
@@ -7037,6 +7151,23 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       }
     }
+    // B5: while the pie menu is open its digit/letter/Esc/Q keys win;
+    // typing and dialogs never reach here (pie cannot open over them,
+    // and a dialog opening closes it via the outside-click handler).
+    if (pieMenuState && !modalIsOpen() && !isTypingTarget(event.target)) {
+      const key = event.key.toLowerCase();
+      if (key === "escape" || key === "q" || key === "~") {
+        event.preventDefault();
+        closePieMenu();
+        return;
+      }
+      const entry = pieItemForKey(pieMenuState.model, event.key);
+      if (entry && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        runPieMenuAction(entry.id);
+        return;
+      }
+    }
     // P10-7: dispatch comes from the SHORTCUTS registry, the same list
     // the help panel renders. Guards (modal blocks everything, typing
     // only allows Ctrl+S, placement Esc/R win) live in matchShortcut.
@@ -7250,6 +7381,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         event.preventDefault();
         ensureStudio().frameAll();
         return;
+      case "pie-menu":
+      case "pie-menu-tilde":
+        event.preventDefault();
+        openPieMenuAt();
+        return;
       case "help":
         event.preventDefault();
         openShortcutsDialog();
@@ -7336,7 +7472,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     if (contextMenuEl && !contextMenuEl.contains(event.target as Node)) {
       closeContextMenu();
     }
+    if (pieMenuEl && !pieMenuEl.contains(event.target as Node)) {
+      closePieMenu();
+    }
   };
+  viewportHost.addEventListener("pointermove", (event: PointerEvent) => {
+    lastViewportPointer = { x: event.clientX, y: event.clientY };
+  });
   viewportHost.addEventListener("pointerdown", onViewportPointerDown);
   viewportHost.addEventListener("pointerup", onViewportPointerUp);
   viewportHost.addEventListener("contextmenu", onViewportContextMenu);
@@ -7582,7 +7724,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return debugApi.circleSelectInfo();
     },
     setCircleRadius: (radius: number) => {
-      ensureStudio().setCircleRadius(radius);
+      prefs.circleRadius = ensureStudio().setCircleRadius(radius).radius;
+      savePrefs(prefs);
       return debugApi.circleSelectInfo();
     },
     applyCircleAt: (x: number, y: number, remove = false) => {
@@ -8080,6 +8223,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     openContextMenuAt: (x: number, y: number) => openContextMenuAt(x, y),
     closeContextMenu: () => { closeContextMenu(); return contextMenuInfo(); },
     runContextMenuAction: (id: string) => { runContextMenuAction(id); return contextMenuInfo(); },
+    pieMenuInfo: () => pieMenuInfo(),
+    openPieMenu: (x?: number, y?: number) => openPieMenuAt(x, y),
+    runPieMenuAction: (id: string) => { runPieMenuAction(id); return pieMenuInfo(); },
     duplicateAndGrab: () => { duplicateAndGrab(); return modalTransformInfo(); },
     deleteSelectionWithConfirm: () => deleteSelectionWithConfirm(),
     moveSelectionToCollection: () => moveSelectionToCollection(),

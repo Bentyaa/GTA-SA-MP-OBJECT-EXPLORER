@@ -161,6 +161,8 @@ export interface StudioEvents {
   onLockedClick?(id: string): void;
   /** B3: circle select exited via right-click in the viewport. */
   onCircleSelectExit?(): void;
+  /** B5: wheel changed the circle radius (view persists it in prefs). */
+  onCircleRadiusChange?(radius: number): void;
   /** P10-12 measure state changed (click A/B, hover, clear, mode). */
   onMeasureChange?(info: MeasureInfo): void;
 }
@@ -1359,6 +1361,7 @@ export class Studio3D {
     event.preventDefault();
     event.stopPropagation();
     this.circleRadius = circleRadiusFromWheel(this.circleRadius, event.deltaY);
+    this.events.onCircleRadiusChange?.(this.circleRadius);
     this.drawCircleOverlay(event.clientX, event.clientY);
   };
 

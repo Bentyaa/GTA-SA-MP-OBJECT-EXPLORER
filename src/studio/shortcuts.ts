@@ -28,6 +28,10 @@
 // and Alt+H (unhide all) are distinct; Ctrl+C copy is untouched by
 // plain C circle select (mod must be false there).
 //
+// Blender B5 pie menu: Q / ~ open the radial menu (no prior claim);
+// while it is open the view intercepts digit/letter/Esc keys before
+// the registry, exactly like the modal transform intercept.
+//
 // Blender B4 object workflow: Shift+D/X/M/Shift+A/F2/Ctrl+J/P in
 // the Edit group. X is shadowed by modal-axis while the modal runs
 // (feedModalKey consumes it first); typing guard keeps M/P/X out of
@@ -220,6 +224,20 @@ export const SHORTCUTS = [
     label: "Pisahkan seleksi dari grup satu tingkat (Blender)",
     group: "Edit",
     match: { key: "p", mod: false, shift: "any", alt: false },
+  },
+  {
+    id: "pie-menu",
+    keys: "Q",
+    label: "Pie menu objek (radial; angka/huruf memilih, Esc batal)",
+    group: "Edit",
+    match: { key: "q", mod: false, shift: "any", alt: false },
+  },
+  {
+    id: "pie-menu-tilde",
+    keys: "~",
+    label: "Pie menu objek (radial; angka/huruf memilih, Esc batal)",
+    group: "Edit",
+    match: { key: "~", mod: false, shift: "any", alt: false },
   },
   {
     id: "select-all",

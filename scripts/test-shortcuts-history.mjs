@@ -61,6 +61,7 @@ const EXPECTED_IDS = [
   "group", "ungroup", "delete", "delete-backspace",
   "duplicate-grab", "delete-x", "move-collection", "add-menu",
   "rename-f2", "join-group", "separate-group",
+  "pie-menu", "pie-menu-tilde",
   "select-all", "escape-box-select", "escape-measure",
   "escape-circle-select", "escape-clear-selection",
   "toggle-visibility", "select-all-blender", "deselect-all",
@@ -71,7 +72,8 @@ const EXPECTED_IDS = [
   "modal-grab", "modal-rotate", "modal-scale",
   "gizmo-translate", "gizmo-rotate", "gizmo-scale",
   "frame-selection", "view-front", "view-right", "view-top",
-  "view-ortho-toggle", "view-focus-selected", "view-frame-all", "help",
+  "view-ortho-toggle", "view-focus-selected", "view-frame-all",
+  "help",
 ];
 check("registry ids exact and in priority order",
   eq(SHORTCUTS.map((s) => s.id), EXPECTED_IDS),

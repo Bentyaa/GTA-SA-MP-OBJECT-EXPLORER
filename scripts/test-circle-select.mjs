@@ -66,5 +66,22 @@ check("add kosong tidak mengubah",
 check("pointInCircle diagonal", cs.pointInCircle(103, 104, 100, 100, 5) === true);
 check("pointInCircle luar", cs.pointInCircle(104, 104, 100, 100, 5) === false);
 
+// B5: banyak objek + performa scene besar (proyeksi linear).
+const many = Array.from({ length: 5000 }, (_, i) =>
+  pivot("m" + i, (i % 100) * 10, Math.floor(i / 100) * 10,
+    i % 10 === 0 ? { locked: true } : i % 10 === 1 ? { visible: false } : {}));
+const t0 = performance.now();
+const hitMany = cs.circleSelectIds(many, 500, 250, 120);
+const elapsed = performance.now() - t0;
+check("5000 pivot: hasil tanpa terkunci/tersembunyi",
+  hitMany.length > 100 && hitMany.every((id) => {
+    const n = Number(id.slice(1)); return n % 10 !== 0 && n % 10 !== 1;
+  }), `hit=${hitMany.length}`);
+check("5000 pivot cepat (<50ms headless)", elapsed < 50, `${elapsed.toFixed(2)}ms`);
+const removedMany = cs.combineCircleSelection(hitMany, hitMany.slice(0, 50), "remove");
+check("remove banyak objek", removedMany.length === hitMany.length - 50);
+check("add idempoten sapuan ulang",
+  eq(cs.combineCircleSelection(hitMany, hitMany, "add"), hitMany));
+
 console.log(`test-circle-select: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -82,7 +82,9 @@
     "test:circle-select": "node scripts/test-circle-select.mjs",
     "validate:blender-shortcuts": "node scripts/validate-blender-shortcuts.mjs",
     "test:context-menu": "node scripts/test-context-menu.mjs",
-    "validate:blender-context-menu": "node scripts/validate-blender-context-menu.mjs"
+    "validate:blender-context-menu": "node scripts/validate-blender-context-menu.mjs",
+    "test:pie-menu": "node scripts/test-pie-menu.mjs",
+    "validate:blender-circle-pie": "node scripts/validate-blender-circle-pie.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
