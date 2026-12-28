@@ -171,7 +171,7 @@ check("box 5000 cepat", elapsed < 50, `${elapsed.toFixed(2)}ms`);
 // --- tombol mouse mode box: kiri mati, kanan pan tetap
 const boxButtons = m.orbitMouseButtons(false, true);
 check("box kiri mati", boxButtons.LEFT === "none");
-check("box kanan pan", boxButtons.RIGHT === "pan" && boxButtons.MIDDLE === "dolly");
+check("box kanan pan", boxButtons.RIGHT === "pan" && boxButtons.MIDDLE === "rotate");
 check("normal kiri rotate lagi", m.orbitMouseButtons(false, false).LEFT === "rotate");
 
 console.log(`test-clipboard-box: ${passed} passed, ${failed} failed`);

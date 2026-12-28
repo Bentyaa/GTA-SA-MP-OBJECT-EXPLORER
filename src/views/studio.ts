@@ -389,6 +389,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // P10-3 box select mode (view state, toolbar toggle). Mutually
   // exclusive with placement mode; selection only, never undo.
   let boxSelectMode = false;
+  // B3 circle select mode (C). Eksklusif dengan letak/box/ukur/modal.
+  let circleSelectMode = false;
   // P10-12 measure mode (view state, toolbar toggle). Mutually
   // exclusive with placement and box select; viewport-only, never
   // scene data / selection / undo.
@@ -896,10 +898,22 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       { label: "Cek Scene…", action: openSceneCheckDialog },
     ]),
     blenderMenu("Select", [
-      { label: "Box Select", action: () => setBoxSelectMode(!boxSelectMode) },
+      { label: "Select All (A)", action: () => selectAllBlender() },
+      { label: "Deselect All (Alt+A)", action: () => selectIds([]) },
+      { label: "Box Select (B)", action: () => setBoxSelectMode(!boxSelectMode) },
+      { label: "Circle Select (C)", title: "Lingkaran kursor; Shift+seret mengurangi; roda mouse radius; Esc keluar", action: () => setCircleSelectMode(!circleSelectMode) },
+      { label: "Hide Selected (H)", action: () => toggleVisibilitySelection() },
+      { label: "Unhide All (Alt+H)", action: () => unhideAll() },
+      { label: "Hide Unselected (Shift+H)", action: () => hideUnselected() },
       { label: "Ukur (Measure)", action: () => setMeasureMode(!measureMode) },
     ]),
     blenderMenu("View", [
+      { label: "Front (Numpad 1)", title: "Tampilan depan; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("front") },
+      { label: "Right (Numpad 3)", title: "Tampilan kanan; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("right") },
+      { label: "Top (Numpad 7)", title: "Tampilan atas; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("top") },
+      { label: "Ortografik/Perspektif (Numpad 5)", action: () => { ensureStudio().toggleOrthographic(); refreshStatus(); } },
+      { label: "Focus Selected (Numpad .)", action: () => focusSelectedView() },
+      { label: "Frame All (Home)", action: () => ensureStudio().frameAll() },
       { label: "Fit / Fokus (F)", action: () => ensureStudio().frameSelection() },
       { label: "Grid on/off", action: () => {
         prefs.gridVisible = !prefs.gridVisible;
@@ -932,8 +946,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     "nav",
     { class: "blender-tool-rail", "aria-label": "Tools" },
     ...([
-      ["⬚", "Select Box — seret kotak seleksi", () => setBoxSelectMode(!boxSelectMode)],
-      ["✛", "Cursor — mode pilih biasa (keluar Box/Ukur)", () => { setBoxSelectMode(false); setMeasureMode(false); }],
+      ["⬚", "Select Box (B) — seret kotak seleksi", () => setBoxSelectMode(!boxSelectMode)],
+      ["◯", "Circle Select (C) — lingkaran kursor, Shift mengurangi, roda mouse radius", () => setCircleSelectMode(!circleSelectMode)],
+      ["✛", "Cursor — mode pilih biasa (keluar Box/Circle/Ukur)", () => { setBoxSelectMode(false); setCircleSelectMode(false); setMeasureMode(false); }],
       ["✥", "Move (W)", () => setMode("translate")],
       ["⟳", "Rotate (E)", () => setMode("rotate")],
       ["⤢", "Scale (R)", () => setMode("scale")],
@@ -1073,6 +1088,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           measureMode = info.active;
           refreshStatus();
         },
+        onCircleSelectExit() {
+          circleSelectMode = false;
+          refreshToolbar();
+          refreshStatus();
+        },
         onLockedClick(id: string) {
           const item = doc.get(id);
           if (!item) return;
@@ -1165,7 +1185,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // ------------------------------------------------- B2 modal transform
   function modalReady(): boolean {
     return (
-      !placementEntry && !boxSelectMode && !measureMode &&
+      !placementEntry && !boxSelectMode && !circleSelectMode && !measureMode &&
       doc.selectedItems().some((item) => !item.locked)
     );
   }
@@ -1247,8 +1267,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       applyModalPreview();
       return true;
     }
-    if (placementEntry || boxSelectMode || measureMode) {
-      toast("Selesaikan mode letak/box select/ukur dulu untuk transform modal", "info");
+    if (placementEntry || boxSelectMode || circleSelectMode || measureMode) {
+      toast("Selesaikan mode letak/box/circle select/ukur dulu untuk transform modal", "info");
       return false;
     }
     const items = doc.selectedItems().filter((item) => !item.locked);
@@ -1636,6 +1656,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
 
   async function startPlacement(entry: LibraryEntry): Promise<void> {
     if (boxSelectMode) setBoxSelectMode(false);
+    if (circleSelectMode) setCircleSelectMode(false);
     if (measureMode) setMeasureMode(false);
     placementEntry = entry;
     placementRotationDeg = 0;
@@ -2303,6 +2324,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function setMeasureMode(on: boolean): void {
     if (on && placementEntry) void cancelPlacement();
     if (on && boxSelectMode) setBoxSelectMode(false);
+    if (on && circleSelectMode) setCircleSelectMode(false);
     measureMode = on;
     measureState = ensureStudio().setMeasureMode(on);
     measureMode = measureState.active;
@@ -2319,6 +2341,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   function setBoxSelectMode(on: boolean): void {
     if (on && placementEntry) void cancelPlacement();
     if (on && measureMode) setMeasureMode(false);
+    if (on && circleSelectMode) setCircleSelectMode(false);
     boxSelectMode = on;
     ensureStudio().setBoxSelectMode(on);
     refreshToolbar();
@@ -2328,6 +2351,33 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         "Mode Box Select: seret kotak untuk memilih (pivot di dalam kotak; terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)",
         "info",
       );
+    }
+  }
+
+  function setCircleSelectMode(on: boolean): void {
+    if (on && placementEntry) void cancelPlacement();
+    if (on && measureMode) setMeasureMode(false);
+    if (on && boxSelectMode) setBoxSelectMode(false);
+    const info = ensureStudio().setCircleSelectMode(on);
+    circleSelectMode = info.active;
+    refreshToolbar();
+    refreshStatus();
+    if (on && circleSelectMode) {
+      toast(
+        "Mode Circle Select: klik/seret menambah pivot di dalam lingkaran (terkunci/tak terlihat dilewati); Shift+seret mengurangi; roda mouse radius; Esc/klik kanan keluar",
+        "info",
+      );
+    }
+  }
+
+  /** B3 A: pilih semua tidak terkunci (sama seperti Ctrl+A lama). */
+  function selectAllBlender(): void {
+    selectIds(doc.items.filter((item) => !item.locked).map((item) => item.instanceId));
+  }
+
+  function focusSelectedView(): void {
+    if (!ensureStudio().focusSelected()) {
+      toast("Tidak ada seleksi untuk difokuskan (Numpad .)", "info");
     }
   }
 
@@ -2882,6 +2932,52 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         "info",
       );
     }
+  }
+
+  /**
+   * B3 Alt+H: tampilkan semua tersembunyi. Objek terkunci tidak
+   * pernah diubah (yang terkunci+tersembunyi tetap tersembunyi dan
+   * terhitung di toast). Satu VisibilityCommand = satu undo.
+   */
+  function unhideAll(): void {
+    const changes = doc.items
+      .filter((item) => !item.locked && !item.visible)
+      .map((item) => ({ id: item.instanceId, before: false, after: true }));
+    const lockedHidden = doc.items.filter((item) => item.locked && !item.visible).length;
+    if (changes.length === 0) {
+      toast(
+        lockedHidden > 0
+          ? `Tidak ada yang ditampilkan; ${lockedHidden} terkunci tersembunyi tidak diubah`
+          : "Tidak ada objek tersembunyi",
+        "info",
+      );
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(doc, changes, `Tampilkan ${changes.length} objek (Alt+H)`),
+    );
+    toast(
+      `${changes.length} objek ditampilkan${lockedHidden > 0 ? ` · ${lockedHidden} terkunci tersembunyi tidak diubah` : ""}`,
+      "ok",
+    );
+  }
+
+  /**
+   * B3 Shift+H: sembunyikan yang tidak dipilih. Terkunci tidak
+   * pernah diubah; seleksi sendiri tidak berubah. Satu undo.
+   */
+  function hideUnselected(): void {
+    const changes = doc.items
+      .filter((item) => !item.locked && item.visible && !doc.selection.has(item.instanceId))
+      .map((item) => ({ id: item.instanceId, before: true, after: false }));
+    if (changes.length === 0) {
+      toast("Tidak ada objek tak terpilih yang terlihat untuk disembunyikan", "info");
+      return;
+    }
+    history.execute(
+      new VisibilityCommand(doc, changes, `Sembunyikan ${changes.length} objek tak terpilih (Shift+H)`),
+    );
+    toast(`${changes.length} objek disembunyikan — Alt+H menampilkan semua`, "info");
   }
 
   /** P10-7: help panel generated from the same SHORTCUTS registry the
@@ -6266,6 +6362,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Tempel di Kamera", title: "Tempel dengan jangkar salinan di target kamera, susunan relatif utuh", onclick: () => pasteClipboard("at-camera") }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Template…", title: "Template/prefab grup: simpan seleksi, sisipkan ke scene mana pun (satu undo)", onclick: () => void openTemplatesDialog() }),
       segButton("Box Select", boxSelectMode, "Mode kotak seleksi: seret untuk memilih pivot di dalam kotak (terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)", () => setBoxSelectMode(!boxSelectMode)),
+      segButton("Circle Select", circleSelectMode, "Mode lingkaran seleksi (C): klik/seret menambah pivot di dalam lingkaran (terkunci/tak terlihat dilewati; Shift+seret mengurangi; roda mouse radius; Esc keluar)", () => setCircleSelectMode(!circleSelectMode)),
       segButton("Ukur", measureMode, "Mode ukur jarak: klik titik A lalu B di permukaan objek/grid; jarak 3D + ΔX/ΔY/ΔZ tampil di viewport; klik ketiga ukur baru; Esc keluar; seleksi/objek/undo tidak berubah", () => setMeasureMode(!measureMode)),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
       el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
@@ -6560,6 +6657,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           }) + (measureState?.hover && measureState?.label && !measureState?.b
             ? ` · pratinjau ${measureState.label}`
             : "")
+      : circleSelectMode
+        ? "Mode Circle Select · klik/seret menambah pivot di dalam lingkaran · Shift+seret mengurangi · roda mouse radius · Esc/klik kanan keluar"
       : boxSelectMode
         ? "Mode Box Select · seret kotak (pivot di dalam kotak; terkunci/tak terlihat dilewati) · Shift+seret menambah · Esc keluar"
       : `${sceneMeta ? sceneMeta.name : sceneName} · ${state}${draftPart}${perf}`;
@@ -6606,6 +6705,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       typing: isTypingTarget(event.target),
       placement: placementEntry !== null,
       boxSelect: boxSelectMode,
+      circleSelect: circleSelectMode,
       measure: measureMode,
       modalReady: modalReady(),
       modalTransform: modalTransform !== null,
@@ -6671,6 +6771,37 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ensureStudio().cancelBoxDrag();
         setBoxSelectMode(false);
         return;
+      case "select-all-blender":
+        event.preventDefault();
+        selectAllBlender();
+        return;
+      case "deselect-all":
+        event.preventDefault();
+        selectIds([]);
+        return;
+      case "box-select-mode":
+        event.preventDefault();
+        setBoxSelectMode(!boxSelectMode);
+        return;
+      case "circle-select-mode":
+        event.preventDefault();
+        setCircleSelectMode(!circleSelectMode);
+        return;
+      case "escape-circle-select":
+        event.preventDefault();
+        ensureStudio().cancelCircleSelect();
+        circleSelectMode = false;
+        refreshToolbar();
+        refreshStatus();
+        return;
+      case "unhide-all":
+        event.preventDefault();
+        unhideAll();
+        return;
+      case "hide-unselected":
+        event.preventDefault();
+        hideUnselected();
+        return;
       case "escape-measure":
         event.preventDefault();
         setMeasureMode(false);
@@ -6725,6 +6856,31 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         return;
       case "frame-selection":
         ensureStudio().frameSelection();
+        return;
+      case "view-front":
+        event.preventDefault();
+        ensureStudio().setViewPreset("front");
+        return;
+      case "view-right":
+        event.preventDefault();
+        ensureStudio().setViewPreset("right");
+        return;
+      case "view-top":
+        event.preventDefault();
+        ensureStudio().setViewPreset("top");
+        return;
+      case "view-ortho-toggle":
+        event.preventDefault();
+        ensureStudio().toggleOrthographic();
+        refreshStatus();
+        return;
+      case "view-focus-selected":
+        event.preventDefault();
+        focusSelectedView();
+        return;
+      case "view-frame-all":
+        event.preventDefault();
+        ensureStudio().frameAll();
         return;
       case "help":
         event.preventDefault();
@@ -7014,6 +7170,60 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     setBoxSelectMode: (on: boolean) => {
       setBoxSelectMode(on);
       return debugApi.clipboardInfo();
+    },
+    // B3 selection/view hooks: drive the real handlers.
+    circleSelectInfo: () => ({
+      circleSelectMode,
+      studio: studio ? studio.circleSelectInfo() : null,
+      selected: selectedIds(),
+      viewport: studio ? studio.viewportInfo() : null,
+    }),
+    setCircleSelectMode: (on: boolean) => {
+      setCircleSelectMode(on);
+      return debugApi.circleSelectInfo();
+    },
+    setCircleRadius: (radius: number) => {
+      ensureStudio().setCircleRadius(radius);
+      return debugApi.circleSelectInfo();
+    },
+    applyCircleAt: (x: number, y: number, remove = false) => {
+      ensureStudio().applyCircleAt(x, y, remove);
+      return debugApi.circleSelectInfo();
+    },
+    cameraInfo: () => (studio ? studio.cameraInfo() : null),
+    setViewPreset: (preset: "front" | "right" | "top") => {
+      ensureStudio().setViewPreset(preset);
+      return debugApi.cameraInfo();
+    },
+    setOrthographic: (on: boolean) => {
+      ensureStudio().setOrthographic(on);
+      return debugApi.cameraInfo();
+    },
+    frameAll: () => {
+      const ok = ensureStudio().frameAll();
+      return { ok, camera: debugApi.cameraInfo() };
+    },
+    focusSelected: () => {
+      const ok = ensureStudio().focusSelected();
+      return { ok, camera: debugApi.cameraInfo() };
+    },
+    pressKey: (key: string, modifiers?: {
+      shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; code?: string;
+    }) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key,
+        code: modifiers?.code ?? "",
+        shiftKey: modifiers?.shiftKey ?? false,
+        altKey: modifiers?.altKey ?? false,
+        ctrlKey: modifiers?.ctrlKey ?? false,
+        bubbles: true,
+        cancelable: true,
+      }));
+      return {
+        selected: selectedIds(),
+        circle: debugApi.circleSelectInfo(),
+        camera: debugApi.cameraInfo(),
+      };
     },
     projectedPivots: () => (studio ? studio.projectedPivots() : []),
     // P10-12 measurement introspection/control for validation.

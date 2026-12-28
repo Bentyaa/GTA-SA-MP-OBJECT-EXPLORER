@@ -78,7 +78,9 @@
     "validate:export-folder": "node scripts/validate-export-folder.mjs",
     "validate:blender-layout": "node scripts/validate-blender-layout.mjs",
     "test:modal-transform": "node scripts/test-modal-transform.mjs",
-    "validate:blender-transform": "node scripts/validate-blender-transform.mjs"
+    "validate:blender-transform": "node scripts/validate-blender-transform.mjs",
+    "test:circle-select": "node scripts/test-circle-select.mjs",
+    "validate:blender-shortcuts": "node scripts/validate-blender-shortcuts.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

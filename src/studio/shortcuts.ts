@@ -22,6 +22,12 @@
 // listed before the general ones they shadow. Those are the only entries
 // that can match the same key combination in the same context.
 //
+// Blender B3 selection/view: A/Alt+A/B/C/H/Alt+H/Shift+H and numpad
+// views. Numpad entries carry match.code so top-row digits never
+// trigger them. H became shift-exact so Shift+H (hide unselected)
+// and Alt+H (unhide all) are distinct; Ctrl+C copy is untouched by
+// plain C circle select (mod must be false there).
+//
 // Blender B2 modal transform: G/R/S start the modal only in the
 // "modal-ready" context (unlocked selection exists, no placement /
 // box-select / measure mode), so R keeps gizmo-scale with no selection
@@ -51,8 +57,10 @@ export interface ShortcutDef {
   /** Help-panel group heading. */
   group: string;
   match: ShortcutMatch;
+  /** Optional KeyboardEvent.code requirement (numpad views). */
+  code?: string;
   /** Entry is only active in this mode; absent = always active. */
-  context?: "placement" | "box-select" | "measure" | "modal-ready" | "modal";
+  context?: "placement" | "box-select" | "circle-select" | "measure" | "modal-ready" | "modal";
   /** Only Ctrl+S: fires while typing in an input (old handler behaviour). */
   allowWhileTyping?: boolean;
 }
@@ -183,6 +191,14 @@ export const SHORTCUTS = [
     context: "measure",
   },
   {
+    id: "escape-circle-select",
+    keys: "Esc",
+    label: "Keluar mode Circle Select (seleksi yang sudah dibuat tetap)",
+    group: "Seleksi",
+    match: { key: "escape", mod: "any", shift: "any", alt: "any" },
+    context: "circle-select",
+  },
+  {
     id: "escape-clear-selection",
     keys: "Esc",
     label: "Batalkan seleksi",
@@ -194,7 +210,49 @@ export const SHORTCUTS = [
     keys: "H",
     label: "Sembunyi/tampilkan seleksi",
     group: "Seleksi",
-    match: { key: "h", mod: false, shift: "any", alt: false },
+    match: { key: "h", mod: false, shift: false, alt: false },
+  },
+  {
+    id: "select-all-blender",
+    keys: "A",
+    label: "Pilih semua objek tidak terkunci (Blender)",
+    group: "Seleksi",
+    match: { key: "a", mod: false, shift: false, alt: false },
+  },
+  {
+    id: "deselect-all",
+    keys: "Alt+A",
+    label: "Batalkan semua seleksi",
+    group: "Seleksi",
+    match: { key: "a", mod: false, shift: false, alt: true },
+  },
+  {
+    id: "box-select-mode",
+    keys: "B",
+    label: "Mode Box Select (seret kotak)",
+    group: "Seleksi",
+    match: { key: "b", mod: false, shift: false, alt: false },
+  },
+  {
+    id: "circle-select-mode",
+    keys: "C",
+    label: "Mode Circle Select (lingkaran kursor; Shift+seret mengurangi; roda mouse radius)",
+    group: "Seleksi",
+    match: { key: "c", mod: false, shift: false, alt: false },
+  },
+  {
+    id: "unhide-all",
+    keys: "Alt+H",
+    label: "Tampilkan semua objek tersembunyi (terkunci tidak diubah)",
+    group: "Seleksi",
+    match: { key: "h", mod: false, shift: false, alt: true },
+  },
+  {
+    id: "hide-unselected",
+    keys: "Shift+H",
+    label: "Sembunyikan objek yang tidak dipilih (terkunci tidak diubah)",
+    group: "Seleksi",
+    match: { key: "h", mod: false, shift: true, alt: false },
   },
   {
     id: "toggle-lock",
@@ -303,6 +361,53 @@ export const SHORTCUTS = [
     match: { key: "f", mod: "any", shift: "any", alt: "any" },
   },
   {
+    id: "view-front",
+    keys: "Numpad 1",
+    label: "Tampilan depan (Front)",
+    group: "Tampilan",
+    match: { key: "1", mod: false, shift: false, alt: false },
+    code: "Numpad1",
+  },
+  {
+    id: "view-right",
+    keys: "Numpad 3",
+    label: "Tampilan kanan (Right)",
+    group: "Tampilan",
+    match: { key: "3", mod: false, shift: false, alt: false },
+    code: "Numpad3",
+  },
+  {
+    id: "view-top",
+    keys: "Numpad 7",
+    label: "Tampilan atas (Top)",
+    group: "Tampilan",
+    match: { key: "7", mod: false, shift: false, alt: false },
+    code: "Numpad7",
+  },
+  {
+    id: "view-ortho-toggle",
+    keys: "Numpad 5",
+    label: "Toggle ortografik/perspektif",
+    group: "Tampilan",
+    match: { key: "5", mod: false, shift: false, alt: false },
+    code: "Numpad5",
+  },
+  {
+    id: "view-focus-selected",
+    keys: "Numpad .",
+    label: "Fokuskan kamera ke seleksi (Blender)",
+    group: "Tampilan",
+    match: { key: ".", mod: false, shift: false, alt: false },
+    code: "NumpadDecimal",
+  },
+  {
+    id: "view-frame-all",
+    keys: "Home",
+    label: "Bingkai semua objek (Frame All)",
+    group: "Tampilan",
+    match: { key: "home", mod: false, shift: false, alt: false },
+  },
+  {
     id: "help",
     keys: "?",
     label: "Panel bantuan pintasan",
@@ -316,6 +421,7 @@ export type ShortcutId = (typeof SHORTCUTS)[number]["id"];
 /** The fields of a KeyboardEvent the matcher needs. */
 export interface ShortcutEventLike {
   key: string;
+  code?: string;
   ctrlKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
@@ -331,6 +437,8 @@ export interface ShortcutContext {
   placement?: boolean;
   /** Box select mode is active: its Esc entry beats clearing selection. */
   boxSelect?: boolean;
+  /** Circle select mode is active: its Esc entry beats clearing. */
+  circleSelect?: boolean;
   /** Measure mode (P10-12) is active: its Esc entry beats clearing. */
   measure?: boolean;
   /** B2: unlocked selection exists and no placement/box/measure mode. */
@@ -352,6 +460,7 @@ export function matchesShortcut(def: ShortcutDef, event: ShortcutEventLike): boo
   const key = event.key.toLowerCase();
   const keys = typeof def.match.key === "string" ? [def.match.key] : def.match.key;
   if (!keys.includes(key)) return false;
+  if ("code" in def && def.code && event.code !== def.code) return false;
   return (
     modifierMatches(def.match.mod, Boolean(event.ctrlKey || event.metaKey)) &&
     modifierMatches(def.match.shift, Boolean(event.shiftKey)) &&
@@ -362,6 +471,7 @@ export function matchesShortcut(def: ShortcutDef, event: ShortcutEventLike): boo
 function contextActive(def: ShortcutDef, context: ShortcutContext): boolean {
   if (def.context === "placement") return Boolean(context.placement);
   if (def.context === "box-select") return Boolean(context.boxSelect);
+  if (def.context === "circle-select") return Boolean(context.circleSelect);
   if (def.context === "measure") return Boolean(context.measure);
   if (def.context === "modal-ready") return Boolean(context.modalReady);
   if (def.context === "modal") return Boolean(context.modalTransform);
