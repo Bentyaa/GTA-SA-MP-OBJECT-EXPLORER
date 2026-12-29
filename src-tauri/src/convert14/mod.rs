@@ -21,6 +21,8 @@ mod tests;
 mod tests_stage2;
 #[cfg(test)]
 mod tests_stage3;
+#[cfg(test)]
+mod tests_ingame;
 
 use crate::gta5::model::{BoundsNode, Drawable, MapData, ParsedResource};
 use crate::gta5::{Diagnostic, Provenance};
