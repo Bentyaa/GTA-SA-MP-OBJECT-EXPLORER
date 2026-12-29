@@ -127,6 +127,9 @@ pub fn extension_name(kind: u32) -> &'static str {
         0x0253_F2F8 => "collision plugin",
         0x0253_F2F9 => "reflection material",
         0x0253_F2FA => "specular material",
+        0x0253_F2FD => "geometry extension (SA)",
+        0x0253_F2FF => "embedded collision (COL)",
+        0x0000_050E => "BinMesh PLG",
         _ => "unknown extension",
     }
 }

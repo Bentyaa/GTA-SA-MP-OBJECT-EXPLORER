@@ -121,12 +121,23 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
     st.extend(1.0f32.to_le_bytes()); // diffuse
     let mut payload = chunk(0x01, &st);
     if let Some(name) = texture_name {
-        // Texture chunk: struct (filtering word) + name string chunk.
-        // Filtering 0x1102 = linear mipmap linear / wrap, the common
-        // SA value; reader records it verbatim.
+        // Texture chunk matching known-good SA/DL DFFs (wallzzz.dff
+        // from the official 0.3.DL server package, diffed 2026-12-30
+        // after the DL client rejected our DFF with Error 44007:0x6):
+        // struct (filtering word 0x00010106 as in wallzzz), name
+        // string NUL-padded to a multiple of 4, mask string (4 zero
+        // bytes when no mask), empty extension. The previous writer
+        // omitted the mask string and extension entirely.
+        let mut name_bytes = name.into_bytes();
+        name_bytes.push(0);
+        while name_bytes.len() % 4 != 0 {
+            name_bytes.push(0);
+        }
         let tex_payload = [
-            chunk(0x01, &0x1102u32.to_le_bytes()),
-            chunk(0x02, name.as_bytes()),
+            chunk(0x01, &0x0001_0106u32.to_le_bytes()),
+            chunk(0x02, &name_bytes),
+            chunk(0x02, &[0u8; 4]),
+            chunk(0x03, &[]),
         ]
         .concat();
         payload.extend(chunk(0x06, &tex_payload));
@@ -184,7 +195,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             flags |= 0x08;
         }
         if has_normals {
-            flags |= 0x10;
+            flags |= 0x10 | 0x20; // normals + light (wallzzz: 0x36)
         }
         let triangles = s.indices.len() / 3;
         let mut st = Vec::new();
@@ -241,7 +252,25 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             0x08,
             &[chunk(0x01, &ml_struct), write_material(asset, s.material_index, &mut diagnostics)].concat(),
         );
-        let geometry = chunk(0x0F, &[chunk(0x01, &st), material_list, chunk(0x03, &[])].concat());
+        // Geometry extension matching known-good SA/DL DFFs: BinMesh
+        // PLG (0x50E, triangle list, one mesh per material) plus the
+        // 0x253F2FD chunk (4 zero bytes) present in wallzzz/lapdpd2.
+        // Our previous empty extension is a structural difference
+        // from every reference DFF diffed.
+        let mut binmesh = Vec::new();
+        binmesh.extend(0u32.to_le_bytes()); // flags: triangle list
+        binmesh.extend(1u32.to_le_bytes()); // num meshes
+        binmesh.extend((s.indices.len() as u32).to_le_bytes());
+        binmesh.extend((s.indices.len() as u32).to_le_bytes()); // mesh index count
+        binmesh.extend(0u32.to_le_bytes()); // material index
+        for idx in &s.indices {
+            binmesh.extend(idx.to_le_bytes());
+        }
+        let geom_ext = chunk(
+            0x03,
+            &[chunk(0x050E, &binmesh), chunk(0x253F_2FD, &[0u8; 4])].concat(),
+        );
+        let geometry = chunk(0x0F, &[chunk(0x01, &st), material_list, geom_ext].concat());
         geometries.push(geometry);
     }
 
@@ -260,14 +289,17 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         fl_struct.extend((if i == 0 { -1i32 } else { 0 }).to_le_bytes()); // parent
         fl_struct.extend(0u32.to_le_bytes()); // flags
     }
+    // One extension chunk per frame, each holding a Node Name chunk
+    // (0x253F2FE) — the layout in wallzzz/lapdpd2. The previous
+    // writer put raw concatenated name strings in a single
+    // extension, which no reference DFF does.
     let root_name = trunc_name(asset.name.as_deref().unwrap_or("converted"), 31, "frame", &mut diagnostics);
-    let mut names = root_name.into_bytes();
-    names.push(0);
-    for i in 0..geometries.len() {
-        names.extend(format!("geom{i}").bytes());
-        names.push(0);
+    let mut frame_exts = Vec::new();
+    for i in 0..frame_count {
+        let name = if i == 0 { root_name.clone() } else { format!("geom{}", i - 1) };
+        frame_exts.extend(chunk(0x03, &chunk(0x253F_2FE, name.as_bytes())));
     }
-    let frame_list = chunk(0x0E, &[chunk(0x01, &fl_struct), chunk(0x03, &names)].concat());
+    let frame_list = chunk(0x0E, &[chunk(0x01, &fl_struct), frame_exts].concat());
 
     let mut gl_struct = Vec::new();
     gl_struct.extend((geometries.len() as u32).to_le_bytes());
@@ -278,7 +310,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         let mut st = Vec::new();
         st.extend(((i + 1) as u32).to_le_bytes()); // frame index
         st.extend((i as u32).to_le_bytes()); // geometry index
-        st.extend(0u32.to_le_bytes()); // flags
+        st.extend(5u32.to_le_bytes()); // flags: collision + render (wallzzz)
         st.extend(0u32.to_le_bytes()); // unused
         atomics.extend(chunk(0x14, &[chunk(0x01, &st), chunk(0x03, &[])].concat()));
     }
@@ -288,7 +320,29 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     clump_struct.extend((submeshes.len() as u32).to_le_bytes());
     clump_struct.extend(0u32.to_le_bytes());
     clump_struct.extend(0u32.to_le_bytes());
-    let payload = [chunk(0x01, &clump_struct), frame_list, geometry_list, atomics, chunk(0x03, &[])].concat();
+    // Clump extension: embed COL3 collision in a 0x253F2FF chunk
+    // when the asset carries collision — exactly how wallzzz.dff
+    // (official DL package) carries its collision, and how SA
+    // object DFFs normally embed it. Without collision the
+    // extension stays empty (lapdpd2 skin DFF does the same).
+    let clump_ext = match &asset.collision {
+        Some(collision) => {
+            let (sa, _metrics) = convert_collision(collision, CollisionOptions::default());
+            let name = asset.name.as_deref().unwrap_or("converted");
+            match write_col(&sa, name, 0, ColVersion::Col3) {
+                Ok((col_bytes, _)) => chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
+                Err(d) => {
+                    diagnostics.push(Diagnostic::new(
+                        "export_dff_embedded_col_failed",
+                        format!("embedded collision not written: {}", d.message),
+                    ));
+                    chunk(0x03, &[])
+                }
+            }
+        }
+        None => chunk(0x03, &[]),
+    };
+    let payload = [chunk(0x01, &clump_struct), frame_list, geometry_list, atomics, clump_ext].concat();
     let bytes = chunk(0x10, &payload);
     let report = ExportReport { format: "dff".into(), bytes: bytes.len(), diagnostics };
     Ok((bytes, report))

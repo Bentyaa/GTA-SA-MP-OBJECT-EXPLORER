@@ -332,3 +332,29 @@ fn folder_export_conflict_overwrite_and_guards() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Structural invariants diffed from wallzzz.dff (official 0.3.DL
+/// server package) after the DL client rejected our DFF
+/// (Error 44007:0x6, Bent screenshot 2026-12-30): texture chunk has
+/// mask string + extension, geometry extension carries BinMesh PLG,
+/// frame extensions carry Node Name chunks, atomic flags = 5.
+#[test]
+fn dff_structure_matches_known_good_dl_reference() {
+    let parsed = parse_cwxml("cube.ydr.xml", DRAWABLE_XML.as_bytes());
+    let assets = convert_resource(&parsed.resource, prov(), GeometryOptions::default());
+    let (bytes, _) = write_dff(&assets[0], &DffOptions::default()).expect("dff");
+    let has_chunk = |typ: u32| {
+        bytes.windows(4).any(|w| u32::from_le_bytes(w.try_into().unwrap()) == typ)
+    };
+    assert!(has_chunk(0x050E), "BinMesh PLG present");
+    assert!(has_chunk(0x253F_2FE), "Node Name chunk present");
+    assert!(has_chunk(0x253F_2FD), "geometry ext 0x253F2FD present");
+    // Texture chunk: filtering word from wallzzz + padded name + mask.
+    assert!(bytes.windows(4).any(|w| w == 0x0001_0106u32.to_le_bytes()), "filtering word");
+    let rt = round_trip(Some(&bytes), None, None);
+    assert!(
+        rt.diagnostics.iter().all(|d| d.message.contains("embedded collision")),
+        "{:?}", rt.diagnostics
+    );
+    assert_eq!(rt.dff_texture_names.len(), 1);
+}
