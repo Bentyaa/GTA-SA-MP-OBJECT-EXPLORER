@@ -22,7 +22,15 @@
 // uses horizontal drag at 0.5 deg/px; scale factor 1 + dx*0.005,
 // clamped to >= 0.01 so a drag can never flip or zero an object.
 
+import { gtaEulerToQuat, quatRotate } from "../lib/coords";
 import type { TransformValues } from "./model";
+
+/** P12-2 pivot mode for multi-selection modal rotate/scale. */
+export type PivotMode = "median" | "individual";
+export const PIVOT_MODE_LABELS: Record<PivotMode, string> = {
+  median: "Median Point",
+  individual: "Individual Origins",
+};
 
 export type ModalMode = "grab" | "rotate" | "scale";
 export type ModalAxis = "x" | "y" | "z";
@@ -38,6 +46,8 @@ export interface ModalState {
   /** Screen-space mouse delta from modal start, in pixels. */
   mouseDx: number;
   mouseDy: number;
+  /** P12-3 in-modal snap override (Ctrl toggles); null = follow prefs. */
+  snapOverride: boolean | null;
 }
 
 export type ModalKeyAction = "none" | "confirm" | "cancel" | "invalid";
@@ -50,7 +60,7 @@ export interface ModalKeyResult {
 }
 
 export function createModalState(mode: ModalMode): ModalState {
-  return { mode, axis: null, plane: null, numeric: "", mouseDx: 0, mouseDy: 0 };
+  return { mode, axis: null, plane: null, numeric: "", mouseDx: 0, mouseDy: 0, snapOverride: null };
 }
 
 const AXES: ModalAxis[] = ["x", "y", "z"];
@@ -72,6 +82,7 @@ export function feedModalKey(
   state: ModalState,
   key: string,
   shiftKey = false,
+  baseSnap = false,
 ): ModalKeyResult {
   const lower = key.toLowerCase();
   const done = (next: ModalState, action: ModalKeyAction = "none"): ModalKeyResult => ({
@@ -79,6 +90,11 @@ export function feedModalKey(
     action,
     handled: true,
   });
+  if (lower === "control") {
+    // P12-3: Ctrl toggles modal snap for this modal only (Blender
+    // pattern); the persisted gizmo snap preference is untouched.
+    return done({ ...state, snapOverride: !(state.snapOverride ?? baseSnap) });
+  }
   if (lower === "escape") return done(state, "cancel");
   if (lower === "enter") return done(state, "confirm");
   if (lower === "g" || lower === "r" || lower === "s") {
@@ -143,6 +159,26 @@ export interface ModalDeltaOptions {
   worldPerPixel?: number;
   /** P9-2 uniform-scale lock: axis scale applies to every axis. */
   uniformScale?: boolean;
+  /**
+   * P12-3 grid snap increments (same POS/ROT/SCL values as the gizmo
+   * snap). Applies to mouse-driven preview only: a typed numeric
+   * value is exact and is never snapped. Null/absent = no snap.
+   */
+  snap?: { translate: number; rotate: number; scale: number } | null;
+}
+
+/** Round to the nearest increment; invalid increment = unchanged. */
+export function snapToIncrement(value: number, increment: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(increment) || increment <= 0) {
+    return value;
+  }
+  const snapped = Math.round(value / increment) * increment;
+  return snapped === 0 ? 0 : snapped;
+}
+
+/** Effective modal snap: in-modal Ctrl override wins over prefs. */
+export function modalSnapEffective(state: ModalState, baseSnap: boolean): boolean {
+  return state.snapOverride ?? baseSnap;
 }
 
 export function modalDelta(state: ModalState, options: ModalDeltaOptions = {}): ModalDelta {
@@ -170,11 +206,20 @@ export function modalDelta(state: ModalState, options: ModalDeltaOptions = {}): 
     else if (state.plane === "y") { delta.dx = moveX; delta.dz = moveY; }
     else if (state.plane === "z") { delta.dx = moveX; delta.dy = moveY; }
     else { delta.dx = moveX; delta.dy = moveY; }
+    if (options.snap) {
+      delta.dx = snapToIncrement(delta.dx, options.snap.translate);
+      delta.dy = snapToIncrement(delta.dy, options.snap.translate);
+      delta.dz = snapToIncrement(delta.dz, options.snap.translate);
+    }
     return delta;
   }
 
   if (state.mode === "rotate") {
-    const degrees = typed !== null ? typed : state.mouseDx * 0.5;
+    const degrees = typed !== null
+      ? typed
+      : options.snap
+        ? snapToIncrement(state.mouseDx * 0.5, options.snap.rotate)
+        : state.mouseDx * 0.5;
     const targets = axes.length > 0 ? axes : ["z" as ModalAxis];
     for (const axis of targets) {
       if (axis === "x") delta.drx = degrees;
@@ -185,7 +230,11 @@ export function modalDelta(state: ModalState, options: ModalDeltaOptions = {}): 
   }
 
   // scale
-  const rawFactor = typed !== null ? typed : 1 + state.mouseDx * 0.005;
+  const rawFactor = typed !== null
+    ? typed
+    : options.snap
+      ? 1 + snapToIncrement(state.mouseDx * 0.005, options.snap.scale)
+      : 1 + state.mouseDx * 0.005;
   const factor = Math.max(0.01, rawFactor);
   let targets = axes.length > 0 ? axes : AXES;
   if (options.uniformScale && state.axis) targets = AXES;
@@ -198,10 +247,9 @@ export function modalDelta(state: ModalState, options: ModalDeltaOptions = {}): 
 }
 
 /**
- * Apply a delta to one item's snapshot transform. The same delta is
- * applied to every selected item, so relative arrangement is
- * preserved; rotation/scale act around each item's own pivot (the
- * editor has no centroid pivot transform — documented limitation).
+ * Apply a delta to one item's snapshot transform (Individual
+ * Origins): rotation/scale act around the item's own pivot and its
+ * position only changes by the grab delta.
  */
 export function applyModalDelta(before: TransformValues, delta: ModalDelta): TransformValues {
   return {
@@ -217,8 +265,19 @@ export function applyModalDelta(before: TransformValues, delta: ModalDelta): Tra
   };
 }
 
+export interface ModalIndicatorExtra {
+  pivotMode?: PivotMode;
+  /** Grid snap on/off effective for this modal (P12-3). */
+  snap?: boolean;
+  /** Surface snap toggle (scene geometry only, P10-8/P12-3). */
+  surfaceSnap?: boolean;
+}
+
 /** Human indicator text, e.g. "Grab · sumbu X · 5.25". */
-export function modalIndicatorText(state: ModalState): string {
+export function modalIndicatorText(
+  state: ModalState,
+  extra: ModalIndicatorExtra = {},
+): string {
   const modeLabel =
     state.mode === "grab" ? "Grab (geser)" :
     state.mode === "rotate" ? "Rotate (putar)" : "Scale (skala)";
@@ -228,5 +287,70 @@ export function modalIndicatorText(state: ModalState): string {
       ? `bidang ${AXES.filter((a) => a !== state.plane).join("").toUpperCase()}`
       : "bebas";
   const value = state.numeric !== "" ? ` · ${state.numeric}` : "";
-  return `${modeLabel} · ${constraint}${value} · Enter/klik konfirmasi · Esc/klik kanan batal`;
+  const pivot = extra.pivotMode
+    ? ` · pivot ${PIVOT_MODE_LABELS[extra.pivotMode]}`
+    : "";
+  const snapParts: string[] = [];
+  if (extra.snap !== undefined) snapParts.push(`snap grid ${extra.snap ? "ON" : "off"}`);
+  if (extra.surfaceSnap) snapParts.push("snap permukaan ON");
+  const snap = snapParts.length > 0 ? ` · ${snapParts.join(" + ")} (Ctrl)` : "";
+  return `${modeLabel} · ${constraint}${value}${pivot}${snap} · Enter/klik konfirmasi · Esc/klik kanan batal`;
+}
+
+export interface PivotPoint { x: number; y: number; z: number }
+
+/**
+ * P12-2 Median Point: arithmetic mean of the given snapshot
+ * positions (Blender's median of object origins). The caller passes
+ * only unlocked selected items, so locked objects never pull the
+ * pivot. Empty input returns the origin.
+ */
+export function medianPivot(before: readonly TransformValues[]): PivotPoint {
+  if (before.length === 0) return { x: 0, y: 0, z: 0 };
+  let x = 0, y = 0, z = 0;
+  for (const t of before) { x += t.x; y += t.y; z += t.z; }
+  return { x: x / before.length, y: y / before.length, z: z / before.length };
+}
+
+/**
+ * P12-2 apply with pivot mode. Grab is identical in both modes.
+ * Median rotate: the position orbits the pivot by the delta
+ * rotation (GTA ZXY Euler -> quaternion, same convention as the
+ * renderer) while the item's own rotation gains the same degrees
+ * as Individual Origins. Median scale: the position offset from
+ * the pivot is multiplied per axis and the item's own scale gains
+ * the same factor; the factor is clamped >= 0.01 by modalDelta, so
+ * a typed negative factor can never flip or zero an item, and an
+ * existing negative scale keeps its sign. Single item: pivot is
+ * its own origin, so Median == Individual exactly.
+ */
+export function applyModalDeltaWithPivot(
+  before: TransformValues,
+  delta: ModalDelta,
+  pivotMode: PivotMode,
+  pivot: PivotPoint,
+): TransformValues {
+  const own = applyModalDelta(before, delta);
+  if (pivotMode === "individual") return own;
+  const rotating = delta.drx !== 0 || delta.dry !== 0 || delta.drz !== 0;
+  const scaling = delta.scaleX !== 1 || delta.scaleY !== 1 || delta.scaleZ !== 1;
+  if (!rotating && !scaling) return own;
+  let ox = before.x - pivot.x;
+  let oy = before.y - pivot.y;
+  let oz = before.z - pivot.z;
+  if (scaling) {
+    ox *= delta.scaleX;
+    oy *= delta.scaleY;
+    oz *= delta.scaleZ;
+  }
+  if (rotating) {
+    const q = gtaEulerToQuat(delta.drx, delta.dry, delta.drz);
+    [ox, oy, oz] = quatRotate(q, [ox, oy, oz]);
+  }
+  return {
+    ...own,
+    x: pivot.x + ox + delta.dx,
+    y: pivot.y + oy + delta.dy,
+    z: pivot.z + oz + delta.dz,
+  };
 }

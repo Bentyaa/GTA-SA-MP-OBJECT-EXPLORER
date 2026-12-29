@@ -384,6 +384,7 @@ fn glb_writes_valid_container_with_mesh_and_texture() {
                 positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
                 normals: vec![[0.0, 0.0, 1.0]; 3],
                 uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                colors: vec![],
                 indices: vec![0, 1, 2],
                 material: 0,
             }],

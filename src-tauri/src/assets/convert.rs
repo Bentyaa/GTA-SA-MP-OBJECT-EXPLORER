@@ -21,7 +21,7 @@ use std::time::Instant;
 use rusqlite::{params, Connection};
 
 use crate::assets::dff;
-use crate::assets::glb::{build_glb, GlbMaterial, GlbMesh, GlbModel, GlbPrimitive, GlbTexture};
+use crate::assets::glb::{build_glb, validate_glb, GlbMaterial, GlbMesh, GlbModel, GlbPrimitive, GlbTexture};
 use crate::assets::txd;
 use crate::error::{AppError, AppResult};
 use crate::resolver::{EntryCandidate, ResolverContext};
@@ -202,7 +202,7 @@ fn txd_identity_segment(candidate: Option<&EntryCandidate>) -> String {
 /// never deleted silently). The identity fallback (payload unreadable)
 /// may still serve a pre-P7-4 GLB; the frontend labels its slot mapping
 /// as unprovenanced in that case.
-const GLB_FORMAT_SEGMENT: &str = "|glb:p7-4-v1";
+const GLB_FORMAT_SEGMENT: &str = "|glb:p11-v1";
 
 fn build_cache_key(
     dff: &EntryCandidate,
@@ -324,6 +324,22 @@ pub(crate) fn dff_texture_names(parsed: &dff::Dff) -> Vec<String> {
     for g in &parsed.geometries {
         for m in &g.materials {
             if let Some(name) = &m.texture_name {
+                let lower = name.to_ascii_lowercase();
+                if !lower.is_empty() && !names.contains(&lower) {
+                    names.push(lower);
+                }
+            }
+        }
+    }
+    names
+}
+
+/// Mask texture names referenced by DFF materials (lowercase, deduped).
+pub(crate) fn dff_mask_names(parsed: &dff::Dff) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for g in &parsed.geometries {
+        for m in &g.materials {
+            if let Some(name) = &m.texture_mask_name {
                 let lower = name.to_ascii_lowercase();
                 if !lower.is_empty() && !names.contains(&lower) {
                     names.push(lower);
@@ -851,10 +867,38 @@ pub fn convert_entry(
         "missing".to_string()
     };
 
+    let mask_names = dff_mask_names(&parsed);
+    // Decoded mask rasters by lowercase name, composed into diffuse
+    // alpha below (P11-2). Masks are not emitted as GLB textures.
+    let mut mask_pixels: std::collections::HashMap<String, (u32, u32, Vec<u8>)> =
+        Default::default();
+    let mut texture_has_alpha: Vec<bool> = Vec::new();
     let mut decoded_any = false;
     match (&inputs.txd, &inputs.txd_bytes) {
         (Some(_), Some(tbytes)) => match txd::parse(tbytes) {
             Ok(dict) => {
+                // First pass: masks named by DFF materials or by the
+                // raster's own mask field.
+                for tex in &dict.textures {
+                    let tex_key = tex.name.to_ascii_lowercase();
+                    let raster_mask = tex.mask_name.to_ascii_lowercase();
+                    let wanted_mask = mask_names.contains(&tex_key)
+                        || dict.textures.iter().any(|t| {
+                            t.mask_name.eq_ignore_ascii_case(&tex.name)
+                                && tex_names.contains(&t.name.to_ascii_lowercase())
+                        });
+                    let _ = raster_mask;
+                    if !wanted_mask || mask_pixels.contains_key(&tex_key) {
+                        continue;
+                    }
+                    if let Some(raster) = tex.rasters.first() {
+                        let raw = &tbytes
+                            [raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+                        if let Ok(Some(rgba)) = txd::decode_rgba8(raster, raw) {
+                            mask_pixels.insert(tex_key, (raster.width, raster.height, rgba));
+                        }
+                    }
+                }
                 for tex in &dict.textures {
                     let tex_key = tex.name.to_ascii_lowercase();
                     if !tex_names.contains(&tex_key) || texture_index.contains_key(&tex_key) {
@@ -864,8 +908,59 @@ pub fn convert_entry(
                     let raw =
                         &tbytes[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
                     match txd::decode_rgba8(raster, raw) {
-                        Ok(Some(rgba)) => {
+                        Ok(Some(mut rgba)) => {
+                            // P11-2 mask composition: DFF mask name
+                            // wins, then the raster's own mask field.
+                            let dff_mask = parsed
+                                .geometries
+                                .iter()
+                                .flat_map(|g| g.materials.iter())
+                                .find(|m| {
+                                    m.texture_name
+                                        .as_deref()
+                                        .map(|n| n.eq_ignore_ascii_case(&tex.name))
+                                        .unwrap_or(false)
+                                })
+                                .and_then(|m| m.texture_mask_name.clone());
+                            let mask_name = dff_mask
+                                .filter(|n| !n.is_empty())
+                                .or_else(|| {
+                                    if tex.mask_name.is_empty() {
+                                        None
+                                    } else {
+                                        Some(tex.mask_name.clone())
+                                    }
+                                });
+                            if let Some(mask_name) = mask_name {
+                                match mask_pixels.get(&mask_name.to_ascii_lowercase()) {
+                                    Some((mw, mh, mpix)) => {
+                                        match txd::compose_mask_alpha(
+                                            &mut rgba,
+                                            raster.width,
+                                            raster.height,
+                                            mpix,
+                                            *mw,
+                                            *mh,
+                                        ) {
+                                            Ok(()) => warnings.push(format!(
+                                                "texture '{}': mask '{}' dikomposisi ke alpha",
+                                                tex.name, mask_name
+                                            )),
+                                            Err(err) => warnings.push(format!(
+                                                "texture '{}': mask '{}' tidak dikomposisi: {err}",
+                                                tex.name, mask_name
+                                            )),
+                                        }
+                                    }
+                                    None => warnings.push(format!(
+                                        "texture '{}': mask '{}' tidak ditemukan di TXD winner; tekstur asli dipertahankan",
+                                        tex.name, mask_name
+                                    )),
+                                }
+                            }
                             let idx = textures.len();
+                            texture_has_alpha
+                                .push(rgba.iter().skip(3).step_by(4).any(|a| *a < 255));
                             textures.push(GlbTexture {
                                 name: tex.name.clone(),
                                 width: raster.width,
@@ -906,6 +1001,26 @@ pub fn convert_entry(
         ));
     }
 
+    // P11-3 diagnostics: referenced texture not decoded (missing or
+    // unsupported) is named per material, never silently substituted.
+    for (gi, geom) in parsed.geometries.iter().enumerate() {
+        for (mi, m) in geom.materials.iter().enumerate() {
+            if let Some(name) = &m.texture_name {
+                if !texture_index.contains_key(&name.to_ascii_lowercase()) {
+                    warnings.push(format!(
+                        "material geometri {gi} slot {mi}: tekstur '{name}' tidak terdekode (hilang/unsupported); warna diffuse dipakai"
+                    ));
+                }
+            }
+        }
+        if geom.prelit.len() == geom.positions.len() && !geom.prelit.is_empty() {
+            warnings.push(format!(
+                "geometri {gi}: {} vertex colour prelit dibawa ke GLB COLOR_0",
+                geom.prelit.len()
+            ));
+        }
+    }
+
     // Build GLB materials and meshes.
     let mut materials: Vec<GlbMaterial> = Vec::new();
     let mut material_lookup: std::collections::HashMap<String, usize> = Default::default();
@@ -917,7 +1032,16 @@ pub fn convert_entry(
         let mut local_mat: Vec<usize> = Vec::new();
         for (mi, m) in geom.materials.iter().enumerate() {
             let mat_name = format!("{}_{}", m.texture_name.clone().unwrap_or_else(|| "mat".to_string()), gi);
-            let mat_idx = if let Some(existing) = material_lookup.get(&mat_name) {
+            // P11-3: dedup only truly identical materials — same
+            // texture with different colour/flags/mask must not merge.
+            let dedup_key = format!(
+                "{mat_name}|{:?}|{}|{}|{}",
+                m.color,
+                m.flags,
+                m.texture_mask_name.clone().unwrap_or_default().to_ascii_lowercase(),
+                m.textured
+            );
+            let mat_idx = if let Some(existing) = material_lookup.get(&dedup_key) {
                 // P7-4 provenance: a deduped GLB material still owns every
                 // DFF material index collapsed into it, so the Studio
                 // preview can map materialindex -> mesh exactly instead
@@ -930,7 +1054,9 @@ pub fn convert_entry(
                     .as_ref()
                     .map(|n| n.to_ascii_lowercase())
                     .and_then(|n| texture_index.get(&n).copied());
-                let alpha = m.color[3] < 255 || m.flags & 0x01 != 0;
+                let alpha = (m.color[3] > 0 && m.color[3] < 255)
+                    || tex.map(|t| texture_has_alpha.get(t).copied().unwrap_or(false)).unwrap_or(false)
+                    || m.texture_mask_name.is_some();
                 materials.push(GlbMaterial {
                     name: mat_name.clone(),
                     dff_geometry: Some(gi),
@@ -947,7 +1073,7 @@ pub fn convert_entry(
                     double_sided: true,
                 });
                 let idx = materials.len() - 1;
-                material_lookup.insert(mat_name, idx);
+                material_lookup.insert(dedup_key, idx);
                 idx
             };
             local_mat.push(mat_idx);
@@ -970,12 +1096,18 @@ pub fn convert_entry(
 
         // Group triangles by material.
         let mut by_material: std::collections::BTreeMap<usize, Vec<u32>> = Default::default();
+        let mut clamped_materials = 0usize;
         for (t, tri) in geom.triangles.iter().enumerate() {
-            let mat = geom
-                .triangle_materials
-                .get(t)
-                .map(|m| local_mat[(*m as usize).min(local_mat.len() - 1)])
-                .unwrap_or(local_mat[0]);
+            let mat = match geom.triangle_materials.get(t) {
+                Some(m) if (*m as usize) < local_mat.len() => local_mat[*m as usize],
+                Some(_) => {
+                    // P11-5: out-of-range slot is counted and reported,
+                    // never silently remapped to the last material.
+                    clamped_materials += 1;
+                    local_mat[0]
+                }
+                None => local_mat[0],
+            };
             let list = by_material.entry(mat).or_default();
             list.extend_from_slice(&[tri[0], tri[1], tri[2]]);
         }
@@ -990,16 +1122,52 @@ pub fn convert_entry(
                 positions: geom.positions.clone(),
                 normals: geom.normals.clone(),
                 uvs: uvs.cloned().unwrap_or_default(),
+                colors: if geom.prelit.len() == geom.positions.len() {
+                    geom.prelit
+                        .iter()
+                        .map(|c| {
+                            [
+                                c[0] as f32 / 255.0,
+                                c[1] as f32 / 255.0,
+                                c[2] as f32 / 255.0,
+                                c[3] as f32 / 255.0,
+                            ]
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                },
                 indices,
                 material: mat,
             });
         }
+        if clamped_materials > 0 {
+            warnings.push(format!(
+                "geometri {gi}: {clamped_materials} segitiga mereferensikan slot material di luar {} slot; dipetakan ke slot 0 dan dicatat",
+                local_mat.len()
+            ));
+        }
         if primitives.is_empty() {
+            // P11-5: a geometry with no triangles is reported, not
+            // silently dropped from the geometry count.
+            warnings.push(format!(
+                "geometri {gi}: tidak ada segitiga ({} vertex); tidak masuk GLB",
+                geom.positions.len()
+            ));
             continue;
         }
+        // P11-5: frame/transform come from the atomic that references
+        // this geometry, not from assuming frame index == geometry
+        // index. Fallback to gi only when no atomic references it.
+        let frame_idx = parsed
+            .atomics
+            .iter()
+            .find(|a| a.geometry_index as usize == gi)
+            .map(|a| a.frame_index as usize)
+            .unwrap_or(gi);
         let frame_name = parsed
             .frames
-            .get(gi)
+            .get(frame_idx)
             .map(|f| f.name.clone())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| format!("geometry_{gi}"));
@@ -1010,7 +1178,7 @@ pub fn convert_entry(
         });
         let t = parsed
             .frames
-            .get(gi)
+            .get(frame_idx)
             .map(|f| [f.position[0], f.position[2], -f.position[1]])
             .unwrap_or([0.0, 0.0, 0.0]);
         translations.push(t);
@@ -1061,6 +1229,22 @@ pub fn convert_entry(
         translations,
     };
     let glb = build_glb(&model)?;
+    // P11-5: every written GLB is re-validated from its bytes; a
+    // structural problem fails the conversion instead of caching a
+    // corrupt preview.
+    let validation = validate_glb(&glb);
+    if !validation.valid {
+        return Err(AppError::Format(format!(
+            "GLB hasil konversi tidak valid: {}",
+            validation.errors.join("; ")
+        )));
+    }
+    if (validation.meshes as u64) < geometry_count {
+        warnings.push(format!(
+            "GLB memuat {} mesh dari {} geometri DFF (selisih tercatat di peringatan geometri kosong)",
+            validation.meshes, geometry_count
+        ));
+    }
 
     std::fs::create_dir_all(out_dir)?;
     std::fs::write(&out_path, &glb)?;

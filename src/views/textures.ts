@@ -171,7 +171,8 @@ export function renderTextures(container: HTMLElement, ctx: ViewContext): void {
         img,
         el("div", { class: "tex-name", text: item.name }),
         el("div", { class: "tex-meta", text: `${item.width}×${item.height} · ${item.d3dFormat}` }),
-        el("div", { class: "tex-meta", text: `${item.status}${item.hasAlphaHint ? " · alpha" : ""}` }),
+        el("div", { class: "tex-meta", text: `${item.status}${item.hasAlphaHint ? " · alpha" : ""} · mip ${item.levels} · ${item.decoderStatus}` }),
+        el("div", { class: "tex-meta", text: `${item.txdName}${item.maskName ? ` · mask ${item.maskName}` : ""} · ${item.dataSize} B` }),
       );
 
       if (!cached) {

@@ -38,3 +38,8 @@ mod tests_p7_1b;
 mod tests_p7_4;
 #[cfg(test)]
 mod tests_dff_p11;
+#[cfg(test)]
+mod tests_txd_p11;
+
+#[cfg(test)]
+mod tests_col_glb_p11;

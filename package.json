@@ -85,7 +85,22 @@
     "validate:blender-context-menu": "node scripts/validate-blender-context-menu.mjs",
     "test:pie-menu": "node scripts/test-pie-menu.mjs",
     "validate:blender-circle-pie": "node scripts/validate-blender-circle-pie.mjs",
-    "validate:phase11-dff": "node scripts/validate-phase11-dff.mjs"
+    "validate:phase11-dff": "node scripts/validate-phase11-dff.mjs",
+    "validate:phase11-txd-material": "node scripts/validate-phase11-txd-material.mjs",
+    "test:collision-inspect": "node scripts/test-collision-inspect.mjs",
+    "validate:phase11-collision-glb": "node scripts/validate-phase11-collision-glb.mjs",
+    "validate:phase11-resolver-corpus": "node scripts/validate-phase11-resolver-corpus.mjs",
+    "test:toolbar-inventory": "node scripts/test-toolbar-inventory.mjs",
+    "validate:phase12-toolbar": "node scripts/validate-phase12-toolbar.mjs",
+    "test:pivot-snap": "node scripts/test-pivot-snap.mjs",
+    "validate:phase12-pivot": "node scripts/validate-phase12-pivot.mjs",
+    "validate:phase12-snap": "node scripts/validate-phase12-snap.mjs",
+    "test:navigation": "node scripts/test-navigation.mjs",
+    "bench:viewport": "node scripts/bench-viewport.mjs",
+    "validate:phase12-navigation": "node scripts/validate-phase12-navigation.mjs",
+    "validate:phase12-performance": "node scripts/validate-phase12-performance.mjs",
+    "test:workflow-a11y": "node scripts/test-workflow-a11y.mjs",
+    "validate:phase12-workflow": "node scripts/validate-phase12-workflow.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

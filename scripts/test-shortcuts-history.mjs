@@ -68,7 +68,7 @@ const EXPECTED_IDS = [
   "box-select-mode", "circle-select-mode",
   "unhide-all", "hide-unselected", "toggle-lock",
   "nudge",
-  "escape-modal", "modal-axis", "modal-numeric", "modal-confirm",
+  "escape-modal", "modal-axis", "modal-numeric", "modal-confirm", "modal-snap",
   "modal-grab", "modal-rotate", "modal-scale",
   "gizmo-translate", "gizmo-rotate", "gizmo-scale",
   "frame-selection", "view-front", "view-right", "view-top",

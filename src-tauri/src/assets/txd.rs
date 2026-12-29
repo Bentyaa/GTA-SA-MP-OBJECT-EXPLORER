@@ -24,6 +24,11 @@ pub const D3DFMT_X8R8G8B8: u32 = 0x16;
 pub const D3DFMT_DXT1: u32 = 0x3154_5844; // "DXT1"
 pub const D3DFMT_DXT3: u32 = 0x3354_5844; // "DXT3"
 pub const D3DFMT_DXT5: u32 = 0x3554_5844; // "DXT5"
+pub const D3DFMT_R5G6B5: u32 = 0x17;
+pub const D3DFMT_X1R5G5B5: u32 = 0x18;
+pub const D3DFMT_A1R5G5B5: u32 = 0x19;
+pub const D3DFMT_A4R4G4B4: u32 = 0x1A;
+pub const D3DFMT_A8: u32 = 0x1C;
 
 const MAX_TEXTURES: usize = 8192;
 const MAX_DIMENSION: u32 = 8192;
@@ -244,6 +249,27 @@ pub fn decode_rgba8(raster: &Raster, raw: &[u8]) -> AppResult<Option<Vec<u8>>> {
             }
             Ok(Some(out))
         }
+        D3DFMT_R5G6B5 | D3DFMT_X1R5G5B5 | D3DFMT_A1R5G5B5 | D3DFMT_A4R4G4B4 => {
+            Ok(Some(decode_16bit(raster, raw, w, h)?))
+        }
+        D3DFMT_A8 => {
+            if raw.len() < w * h {
+                return Err(AppError::Format(format!(
+                    "A8 raster '{}' is {} bytes, expected {}",
+                    raster.name,
+                    raw.len(),
+                    w * h
+                )));
+            }
+            let mut out = vec![0u8; expected];
+            for i in 0..w * h {
+                out[i * 4] = 255;
+                out[i * 4 + 1] = 255;
+                out[i * 4 + 2] = 255;
+                out[i * 4 + 3] = raw[i];
+            }
+            Ok(Some(out))
+        }
         D3DFMT_DXT1 => Ok(Some(decode_dxt1(raw, w, h)?)),
         D3DFMT_DXT3 => Ok(Some(decode_dxt3(raw, w, h)?)),
         D3DFMT_DXT5 => Ok(Some(decode_dxt5(raw, w, h)?)),
@@ -420,9 +446,13 @@ fn decode_dxt5(raw: &[u8], w: usize, h: usize) -> AppResult<Vec<u8>> {
                         1 => a1,
                         _ => {
                             if a0 > a1 {
-                                (((8 - aidx as u16) * a0 + (aidx as u16 - 1) * a1) / 7) as u16
+                                ((8 - aidx as u16) * a0 + (aidx as u16 - 1) * a1) / 7
+                            } else if aidx == 6 {
+                                0
+                            } else if aidx == 7 {
+                                255
                             } else {
-                                (((6 - aidx as u16) * a0 + (aidx as u16 - 1) * a1) / 5) as u16
+                                ((6 - aidx as u16) * a0 + (aidx as u16 - 1) * a1) / 5
                             }
                         }
                     };
@@ -439,6 +469,108 @@ fn decode_dxt5(raw: &[u8], w: usize, h: usize) -> AppResult<Vec<u8>> {
     Ok(out)
 }
 
+
+fn expand5(v: u16) -> u8 { ((v * 255 + 15) / 31) as u8 }
+fn expand6(v: u16) -> u8 { ((v * 255 + 31) / 63) as u8 }
+fn expand4(v: u16) -> u8 { (v * 17) as u8 }
+
+fn decode_16bit(raster: &Raster, raw: &[u8], w: usize, h: usize) -> AppResult<Vec<u8>> {
+    if raw.len() < w * h * 2 {
+        return Err(AppError::Format(format!(
+            "16-bit raster '{}' is {} bytes, expected {}",
+            raster.name,
+            raw.len(),
+            w * h * 2
+        )));
+    }
+    let mut out = vec![0u8; w * h * 4];
+    for i in 0..w * h {
+        let v = u16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]);
+        let px = match raster.d3d_format {
+            D3DFMT_R5G6B5 => [expand5(v >> 11), expand6((v >> 5) & 0x3f), expand5(v & 0x1f), 255],
+            D3DFMT_X1R5G5B5 => [expand5((v >> 10) & 0x1f), expand5((v >> 5) & 0x1f), expand5(v & 0x1f), 255],
+            D3DFMT_A1R5G5B5 => [
+                expand5((v >> 10) & 0x1f),
+                expand5((v >> 5) & 0x1f),
+                expand5(v & 0x1f),
+                if v & 0x8000 != 0 { 255 } else { 0 },
+            ],
+            _ => [
+                expand4((v >> 8) & 0xf),
+                expand4((v >> 4) & 0xf),
+                expand4(v & 0xf),
+                expand4(v >> 12),
+            ],
+        };
+        out[i * 4..i * 4 + 4].copy_from_slice(&px);
+    }
+    Ok(out)
+}
+
+/// Bytes the base mip level (level 0) occupies, when the format is known.
+/// Mip levels beyond 0 are reported via `Raster.levels` but not decoded:
+/// the preview samples level 0 and lets the GPU build its own chain.
+pub fn level0_bytes(raster: &Raster) -> Option<usize> {
+    let (w, h) = (raster.width as usize, raster.height as usize);
+    match raster.d3d_format {
+        D3DFMT_A8R8G8B8 | D3DFMT_X8R8G8B8 => Some(w * h * 4),
+        D3DFMT_R5G6B5 | D3DFMT_X1R5G5B5 | D3DFMT_A1R5G5B5 | D3DFMT_A4R4G4B4 => Some(w * h * 2),
+        D3DFMT_A8 => Some(w * h),
+        D3DFMT_DXT1 => Some(((w + 3) / 4) * ((h + 3) / 4) * 8),
+        D3DFMT_DXT3 | D3DFMT_DXT5 => Some(((w + 3) / 4) * ((h + 3) / 4) * 16),
+        _ => None,
+    }
+}
+
+/// Whether the format can carry per-pixel alpha (hint only; decoded
+/// pixels are the authority for a given texture).
+pub fn format_has_alpha(raster: &Raster) -> bool {
+    matches!(
+        raster.d3d_format,
+        D3DFMT_A8R8G8B8 | D3DFMT_DXT1 | D3DFMT_DXT3 | D3DFMT_DXT5
+            | D3DFMT_A1R5G5B5 | D3DFMT_A4R4G4B4 | D3DFMT_A8
+    )
+}
+
+/// Composes a RenderWare mask texture into a diffuse texture's alpha:
+/// `alpha = min(diffuse_alpha, mask_value)`, where mask_value is the
+/// mask's alpha when it varies, otherwise its luminance (the GTA SA
+/// convention for grayscale masks). Dimensions must match exactly;
+/// a mismatch is an error, never a silent resize.
+pub fn compose_mask_alpha(
+    rgba: &mut [u8],
+    width: u32,
+    height: u32,
+    mask_rgba: &[u8],
+    mask_width: u32,
+    mask_height: u32,
+) -> AppResult<()> {
+    if width != mask_width || height != mask_height {
+        return Err(AppError::Format(format!(
+            "mask {mask_width}x{mask_height} does not match texture {width}x{height}"
+        )));
+    }
+    let count = width as usize * height as usize;
+    if rgba.len() < count * 4 || mask_rgba.len() < count * 4 {
+        return Err(AppError::Format("mask compose buffer too small".to_string()));
+    }
+    let mask_alpha_varies = (0..count).any(|i| mask_rgba[i * 4 + 3] != 255);
+    for i in 0..count {
+        let m = if mask_alpha_varies {
+            mask_rgba[i * 4 + 3]
+        } else {
+            let (r, g, b) = (
+                mask_rgba[i * 4] as u32,
+                mask_rgba[i * 4 + 1] as u32,
+                mask_rgba[i * 4 + 2] as u32,
+            );
+            ((r * 299 + g * 587 + b * 114) / 1000) as u8
+        };
+        rgba[i * 4 + 3] = rgba[i * 4 + 3].min(m);
+    }
+    Ok(())
+}
+
 /// Returns a human-readable status for a raster format.
 pub fn format_status(raster: &Raster) -> &'static str {
     match raster.d3d_format {
@@ -447,6 +579,11 @@ pub fn format_status(raster: &Raster) -> &'static str {
         D3DFMT_DXT1 => "DXT1",
         D3DFMT_DXT3 => "DXT3",
         D3DFMT_DXT5 => "DXT5",
+        D3DFMT_R5G6B5 => "R5G6B5",
+        D3DFMT_X1R5G5B5 => "X1R5G5B5",
+        D3DFMT_A1R5G5B5 => "A1R5G5B5",
+        D3DFMT_A4R4G4B4 => "A4R4G4B4",
+        D3DFMT_A8 => "A8",
         _ => "unsupported",
     }
 }

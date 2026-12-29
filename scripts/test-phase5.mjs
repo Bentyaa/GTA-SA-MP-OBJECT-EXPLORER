@@ -252,7 +252,10 @@ function near(a, b, eps = 1e-4) {
   v.collisionRoot = new THREE.Group();
   v.collisionPrimitives = new THREE.Group();
   v.collisionBounds = new THREE.Group();
-  v.collisionRoot.add(v.collisionPrimitives, v.collisionBounds);
+  v.collisionFaceGroups = new THREE.Group();
+  v.collisionHighlight = null;
+  v.collisionSelection = null;
+  v.collisionRoot.add(v.collisionPrimitives, v.collisionBounds, v.collisionFaceGroups);
   v.scene.add(v.collisionRoot);
   v.collisionSolid = null;
   v.collisionWire = null;

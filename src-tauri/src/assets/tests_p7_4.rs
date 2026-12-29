@@ -282,7 +282,7 @@ fn glb_materials_carry_dff_slot_provenance_including_dedup() {
             |r| r.get(0),
         )
         .expect("cache row");
-    assert!(key.ends_with("|glb:p7-4-v1"), "cache key: {key}");
+    assert!(key.ends_with("|glb:p11-v1"), "cache key: {key}");
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn pre_p7_4_cache_row_reconverts_instead_of_serving_old_glb() {
     // Simulate a pre-P7-4 row: same identity, no format segment.
     fx.conn
         .execute(
-            "UPDATE conversion_cache SET cache_key = REPLACE(cache_key, '|glb:p7-4-v1', '')",
+            "UPDATE conversion_cache SET cache_key = REPLACE(cache_key, '|glb:p11-v1', '')",
             [],
         )
         .expect("strip segment");

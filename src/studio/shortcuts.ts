@@ -381,6 +381,14 @@ export const SHORTCUTS = [
     context: "modal",
   },
   {
+    id: "modal-snap",
+    keys: "Ctrl (saat modal)",
+    label: "Toggle snap grid transform modal (hanya modal ini; nilai POS/ROT/SCL strip)",
+    group: "Transformasi",
+    match: { key: "control", mod: "any", shift: "any", alt: "any" },
+    context: "modal",
+  },
+  {
     id: "modal-grab",
     keys: "G",
     label: "Grab/geser seleksi (transform modal ala Blender)",

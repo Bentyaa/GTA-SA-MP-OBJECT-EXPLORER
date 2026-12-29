@@ -78,6 +78,8 @@ pub const MAX_FACE_GROUPS: usize = 10_000;
 pub const MAX_SPHERES: usize = 50_000;
 pub const MAX_BOXES: usize = 50_000;
 pub const MAX_SHADOW_FACES: usize = 200_000;
+/// P11-4: cap on models per archive walk (allocation guard).
+pub const MAX_MODELS: usize = 100_000;
 
 pub const FLAG_CONES: u32 = 1;
 pub const FLAG_NOT_EMPTY: u32 = 2;
@@ -591,6 +593,12 @@ fn walk_archive(buf: &[u8]) -> (Vec<(usize, usize, ColModel)>, Vec<String>) {
     let mut offset = 0usize;
     let mut prev_entry_start = 0usize;
     while offset + 8 <= buf.len() {
+        if models.len() >= MAX_MODELS {
+            warnings.push(format!(
+                "jumlah model melebihi batas {MAX_MODELS}; walk berhenti di offset {offset}"
+            ));
+            break;
+        }
         let entry_magic = String::from_utf8_lossy(&buf[offset..offset + 4]).to_string();
         if !is_known_magic(&entry_magic) {
             // IMG sector padding after the last entry is all zeros; that is
@@ -961,6 +969,21 @@ fn parse_coll_body(
     if vertices_outside_bbox > 0 {
         warnings.push(format!(
             "{vertices_outside_bbox} sampel sumbu vertex di luar bounding box header"
+        ));
+    }
+    // P11-4 diagnostics: degenerate triangles and face-group spatial
+    // coverage are reported, never silently accepted or "fixed".
+    let degenerate = faces
+        .iter()
+        .filter(|f| f.indices[0] == f.indices[1] || f.indices[1] == f.indices[2] || f.indices[0] == f.indices[2])
+        .count();
+    if degenerate > 0 {
+        warnings.push(format!("{degenerate} face degenerat (indeks vertex berulang)"));
+    }
+    let bad_box_flag = boxes.iter().filter(|b| b.surface[1] > 1).count();
+    if bad_box_flag > 0 {
+        warnings.push(format!(
+            "{bad_box_flag} box dengan flag surface > 1 (dicatat apa adanya)"
         ));
     }
     Ok(ColBody {
@@ -1339,6 +1362,51 @@ fn parse_body(entry: &[u8], h: &ParsedHeader, header_end: usize) -> Result<ColBo
         warnings.push(format!(
             "{vertices_outside_bbox} sampel sumbu vertex di luar bounding box header"
         ));
+    }
+    // P11-4 diagnostics: degenerate triangles and face-group spatial
+    // coverage are reported, never silently accepted or "fixed".
+    let degenerate = faces
+        .iter()
+        .filter(|f| f.indices[0] == f.indices[1] || f.indices[1] == f.indices[2] || f.indices[0] == f.indices[2])
+        .count();
+    if degenerate > 0 {
+        warnings.push(format!("{degenerate} face degenerat (indeks vertex berulang)"));
+    }
+    if let Some(sh) = &shadow {
+        let sdeg = sh
+            .faces
+            .iter()
+            .filter(|f| f.indices[0] == f.indices[1] || f.indices[1] == f.indices[2] || f.indices[0] == f.indices[2])
+            .count();
+        if sdeg > 0 {
+            warnings.push(format!("{sdeg} shadow face degenerat"));
+        }
+    }
+    let bad_box_flag = boxes.iter().filter(|b| b.surface[1] > 1).count();
+    if bad_box_flag > 0 {
+        warnings.push(format!(
+            "{bad_box_flag} box dengan flag surface > 1 (dicatat apa adanya)"
+        ));
+    }
+    if !face_groups.is_empty() && !faces.is_empty() {
+        let mut covered = vec![false; faces.len()];
+        let mut overlaps = 0usize;
+        for g in &face_groups {
+            for f in g.start_face as usize..=g.end_face as usize {
+                if covered[f] { overlaps += 1; }
+                covered[f] = true;
+            }
+        }
+        let uncovered = covered.iter().filter(|c| !**c).count();
+        if uncovered > 0 {
+            warnings.push(format!(
+                "{uncovered} dari {} face tidak tercakup face group",
+                faces.len()
+            ));
+        }
+        if overlaps > 0 {
+            warnings.push(format!("{overlaps} face tercakup lebih dari satu face group"));
+        }
     }
 
     Ok(ColBody {

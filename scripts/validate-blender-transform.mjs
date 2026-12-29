@@ -48,6 +48,8 @@ await runMain("validate-blender-transform", async () => {
   const notes = [];
   let testSceneId = null;
   let screenshot = null;
+  let snapWas = null;
+  let surfaceWas = null;
   try {
     await gotoStudio(cdp);
     const hasHook = await cdp.eval(
@@ -75,6 +77,12 @@ await runMain("validate-blender-transform", async () => {
       await d.loadTemplate(${JSON.stringify(flags.entry)});
       const saved = await d.saveAs("Blender Transform Validasi " + Date.now());
       d.setUniformScale(false);
+      // P12-3: modal snap mengikuti prefs; matikan agar preview
+      // mouse B2 deterministik apa pun prefs Bent.
+      out.snapWas = d.state().snap;
+      out.surfaceWas = d.surfaceInfo().surfaceSnapEnabled;
+      d.setSnap(false);
+      d.setSurfaceSnap(false);
       const item = (id) => d.items().find((i) => i.instanceId === id);
       const near = (x, y) => Math.abs(x - y) < 1e-6;
       const keys = (...ks) => { for (const k of ks) {
@@ -157,6 +165,8 @@ await runMain("validate-blender-transform", async () => {
       return out;
     })()`);
     testSceneId = flow.sceneId;
+    snapWas = flow.snapWas;
+    surfaceWas = flow.surfaceWas;
     notes.push(`scene uji id=${testSceneId} indikator=${JSON.stringify(flow.indicator)}`);
     notes.push(`numeric invalid=${flow.invalidNumeric} undoSetelahBatal=${flow.undoAfterCancelLabel}`);
     checks.uniqueSceneSaved = Boolean(testSceneId);
@@ -240,6 +250,8 @@ await runMain("validate-blender-transform", async () => {
       const deleted = await cdp.eval(`(async () => {
         const d = window.__objectExplorerStudio;
         d.cancelModalTransform();
+        d.setSnap(${JSON.stringify(snapWas ?? false)});
+        d.setSurfaceSnap(${JSON.stringify(surfaceWas ?? false)});
         d.clearScene();
         return d.deleteScene(${JSON.stringify(testSceneId)});
       })()`).catch(() => false);

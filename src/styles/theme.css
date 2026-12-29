@@ -1614,12 +1614,29 @@ svg {
   background: #06070b;
 }
 .studio-toolbar {
+  /* P12-1: one slim settings strip (was five command rows). */
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--line-subtle);
   background: rgba(11, 14, 21, 0.9);
+}
+.studio-settings-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  align-items: center;
+  white-space: nowrap;
+}
+.studio-settings-strip > * { flex: none; }
+.studio-settings-strip .studio-toolbar-spacer { flex: 1; }
+.studio-strip-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: rgba(255, 255, 255, 0.14);
 }
 .studio-toolbar .control-row {
   gap: 6px;
@@ -2625,6 +2642,21 @@ svg {
   cursor: pointer;
 }
 .blender-tool-btn:hover { background: #4a4a4a; border-color: #e87d0d; }
+.blender-tool-btn--active { background: #4772b3; border-color: #e87d0d; color: #fff; box-shadow: inset 2px 0 0 #e87d0d; }
+.blender-menu-item:disabled { color: var(--text-muted); cursor: default; }
+.blender-menu-item:disabled:hover { background: transparent; color: var(--text-muted); }
+.blender-menu-btn[aria-expanded="true"] { background: #4772b3; color: #fff; }
+.blender-menu-item:focus-visible, .blender-menu-btn:focus-visible, .blender-tool-btn:focus-visible,
+.blender-context-item:focus-visible, .blender-pie-item:focus-visible,
+.modal-close:focus-visible, .studio-history-row:focus-visible, .seg:focus-visible {
+  outline: 1px solid #e87d0d; outline-offset: 1px;
+}
+.blender-context-item:focus-visible { background: #4772b3; color: #fff; }
+@media (max-width: 900px) {
+  .blender-main { grid-template-columns: 200px 40px minmax(0, 1fr) 260px; }
+  .blender-shell.blender-add-collapsed .blender-main { grid-template-columns: 0 40px minmax(0, 1fr) 260px; }
+  .blender-header-scene { display: none; }
+}
 .blender-shell .studio-pane { background: #2d2d2d; backdrop-filter: none; }
 .blender-shell .studio-stage { background: #232323; }
 .blender-shell .studio-toolbar { background: #2a2a2a; }

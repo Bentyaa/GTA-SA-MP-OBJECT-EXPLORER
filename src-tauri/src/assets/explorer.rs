@@ -117,6 +117,10 @@ pub struct ExplorerPage {
 #[serde(rename_all = "camelCase")]
 pub struct TextureEntry {
     pub name: String,
+    pub txd_name: String,
+    pub mask_name: String,
+    pub data_size: u32,
+    pub decoder_status: String,
     pub width: u32,
     pub height: u32,
     pub depth: u8,
@@ -1029,6 +1033,19 @@ pub fn glb_texture_info(
         let fmt = txd::format_status(raster).to_string();
         items.push(TextureEntry {
             name: tex.name.clone(),
+            txd_name: txd_file.clone(),
+            mask_name: tex.mask_name.clone(),
+            data_size: raster.data_size,
+            decoder_status: if fmt == "unsupported" {
+                "unsupported".to_string()
+            } else if txd::level0_bytes(raster)
+                .map(|need| raster.pixels_len >= need)
+                .unwrap_or(false)
+            {
+                "supported".to_string()
+            } else {
+                "truncated".to_string()
+            },
             width: raster.width,
             height: raster.height,
             depth: raster.depth,
@@ -1036,7 +1053,7 @@ pub fn glb_texture_info(
             d3d_format: format!("0x{:X}", raster.d3d_format),
             raster_format: format!("0x{:X}", raster.raster_format),
             compression: raster.compression,
-            has_alpha_hint: matches!(fmt.as_str(), "A8R8G8B8" | "DXT1" | "DXT3" | "DXT5"),
+            has_alpha_hint: txd::format_has_alpha(raster),
             status: fmt,
             material: tex.mask_name.clone(),
         });

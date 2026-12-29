@@ -47,6 +47,8 @@ pub struct GlbPrimitive {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
+    /// Per-vertex colours (prelit) as RGBA floats; empty = none.
+    pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub material: usize,
 }
@@ -168,6 +170,14 @@ use std::collections::BTreeMap;
 /// Builds a `.glb` buffer. All attribute accessors are float/uint32 so no
 /// extension is needed.
 pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
+    let problems = validate_glb_model(model);
+    if !problems.is_empty() {
+        return Err(AppError::Format(format!(
+            "GLB ditolak ({} masalah, tidak ada geometri dibuang diam-diam): {}",
+            problems.len(),
+            problems.join("; ")
+        )));
+    }
     let mut bin: Vec<u8> = Vec::new();
     let mut buffer_views: Vec<serde_json::Value> = Vec::new();
     let mut accessors: Vec<serde_json::Value> = Vec::new();
@@ -276,9 +286,6 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
     for mesh in &model.meshes {
         let mut prims = Vec::new();
         for prim in &mesh.primitives {
-            if prim.positions.is_empty() || prim.indices.is_empty() {
-                continue;
-            }
 
             let mut pos_flat = Vec::with_capacity(prim.positions.len() * 3);
             let mut min = [f32::INFINITY; 3];
@@ -323,7 +330,7 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
                 &mut accessors,
                 norm_view,
                 5126,
-                prim.normals.len().max(prim.positions.len()),
+                prim.positions.len(),
                 "VEC3",
                 None,
                 None,
@@ -334,7 +341,7 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
                 &mut accessors,
                 uv_view,
                 5126,
-                prim.uvs.len().max(prim.positions.len()),
+                prim.positions.len(),
                 "VEC2",
                 None,
                 None,
@@ -351,21 +358,25 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
                 None,
             );
 
+            let mut attributes = serde_json::json!({
+                "POSITION": pos_acc,
+                "NORMAL": norm_acc,
+                "TEXCOORD_0": uv_acc,
+            });
+            if prim.colors.len() == prim.positions.len() && !prim.colors.is_empty() {
+                let color_flat: Vec<f32> = prim.colors.iter().flat_map(|c| *c).collect();
+                let color_view = push_view(&mut bin, &mut buffer_views, f32_bytes(&color_flat), Some(34962))?;
+                let color_acc = push_accessor(&mut accessors, color_view, 5126, prim.colors.len(), "VEC4", None, None);
+                attributes["COLOR_0"] = serde_json::json!(color_acc);
+            }
             prims.push(serde_json::json!({
-                "attributes": {
-                    "POSITION": pos_acc,
-                    "NORMAL": norm_acc,
-                    "TEXCOORD_0": uv_acc,
-                },
+                "attributes": attributes,
                 "indices": idx_acc,
                 "material": prim.material,
                 "mode": 4,
             }));
         }
 
-        if prims.is_empty() {
-            continue;
-        }
         let mut gltf_mesh = serde_json::json!({
             "name": mesh.name,
             "primitives": prims,
@@ -382,15 +393,19 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
         ));
     }
 
+    // One node per mesh (P11-5): translations may be empty (= zero) or
+    // exactly mesh-count (validated above); node mesh indices can never
+    // shift because no mesh is skipped anymore.
     let nodes: Vec<serde_json::Value> = model
-        .translations
+        .meshes
         .iter()
         .enumerate()
-        .map(|(i, t)| {
+        .map(|(i, mesh)| {
+            let t = model.translations.get(i).copied().unwrap_or([0.0; 3]);
             serde_json::json!({
                 "mesh": i,
                 "translation": t,
-                "name": model.meshes.get(i).map(|m| m.name.clone()).unwrap_or_default(),
+                "name": mesh.name,
             })
         })
         .collect();
@@ -420,7 +435,10 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
     let mut json_bytes = json.into_bytes();
     align4(&mut json_bytes, b' ');
 
-    let total = 12 + 8 + json_bytes.len() + 8 + buffer_len;
+    let total = 12usize
+        .checked_add(8 + json_bytes.len() + 8 + buffer_len)
+        .filter(|t| *t <= u32::MAX as usize)
+        .ok_or_else(|| AppError::Format("GLB melebihi batas u32".to_string()))?;
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(b"glTF");
     out.extend_from_slice(&2u32.to_le_bytes());
@@ -432,4 +450,349 @@ pub fn build_glb(model: &GlbModel) -> AppResult<Vec<u8>> {
     out.extend_from_slice(b"BIN\0");
     out.extend_from_slice(&bin);
     Ok(out)
+}
+
+// ------------------------------------------------------------ P11-5 validator
+
+/// Validates a `GlbModel` before writing. Returns every problem found;
+/// empty = writable. Nothing is silently dropped or remapped: empty
+/// primitives/meshes, out-of-range material/texture/index references,
+/// partial attribute arrays and non-finite values are all errors.
+/// Empty normals/uvs/colors are legal (writer fills defaults / omits
+/// COLOR_0); a non-empty array must match the position count exactly.
+pub fn validate_glb_model(model: &GlbModel) -> Vec<String> {
+    let mut problems = Vec::new();
+    if model.meshes.is_empty() {
+        problems.push("tidak ada mesh".to_string());
+    }
+    if !model.translations.is_empty() && model.translations.len() != model.meshes.len() {
+        problems.push(format!(
+            "translations {} != meshes {} (transform tidak boleh bergeser)",
+            model.translations.len(),
+            model.meshes.len()
+        ));
+    }
+    for (i, t) in model.translations.iter().enumerate() {
+        if !t.iter().all(|v| v.is_finite()) {
+            problems.push(format!("translation mesh {i} non-finite"));
+        }
+    }
+    for (i, tex) in model.textures.iter().enumerate() {
+        let expected = (tex.width as usize)
+            .checked_mul(tex.height as usize)
+            .and_then(|n| n.checked_mul(4));
+        if tex.width == 0 || tex.height == 0 || expected != Some(tex.rgba.len()) {
+            problems.push(format!(
+                "tekstur {i} '{}' {}x{} rgba {} byte tidak konsisten",
+                tex.name,
+                tex.width,
+                tex.height,
+                tex.rgba.len()
+            ));
+        }
+    }
+    for (i, m) in model.materials.iter().enumerate() {
+        if !m.base_color.iter().all(|v| v.is_finite()) {
+            problems.push(format!("material {i} base_color non-finite"));
+        }
+        if let Some(t) = m.base_color_texture {
+            if t >= model.textures.len() {
+                problems.push(format!(
+                    "material {i} mereferensikan tekstur {t} di luar {} tekstur",
+                    model.textures.len()
+                ));
+            }
+        }
+    }
+    for (mi, mesh) in model.meshes.iter().enumerate() {
+        if mesh.primitives.is_empty() {
+            problems.push(format!("mesh {mi} '{}' tanpa primitive", mesh.name));
+        }
+        for (pi, prim) in mesh.primitives.iter().enumerate() {
+            let at = format!("mesh {mi} primitive {pi}");
+            if prim.positions.is_empty() {
+                problems.push(format!("{at}: positions kosong"));
+            }
+            if prim.indices.is_empty() || prim.indices.len() % 3 != 0 {
+                problems.push(format!(
+                    "{at}: indices {} bukan kelipatan 3 positif",
+                    prim.indices.len()
+                ));
+            }
+            if prim.material >= model.materials.len() {
+                problems.push(format!(
+                    "{at}: material {} di luar {} material",
+                    prim.material,
+                    model.materials.len()
+                ));
+            }
+            for (label, len) in [
+                ("normals", prim.normals.len()),
+                ("uvs", prim.uvs.len()),
+                ("colors", prim.colors.len()),
+            ] {
+                if len != 0 && len != prim.positions.len() {
+                    problems.push(format!(
+                        "{at}: {label} {len} != positions {}",
+                        prim.positions.len()
+                    ));
+                }
+            }
+            if prim.positions.iter().flatten().any(|v| !v.is_finite())
+                || prim.normals.iter().flatten().any(|v| !v.is_finite())
+                || prim.uvs.iter().flatten().any(|v| !v.is_finite())
+                || prim.colors.iter().flatten().any(|v| !v.is_finite())
+            {
+                problems.push(format!("{at}: atribut non-finite"));
+            }
+            if let Some(bad) = prim
+                .indices
+                .iter()
+                .find(|idx| **idx as usize >= prim.positions.len())
+            {
+                problems.push(format!(
+                    "{at}: index {bad} di luar {} vertex",
+                    prim.positions.len()
+                ));
+            }
+        }
+    }
+    problems
+}
+
+/// Diagnostic summary of a written `.glb` byte buffer (P11-5).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GlbValidation {
+    pub valid: bool,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    pub meshes: usize,
+    pub primitives: usize,
+    pub materials: usize,
+    pub textures: usize,
+    pub images: usize,
+    pub accessors: usize,
+    pub vertices: usize,
+    pub triangles: usize,
+    pub color_primitives: usize,
+    pub provenance_primitives: usize,
+    /// Y-up bounds across all POSITION accessors, when readable.
+    pub bounds_min: Option<[f32; 3]>,
+    pub bounds_max: Option<[f32; 3]>,
+}
+
+fn json_usize(v: &serde_json::Value, key: &str) -> Option<usize> {
+    v.get(key).and_then(|x| x.as_u64()).map(|x| x as usize)
+}
+
+/// Parses and cross-checks a GLB buffer: header/chunk layout, JSON
+/// references (node→mesh, primitive→material/accessor,
+/// material→texture→image, accessor→bufferView→BIN range), attribute
+/// count agreement, index range, and POSITION min/max vs actual data.
+pub fn validate_glb(bytes: &[u8]) -> GlbValidation {
+    let mut out = GlbValidation::default();
+    let err = |out: &mut GlbValidation, msg: String| out.errors.push(msg);
+    if bytes.len() < 20 || &bytes[0..4] != b"glTF" {
+        err(&mut out, "magic glTF tidak ada / buffer terlalu kecil".into());
+        return out;
+    }
+    let u32_at = |off: usize| -> usize {
+        u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]) as usize
+    };
+    if u32_at(4) != 2 {
+        err(&mut out, format!("versi GLB {} != 2", u32_at(4)));
+    }
+    if u32_at(8) != bytes.len() {
+        err(&mut out, format!("panjang deklarasi {} != {}", u32_at(8), bytes.len()));
+    }
+    let json_len = u32_at(12);
+    if bytes.len() < 20 + json_len || &bytes[16..20] != b"JSON" {
+        err(&mut out, "chunk JSON terpotong / tipe salah".into());
+        return out;
+    }
+    let json: serde_json::Value = match serde_json::from_slice(&bytes[20..20 + json_len]) {
+        Ok(v) => v,
+        Err(e) => {
+            err(&mut out, format!("JSON tidak valid: {e}"));
+            return out;
+        }
+    };
+    let bin_off = 20 + json_len;
+    let (bin_len, bin_start) = if bytes.len() >= bin_off + 8 && &bytes[bin_off + 4..bin_off + 8] == b"BIN\0" {
+        (u32_at(bin_off), bin_off + 8)
+    } else {
+        err(&mut out, "chunk BIN tidak ada".into());
+        (0, bytes.len())
+    };
+    if bin_start + bin_len > bytes.len() {
+        err(&mut out, "chunk BIN melebihi buffer".into());
+    }
+    let bin = &bytes[bin_start.min(bytes.len())..(bin_start + bin_len).min(bytes.len())];
+
+    let arr = |key: &str| -> Vec<serde_json::Value> {
+        json.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default()
+    };
+    let (meshes, materials, textures, images, accessors, views, nodes) = (
+        arr("meshes"), arr("materials"), arr("textures"), arr("images"),
+        arr("accessors"), arr("bufferViews"), arr("nodes"),
+    );
+    out.meshes = meshes.len();
+    out.materials = materials.len();
+    out.textures = textures.len();
+    out.images = images.len();
+    out.accessors = accessors.len();
+    if json.pointer("/buffers/0/byteLength").and_then(|v| v.as_u64()) != Some(bin_len as u64) {
+        err(&mut out, "buffers[0].byteLength != panjang chunk BIN".into());
+    }
+    for (i, view) in views.iter().enumerate() {
+        let (off, len) = (json_usize(view, "byteOffset").unwrap_or(0), json_usize(view, "byteLength").unwrap_or(0));
+        if off.checked_add(len).map(|end| end > bin.len()).unwrap_or(true) {
+            err(&mut out, format!("bufferView {i} [{off}..{}) di luar BIN {}", off + len, bin.len()));
+        }
+    }
+    // Accessor byte ranges.
+    let comp_size = |ct: usize| match ct { 5120 | 5121 => 1, 5122 | 5123 => 2, 5125 | 5126 => 4, _ => 0 };
+    let type_comps = |t: &str| match t { "SCALAR" => 1, "VEC2" => 2, "VEC3" => 3, "VEC4" => 4, _ => 0 };
+    let accessor_range = |idx: usize| -> Option<(usize, usize, usize)> {
+        let acc = accessors.get(idx)?;
+        let view = views.get(json_usize(acc, "bufferView")?)?;
+        let count = json_usize(acc, "count")?;
+        let elem = comp_size(json_usize(acc, "componentType")?)
+            * type_comps(acc.get("type")?.as_str()?);
+        if elem == 0 { return None; }
+        let start = json_usize(view, "byteOffset").unwrap_or(0)
+            + json_usize(acc, "byteOffset").unwrap_or(0);
+        Some((start, count, elem))
+    };
+    for (i, node) in nodes.iter().enumerate() {
+        if let Some(m) = json_usize(node, "mesh") {
+            if m >= meshes.len() {
+                err(&mut out, format!("node {i} mesh {m} di luar {} mesh", meshes.len()));
+            }
+        }
+    }
+    for (i, tex) in textures.iter().enumerate() {
+        match json_usize(tex, "source") {
+            Some(s) if s < images.len() => {}
+            _ => err(&mut out, format!("texture {i} source di luar {} image", images.len())),
+        }
+    }
+    for (i, mat) in materials.iter().enumerate() {
+        if let Some(t) = mat.pointer("/pbrMetallicRoughness/baseColorTexture/index").and_then(|v| v.as_u64()) {
+            if t as usize >= textures.len() {
+                err(&mut out, format!("material {i} tekstur {t} di luar {} tekstur", textures.len()));
+            }
+        }
+    }
+    let mut bmin = [f32::INFINITY; 3];
+    let mut bmax = [f32::NEG_INFINITY; 3];
+    for (mi, mesh) in meshes.iter().enumerate() {
+        let prims = mesh.get("primitives").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        if prims.is_empty() {
+            err(&mut out, format!("mesh {mi} tanpa primitive"));
+        }
+        let has_provenance = mesh.pointer("/extras/gtoe/dffGeometry").is_some();
+        for (pi, prim) in prims.iter().enumerate() {
+            out.primitives += 1;
+            if has_provenance { out.provenance_primitives += 1; }
+            let at = format!("mesh {mi} primitive {pi}");
+            if let Some(m) = json_usize(prim, "material") {
+                if m >= materials.len() {
+                    err(&mut out, format!("{at}: material {m} di luar {}", materials.len()));
+                }
+            }
+            let attrs = prim.get("attributes").cloned().unwrap_or_default();
+            let pos_idx = attrs.get("POSITION").and_then(|v| v.as_u64()).map(|v| v as usize);
+            let Some(pos_idx) = pos_idx else {
+                err(&mut out, format!("{at}: POSITION tidak ada"));
+                continue;
+            };
+            let Some((pstart, pcount, pelem)) = accessor_range(pos_idx) else {
+                err(&mut out, format!("{at}: accessor POSITION {pos_idx} tidak valid"));
+                continue;
+            };
+            if pelem != 12 || pstart + pcount * 12 > bin.len() {
+                err(&mut out, format!("{at}: data POSITION di luar BIN"));
+                continue;
+            }
+            out.vertices += pcount;
+            let mut amin = [f32::INFINITY; 3];
+            let mut amax = [f32::NEG_INFINITY; 3];
+            for v in 0..pcount {
+                for axis in 0..3 {
+                    let o = pstart + v * 12 + axis * 4;
+                    let val = f32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]);
+                    if !val.is_finite() {
+                        err(&mut out, format!("{at}: POSITION non-finite"));
+                    }
+                    amin[axis] = amin[axis].min(val);
+                    amax[axis] = amax[axis].max(val);
+                }
+            }
+            for axis in 0..3 {
+                bmin[axis] = bmin[axis].min(amin[axis]);
+                bmax[axis] = bmax[axis].max(amax[axis]);
+            }
+            if let Some(acc) = accessors.get(pos_idx) {
+                for (key, actual) in [("min", amin), ("max", amax)] {
+                    if let Some(declared) = acc.get(key).and_then(|v| v.as_array()) {
+                        for axis in 0..3 {
+                            let d = declared.get(axis).and_then(|v| v.as_f64()).unwrap_or(f64::NAN) as f32;
+                            if (d - actual[axis]).abs() > 1e-5 {
+                                err(&mut out, format!("{at}: POSITION {key}[{axis}] {d} != data {}", actual[axis]));
+                            }
+                        }
+                    } else {
+                        out.warnings.push(format!("{at}: POSITION tanpa min/max"));
+                    }
+                }
+            }
+            for name in ["NORMAL", "TEXCOORD_0", "COLOR_0"] {
+                if let Some(ai) = attrs.get(name).and_then(|v| v.as_u64()).map(|v| v as usize) {
+                    if name == "COLOR_0" { out.color_primitives += 1; }
+                    match accessor_range(ai) {
+                        Some((start, count, elem)) => {
+                            if count != pcount {
+                                err(&mut out, format!("{at}: {name} count {count} != POSITION {pcount}"));
+                            }
+                            if start + count * elem > bin.len() {
+                                err(&mut out, format!("{at}: {name} di luar BIN"));
+                            }
+                        }
+                        None => err(&mut out, format!("{at}: accessor {name} {ai} tidak valid")),
+                    }
+                }
+            }
+            match prim.get("indices").and_then(|v| v.as_u64()).map(|v| v as usize) {
+                Some(ii) => match accessor_range(ii) {
+                    Some((start, count, elem)) => {
+                        if count % 3 != 0 {
+                            err(&mut out, format!("{at}: indices {count} bukan kelipatan 3"));
+                        }
+                        out.triangles += count / 3;
+                        if elem == 4 && start + count * 4 <= bin.len() {
+                            for k in 0..count {
+                                let o = start + k * 4;
+                                let idx = u32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]) as usize;
+                                if idx >= pcount {
+                                    err(&mut out, format!("{at}: index {idx} di luar {pcount} vertex"));
+                                    break;
+                                }
+                            }
+                        } else if start + count * elem > bin.len() {
+                            err(&mut out, format!("{at}: indices di luar BIN"));
+                        }
+                    }
+                    None => err(&mut out, format!("{at}: accessor indices {ii} tidak valid")),
+                },
+                None => out.warnings.push(format!("{at}: tanpa indices (non-indexed)")),
+            }
+        }
+    }
+    if out.vertices > 0 {
+        out.bounds_min = Some(bmin);
+        out.bounds_max = Some(bmax);
+    }
+    out.valid = out.errors.is_empty();
+    out
 }
