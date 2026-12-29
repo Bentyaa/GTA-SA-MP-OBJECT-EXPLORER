@@ -22,6 +22,19 @@ import {
 import type { SceneItem, TransformValues } from "../studio/model";
 import type { Vec3 as GtaVec3 } from "../studio/environment";
 import {
+  NAV_MAX_DISTANCE,
+  NAV_MIN_DISTANCE,
+  boundsRadius,
+  clampNavDistance,
+  clipPlanes,
+  distanceForOrthoHeight,
+  effectiveOrthoHeight,
+  fitDistance,
+  frameDirection,
+  orthoHeightForDistance,
+  panWorldPerPixel,
+} from "../studio/navigation";
+import {
   ORBIT_SCREEN_SPACE_PANNING,
   endlessGridLayout,
   orbitMouseButtons,
@@ -496,6 +509,8 @@ export class Studio3D {
   private rafHandle = 0;
   private resizeObserver: ResizeObserver;
   private disposed = false;
+  private lastSize: [number, number] = [0, 0];
+  private onContextMenu = (event: Event): void => event.preventDefault();
   private tmpVec = new THREE.Vector3();
   private tmpQuat = new THREE.Quaternion();
   private tmpScale = new THREE.Vector3();
@@ -517,6 +532,7 @@ export class Studio3D {
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
     this.perspectiveCamera = new THREE.PerspectiveCamera(50, width / height, 0.1, 20000);
+    this.lastSize = [width, height];
     this.perspectiveCamera.position.set(26, 20, 30);
     this.orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40000);
     this.orthographicCamera.position.copy(this.perspectiveCamera.position);
@@ -544,18 +560,21 @@ export class Studio3D {
     this.applyOrbitMouseButtons(false);
     this.orbit.enablePan = true;
     this.orbit.screenSpacePanning = ORBIT_SCREEN_SPACE_PANNING;
-    this.renderer.domElement.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-    });
+    this.renderer.domElement.addEventListener("contextmenu", this.onContextMenu);
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.1;
     this.orbit.rotateSpeed = 0.85;
     this.orbit.zoomSpeed = 1.0;
     this.orbit.panSpeed = 0.9;
-    this.orbit.minDistance = 0.2;
-    this.orbit.maxDistance = 9000;
+    // P12-4: zoom/pan are proportional (OrbitControls scales pan by
+    // distance/frustum, dolly is exponential); zoom-to-cursor stays
+    // off so the orbit centre never drifts while zooming.
+    this.orbit.zoomToCursor = false;
+    this.orbit.minDistance = NAV_MIN_DISTANCE;
+    this.orbit.maxDistance = NAV_MAX_DISTANCE;
     this.orbit.target.set(0, 0, 0);
     this.orbit.addEventListener("change", () => {
+      this.updateClipPlanes();
       this.updateGridFollow();
       this.requestRender();
     });
@@ -634,6 +653,10 @@ export class Studio3D {
   resize(): void {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
+    // P12-5: ResizeObserver can fire without a real size change;
+    // reallocating the drawing buffer then is pure waste.
+    if (w === this.lastSize[0] && h === this.lastSize[1]) return;
+    this.lastSize = [w, h];
     this.perspectiveCamera.aspect = w / h;
     this.perspectiveCamera.updateProjectionMatrix();
     this.applyOrthoFrustum(w / h);
@@ -656,6 +679,20 @@ export class Studio3D {
   /** FOV perspektif untuk perhitungan framing (50 saat ortho). */
   private perspectiveFov(): number {
     return this.camera instanceof THREE.PerspectiveCamera ? this.camera.fov : 50;
+  }
+
+  /** P12-4: near/far follow distance (+framed radius), see navigation.ts. */
+  private updateClipPlanes(sceneRadius = 0): void {
+    const distance = this.camera.position.distanceTo(this.orbit.target);
+    const { near, far } = clipPlanes(distance, sceneRadius);
+    if (
+      Math.abs(this.camera.near - near) / near > 0.01 ||
+      Math.abs(this.camera.far - far) / far > 0.01
+    ) {
+      this.camera.near = near;
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   /** Forces one synchronous render (used by validation scripts). */
@@ -860,6 +897,10 @@ export class Studio3D {
     projection: "perspective" | "orthographic";
     surfaceSnap: boolean;
     gizmoMode: string;
+    navigation: {
+      minDistance: number; maxDistance: number; zoomSpeed: number;
+      panSpeed: number; zoomToCursor: boolean; damping: boolean;
+    };
     grid: ReturnType<Studio3D["gridInfo"]>;
   } {
     const name = (value: THREE.MOUSE | null | undefined): string =>
@@ -889,6 +930,14 @@ export class Studio3D {
           : "perspective",
       surfaceSnap: this.surfaceSnapEnabled ?? false,
       gizmoMode: this.transform?.mode ?? "translate",
+      navigation: {
+        minDistance: this.orbit?.minDistance ?? NAV_MIN_DISTANCE,
+        maxDistance: this.orbit?.maxDistance ?? NAV_MAX_DISTANCE,
+        zoomSpeed: this.orbit?.zoomSpeed ?? 1,
+        panSpeed: this.orbit?.panSpeed ?? 0.9,
+        zoomToCursor: this.orbit?.zoomToCursor ?? false,
+        damping: this.orbit?.enableDamping ?? false,
+      },
       grid: this.gridInfo(),
     };
   }
@@ -3134,19 +3183,22 @@ export class Studio3D {
     const center = new THREE.Vector3();
     box.getSize(size);
     box.getCenter(center);
-    const radius = Math.max(size.length() * 0.5, 0.5);
-    const fov = (this.perspectiveFov() * Math.PI) / 180;
-    const distance = (radius / Math.tan(fov / 2)) * 1.35;
+    const radius = boundsRadius([size.x, size.y, size.z]);
+    // P12-4: aspect-aware fit (narrow viewport no longer crops sides),
+    // direction preserved by callers via frameDirection.
+    const distance = fitDistance(
+      radius, this.perspectiveFov(), this.perspectiveCamera.aspect,
+    );
     const dir = direction.clone().normalize();
     this.orbit.target.copy(center);
     this.camera.position.copy(center).addScaledVector(dir, distance);
-    this.camera.near = Math.max(distance * 0.001, 0.05);
-    this.camera.far = Math.max(distance * 200, 5000);
     if (this.camera instanceof THREE.OrthographicCamera) {
       // Framing ortho ditentukan frustum, bukan jarak kamera.
-      this.orthoFrustumHeight = radius * 2 * 1.35;
+      this.camera.zoom = 1;
+      this.orthoFrustumHeight = radius * 2 * 1.2;
       this.applyOrthoFrustum();
     }
+    this.updateClipPlanes(radius);
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(center);
     this.orbit.update();
@@ -3160,13 +3212,23 @@ export class Studio3D {
     if (box.isEmpty()) {
       this.orbit.target.set(0, 0, 0);
       this.camera.position.set(26, 20, 30);
+      if (this.camera instanceof THREE.OrthographicCamera) {
+        this.camera.zoom = 1;
+        this.orthoFrustumHeight = orthoHeightForDistance(
+          this.camera.position.length(), this.perspectiveFov(),
+        );
+        this.applyOrthoFrustum();
+      }
+      this.updateClipPlanes();
       this.camera.lookAt(0, 0, 0);
       this.orbit.update();
       this.updateGridFollow();
       this.requestRender();
       return;
     }
-    this.fitToBox(box, new THREE.Vector3(1, 0.8, 1));
+    const off = this.camera.position.clone().sub(this.orbit.target);
+    const dir = frameDirection([off.x, off.y, off.z]);
+    this.fitToBox(box, new THREE.Vector3(dir[0], dir[1], dir[2]));
   }
 
   /** B3 Home: bingkai semua objek terlihat (seleksi diabaikan). */
@@ -3180,8 +3242,9 @@ export class Studio3D {
       this.frameSelection();
       return false;
     }
-    const dir = this.camera.position.clone().sub(this.orbit.target);
-    this.fitToBox(box, dir.lengthSq() > 0.01 ? dir : new THREE.Vector3(1, 0.8, 1));
+    const off = this.camera.position.clone().sub(this.orbit.target);
+    const dir = frameDirection([off.x, off.y, off.z]);
+    this.fitToBox(box, new THREE.Vector3(dir[0], dir[1], dir[2]));
     return true;
   }
 
@@ -3195,8 +3258,9 @@ export class Studio3D {
       box.union(this.itemBox(group));
     }
     if (box.isEmpty()) return false;
-    const dir = this.camera.position.clone().sub(this.orbit.target);
-    this.fitToBox(box, dir.lengthSq() > 0.01 ? dir : new THREE.Vector3(1, 0.8, 1));
+    const off = this.camera.position.clone().sub(this.orbit.target);
+    const dir = frameDirection([off.x, off.y, off.z]);
+    this.fitToBox(box, new THREE.Vector3(dir[0], dir[1], dir[2]));
     return true;
   }
 
@@ -3248,17 +3312,30 @@ export class Studio3D {
       to.up.copy(from.up);
       const distance = Math.max(from.position.distanceTo(this.orbit.target), 0.1);
       if (wantOrtho) {
-        const fov = (this.perspectiveCamera.fov * Math.PI) / 180;
-        this.orthoFrustumHeight = 2 * distance * Math.tan(fov / 2);
+        // Same visible height at the target as perspective showed.
+        this.orthoFrustumHeight = orthoHeightForDistance(
+          distance, this.perspectiveCamera.fov,
+        );
+        (to as THREE.OrthographicCamera).zoom = 1;
         this.applyOrthoFrustum();
-        to.near = Math.max(distance * 0.001, 0.05);
-        to.far = Math.max(distance * 200, 20000);
       } else {
-        to.near = Math.max(distance * 0.001, 0.05);
-        to.far = Math.max(distance * 200, 5000);
+        // P12-4: ortho wheel-zoom changes zoom, not distance; move
+        // the perspective camera so the visible height is preserved
+        // instead of snapping back to the pre-ortho distance.
+        const eff = effectiveOrthoHeight(
+          this.orthoFrustumHeight,
+          (from as THREE.OrthographicCamera).zoom,
+        );
+        const want = distanceForOrthoHeight(eff, this.perspectiveCamera.fov);
+        const dir = to.position.clone().sub(this.orbit.target);
+        if (dir.lengthSq() > 0.0001) {
+          to.position.copy(this.orbit.target)
+            .addScaledVector(dir.normalize(), clampNavDistance(want));
+        }
       }
-      to.updateProjectionMatrix();
       this.camera = to;
+      this.updateClipPlanes();
+      to.updateProjectionMatrix();
       this.orbit.object = to;
       this.transform.camera = to;
       this.orbit.update();
@@ -3286,6 +3363,10 @@ export class Studio3D {
     projection: "perspective" | "orthographic";
     distance: number;
     orthoFrustumHeight: number | null;
+    near: number;
+    far: number;
+    zoom: number;
+    panWorldPerPixel: number;
   } {
     const state = this.cameraStateGta();
     const ortho = this.camera instanceof THREE.OrthographicCamera;
@@ -3294,7 +3375,20 @@ export class Studio3D {
       target: state.target,
       projection: ortho ? "orthographic" : "perspective",
       distance: round6(this.camera.position.distanceTo(this.orbit.target)),
-      orthoFrustumHeight: ortho ? round6(this.orthoFrustumHeight) : null,
+      orthoFrustumHeight: ortho
+        ? round6(effectiveOrthoHeight(this.orthoFrustumHeight, this.camera.zoom))
+        : null,
+      near: round6(this.camera.near),
+      far: round6(this.camera.far),
+      zoom: round6(this.camera.zoom),
+      panWorldPerPixel: round6(panWorldPerPixel({
+        distance: this.camera.position.distanceTo(this.orbit.target),
+        viewportHeightPx: Math.max(this.container.clientHeight, 1),
+        fovDeg: this.perspectiveFov(),
+        orthoHeight: ortho
+          ? effectiveOrthoHeight(this.orthoFrustumHeight, this.camera.zoom)
+          : null,
+      })),
     };
   }
 
@@ -3325,10 +3419,7 @@ export class Studio3D {
     const targetThree = gtaToThreePosition(target);
     this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
     this.camera.position.set(camThree[0], camThree[1], camThree[2]);
-    const distance = this.camera.position.distanceTo(this.orbit.target);
-    this.camera.near = Math.max(distance * 0.001, 0.05);
-    this.camera.far = Math.max(distance * 200, 5000);
-    this.camera.updateProjectionMatrix();
+    this.updateClipPlanes();
     this.camera.lookAt(this.orbit.target);
     this.orbit.update();
     this.updateGridFollow();
@@ -3346,10 +3437,7 @@ export class Studio3D {
     const targetThree = gtaToThreePosition(point);
     this.orbit.target.set(targetThree[0], targetThree[1], targetThree[2]);
     this.camera.position.copy(this.orbit.target).add(offset);
-    const distance = offset.length();
-    this.camera.near = Math.max(distance * 0.001, 0.05);
-    this.camera.far = Math.max(distance * 200, 5000);
-    this.camera.updateProjectionMatrix();
+    this.updateClipPlanes();
     this.camera.lookAt(this.orbit.target);
     this.orbit.update();
     this.updateGridFollow();
@@ -3566,6 +3654,8 @@ export class Studio3D {
     this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
     this.renderer.domElement.removeEventListener("pointermove", this.onPointerMove);
     this.renderer.domElement.removeEventListener("pointerleave", this.onPointerLeave);
+    this.renderer.domElement.removeEventListener("wheel", this.onWheel, { capture: true });
+    this.renderer.domElement.removeEventListener("contextmenu", this.onContextMenu);
     this.placementToken += 1;
     this.cancelBoxDrag();
     this.clearPlacementGhost();
@@ -3605,6 +3695,9 @@ export class Studio3D {
     (this.axes.material as THREE.Material).dispose();
     this.orbit.dispose();
     this.renderer.dispose();
+    // P12-5: release the WebGL context now; entering/leaving Studio
+    // repeatedly must not accumulate live contexts.
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

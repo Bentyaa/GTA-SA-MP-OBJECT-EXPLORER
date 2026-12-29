@@ -10,6 +10,15 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { CollisionModelOut, CollisionPayload } from "../lib/types";
+import {
+  describeCollisionElement,
+  measureCollision,
+  type CollisionElementInfo,
+  type CollisionMeasurement,
+  type CollisionSelection,
+} from "./collision-inspect";
+
+export type { CollisionElementInfo, CollisionMeasurement, CollisionSelection };
 
 export type DisplayMode = "textured" | "solid" | "wireframe" | "material" | "bbox";
 export type LightingPreset = "studio" | "outdoor" | "dim" | "flat";
@@ -44,6 +53,10 @@ export interface CollisionOptions {
   bounds: boolean;
   hideModel: boolean;
   shadow: boolean;
+  /** P11-4: sphere/box helpers as their own layer. */
+  primitives: boolean;
+  /** P11-4: face-group bounding boxes. */
+  faceGroups: boolean;
 }
 
 export const DEFAULT_COLLISION_OPTIONS: CollisionOptions = {
@@ -53,6 +66,8 @@ export const DEFAULT_COLLISION_OPTIONS: CollisionOptions = {
   bounds: false,
   hideModel: false,
   shadow: false,
+  primitives: true,
+  faceGroups: false,
 };
 
 export interface CollisionInfo {
@@ -86,7 +101,11 @@ export interface CollisionInfo {
   modelHidden: boolean;
   options: CollisionOptions;
   /** Live scene objects per layer (0 when the layer has no geometry). */
-  objects: { solid: number; wireframe: number; shadow: number; primitives: number; bounds: number };
+  objects: { solid: number; wireframe: number; shadow: number; primitives: number; bounds: number; faceGroups: number };
+  /** P11-4 measurement readout (null without a model). */
+  measurement: CollisionMeasurement | null;
+  /** P11-4 selected element inspector info (null = none). */
+  selected: CollisionElementInfo | null;
 }
 
 /** Cap on per-primitive helpers so a 30k-box archive cannot flood the scene. */
@@ -116,6 +135,10 @@ export class Viewer3D {
   private collisionShadow: THREE.Mesh | null = null;
   private collisionPrimitives = new THREE.Group();
   private collisionBounds = new THREE.Group();
+  private collisionFaceGroups = new THREE.Group();
+  private collisionHighlight: THREE.Object3D | null = null;
+  private collisionSelection: CollisionSelection | null = null;
+  onCollisionSelect: ((info: CollisionElementInfo | null) => void) | null = null;
   private collisionPayloadData: CollisionPayload | null = null;
   private collisionModel: CollisionModelOut | null = null;
   private collisionModelIndex = -1;
@@ -129,6 +152,19 @@ export class Viewer3D {
   private rafHandle = 0;
   private resolveResize: ResizeObserver;
   private disposed = false;
+  private lastSize: [number, number] = [0, 0];
+  private downAt: [number, number] | null = null;
+  private onPointerDown = (e: PointerEvent): void => {
+    this.downAt = [e.clientX, e.clientY];
+  };
+  private onPointerUp = (e: PointerEvent): void => {
+    if (!this.downAt) return;
+    const moved = Math.hypot(e.clientX - this.downAt[0], e.clientY - this.downAt[1]);
+    this.downAt = null;
+    if (moved <= 4 && this.collisionOptions.visible) {
+      this.pickCollision(e.clientX, e.clientY);
+    }
+  };
   private fitBox = new THREE.Box3();
 
   cacheLimit = 3;
@@ -171,6 +207,9 @@ export class Viewer3D {
     this.controls.maxDistance = 4000;
     this.controls.target.set(0, 0, 0);
     this.controls.addEventListener("change", () => this.requestRender());
+    // P11-4: click (not drag) picks a collision element.
+    this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
+    this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
 
     // Lights
     this.lights = {
@@ -205,7 +244,7 @@ export class Viewer3D {
     this.scene.add(this.axes);
 
     this.collisionRoot.name = "collisionRoot";
-    this.collisionRoot.add(this.collisionPrimitives, this.collisionBounds);
+    this.collisionRoot.add(this.collisionPrimitives, this.collisionBounds, this.collisionFaceGroups);
     this.scene.add(this.collisionRoot);
 
     this.resolveResize = new ResizeObserver(() => this.resize());
@@ -245,6 +284,8 @@ export class Viewer3D {
   resize(): void {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
+    if (w === this.lastSize[0] && h === this.lastSize[1]) return;
+    this.lastSize = [w, h];
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -743,7 +784,13 @@ export class Viewer3D {
         shadow: this.collisionShadow ? 1 : 0,
         primitives: this.collisionPrimitives.children.length,
         bounds: this.collisionBounds.children.length,
+        faceGroups: this.collisionFaceGroups.children.length,
       },
+      measurement: model ? measureCollision(model) : null,
+      selected:
+        model && this.collisionSelection
+          ? describeCollisionElement(model, this.collisionSelection)
+          : null,
     };
   }
 
@@ -760,6 +807,8 @@ export class Viewer3D {
       this.collisionShadow.visible = o.shadow;
     }
     this.collisionBounds.visible = o.bounds;
+    this.collisionPrimitives.visible = o.primitives;
+    this.collisionFaceGroups.visible = o.faceGroups;
     // hideModel hides the GLB root only; per-mesh visibility from the
     // display mode (e.g. bbox) is untouched, and the model bbox helper
     // follows hideModel while remembering the display mode.
@@ -901,6 +950,7 @@ export class Viewer3D {
       mesh.position.set(cx, cz, -cy);
       mesh.scale.setScalar(Math.max(sphere.radius, 0.0001));
       mesh.renderOrder = 11;
+      mesh.userData.collisionSelection = { kind: "sphere", index: i } satisfies CollisionSelection;
       this.collisionPrimitives.add(mesh);
     }
     if (this.collisionSpheresDrawn === 0) {
@@ -915,7 +965,21 @@ export class Viewer3D {
         materialColor(box.surface[0] ?? 0, new THREE.Color()),
       );
       helper.renderOrder = 11;
+      helper.userData.collisionSelection = { kind: "box", index: i } satisfies CollisionSelection;
       this.collisionPrimitives.add(helper);
+    }
+
+    // --- P11-4 face-group boxes (spatial organization from the file).
+    const groupCap = Math.min(model.faceGroups.length, MAX_PRIMITIVE_HELPERS);
+    for (let i = 0; i < groupCap; i += 1) {
+      const g = model.faceGroups[i];
+      const helper = new THREE.Box3Helper(
+        gtaBoxToThree(g.min, g.max),
+        new THREE.Color(0xffc46b),
+      );
+      helper.renderOrder = 11;
+      helper.userData.collisionSelection = { kind: "faceGroup", index: i } satisfies CollisionSelection;
+      this.collisionFaceGroups.add(helper);
     }
 
     // --- header bounds, only when the header layout is verified (COL2/COL3).
@@ -973,7 +1037,7 @@ export class Viewer3D {
     this.collisionSolid = null;
     this.collisionWire = null;
     this.collisionShadow = null;
-    for (const group of [this.collisionPrimitives, this.collisionBounds]) {
+    for (const group of [this.collisionPrimitives, this.collisionBounds, this.collisionFaceGroups]) {
       for (const child of [...group.children]) {
         group.remove(child);
         disposeObject(child);
@@ -983,6 +1047,102 @@ export class Viewer3D {
     materials.forEach((m) => m.dispose());
     this.collisionSpheresDrawn = 0;
     this.collisionBoxesDrawn = 0;
+    this.collisionSelection = null;
+    if (this.collisionHighlight) {
+      this.collisionRoot.remove(this.collisionHighlight);
+      this.collisionHighlight = null;
+    }
+  }
+
+  /** P11-4: raycast pick of a collision face/primitive at client coords. */
+  pickCollision(clientX: number, clientY: number): CollisionElementInfo | null {
+    const model = this.collisionModel;
+    if (!model || !this.collisionOptions.visible) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const targets: THREE.Object3D[] = [];
+    if (this.collisionSolid?.visible) targets.push(this.collisionSolid);
+    if (this.collisionOptions.primitives) targets.push(...this.collisionPrimitives.children);
+    if (this.collisionOptions.faceGroups) targets.push(...this.collisionFaceGroups.children);
+    const hits = ray.intersectObjects(targets, false);
+    let selection: CollisionSelection | null = null;
+    for (const hit of hits) {
+      if (hit.object === this.collisionSolid && hit.faceIndex !== undefined && hit.faceIndex !== null) {
+        selection = { kind: "face", index: hit.faceIndex };
+        break;
+      }
+      const tagged = hit.object.userData.collisionSelection as CollisionSelection | undefined;
+      if (tagged) {
+        selection = tagged;
+        break;
+      }
+    }
+    return this.selectCollision(selection);
+  }
+
+  /** P11-4: select (or clear) a collision element + highlight it. */
+  selectCollision(selection: CollisionSelection | null): CollisionElementInfo | null {
+    this.collisionSelection = selection;
+    if (this.collisionHighlight) {
+      this.collisionRoot.remove(this.collisionHighlight);
+      const h = this.collisionHighlight as THREE.Mesh;
+      h.geometry?.dispose();
+      (h.material as THREE.Material | undefined)?.dispose();
+      this.collisionHighlight = null;
+    }
+    const model = this.collisionModel;
+    const info = model && selection ? describeCollisionElement(model, selection) : null;
+    if (model && selection && info) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffe14d, wireframe: true, transparent: true, opacity: 0.95, depthTest: false,
+      });
+      let highlight: THREE.Object3D | null = null;
+      if (selection.kind === "face" && model.mesh) {
+        const { positions, indices } = model.mesh;
+        const pos = new Float32Array(9);
+        for (let k = 0; k < 3; k += 1) {
+          const vi = indices[selection.index * 3 + k] * 3;
+          pos[k * 3] = positions[vi];
+          pos[k * 3 + 1] = positions[vi + 2];
+          pos[k * 3 + 2] = -positions[vi + 1];
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        geo.setIndex([0, 1, 2]);
+        highlight = new THREE.Mesh(geo, mat);
+      } else if (selection.kind === "sphere" && model.spheres[selection.index]) {
+        const sp = model.spheres[selection.index];
+        highlight = new THREE.Mesh(new THREE.SphereGeometry(Math.max(sp.radius, 0.0001), 18, 12), mat);
+        highlight.position.set(sp.center[0], sp.center[2], -sp.center[1]);
+      } else {
+        const box = selection.kind === "box" ? model.boxes[selection.index] : model.faceGroups[selection.index];
+        if (box) {
+          const three = gtaBoxToThree(box.min, box.max);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          three.getSize(size);
+          three.getCenter(center);
+          highlight = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), mat);
+          highlight.position.copy(center);
+        }
+      }
+      if (highlight) {
+        highlight.renderOrder = 20;
+        this.collisionHighlight = highlight;
+        this.collisionRoot.add(highlight);
+      } else {
+        mat.dispose();
+      }
+    }
+    this.requestRender();
+    this.onCollisionSelect?.(info);
+    return info;
   }
 
   dispose(): void {
@@ -990,6 +1150,8 @@ export class Viewer3D {
     this.disposed = true;
     this.pause();
     this.resolveResize.disconnect();
+    this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
+    this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
     this.clearCache();
     this.controls.dispose();
     this.grid.geometry.dispose();
@@ -997,6 +1159,7 @@ export class Viewer3D {
     this.axes.geometry.dispose();
     (this.axes.material as THREE.Material).dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

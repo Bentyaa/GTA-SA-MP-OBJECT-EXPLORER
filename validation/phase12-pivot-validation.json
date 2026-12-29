@@ -1,0 +1,26 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "stripMedianActive": true,
+    "menuMedianChecked": true,
+    "indicatorPivot": true,
+    "medianRotate": true,
+    "lockedUnchanged": true,
+    "oneUndoRedo": true,
+    "stripIndividualActive": true,
+    "individualRotate": true,
+    "medianScale": true,
+    "cancelExact": true,
+    "reloadPersisted": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=109 modal={\"active\":true,\"mode\":\"rotate\",\"axis\":null,\"plane\":null,\"numeric\":\"90\",\"mouseDx\":0,\"mouseDy\":0,\"ids\":[\"obj-065bdd15-4\",\"obj-bbe509df-5\"],\"pivotMode\":\"median\",\"pivot\":{\"x\":5,\"y\":0,\"z\":0},\"snap\":false,\"snapOverride\":null,\"surfaceSnap\":false,\"indicator\":\"Rotate (putar) · bebas · 90 · pivot Median Point · snap grid off (Ctrl) · Enter/klik konfirmasi · Esc/klik kanan batal\",\"barVisible\":true,\"barText\":\"Rotate (putar) · bebas · 90 · pivot Median Point · snap grid off (Ctrl) · Enter/klik konfirmasi · Esc/klik kanan batal\"}",
+    "deleteScene hasil=1 prefs dipulihkan"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-pivot.png",
+    "bytes": 672603
+  }
+}

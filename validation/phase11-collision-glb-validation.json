@@ -1,0 +1,39 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "glb_bistrobar_dff": true,
+    "glb_a51_radar_scan_dff": true,
+    "glb_bar_gatebar01_dff": true,
+    "colEntriesFound": true,
+    "collisionPayloadsOk": true,
+    "viewerInfoShape": true,
+    "viewerSelectClears": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "bistrobar.dff stats={\"meshes\":11,\"triangles\":637,\"vertices\":10505,\"materials\":11,\"textures\":11}",
+    "a51_radar_scan.dff stats={\"meshes\":3,\"triangles\":8,\"vertices\":28,\"materials\":3,\"textures\":3}",
+    "bar_gatebar01.dff stats={\"meshes\":2,\"triangles\":50,\"vertices\":104,\"materials\":2,\"textures\":2}",
+    "barriers.col: models=33 ok=33 unsupported=0",
+    "countn2_1.col: models=24 ok=24 unsupported=0",
+    "countn2_10.col: models=50 ok=50 unsupported=0",
+    "countn2_11.col: models=31 ok=31 unsupported=0",
+    "countn2_12.col: models=12 ok=12 unsupported=0",
+    "countn2_13.col: models=26 ok=26 unsupported=0",
+    "countn2_14.col: models=22 ok=22 unsupported=0",
+    "countn2_15.col: models=27 ok=27 unsupported=0",
+    "countn2_16.col: models=25 ok=25 unsupported=0",
+    "countn2_17.col: models=1 ok=1 unsupported=0",
+    "countn2_18.col: models=16 ok=16 unsupported=0",
+    "countn2_19.col: models=28 ok=28 unsupported=0",
+    "total model ok=295 unsupported=0 warnings=0",
+    "viewer model=null faces=0 measurement=null",
+    "select face0=null",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase11-collision-glb.png",
+    "bytes": 184358
+  }
+}

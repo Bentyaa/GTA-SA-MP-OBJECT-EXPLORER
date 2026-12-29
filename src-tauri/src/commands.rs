@@ -1533,6 +1533,36 @@ pub fn export_resolver_report(
 }
 
 
+// -------------------------------------- Phase 11 IPC (P11-6/P11-7)
+
+/// Per-model resolver diagnostic: winner + losers + reason for IDE/
+/// DFF/TXD/COL, missing dependencies, conflicts, unsupported data.
+/// Read-only; decides nothing itself (resolver precedence unchanged).
+#[tauri::command]
+pub fn model_diagnostic(
+    state: DbState<'_>,
+    entry_name: String,
+) -> AppResult<crate::diagnostic::ModelDiagnostic> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::diagnostic::model_diagnostic(&conn, &entry_name)
+}
+
+/// Corpus validation aggregate over the existing index (batched,
+/// counters + capped samples, no asset bytes read). Read-only.
+#[tauri::command]
+pub fn corpus_report(state: DbState<'_>) -> AppResult<crate::diagnostic::CorpusReport> {
+    let db = database(&state)?;
+    let conn = db.lock()?;
+    crate::diagnostic::corpus_report(&conn)
+}
+
+/// Synthetic resolver-decision benchmark (100/500/1000 assets).
+#[tauri::command]
+pub fn corpus_benchmark() -> Vec<crate::diagnostic::BenchmarkRow> {
+    crate::diagnostic::synthetic_benchmark(&[100, 500, 1000])
+}
+
 #[cfg(test)]
 mod export_overwrite_tests {
     use super::*;

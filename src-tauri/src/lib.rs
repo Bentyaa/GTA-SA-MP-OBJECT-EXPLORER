@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod col_index;
 pub mod commands;
+pub mod diagnostic;
 pub mod db;
 pub mod error;
 pub mod ide_catalog;
@@ -97,6 +98,9 @@ pub fn run() {
             commands::resolver_decisions,
             commands::resolver_report,
             commands::export_resolver_report,
+            commands::model_diagnostic,
+            commands::corpus_report,
+            commands::corpus_benchmark,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run GTA SA-MP Object Explorer");

@@ -26,6 +26,22 @@ const CHUNK_GEOMETRY_LIST: u32 = 0x1A;
 const MAX_VERTICES: usize = 2_000_000;
 const MAX_TRIANGLES: usize = 2_000_000;
 const MAX_FRAMES: usize = 100_000;
+const MAX_GEOMETRIES: usize = 4_096;
+const MAX_MATERIALS: usize = 4_096;
+const MAX_ATOMICS: usize = 100_000;
+const MAX_MORPH_TARGETS: usize = 256;
+const MAX_BONES: usize = 1_024;
+/// Hard input cap for `parse` itself (P11-1): a malformed IMG size field
+/// can never make the parser walk an unbounded payload. Real SA DFFs are
+/// orders of magnitude smaller; 64 MiB matches the COL entry cap.
+pub const MAX_DFF_BYTES: usize = 64 * 1024 * 1024;
+
+/// Rockstar 2DFX effect extension chunk (lights, particles, ...).
+pub const CHUNK_2DFX: u32 = 0x0253_F2F3;
+/// RenderWare skin plugin chunk inside a geometry extension.
+pub const CHUNK_SKIN: u32 = 0x0116;
+/// RenderWare HAnim plugin chunk inside a frame extension.
+pub const CHUNK_HANIM: u32 = 0x011E;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
@@ -57,6 +73,79 @@ pub struct Material {
     pub specular: f32,
     pub diffuse: f32,
     pub texture_name: Option<String>,
+    /// Second string of the texture chunk (mask name), when present.
+    pub texture_mask_name: Option<String>,
+    /// Texture struct word: filtering/addressing modes as stored.
+    pub texture_filtering: u32,
+}
+
+/// One morph target of a geometry. Target 0 is mirrored into the
+/// geometry-level position/normal fields for compatibility; every
+/// target is preserved here (P11-1, previously only the first was read).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MorphTarget {
+    pub bounding_sphere: [f32; 4],
+    pub has_positions: bool,
+    pub has_normals: bool,
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+}
+
+/// Parsed skin plugin data (diagnostic-grade: preserved exactly as
+/// stored, never fabricated). Preview does not skin yet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkinInfo {
+    pub num_bones: u32,
+    pub num_used_bones: u32,
+    pub max_weights_per_vertex: u32,
+    pub used_bone_indices: Vec<u8>,
+    /// Per-vertex bone indices (4 per vertex) when the layout validated.
+    pub vertex_bone_indices: Vec<[u8; 4]>,
+    /// Per-vertex weights (4 per vertex) when the layout validated.
+    pub vertex_weights: Vec<[f32; 4]>,
+    /// Inverse bind matrices present in the chunk (count only).
+    pub bone_matrix_count: usize,
+}
+
+/// An extension/plugin chunk that was recorded and skipped safely.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtensionInfo {
+    pub kind: u32,
+    pub size: usize,
+    /// Where it was found: "clump", "geometry N", "atomic N", "frame list".
+    pub location: String,
+    pub name: &'static str,
+}
+
+pub fn extension_name(kind: u32) -> &'static str {
+    match kind {
+        CHUNK_2DFX => "2DFX effect",
+        CHUNK_SKIN => "skin plugin",
+        CHUNK_HANIM => "HAnim plugin",
+        0x0253_F2FE => "node name",
+        0x0253_F2F6 => "extra vertex colours",
+        0x0253_F2F8 => "collision plugin",
+        0x0253_F2F9 => "reflection material",
+        0x0253_F2FA => "specular material",
+        _ => "unknown extension",
+    }
+}
+
+fn collect_extensions(buf: &[u8], parent: &Chunk, location: &str, out: &mut Vec<ExtensionInfo>) {
+    if let Ok(kids) = read_children(buf, parent, MODE) {
+        for k in kids.iter().filter(|k| k.kind == CHUNK_EXTENSION) {
+            if let Ok(inner) = read_children(buf, k, MODE) {
+                for e in inner {
+                    out.push(ExtensionInfo {
+                        kind: e.kind,
+                        size: e.data_len(),
+                        location: location.to_string(),
+                        name: extension_name(e.kind),
+                    });
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -76,6 +165,12 @@ pub struct Geometry {
     pub materials: Vec<Material>,
     pub has_positions: bool,
     pub has_normals: bool,
+    /// All morph targets as stored (target 0 mirrors the fields above).
+    pub morph_targets: Vec<MorphTarget>,
+    /// Skin plugin data when the geometry extension carries it.
+    pub skin: Option<SkinInfo>,
+    /// Extension chunks recorded on this geometry (2DFX, skin, ...).
+    pub extensions: Vec<ExtensionInfo>,
 }
 
 /// Geometry flag bits observed in San Andreas DFFs.
@@ -96,6 +191,8 @@ pub struct Dff {
     pub geometries: Vec<Geometry>,
     pub atomics: Vec<Atomic>,
     pub warnings: Vec<String>,
+    /// Extension chunks recorded at clump/atomic level and skipped safely.
+    pub extensions: Vec<ExtensionInfo>,
 }
 
 /// Splits a NUL-separated string chunk into individual names.
@@ -185,16 +282,24 @@ fn parse_material(buf: &[u8], chunk: &Chunk) -> AppResult<Material> {
     let diffuse = cur.f32()?;
 
     let mut texture_name = None;
+    let mut texture_mask_name = None;
+    let mut texture_filtering = 0u32;
     if let Some(tex) = kids.iter().find(|k| k.kind == CHUNK_TEXTURE) {
         let tkids = read_children(buf, tex, MODE)?;
-        for k in tkids {
-            if k.kind == CHUNK_STRING || k.kind == CHUNK_EXTENSION {
-                if let Some(name) = split_names(k.data(buf)).into_iter().next() {
-                    texture_name = Some(name);
-                    break;
+        let mut names: Vec<String> = Vec::new();
+        for k in &tkids {
+            if k.kind == CHUNK_STRUCT {
+                let d = k.data(buf);
+                if d.len() >= 4 {
+                    texture_filtering =
+                        u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 }
+            } else if k.kind == CHUNK_STRING || k.kind == CHUNK_EXTENSION {
+                names.extend(split_names(k.data(buf)));
             }
         }
+        texture_name = names.first().cloned();
+        texture_mask_name = names.get(1).cloned();
     }
 
     Ok(Material {
@@ -205,6 +310,8 @@ fn parse_material(buf: &[u8], chunk: &Chunk) -> AppResult<Material> {
         specular,
         diffuse,
         texture_name,
+        texture_mask_name,
+        texture_filtering,
     })
 }
 
@@ -236,6 +343,11 @@ fn parse_geometry(buf: &[u8], chunk: &Chunk, warnings: &mut Vec<String>) -> AppR
     }
     if num_morphs == 0 {
         return Err(AppError::Format("geometry declares zero morph targets".to_string()));
+    }
+    if num_morphs > MAX_MORPH_TARGETS {
+        return Err(AppError::Format(format!(
+            "geometry declares {num_morphs} morph targets"
+        )));
     }
     if num_textures > 8 {
         return Err(AppError::Format(format!(
@@ -283,45 +395,150 @@ fn parse_geometry(buf: &[u8], chunk: &Chunk, warnings: &mut Vec<String>) -> AppR
         triangle_materials.push(material);
     }
 
-    let bounding_sphere = [cur.f32()?, cur.f32()?, cur.f32()?, cur.f32()?];
-    let has_positions = cur.u32()? != 0;
-    let has_normals = cur.u32()? != 0;
-
-    let mut positions = Vec::new();
-    if has_positions {
-        positions.reserve(num_vertices);
-        for _ in 0..num_vertices {
-            positions.push(cur.vec3()?);
+    // Every morph target is read and preserved (P11-1); target 0 mirrors
+    // into the geometry-level fields below for existing consumers.
+    let mut morph_targets: Vec<MorphTarget> = Vec::with_capacity(num_morphs);
+    for _ in 0..num_morphs {
+        let sphere = [cur.f32()?, cur.f32()?, cur.f32()?, cur.f32()?];
+        let m_has_positions = cur.u32()? != 0;
+        let m_has_normals = cur.u32()? != 0;
+        let mut m_positions = Vec::new();
+        if m_has_positions {
+            m_positions.reserve(num_vertices);
+            for _ in 0..num_vertices {
+                m_positions.push(cur.vec3()?);
+            }
         }
-    }
-    let mut normals = Vec::new();
-    if has_normals {
-        normals.reserve(num_vertices);
-        for _ in 0..num_vertices {
-            normals.push(cur.vec3()?);
+        let mut m_normals = Vec::new();
+        if m_has_normals {
+            m_normals.reserve(num_vertices);
+            for _ in 0..num_vertices {
+                m_normals.push(cur.vec3()?);
+            }
         }
+        morph_targets.push(MorphTarget {
+            bounding_sphere: sphere,
+            has_positions: m_has_positions,
+            has_normals: m_has_normals,
+            positions: m_positions,
+            normals: m_normals,
+        });
     }
     if num_morphs > 1 {
         warnings.push(format!(
-            "geometry has {num_morphs} morph targets; only the first is used"
+            "geometry has {num_morphs} morph targets; all preserved, preview uses target 0"
+        ));
+    }
+    if cur.remaining() > 0 {
+        warnings.push(format!(
+            "geometry struct has {} trailing bytes after morph targets (unknown data, skipped)",
+            cur.remaining()
+        ));
+    }
+    let first = &morph_targets[0];
+    let bounding_sphere = first.bounding_sphere;
+    let has_positions = first.has_positions;
+    let has_normals = first.has_normals;
+    let positions = first.positions.clone();
+    let normals = first.normals.clone();
+    let non_finite = positions
+        .iter()
+        .chain(normals.iter())
+        .flatten()
+        .filter(|v| !v.is_finite())
+        .count();
+    if non_finite > 0 {
+        warnings.push(format!(
+            "geometry has {non_finite} non-finite position/normal components"
         ));
     }
 
-    let materials = kids
+    // Material list struct: u32 count + i32 index per slot. A negative
+    // index takes the next material chunk; a non-negative index references
+    // an earlier slot (RenderWare material instancing). Resolving this
+    // keeps triangle material indices aligned with `materials` (P11-1).
+    let materials = match kids.iter().find(|k| k.kind == CHUNK_MATERIAL_LIST) {
+        Some(ml) => {
+            let mk = read_children(buf, ml, MODE)?;
+            let mut declared: Vec<i32> = Vec::new();
+            if let Some(st) = mk.iter().find(|k| k.kind == CHUNK_STRUCT) {
+                let mut sc = Cursor::new(st.data(buf));
+                let count = sc.u32()? as usize;
+                if count > MAX_MATERIALS {
+                    return Err(AppError::Format(format!(
+                        "material list declares {count} materials"
+                    )));
+                }
+                for _ in 0..count {
+                    declared.push(sc.i32()?);
+                }
+            }
+            let own: Vec<Material> = mk
+                .iter()
+                .filter(|k| k.kind == CHUNK_MATERIAL)
+                .map(|m| parse_material(buf, m))
+                .collect::<AppResult<Vec<_>>>()?;
+            if declared.is_empty() {
+                own
+            } else {
+                let mut slots: Vec<Material> = Vec::with_capacity(declared.len());
+                let mut next_own = 0usize;
+                for (slot, index) in declared.iter().enumerate() {
+                    if *index < 0 {
+                        let material = own.get(next_own).ok_or_else(|| {
+                            AppError::Format(format!(
+                                "material list slot {slot} has no material chunk"
+                            ))
+                        })?;
+                        next_own += 1;
+                        slots.push(material.clone());
+                    } else {
+                        let material = slots.get(*index as usize).ok_or_else(|| {
+                            AppError::Format(format!(
+                                "material list slot {slot} references missing slot {index}"
+                            ))
+                        })?;
+                        slots.push(material.clone());
+                    }
+                }
+                slots
+            }
+        }
+        None => Vec::new(),
+    };
+    let bad_material_refs = triangle_materials
         .iter()
-        .find(|k| k.kind == CHUNK_MATERIAL_LIST)
-        .map(|ml| {
-            read_children(buf, ml, MODE)
-                .map(|mk| {
-                    mk.iter()
-                        .filter(|k| k.kind == CHUNK_MATERIAL)
-                        .map(|m| parse_material(buf, m))
-                        .collect::<AppResult<Vec<_>>>()
-                })
-                .unwrap_or_else(|err| Err(err))
-        })
-        .transpose()?
-        .unwrap_or_default();
+        .filter(|m| **m as usize >= materials.len())
+        .count();
+    if bad_material_refs > 0 {
+        warnings.push(format!(
+            "{bad_material_refs} triangles reference a material slot beyond the {} parsed",
+            materials.len()
+        ));
+    }
+
+    // Extensions on this geometry: recorded, skin parsed, rest skipped.
+    let mut extensions = Vec::new();
+    collect_extensions(buf, chunk, "geometry", &mut extensions);
+    let mut skin = None;
+    for ext in kids.iter().filter(|k| k.kind == CHUNK_EXTENSION) {
+        if let Ok(inner) = read_children(buf, ext, MODE) {
+            for e in inner.iter().filter(|e| e.kind == CHUNK_SKIN) {
+                match parse_skin(e.data(buf), num_vertices) {
+                    Ok(info) => {
+                        warnings.push(format!(
+                            "skin plugin: {} bones ({} used), max {} weights/vertex; preserved, preview not skinned",
+                            info.num_bones, info.num_used_bones, info.max_weights_per_vertex
+                        ));
+                        skin = Some(info);
+                    }
+                    Err(err) => warnings.push(format!(
+                        "skin plugin present but layout not validated ({err}); recorded and skipped"
+                    )),
+                }
+            }
+        }
+    }
 
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
@@ -354,6 +571,72 @@ fn parse_geometry(buf: &[u8], chunk: &Chunk, warnings: &mut Vec<String>) -> AppR
         materials,
         has_positions,
         has_normals,
+        morph_targets,
+        skin,
+        extensions,
+    })
+}
+
+/// Parses the SA skin plugin payload defensively. Layout: u32 numBones,
+/// u32 numUsedBones, u32 maxWeightsPerVertex, u8 usedBones[numUsed]
+/// (padded to 4), u8 boneIndices[4 * numVertices],
+/// f32 weights[4 * numVertices], then 16 f32 inverse bind matrices.
+/// Any size mismatch is an error so the caller records a diagnostic
+/// instead of inventing bone data.
+fn parse_skin(data: &[u8], num_vertices: usize) -> AppResult<SkinInfo> {
+    let mut cur = Cursor::new(data);
+    let num_bones = cur.u32()?;
+    let num_used_bones = cur.u32()?;
+    let max_weights_per_vertex = cur.u32()?;
+    if num_bones as usize > MAX_BONES || num_used_bones > num_bones {
+        return Err(AppError::Format(format!(
+            "skin declares {num_bones} bones / {num_used_bones} used"
+        )));
+    }
+    if max_weights_per_vertex > 4 {
+        return Err(AppError::Format(format!(
+            "skin declares {max_weights_per_vertex} weights per vertex"
+        )));
+    }
+    let used_raw = cur.take(num_used_bones as usize)?;
+    let used_bone_indices = used_raw.to_vec();
+    let pad = (4 - (num_used_bones as usize % 4)) % 4;
+    cur.skip(pad)?;
+    let index_bytes = num_vertices
+        .checked_mul(4)
+        .ok_or_else(|| AppError::Format("skin index block overflows".to_string()))?;
+    let raw_indices = cur.take(index_bytes)?;
+    let mut vertex_bone_indices = Vec::with_capacity(num_vertices);
+    for i in 0..num_vertices {
+        let b = i * 4;
+        vertex_bone_indices.push([
+            raw_indices[b],
+            raw_indices[b + 1],
+            raw_indices[b + 2],
+            raw_indices[b + 3],
+        ]);
+    }
+    let mut vertex_weights = Vec::with_capacity(num_vertices);
+    for _ in 0..num_vertices {
+        vertex_weights.push([cur.f32()?, cur.f32()?, cur.f32()?, cur.f32()?]);
+    }
+    let matrix_bytes = (num_bones as usize)
+        .checked_mul(64)
+        .ok_or_else(|| AppError::Format("skin matrix block overflows".to_string()))?;
+    let bone_matrix_count = if cur.remaining() >= matrix_bytes {
+        cur.skip(matrix_bytes)?;
+        num_bones as usize
+    } else {
+        0
+    };
+    Ok(SkinInfo {
+        num_bones,
+        num_used_bones,
+        max_weights_per_vertex,
+        used_bone_indices,
+        vertex_bone_indices,
+        vertex_weights,
+        bone_matrix_count,
     })
 }
 
@@ -379,6 +662,12 @@ fn parse_atomic(buf: &[u8], chunk: &Chunk) -> AppResult<Atomic> {
 /// Parses a complete DFF from an in-memory payload (as extracted from an IMG
 /// entry). The payload must start at the Clump chunk.
 pub fn parse(buf: &[u8]) -> AppResult<Dff> {
+    if buf.len() > MAX_DFF_BYTES {
+        return Err(AppError::Format(format!(
+            "DFF payload is {} bytes, above the {MAX_DFF_BYTES} byte limit",
+            buf.len()
+        )));
+    }
     let root = crate::assets::chunk::read_chunk(buf, 0, MODE)?;
     if root.kind != CHUNK_CLUMP {
         return Err(AppError::Format(format!(
@@ -406,6 +695,11 @@ pub fn parse(buf: &[u8]) -> AppResult<Dff> {
         let sd = struct_chunk.data(buf);
         let mut cur = Cursor::new(sd);
         let declared = cur.u32()? as usize;
+        if declared > MAX_GEOMETRIES {
+            return Err(AppError::Format(format!(
+                "geometry list declares {declared} geometries"
+            )));
+        }
         for geom in gl_kids.iter().filter(|k| k.kind == CHUNK_GEOMETRY) {
             geometries.push(parse_geometry(buf, geom, &mut warnings)?);
         }
@@ -420,8 +714,53 @@ pub fn parse(buf: &[u8]) -> AppResult<Dff> {
     let mut atomics = Vec::new();
     let mut seen_atomic = false;
     for k in kids.iter().filter(|k| k.kind == CHUNK_ATOMIC) {
+        if atomics.len() >= MAX_ATOMICS {
+            return Err(AppError::Format(format!(
+                "clump declares more than {MAX_ATOMICS} atomics"
+            )));
+        }
         seen_atomic = true;
         atomics.push(parse_atomic(buf, k)?);
+    }
+
+    // Extensions at clump/atomic level (2DFX lives on atomics in SA):
+    // recorded with location, skipped safely, never fatal.
+    let mut extensions = Vec::new();
+    collect_extensions(buf, &root, "clump", &mut extensions);
+    for (i, k) in kids
+        .iter()
+        .filter(|k| k.kind == CHUNK_ATOMIC)
+        .enumerate()
+    {
+        collect_extensions(buf, k, &format!("atomic {i}"), &mut extensions);
+    }
+    for ext in &extensions {
+        warnings.push(format!(
+            "{} extension (0x{:X}, {} bytes) on {} recorded and skipped",
+            ext.name, ext.kind, ext.size, ext.location
+        ));
+    }
+    for (i, frame) in frames.iter().enumerate() {
+        if frame.parent >= frames.len() as i32 || frame.parent == i as i32 {
+            warnings.push(format!(
+                "frame {i} has invalid parent index {}",
+                frame.parent
+            ));
+        }
+    }
+    for (i, atomic) in atomics.iter().enumerate() {
+        if atomic.frame_index as usize >= frames.len() && !frames.is_empty() {
+            warnings.push(format!(
+                "atomic {i} references missing frame {}",
+                atomic.frame_index
+            ));
+        }
+        if atomic.geometry_index as usize >= geometries.len() && !geometries.is_empty() {
+            warnings.push(format!(
+                "atomic {i} references missing geometry {}",
+                atomic.geometry_index
+            ));
+        }
     }
 
     if geometries.is_empty() && atomics.is_empty() && frames.is_empty() {
@@ -439,6 +778,7 @@ pub fn parse(buf: &[u8]) -> AppResult<Dff> {
         geometries,
         atomics,
         warnings,
+        extensions,
     })
 }
 

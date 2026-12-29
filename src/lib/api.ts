@@ -26,6 +26,9 @@ import type {
   ImgScanBatchResult,
   ModelDetails,
   ResolverPage,
+  BenchmarkRow,
+  CorpusReport,
+  ModelDiagnostic,
   ResolverReport,
   ObjectRecord,
   PawnPresetInput,
@@ -349,4 +352,21 @@ export function exportResolverReport(
   return call<ExportFileResult>("export_resolver_report", {
     fileName, overwrite, expectedSize, expectedModifiedMs,
   });
+}
+
+// ------------------------------------------- Phase 11: diagnostic (P11-6/P11-7)
+
+/** Per-model resolver diagnostic (winner/losers/reason/missing/conflicts). */
+export function modelDiagnostic(entryName: string): Promise<ModelDiagnostic> {
+  return call<ModelDiagnostic>("model_diagnostic", { entryName });
+}
+
+/** Corpus validation aggregate over the existing index (read-only). */
+export function corpusReport(): Promise<CorpusReport> {
+  return call<CorpusReport>("corpus_report");
+}
+
+/** Synthetic resolver-decision benchmark 100/500/1000 assets. */
+export function corpusBenchmark(): Promise<BenchmarkRow[]> {
+  return call<BenchmarkRow[]>("corpus_benchmark");
 }

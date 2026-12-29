@@ -86,10 +86,20 @@ pub fn read_chunk(buf: &[u8], pos: usize, mode: ChunkMode) -> AppResult<Chunk> {
 
 /// Reads all direct children of a chunk. A child that overruns the parent
 /// payload is treated as corrupt.
+/// Cap on direct children per chunk (P11-1): a malformed size field must
+/// not turn into an unbounded allocation or walk.
+pub const MAX_CHILDREN: usize = 100_000;
+
 pub fn read_children(buf: &[u8], parent: &Chunk, mode: ChunkMode) -> AppResult<Vec<Chunk>> {
     let mut out = Vec::new();
     let mut pos = parent.data_start;
     while pos < parent.data_end {
+        if out.len() >= MAX_CHILDREN {
+            return Err(AppError::Format(format!(
+                "chunk 0x{:02X} declares more than {MAX_CHILDREN} children",
+                parent.kind
+            )));
+        }
         let child = read_chunk(buf, pos, mode)?;
         if child.data_end > parent.data_end {
             return Err(AppError::Format(format!(

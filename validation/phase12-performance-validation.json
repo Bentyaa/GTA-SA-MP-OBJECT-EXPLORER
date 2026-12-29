@@ -1,0 +1,115 @@
+{
+  "checks": {
+    "count500Objects": true,
+    "count500DrawCallsBounded": true,
+    "count500HierarchyVirtualized": true,
+    "count500Measured": true,
+    "count1000Objects": true,
+    "count1000DrawCallsBounded": true,
+    "count1000HierarchyVirtualized": true,
+    "count1000Measured": true,
+    "count5000Objects": true,
+    "count5000DrawCallsBounded": true,
+    "count5000HierarchyVirtualized": true,
+    "count5000Measured": true
+  },
+  "rows": [
+    {
+      "count": 500,
+      "added": 500,
+      "buildMs": 146.5,
+      "objects": 500,
+      "visuals": 500,
+      "templates": 1,
+      "instanced": {
+        "activeEntries": 1,
+        "instancedItems": 500,
+        "instancedMeshes": 11,
+        "threshold": 64
+      },
+      "drawCalls": 22,
+      "triangles": 633002,
+      "geometries": 45,
+      "textures": 12,
+      "fps": 99.73404255319535,
+      "frameMs": 10.026666666666278,
+      "worstMs": 12.300000000046566,
+      "renderMs": 0.6900000000100893,
+      "domNodes": 1041,
+      "hierarchyRenderedRows": 19,
+      "hierarchyDomElements": 173,
+      "heapBytes": 26356841
+    },
+    {
+      "count": 1000,
+      "added": 1000,
+      "buildMs": 320.89999999990687,
+      "objects": 1000,
+      "visuals": 1000,
+      "templates": 1,
+      "instanced": {
+        "activeEntries": 1,
+        "instancedItems": 1000,
+        "instancedMeshes": 11,
+        "threshold": 64
+      },
+      "drawCalls": 22,
+      "triangles": 1266002,
+      "geometries": 45,
+      "textures": 12,
+      "fps": 66.35700066356488,
+      "frameMs": 15.070000000001164,
+      "worstMs": 31.400000000023283,
+      "renderMs": 0.7033333333344974,
+      "domNodes": 1041,
+      "hierarchyRenderedRows": 19,
+      "hierarchyDomElements": 173,
+      "heapBytes": 44576541
+    },
+    {
+      "count": 5000,
+      "added": 5000,
+      "buildMs": 4724.29999999993,
+      "objects": 5000,
+      "visuals": 5000,
+      "templates": 1,
+      "instanced": {
+        "activeEntries": 1,
+        "instancedItems": 5000,
+        "instancedMeshes": 11,
+        "threshold": 64
+      },
+      "drawCalls": 22,
+      "triangles": 6330002,
+      "geometries": 45,
+      "textures": 12,
+      "fps": 16.76586469947155,
+      "frameMs": 59.64500000000116,
+      "worstMs": 67.20000000006985,
+      "renderMs": 1.5949999999953435,
+      "domNodes": 1041,
+      "hierarchyRenderedRows": 19,
+      "hierarchyDomElements": 173,
+      "heapBytes": 206118373
+    }
+  ],
+  "bundle": [
+    {
+      "name": "index-DD5FgS4L.js",
+      "bytes": 854340
+    },
+    {
+      "name": "index-C_p8M1WT.css",
+      "bytes": 34793
+    },
+    {
+      "name": "core-BUhCcD2K.js",
+      "bytes": 2695
+    }
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-performance.png",
+    "bytes": 686033
+  }
+}

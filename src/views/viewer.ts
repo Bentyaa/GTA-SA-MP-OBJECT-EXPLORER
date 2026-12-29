@@ -8,6 +8,7 @@ import {
   glbCacheInfo,
   listConversions,
   modelDetails,
+  modelDiagnostic,
   readGlbBytes,
   textureThumbnail,
 } from "../lib/api";
@@ -18,6 +19,7 @@ import type {
   FavoriteRow,
   GlbCacheInfo,
   ModelDetails,
+  ModelDiagnostic,
 } from "../lib/types";
 import { formatBytes, formatNumber, truncate } from "../lib/format";
 import { el, icon, replace } from "../ui/dom";
@@ -95,6 +97,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     favorites: Set<string>;
     textureCache: Map<string, string>;
     details: ModelDetails | null;
+    diagnostic: ModelDiagnostic | null;
   } = {
     query: "",
     offset: 0,
@@ -105,6 +108,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
     favorites: new Set(),
     textureCache: new Map(),
     details: null,
+    diagnostic: null,
   };
 
   // ---- collision overlay state (Phase 5)
@@ -186,6 +190,7 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       viewer.setLighting(prefs.lighting);
       viewer.setBackground(prefs.background);
       viewer.setGridVisible(prefs.grid);
+      viewer.onCollisionSelect = () => renderCollisionBlock();
       viewer.setAxesVisible(prefs.axes);
       if (!prefs.shadows) {
         // Lighting preset "flat" disables shadow map; otherwise leave as set.
@@ -494,6 +499,9 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
         return; // stale selection; a newer model owns the inspector now
       }
       state.details = details;
+      // P11-6 diagnostic is explanatory only; failure never blocks preview.
+      state.diagnostic = await modelDiagnostic(model.entryName).catch(() => null);
+      if (token !== selectionToken || state.selected !== model.entryName) return;
       renderInspector(model, details, stats);
       // 4) Collision overlay from the sibling COL entry, when there is one.
       if (details.colAvailable && details.colEntry) {
@@ -681,6 +689,32 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
             }),
           );
         }
+        // P11-4 measurement readout + selected element inspector.
+        const meas = info?.measurement;
+        if (meas) {
+          const v3 = (v: [number, number, number] | null) =>
+            v ? v.map((x) => (Math.round(x * 100) / 100).toString()).join(" × ") : "—";
+          rows.push(
+            kv("Ukuran bbox header", `${v3(meas.headerSize)}${meas.headerDiagonal ? ` · diagonal ${(Math.round(meas.headerDiagonal * 100) / 100).toString()}` : ""}`),
+            kv("Ukuran mesh collision", `${v3(meas.meshSize)}${meas.meshDiagonal ? ` · diagonal ${(Math.round(meas.meshDiagonal * 100) / 100).toString()}` : ""}`),
+            kv("Radius bounding sphere", meas.boundingSphereRadius !== null ? (Math.round(meas.boundingSphereRadius * 100) / 100).toString() : "—"),
+          );
+          if (meas.degenerateFaces > 0 || meas.uncoveredFaces > 0 || meas.overlappingGroupFaces > 0) {
+            rows.push(el("div", {
+              class: "collision-note",
+              text: `Diagnostic: ${meas.degenerateFaces} face degenerat · ${meas.uncoveredFaces} face tanpa face group · ${meas.overlappingGroupFaces} face tumpang tindih group.`,
+            }));
+          }
+        }
+        if (info?.selected) {
+          rows.push(el("div", { class: "collision-status collision-status--ok", text: info.selected.title }));
+          for (const [k, v] of info.selected.rows) rows.push(kv(k, v));
+        } else if (model.bodySupported) {
+          rows.push(el("div", {
+            class: "collision-note",
+            text: "Klik face/sphere/box collision di viewport untuk inspect elemen.",
+          }));
+        }
         const warnings = [...collisionData.warnings, ...model.warnings];
         if (warnings.length > 0) {
           rows.push(
@@ -708,6 +742,8 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
         collisionToggle("BBox + bounding sphere", "bounds"),
         collisionToggle("Sembunyikan model", "hideModel"),
         collisionToggle("Overlay shadow", "shadow"),
+        collisionToggle("Primitif sphere/box", "primitives"),
+        collisionToggle("Face group", "faceGroups"),
       ),
     );
     replace(collisionHost, ...rows);
@@ -795,6 +831,29 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
         ),
       ),
     );
+
+    // --- P11-6 resolver diagnostic (why this DFF/TXD/COL)
+    const diag = state.diagnostic;
+    if (diag) {
+      const lines: string[] = [];
+      if (diag.dff) lines.push(`DFF: ${diag.dff.chosen.archiveLabel} (faktor ${diag.dff.decidingFactor})`);
+      if (diag.txd) lines.push(`TXD: ${diag.txd.chosen.archiveLabel} (faktor ${diag.txd.decidingFactor})`);
+      if (diag.col) lines.push(`COL: ${diag.col.status}${diag.col.chosen ? ` · ${diag.col.chosen}` : ""}`);
+      for (const m of diag.missing) lines.push(`Hilang: ${m}`);
+      for (const c of diag.conflicts) lines.push(`Konflik: ${c}`);
+      for (const u of diag.unsupported) lines.push(`Tidak didukung: ${u}`);
+      for (const n of diag.notes) lines.push(n);
+      sections.push(
+        el(
+          "section",
+          { class: "inspector-block" },
+          el("h3", { class: "inspector-title", text: "Diagnostic resolver (P11-6)" }),
+          ...(lines.length
+            ? lines.map((text) => el("div", { class: "collision-note", text }))
+            : [el("div", { class: "collision-note", text: "Tidak ada masalah terdeteksi." })]),
+        ),
+      );
+    }
 
     // --- Geometry
     sections.push(
@@ -1220,6 +1279,12 @@ export function renderViewer(container: HTMLElement, ctx: ViewContext): void {
       return getViewer().setCollisionOptions(collisionOptions);
     },
     selected: () => state.selected,
+    selectCollision: (sel: Parameters<Viewer3D["selectCollision"]>[0]) =>
+      getViewer().selectCollision(sel),
+    pickCollisionCenter: () => {
+      const host = viewportHost.getBoundingClientRect();
+      return getViewer().pickCollision(host.left + host.width / 2, host.top + host.height / 2);
+    },
   };
   (window as unknown as { __objectExplorerViewer?: typeof debugHook }).__objectExplorerViewer =
     debugHook;

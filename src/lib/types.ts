@@ -549,6 +549,10 @@ export interface ModelDetails {
 
 export interface TextureEntry {
   name: string;
+  txdName: string;
+  maskName: string;
+  dataSize: number;
+  decoderStatus: string;
   width: number;
   height: number;
   depth: number;
@@ -1253,4 +1257,68 @@ export interface ResolverReport {
   entryConflicts: EntryDecision[];
   entryConflictsTruncated: boolean;
   colLive: ColLiveSummary;
+}
+
+// ------------------------------------------- Phase 11: diagnostic (P11-6/P11-7)
+
+export interface ColDiagnostic {
+  status: string;
+  resolved: boolean;
+  provenance: string;
+  chosen: string | null;
+  headerMismatch: boolean;
+  idPointsElsewhere: boolean;
+  nameMultipleDistinct: boolean;
+  nameMatches: number;
+  idMatches: number;
+}
+
+export interface ModelDiagnostic {
+  entryName: string;
+  modelName: string;
+  ide: DefinitionDecision | null;
+  dff: EntryDecision | null;
+  txdName: string | null;
+  txdResolution: string | null;
+  txd: EntryDecision | null;
+  col: ColDiagnostic | null;
+  missing: string[];
+  conflicts: string[];
+  unsupported: string[];
+  notes: string[];
+}
+
+export interface CorpusReport {
+  definitions: number;
+  uniqueModelIds: number;
+  duplicateModelIds: number;
+  entriesByExtension: Record<string, number>;
+  entriesTotal: number;
+  entriesInvalidBounds: number;
+  entriesDuplicateFlagged: number;
+  entryConflictNames: number;
+  colIndexModels: number;
+  colBodyValid: number;
+  colHeaderOnly: number;
+  colMalformed: number;
+  colUnsupported: number;
+  missingDff: number;
+  missingTxd: number;
+  missingCol: number;
+  definitionsComplete: number;
+  conversionsByStatus: Record<string, number>;
+  conversionFailures: number;
+  /** Not recorded separately anywhere; null, never invented. */
+  previewFailures: number | null;
+  missingDffSample: string[];
+  missingTxdSample: string[];
+  processingMs: number;
+  batchSize: number;
+  note: string;
+}
+
+export interface BenchmarkRow {
+  assets: number;
+  decisionMs: number;
+  decisionsPerSecond: number;
 }

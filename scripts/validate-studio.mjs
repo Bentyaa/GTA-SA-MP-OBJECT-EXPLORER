@@ -434,9 +434,11 @@ async function main() {
   );
   report.checks.push({ step: "gizmo-drag", before: beforeDrag.item.x, after: drag.x, undoLabel: drag.undo });
 
-  // G: real toolbar + modal dialogs (Export Pawn / Scenes), screenshots.
+  // G: real header menu + modal dialogs (Export Pawn / Scenes),
+  // screenshots. P12-1: commands live in File menu, not a toolbar.
   await cdp.eval(`(() => {
-    const btn = Array.from(document.querySelectorAll(".studio-toolbar button")).find((b) => (b.textContent || "").trim().startsWith("Export Pawn"));
+    document.querySelector('[data-blender-menu-btn="File"]')?.click();
+    const btn = Array.from(document.querySelectorAll('[data-blender-menu="File"] .blender-menu-item')).find((b) => (b.textContent || "").includes("Export Pawn"));
     btn?.click();
   })()`);
   await sleep(400);
@@ -444,13 +446,14 @@ async function main() {
     const pre = document.querySelector(".studio-export-preview")?.textContent ?? "";
     return { modal: Boolean(document.querySelector(".modal")), preview: pre.slice(0, 300), summary: document.querySelector(".studio-export-summary")?.textContent ?? "" };
   })()`);
-  expect("Export dialog opens from toolbar with live preview", exportDialog.modal && exportDialog.preview.includes("CreateDynamicObject"), exportDialog);
+  expect("Export dialog opens from File menu with live preview", exportDialog.modal && exportDialog.preview.includes("CreateDynamicObject"), exportDialog);
   report.screenshots.push(await cdp.screenshot("studio-04-export-dialog.png"));
   await cdp.eval(`document.querySelector(".modal-close")?.click()`);
   await sleep(200);
 
   await cdp.eval(`(() => {
-    const btn = Array.from(document.querySelectorAll(".studio-toolbar button")).find((b) => (b.textContent || "").trim() === "Scenes…");
+    document.querySelector('[data-blender-menu-btn="File"]')?.click();
+    const btn = Array.from(document.querySelectorAll('[data-blender-menu="File"] .blender-menu-item')).find((b) => (b.textContent || "").trim() === "Scenes…");
     btn?.click();
   })()`);
   await sleep(700);

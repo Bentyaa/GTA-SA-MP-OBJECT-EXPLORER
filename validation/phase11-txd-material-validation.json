@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "thumbnail_coach_txd": true,
+    "censusHasRasters": true,
+    "inspectorFields": true,
+    "preview_bistrobar_dff": true,
+    "preview_a51_radar_scan_dff": true,
+    "preview_coach_dff": true,
+    "materialObjectPlaced": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "bistrobar.txd tidak terbaca: eval gagal: Error: invoke texture_browser gagal: \"invalid input: IMG entry 'bistrobar.txd' not found in scanned archives\"\n    at <anonymous>:9:15",
+    "coach.txd raster=3 contoh={\"name\":\"coach92wheel64\",\"txdName\":\"coach.txd\",\"maskName\":\"\",\"dataSize\":2048,\"decoderStatus\":\"supported\",\"width\":64,\"height\":64,\"depth\":16,\"levels\":1,\"d3dFormat\":\"0x31545844\",\"rasterFormat\":\"0x200\",\"compression\":8,\"hasAlphaHint\":true,\"status\":\"DXT1\",\"material\":\"\"}",
+    "bar_gatebar01.txd tidak terbaca: eval gagal: Error: invoke texture_browser gagal: \"invalid input: IMG entry 'bar_gatebar01.txd' not found in scanned archives\"\n    at <anonymous>:9:15",
+    "sensus format={\"DXT1\":2,\"DXT3\":1} total=3 unsupported=0 DXT5=0",
+    "bistrobar.dff materials={\"basis\":\"dff-single-geometry\",\"geometryCount\":1,\"materialCount\":11,\"materials\":[{\"name\":\"mottled_grey_64HV_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0],\"dffTextureName\":\"mottled_grey_64HV\"}},{\"name\":\"vent_64_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[1],\"dffTextureName\":\"ve",
+    "a51_radar_scan.dff materials={\"basis\":\"dff-flattened-multi-geometry\",\"geometryCount\":2,\"materialCount\":3,\"materials\":[{\"name\":\"a51_radarscan_m_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0],\"dffTextureName\":\"a51_radarscan_m\"}},{\"name\":\"a51_radardisp_1\",\"provenance\":{\"dffGeometry\":1,\"dffMaterialIndices\":[0],\"dffTextur",
+    "coach.dff materials={\"basis\":\"dff-flattened-multi-geometry\",\"geometryCount\":18,\"materialCount\":85,\"materials\":[{\"name\":\"mat_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0,5],\"dffTextureName\":null}},{\"name\":\"vehiclegrunge256_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[1],\"dffTextureName\":\"vehiclegru",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase11-txd-material.png",
+    "bytes": 475966
+  }
+}

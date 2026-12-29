@@ -1,0 +1,26 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "menusPresent": true,
+    "slimSettingsStrip": true,
+    "toolRailPresent": true,
+    "menuInventoryComplete": true,
+    "menuTogglesWork": true,
+    "toolRailActiveState": true,
+    "menuEscCloses": true,
+    "addAssetKept": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "scene uji id=108 toolbarHeight=47",
+    "menu items=67",
+    "toggle={\"gridBefore\":\"true\",\"gridAfter\":\"false\",\"gridRestored\":\"true\",\"snapBefore\":\"false\",\"snapAfter\":\"true\",\"snapRestored\":\"false\"}",
+    "rail={\"afterRotate\":[2,4],\"afterBox\":[0,4],\"afterCursor\":[2,4],\"mode\":\"translate\"}",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-toolbar.png",
+    "bytes": 467044
+  }
+}

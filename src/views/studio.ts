@@ -70,7 +70,7 @@ import {
   setModalBody,
   type ModalHandle,
 } from "../ui/modal";
-import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioCameraPreset, type StudioSnap, type TransformSpaceMode } from "../three/studio";
+import { Studio3D, type GizmoMode, type GizmoProbeSpec, type StudioSnap, type TransformSpaceMode } from "../three/studio";
 import {
   AddItemsCommand,
   GroupCommand,
@@ -157,13 +157,22 @@ import {
 } from "../studio/pie-menu";
 import { groupPathFromDisplay, validateGroupPath } from "../studio/groups";
 import {
-  applyModalDelta,
+  clampMenuPosition,
+  clampPieCenter,
+  isTypingTag,
+  nextMenuIndex,
+} from "../studio/workflow-a11y";
+import {
+  applyModalDeltaWithPivot,
   createModalState,
   feedModalKey,
+  medianPivot,
   modalDelta,
   modalIndicatorText,
+  modalSnapEffective,
   type ModalMode,
   type ModalState,
+  type PivotMode,
 } from "../studio/modal-transform";
 import {
   applyTransform,
@@ -198,7 +207,7 @@ import {
   stepPlacementRotation,
   type PlacementHit,
 } from "../studio/placement";
-import { buildDropPlan, type DropPlan } from "../studio/surface";
+import { buildDropPlan, snappedAnchorZ, type DropPlan } from "../studio/surface";
 import {
   formatMeasureState,
   type MeasureHit,
@@ -278,6 +287,8 @@ interface StudioPrefs {
   surfaceSnapEnabled: boolean;
   /** B5 circle-select radius in client px (wheel-adjustable). */
   circleRadius: number;
+  /** P12-2 modal rotate/scale pivot; default Median Point. */
+  pivotMode: PivotMode;
 }
 
 const PREFS_KEY = "object-explorer.studio-prefs";
@@ -301,6 +312,7 @@ const DEFAULT_PREFS: StudioPrefs = {
   removeBuildingMarkersVisible: true,
   surfaceSnapEnabled: false,
   circleRadius: 60,
+  pivotMode: "median",
 };
 
 function loadPrefs(): StudioPrefs {
@@ -420,6 +432,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ids: string[];
     before: Map<string, TransformValues>;
     mouseOrigin: { x: number; y: number } | null;
+    /** P12-2 median of unlocked snapshot positions, fixed at start. */
+    pivot: { x: number; y: number; z: number };
   } | null = null;
   // P9-6 environment: camera bookmarks for the open scene (persisted
   // per scene; held in memory until an unsaved scene is first saved),
@@ -497,9 +511,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   };
 
   // ------------------------------------------------------------ DOM skeleton
-  const overlay = el("div", { class: "studio-overlay" });
+  const overlay = el("div", { class: "studio-overlay", "aria-live": "polite" });
   const viewportHost = el("div", { class: "studio-canvas-host" });
-  const toolbar = el("div", { class: "studio-toolbar" });
+  const toolbar = el("div", { class: "studio-toolbar", role: "toolbar", "aria-label": "Pengaturan tool" });
   const sceneLabelEl = el("span", { class: "panel-hint", text: "belum disimpan" });
   const libCount = el("span", { class: "panel-hint", text: "" });
   const libList = el("div", { class: "studio-lib-list" });
@@ -653,6 +667,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           class: "seg",
           type: "button",
           text: def.label,
+          title: `Tab Add Asset: ${def.label}`,
+          "aria-pressed": String(def.key === "objects"),
           onclick: () => {
             libState.tab = def.key;
             libState.offset = 0;
@@ -679,6 +695,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     class: "studio-placement-bar blender-modal-bar",
     hidden: true,
     "data-modal-bar": "true",
+    role: "status",
+    "aria-live": "polite",
+    "aria-label": "Status transform modal",
   });
   const stage = el(
     "section",
@@ -813,61 +832,155 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     propertiesHost,
   );
 
-  const statusLeft = el("span", { class: "studio-status-item", text: "0 objek" });
-  const statusCenter = el("span", { class: "studio-status-item studio-status-item--center", text: "belum disimpan" });
-  const statusRight = el("span", { class: "studio-status-item studio-status-item--right", text: "Export: —" });
-  const footer = el("footer", { class: "studio-status" }, statusLeft, statusCenter, statusRight);
+  const statusLeft = el("span", { class: "studio-status-item", text: "0 objek", title: "Jumlah objek, seleksi, terkunci, RemoveBuilding, dan undo berikutnya" });
+  const statusCenter = el("span", { class: "studio-status-item studio-status-item--center", text: "belum disimpan", role: "status", title: "Mode aktif / status simpan scene" });
+  const statusRight = el("span", { class: "studio-status-item studio-status-item--right", text: "Export: —", title: "Path ekspor Pawn terakhir" });
+  const footer = el("footer", { class: "studio-status", "aria-label": "Status bar" }, statusLeft, statusCenter, statusRight);
 
-  // B1 Blender header menus: every item calls an existing command;
-  // no toolbar command is removed (rows stay in the stage for now,
-  // menus are the Blender-style entry points to the same handlers).
+  // B1 Blender header menus; P12-1 made them the command centre:
+  // the old five-row toolbar is gone, every former toolbar command
+  // lives here, on the tool rail, or in the slim settings strip.
   const headerSceneEl = el("span", { class: "blender-header-scene", text: "belum disimpan" });
   let openMenuName: string | null = null;
   const menuHosts = new Map<string, HTMLElement>();
+  const menuButtons = new Map<string, HTMLButtonElement>();
+  // P12-1: menu items may carry a stable id plus dynamic label /
+  // checked / disabled state, refreshed by refreshMenuStates() so
+  // toggles and counts stay truthful without rebuilding the header.
+  interface BlenderMenuItem {
+    label: string;
+    title?: string;
+    id?: string;
+    dynamicLabel?: () => string;
+    checked?: () => boolean;
+    disabled?: () => boolean;
+    action: () => void;
+  }
+  const menuItemRefs: { item: BlenderMenuItem; btn: HTMLButtonElement }[] = [];
   function closeMenus(): void {
     openMenuName = null;
     for (const host of menuHosts.values()) host.hidden = true;
+    for (const btn of menuButtons.values()) btn.setAttribute("aria-expanded", "false");
   }
-  function blenderMenu(
-    name: string,
-    items: { label: string; title?: string; action: () => void }[],
-  ): HTMLElement {
+  function refreshMenuStates(): void {
+    for (const { item, btn } of menuItemRefs) {
+      const base = item.dynamicLabel ? item.dynamicLabel() : item.label;
+      const on = item.checked ? item.checked() : null;
+      btn.textContent = on === null ? base : `${on ? "✓ " : "   "}${base}`;
+      btn.disabled = item.disabled ? item.disabled() : false;
+      if (on !== null) btn.setAttribute("aria-checked", String(on));
+    }
+  }
+  const MENU_ORDER = ["File", "Edit", "Add", "Object", "Select", "View"];
+  function openMenuByName(name: string, focusFirst = false): void {
+    const host = menuHosts.get(name);
+    const btn = menuButtons.get(name);
+    if (!host || !btn) return;
+    closeMenus();
+    openMenuName = name;
+    host.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    refreshMenuStates();
+    if (focusFirst) {
+      host.querySelector<HTMLButtonElement>(".blender-menu-item:not(:disabled)")?.focus();
+    }
+  }
+  function blenderMenu(name: string, items: BlenderMenuItem[]): HTMLElement {
     const dropdown = el(
       "div",
-      { class: "blender-menu-dropdown", hidden: true, "data-blender-menu": name },
-      ...items.map((item) =>
-        el("button", {
+      { class: "blender-menu-dropdown", hidden: true, role: "menu", "aria-label": name, "data-blender-menu": name },
+      ...items.map((item) => {
+        const btn = el("button", {
           class: "blender-menu-item",
           type: "button",
+          role: item.checked ? "menuitemcheckbox" : "menuitem",
           text: item.label,
           title: item.title ?? item.label,
+          ...(item.id ? { "data-menu-item": item.id } : {}),
           onclick: () => {
             closeMenus();
             item.action();
           },
-        }),
-      ),
+          onkeydown: (event: KeyboardEvent) => {
+            // P12-6: full menu keyboard nav. Esc returns focus to the
+            // header button and never falls through to the global
+            // escape-clear-selection shortcut.
+            const buttons = [...dropdown.querySelectorAll<HTMLButtonElement>(".blender-menu-item")];
+            const current = buttons.indexOf(btn);
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              closeMenus();
+              menuButtons.get(name)?.focus();
+            } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+              event.preventDefault();
+              const next = nextMenuIndex(buttons.map((b) => !b.disabled), current, event.key);
+              if (next >= 0) buttons[next].focus();
+            } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
+              const at = MENU_ORDER.indexOf(name);
+              const step = event.key === "ArrowRight" ? 1 : -1;
+              const sibling = MENU_ORDER[(at + step + MENU_ORDER.length) % MENU_ORDER.length];
+              openMenuByName(sibling, true);
+            } else if (event.key === "Tab") {
+              closeMenus();
+            }
+          },
+        });
+        menuItemRefs.push({ item, btn });
+        return btn;
+      }),
     );
     menuHosts.set(name, dropdown);
-    return el(
-      "div",
-      { class: "blender-menu" },
-      el("button", {
-        class: "blender-menu-btn",
-        type: "button",
-        text: name,
-        "data-blender-menu-btn": name,
-        onclick: () => {
-          const was = openMenuName === name;
+    const menuBtn = el("button", {
+      class: "blender-menu-btn",
+      type: "button",
+      text: name,
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+      "data-blender-menu-btn": name,
+      onclick: () => {
+        const was = openMenuName === name;
+        closeMenus();
+        if (!was) {
+          openMenuName = name;
+          dropdown.hidden = false;
+          menuBtn.setAttribute("aria-expanded", "true");
+          refreshMenuStates();
+        }
+      },
+      onmouseenter: () => {
+        // Blender behaviour: once a menu is open, hovering a sibling
+        // header button switches to that menu.
+        if (openMenuName && openMenuName !== name) {
           closeMenus();
-          if (!was) {
-            openMenuName = name;
-            dropdown.hidden = false;
-          }
-        },
-      }),
-      dropdown,
-    );
+          openMenuName = name;
+          dropdown.hidden = false;
+          menuBtn.setAttribute("aria-expanded", "true");
+          refreshMenuStates();
+        }
+      },
+      onkeydown: (event: KeyboardEvent) => {
+        if (event.key === "Escape" && openMenuName === name) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMenus();
+          menuBtn.focus();
+        } else if (event.key === "ArrowDown") {
+          event.preventDefault();
+          openMenuByName(name, true);
+        } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && openMenuName) {
+          event.preventDefault();
+          const at = MENU_ORDER.indexOf(name);
+          const step = event.key === "ArrowRight" ? 1 : -1;
+          const sibling = MENU_ORDER[(at + step + MENU_ORDER.length) % MENU_ORDER.length];
+          openMenuByName(sibling);
+          menuButtons.get(sibling)?.focus();
+        }
+      },
+    });
+    menuButtons.set(name, menuBtn);
+    return el("div", { class: "blender-menu" }, menuBtn, dropdown);
   }
   let addAssetCollapsed = false;
   function setAddAssetCollapsed(on: boolean): void {
@@ -884,24 +997,26 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       { label: "Simpan (Ctrl+S)", action: () => void saveScene() },
       { label: "Save As…", action: () => void saveSceneAs() },
       { label: "Import Pawn…", action: openImportDialog },
-      { label: "Export Pawn…", action: () => void openExportDialog() },
+      { label: "Export Pawn…", id: "file-export", action: () => void openExportDialog() },
+      { label: "Autosave draft", id: "file-autosave", checked: () => prefs.autosaveEnabled, title: "Draft autosave terpisah dari simpan manual; ditawarkan untuk dipulihkan setelah crash", action: () => toggleAutosave() },
     ]),
     blenderMenu("Edit", [
-      { label: "Undo (Ctrl+Z)", action: () => history.undo() },
-      { label: "Redo (Ctrl+Y)", action: () => history.redo() },
+      { label: "Undo (Ctrl+Z)", id: "edit-undo", dynamicLabel: () => history.canUndo() ? `Undo: ${history.undoLabel()} (Ctrl+Z)` : "Undo (Ctrl+Z)", disabled: () => !history.canUndo(), action: () => history.undo() },
+      { label: "Redo (Ctrl+Y)", id: "edit-redo", dynamicLabel: () => history.canRedo() ? `Redo: ${history.redoLabel()} (Ctrl+Y)` : "Redo (Ctrl+Y)", disabled: () => !history.canRedo(), action: () => history.redo() },
       { label: "Salin (Ctrl+C)", action: () => copySelection() },
-      { label: "Tempel (Ctrl+V)", action: () => pasteClipboard("in-place") },
+      { label: "Tempel (Ctrl+V)", id: "edit-paste", dynamicLabel: () => clipboardCount() > 0 ? `Tempel (${clipboardCount()}) (Ctrl+V)` : "Tempel (Ctrl+V)", action: () => pasteClipboard("in-place") },
       { label: "Tempel di Kamera", action: () => pasteClipboard("at-camera") },
       { label: "Duplikat (Ctrl+D)", action: () => duplicateSelection() },
       { label: "Duplicate + Grab (Shift+D)", action: duplicateAndGrab },
       { label: "Hapus… (X/Delete)", action: () => void deleteSelectionWithConfirm() },
       { label: "? Pintasan & Riwayat", action: openShortcutsDialog },
+      { label: "Riwayat Undo/Redo", title: "Riwayat undo/redo, klik untuk melompat", action: openShortcutsDialog },
     ]),
     blenderMenu("Add", [
       { label: "Add Asset… (Shift+A)", action: openAddAssetMenu },
       { label: "Add Asset panel on/off", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
       { label: "Template…", action: () => void openTemplatesDialog() },
-      { label: "RemoveBuilding…", action: () => openRemoveBuildingsDialog() },
+      { label: "RemoveBuilding…", id: "add-remove-building", dynamicLabel: () => `RemoveBuilding (${removeBuildings.length})…`, title: "Lihat/hapus entry RemoveBuildingForPlayer scene ini", action: () => openRemoveBuildingsDialog() },
     ]),
     blenderMenu("Object", [
       { label: "Move to Collection… (M)", action: moveSelectionToCollection },
@@ -917,16 +1032,25 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       { label: "Array…", action: () => void arraySelectionFlow() },
       { label: "Turunkan ke Permukaan", action: () => dropSelectionToSurface() },
       { label: "Cek Scene…", action: openSceneCheckDialog },
+      { label: "Gizmo Move (W)", id: "object-gizmo-move", checked: () => prefs.mode === "translate", action: () => setMode("translate") },
+      { label: "Gizmo Rotate (E)", id: "object-gizmo-rotate", checked: () => prefs.mode === "rotate", action: () => setMode("rotate") },
+      { label: "Gizmo Scale (R)", id: "object-gizmo-scale", checked: () => prefs.mode === "scale", action: () => setMode("scale") },
+      { label: "Space World", id: "object-space-world", checked: () => prefs.space === "world", title: "Sumbu world", action: () => setSpace("world") },
+      { label: "Space Local", id: "object-space-local", checked: () => prefs.space === "local", title: "Sumbu lokal objek", action: () => setSpace("local") },
+      { label: "Snap Gizmo", id: "object-snap", checked: () => prefs.snapEnabled, title: "Aktif/nonaktifkan snapping gizmo (nilai POS/ROT/SCL di strip pengaturan)", action: () => toggleSnap() },
+      { label: "Snap Permukaan", id: "object-surface-snap", checked: () => prefs.surfaceSnapEnabled, title: "Saat gizmo Move/grab modal horizontal, pivot menempel ke permukaan scene/grid di bawahnya (bukan tanah GTA asli). Bawaan mati", action: () => toggleSurfaceSnap() },
+      { label: "Pivot: Median Point", id: "object-pivot-median", checked: () => prefs.pivotMode === "median", title: "Rotate/scale modal multi-objek mengelilingi titik median seleksi (bawaan Blender)", action: () => setPivotMode("median") },
+      { label: "Pivot: Individual Origins", id: "object-pivot-individual", checked: () => prefs.pivotMode === "individual", title: "Rotate/scale modal tiap objek di originnya sendiri", action: () => setPivotMode("individual") },
     ]),
     blenderMenu("Select", [
       { label: "Select All (A)", action: () => selectAllBlender() },
       { label: "Deselect All (Alt+A)", action: () => selectIds([]) },
-      { label: "Box Select (B)", action: () => setBoxSelectMode(!boxSelectMode) },
-      { label: "Circle Select (C)", title: "Lingkaran kursor; Shift+seret mengurangi; roda mouse radius; Esc keluar", action: () => setCircleSelectMode(!circleSelectMode) },
+      { label: "Box Select (B)", id: "select-box", checked: () => boxSelectMode, action: () => setBoxSelectMode(!boxSelectMode) },
+      { label: "Circle Select (C)", id: "select-circle", checked: () => circleSelectMode, title: "Lingkaran kursor; Shift+seret mengurangi; roda mouse radius; Esc keluar", action: () => setCircleSelectMode(!circleSelectMode) },
       { label: "Hide Selected (H)", action: () => toggleVisibilitySelection() },
       { label: "Unhide All (Alt+H)", action: () => unhideAll() },
       { label: "Hide Unselected (Shift+H)", action: () => hideUnselected() },
-      { label: "Ukur (Measure)", action: () => setMeasureMode(!measureMode) },
+      { label: "Ukur (Measure)", id: "select-measure", checked: () => measureMode, action: () => setMeasureMode(!measureMode) },
     ]),
     blenderMenu("View", [
       { label: "Front (Numpad 1)", title: "Tampilan depan; alternatif tanpa numpad", action: () => ensureStudio().setViewPreset("front") },
@@ -936,25 +1060,30 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       { label: "Focus Selected (Numpad .)", action: () => focusSelectedView() },
       { label: "Frame All (Home)", action: () => ensureStudio().frameAll() },
       { label: "Fit / Fokus (F)", action: () => ensureStudio().frameSelection() },
-      { label: "Grid on/off", action: () => {
+      { label: "Back", title: "Tampilan belakang", action: () => ensureStudio().setCameraPreset("back") },
+      { label: "Left", title: "Tampilan kiri", action: () => ensureStudio().setCameraPreset("left") },
+      { label: "Bottom", title: "Tampilan bawah", action: () => ensureStudio().setCameraPreset("bottom") },
+      { label: "Iso", title: "Tampilan isometrik", action: () => ensureStudio().setCameraPreset("iso") },
+      { label: "Grid", id: "view-grid", checked: () => prefs.gridVisible, action: () => {
         prefs.gridVisible = !prefs.gridVisible;
         savePrefs(prefs);
         ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
         refreshToolbar();
       } },
-      { label: "Axes on/off", action: () => {
+      { label: "Axes", id: "view-axes", checked: () => prefs.axesVisible, action: () => {
         prefs.axesVisible = !prefs.axesVisible;
         savePrefs(prefs);
         ensureStudio().setAxesVisible(prefs.axesVisible);
         refreshToolbar();
       } },
-      { label: "Penanda RemoveBuilding on/off", action: () => {
+      { label: "Penanda RemoveBuilding", id: "view-rb-markers", checked: () => prefs.removeBuildingMarkersVisible, title: "Tampil/sembunyi bola penanda 3D RemoveBuilding (klik penanda membuka daftar entry; objek selalu menang picking)", action: () => {
         prefs.removeBuildingMarkersVisible = !prefs.removeBuildingMarkersVisible;
         savePrefs(prefs);
         syncRemoveBuildingMarkers();
         refreshToolbar();
       } },
-      { label: "Add Asset panel", action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+      { label: "Grid Ikuti Kamera", id: "view-grid-follow", checked: () => prefs.gridFollow, title: "Grid mengikuti target kamera, ter-snap ke langkah grid; mati = grid di origin", action: () => toggleGridFollow() },
+      { label: "Add Asset panel", id: "view-add-asset", checked: () => !addAssetCollapsed, action: () => setAddAssetCollapsed(!addAssetCollapsed) },
     ]),
     el("span", { class: "blender-header-spacer" }),
     headerSceneEl,
@@ -973,7 +1102,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ["✥", "Move (W)", () => setMode("translate")],
       ["⟳", "Rotate (E)", () => setMode("rotate")],
       ["⤢", "Scale (R)", () => setMode("scale")],
-      ["✦", "Transform — Move gizmo", () => setMode("translate")],
+      ["✦", "Grab (G) — modal move seleksi", () => { startModalTransform("grab"); }],
       ["📏", "Annotate / Measure — ukur jarak", () => setMeasureMode(!measureMode)],
     ] as [string, string, () => void][]).map(([icon, title, action], index) =>
       el("button", {
@@ -982,6 +1111,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         text: icon,
         title,
         "aria-label": title,
+        "aria-pressed": "false",
         "data-blender-tool": String(index),
         onclick: action,
       }),
@@ -995,7 +1125,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // --------------------------------------------------------------- utilities
   let overlayTimer = 0;
   function toast(text: string, tone: "info" | "ok" | "error" = "info"): void {
-    replace(overlay, el("div", { class: `viewer-toast viewer-toast--${tone}`, text }));
+    replace(overlay, el("div", { class: `viewer-toast viewer-toast--${tone}`, role: tone === "error" ? "alert" : "status", text }));
     window.clearTimeout(overlayTimer);
     overlayTimer = window.setTimeout(() => replace(overlay), 3200);
   }
@@ -1215,6 +1345,15 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
   }
 
+  function modalIndicator(): string {
+    if (!modalTransform) return "";
+    return modalIndicatorText(modalTransform.state, {
+      pivotMode: prefs.pivotMode,
+      snap: modalSnapEffective(modalTransform.state, prefs.snapEnabled),
+      surfaceSnap: prefs.surfaceSnapEnabled,
+    });
+  }
+
   function refreshModalBar(): void {
     if (!modalTransform) {
       modalBar.hidden = true;
@@ -1222,23 +1361,53 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     modalBar.hidden = false;
-    modalBar.textContent = modalIndicatorText(modalTransform.state);
+    modalBar.textContent = modalIndicator();
   }
 
   function applyModalPreview(): void {
     if (!modalTransform) return;
-    const delta = modalDelta(modalTransform.state, {
+    const { state, ids, before, pivot } = modalTransform;
+    // P12-3: grid snap follows the gizmo snap preference (default
+    // off, baseline unchanged) unless Ctrl toggled it for this
+    // modal; typed numeric values are never snapped (modalDelta).
+    const snapOn = modalSnapEffective(state, prefs.snapEnabled);
+    const delta = modalDelta(state, {
       worldPerPixel: 0.05,
       uniformScale: prefs.uniformScale,
+      snap: snapOn
+        ? { translate: prefs.snapTranslate, rotate: prefs.snapRotate, scale: prefs.snapScale }
+        : null,
     });
-    for (const id of modalTransform.ids) {
+    const preview = new Map<string, TransformValues>();
+    for (const id of ids) {
       const item = doc.get(id);
-      const before = modalTransform.before.get(id);
-      if (item && before && !item.locked) {
-        applyTransform(item, applyModalDelta(before, delta));
+      const snap0 = before.get(id);
+      if (item && snap0 && !item.locked) {
+        preview.set(id, applyModalDeltaWithPivot(snap0, delta, prefs.pivotMode, pivot));
       }
     }
-    syncVisualsPartial(modalTransform.ids);
+    // P12-3 surface snap: mouse grab with horizontal movement only
+    // (axis Z / planes that move Z never snap, same rule as P10-8
+    // gizmo), typed values stay exact. The median anchor sticks to
+    // the scene surface/grid below it and the whole selection
+    // shifts by the same dz. Scene geometry only — never GTA
+    // terrain. Locked items are not in ids and never move.
+    const horizontalGrab =
+      state.mode === "grab" && state.numeric === "" &&
+      state.axis !== "z" && state.plane !== "x" && state.plane !== "y";
+    if (prefs.surfaceSnapEnabled && horizontalGrab && preview.size > 0 && studio) {
+      const anchor = medianPivot([...preview.values()]);
+      const hits = studio.surfaceHitsBelow(anchor.x, anchor.y, anchor.z, ids);
+      const dz = snappedAnchorZ(hits, anchor.z) - anchor.z;
+      if (dz !== 0) {
+        for (const [id, t] of preview) preview.set(id, { ...t, z: t.z + dz });
+      }
+    }
+    for (const [id, t] of preview) {
+      const item = doc.get(id);
+      if (item && !item.locked) applyTransform(item, t);
+    }
+    syncVisualsPartial(ids);
     updateInspectorValues();
     refreshModalBar();
     refreshStatus();
@@ -1311,6 +1480,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       ids: items.map((item) => item.instanceId),
       before: new Map(items.map((item) => [item.instanceId, transformOf(item)])),
       mouseOrigin: null,
+      pivot: medianPivot(items.map((item) => transformOf(item))),
     };
     window.addEventListener("pointermove", onModalPointerMove, true);
     window.addEventListener("pointerdown", onModalPointerDown, true);
@@ -1375,7 +1545,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       mouseDx: state.mouseDx,
       mouseDy: state.mouseDy,
       ids: [...ids],
-      indicator: modalIndicatorText(state),
+      pivotMode: prefs.pivotMode,
+      pivot: { ...modalTransform.pivot },
+      snap: modalSnapEffective(state, prefs.snapEnabled),
+      snapOverride: state.snapOverride,
+      surfaceSnap: prefs.surfaceSnapEnabled,
+      indicator: modalIndicator(),
       barVisible: !modalBar.hidden,
       barText: modalBar.textContent,
     };
@@ -1496,6 +1671,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     renderLibraryFilters();
     for (const [key, button] of tabButtons) {
       button.className = libState.tab === key ? "seg seg--active" : "seg";
+      button.setAttribute("aria-pressed", String(libState.tab === key));
     }
 
     const list =
@@ -1517,7 +1693,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           : "Belum ada objek terbaru.";
 
     if (list.length === 0) {
-      replace(libList, el("div", { class: "empty-state" }, el("div", { class: "empty-text", text: emptyText })));
+      replace(libList, el("div", { class: "empty-state", role: "status" }, el("div", { class: "empty-text", text: emptyText })));
     } else {
       replace(libList, ...list.map(libraryRow));
     }
@@ -2935,6 +3111,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       {
         class: "blender-context-menu",
         role: "menu",
+        "aria-label": model.title,
         "data-context-menu": model.kind,
         style: `left:${clientX}px;top:${clientY}px`,
       },
@@ -2948,8 +3125,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
           type: "button",
           role: "menuitem",
           disabled: !entry.enabled,
+          title: entry.shortcut ? `${entry.label} (${entry.shortcut})` : entry.label,
           "data-context-action": entry.id,
           onclick: () => runContextMenuAction(entry.id),
+          onkeydown: (event: KeyboardEvent) => {
+            const buttons = [...menu.querySelectorAll<HTMLButtonElement>(".blender-context-item")];
+            const current = buttons.indexOf(event.currentTarget as HTMLButtonElement);
+            if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+              event.preventDefault();
+              const next = nextMenuIndex(buttons.map((b) => !b.disabled), current, event.key);
+              if (next >= 0) buttons[next].focus();
+            } else if (event.key === "Tab") {
+              closeContextMenu();
+            }
+          },
         },
         el("span", { text: entry.label }),
         entry.shortcut
@@ -2960,14 +3149,18 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     );
     document.body.appendChild(menu);
     contextMenuEl = menu;
-    // Keep the whole menu inside the window.
+    // P12-6: clamp fully inside the window (all four edges, also
+    // oversized menus) via the pure helper.
     const rect = menu.getBoundingClientRect();
-    if (rect.right > window.innerWidth) {
-      menu.style.left = `${Math.max(4, window.innerWidth - rect.width - 4)}px`;
-    }
-    if (rect.bottom > window.innerHeight) {
-      menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 4)}px`;
-    }
+    const clamped = clampMenuPosition({
+      x: clientX, y: clientY, width: rect.width, height: rect.height,
+      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+    });
+    menu.style.left = `${clamped.x}px`;
+    menu.style.top = `${clamped.y}px`;
+    contextMenuState.x = clamped.x;
+    contextMenuState.y = clamped.y;
+    menu.querySelector<HTMLButtonElement>(".blender-context-item:not(:disabled)")?.focus();
     return contextMenuInfo();
   }
 
@@ -3023,8 +3216,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     closeContextMenu();
     closeMenus();
     const rect = viewportHost.getBoundingClientRect();
-    const x = clientX ?? lastViewportPointer?.x ?? rect.left + rect.width / 2;
-    const y = clientY ?? lastViewportPointer?.y ?? rect.top + rect.height / 2;
+    const rawX = clientX ?? lastViewportPointer?.x ?? rect.left + rect.width / 2;
+    const rawY = clientY ?? lastViewportPointer?.y ?? rect.top + rect.height / 2;
+    // P12-6: radial items must not spill off-screen at the edges.
+    const { x, y } = clampPieCenter(rawX, rawY, 118, window.innerWidth, window.innerHeight);
     const selected = doc.selectedItems().filter((item) => !item.locked);
     const model = buildPieMenu({
       selectedCount: selected.length,
@@ -3037,6 +3232,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       {
         class: "blender-pie-menu",
         role: "menu",
+        "aria-label": model.title,
         "data-pie-menu": model.kind,
         style: `left:${x}px;top:${y}px`,
       },
@@ -3822,7 +4018,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         hierarchyHost,
         el(
           "div",
-          { class: "studio-tree-empty" },
+          { class: "studio-tree-empty", role: "status" },
           el("div", {
             class: "empty-text",
             text:
@@ -6626,12 +6822,20 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   }
 
   // ----------------------------------------------------------------- toolbar
-  function segButton(label: string, active: boolean, title: string, onClick: () => void): HTMLButtonElement {
+  function segButton(
+    label: string,
+    active: boolean,
+    title: string,
+    onClick: () => void,
+    dataAttr?: string,
+  ): HTMLButtonElement {
     return el("button", {
       class: active ? "seg seg--active" : "seg",
       type: "button",
       title,
       text: label,
+      "aria-pressed": String(active),
+      ...(dataAttr ? { [dataAttr]: "true" } : {}),
       onclick: onClick,
     });
   }
@@ -6673,58 +6877,78 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     return el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: label }), input);
   }
 
-  const CAMERA_PRESETS: [StudioCameraPreset, string][] = [
-    ["front", "Front"],
-    ["back", "Back"],
-    ["left", "Left"],
-    ["right", "Right"],
-    ["top", "Top"],
-    ["bottom", "Bottom"],
-    ["iso", "Iso"],
-  ];
+  // P12-1 toggle helpers shared by header menus (former toolbar
+  // segButtons). Each persists prefs and refreshes menu/strip state.
+  function toggleSnap(): void {
+    prefs.snapEnabled = !prefs.snapEnabled;
+    savePrefs(prefs);
+    applySnap();
+    refreshToolbar();
+  }
+  function setPivotMode(mode: PivotMode): void {
+    prefs.pivotMode = mode;
+    savePrefs(prefs);
+    if (modalTransform) applyModalPreview();
+    refreshToolbar();
+  }
+  function toggleSurfaceSnap(): void {
+    prefs.surfaceSnapEnabled = !prefs.surfaceSnapEnabled;
+    savePrefs(prefs);
+    applySnap();
+    refreshToolbar();
+  }
+  function toggleGridFollow(): void {
+    prefs.gridFollow = !prefs.gridFollow;
+    savePrefs(prefs);
+    ensureStudio().setGridFollow(prefs.gridFollow);
+    refreshToolbar();
+  }
+  function toggleAutosave(): void {
+    prefs.autosaveEnabled = !prefs.autosaveEnabled;
+    savePrefs(prefs);
+    if (!prefs.autosaveEnabled) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = 0;
+    } else if (dirty) {
+      scheduleAutosave();
+    }
+    refreshToolbar();
+  }
 
+  // P12-1 tool-rail active state: box/circle/measure modes and the
+  // gizmo mode light their rail button (aria-pressed + accent).
+  function syncToolRail(): void {
+    const active = [
+      boxSelectMode,
+      circleSelectMode,
+      !boxSelectMode && !circleSelectMode && !measureMode,
+      prefs.mode === "translate",
+      prefs.mode === "rotate",
+      prefs.mode === "scale",
+      false, // Grab is momentary (modal), never a sticky tool
+      measureMode,
+    ];
+    toolRail.querySelectorAll<HTMLButtonElement>("[data-blender-tool]").forEach((btn, i) => {
+      btn.classList.toggle("blender-tool-btn--active", Boolean(active[i]));
+      btn.setAttribute("aria-pressed", String(Boolean(active[i])));
+    });
+  }
+
+  // P12-1 slim tool-settings strip: only stateful settings that
+  // need visible fields live here (snap values, grid size/step,
+  // arrange axis/mode, camera bookmarks, jump-to-coordinate, draft
+  // status). Every command button of the old five-row toolbar moved
+  // to the header menus / tool rail / shortcuts; see
+  // PHASE_12_TOOLBAR_REPORT.md for the full inventory.
   function refreshToolbar(): void {
-    const row1 = el(
-      "div",
-      { class: "control-row" },
-      el("span", { class: "control-label", text: "Gizmo" }),
-      el(
-        "div",
-        { class: "segmented" },
-        segButton("Move · W", prefs.mode === "translate", "Mode pindah (W)", () => setMode("translate")),
-        segButton("Rotate · E", prefs.mode === "rotate", "Mode rotasi (E)", () => setMode("rotate")),
-        segButton("Scale · R", prefs.mode === "scale", "Mode skala (R)", () => setMode("scale")),
-      ),
-      el("span", { class: "control-label", text: "Space" }),
-      el(
-        "div",
-        { class: "segmented" },
-        segButton("World", prefs.space === "world", "Sumbu world", () => setSpace("world")),
-        segButton("Local", prefs.space === "local", "Sumbu lokal objek", () => setSpace("local")),
-      ),
-      el("span", { class: "control-label", text: "Snap" }),
-      segButton(prefs.snapEnabled ? "On" : "Off", prefs.snapEnabled, "Aktif/nonaktifkan snapping", () => {
-        prefs.snapEnabled = !prefs.snapEnabled;
-        savePrefs(prefs);
-        applySnap();
-        refreshToolbar();
-      }),
-      snapNum("POS", prefs.snapTranslate, "Snap posisi (unit)", (v) => {
-        prefs.snapTranslate = v;
-      }),
-      snapNum("ROT", prefs.snapRotate, "Snap rotasi (derajat)", (v) => {
-        prefs.snapRotate = v;
-      }),
-      snapNum("SCL", prefs.snapScale, "Snap skala", (v) => {
-        prefs.snapScale = v;
-      }),
-    );
-
+    syncToolRail();
+    refreshMenuStates();
     const gridSizeSel = el(
       "select",
       {
         class: "select select--compact",
         "aria-label": "Ukuran grid",
+        title: "Ukuran grid (View > Grid untuk on/off)",
         onchange: (event: Event) => {
           prefs.gridSize = Number((event.target as HTMLSelectElement).value);
           savePrefs(prefs);
@@ -6735,12 +6959,12 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         el("option", { value: String(size), text: `${size} m`, selected: size === prefs.gridSize }),
       ),
     );
-
     const gridStepSel = el(
       "select",
       {
         class: "select select--compact",
         "aria-label": "Skala grid",
+        title: "Langkah grid",
         onchange: (event: Event) => {
           prefs.gridStep = Number((event.target as HTMLSelectElement).value);
           savePrefs(prefs);
@@ -6751,105 +6975,14 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         el("option", { value: String(step), text: `${step} m`, selected: step === prefs.gridStep }),
       ),
     );
-
-    const row2 = el(
-      "div",
-      { class: "control-row" },
-      segButton("Grid", prefs.gridVisible, "Tampilkan / sembunyikan grid", () => {
-        prefs.gridVisible = !prefs.gridVisible;
-        savePrefs(prefs);
-        ensureStudio().setGrid(prefs.gridVisible, prefs.gridSize, prefs.gridStep);
-        refreshToolbar();
-      }),
-      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "SIZE" }), gridSizeSel),
-      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "STEP" }), gridStepSel),
-      segButton("Axes", prefs.axesVisible, "Tampilkan sumbu", () => {
-        prefs.axesVisible = !prefs.axesVisible;
-        savePrefs(prefs);
-        ensureStudio().setAxesVisible(prefs.axesVisible);
-        refreshToolbar();
-      }),
-      el("span", { class: "control-label", text: "Camera" }),
-      el(
-        "div",
-        { class: "segmented segmented--wrap" },
-        ...CAMERA_PRESETS.map(([preset, label]) =>
-          el("button", {
-            class: "seg",
-            type: "button",
-            text: label,
-            onclick: () => ensureStudio().setCameraPreset(preset),
-          }),
-        ),
-        el("button", {
-          class: "seg",
-          type: "button",
-          text: "Fit · F",
-          title: "Fokus ke seleksi / seluruh scene",
-          onclick: () => ensureStudio().frameSelection(),
-        }),
-      ),
-    );
-
-    const row3 = el(
-      "div",
-      { class: "control-row studio-action-row" },
-      el("button", {
-        class: "btn btn--compact",
-        type: "button",
-        text: "Undo",
-        title: history.canUndo() ? `Undo: ${history.undoLabel()} (Ctrl+Z)` : "Tidak ada yang bisa di-undo",
-        disabled: !history.canUndo(),
-        onclick: () => history.undo(),
-      }),
-      el("button", {
-        class: "btn btn--compact",
-        type: "button",
-        text: "Redo",
-        title: history.canRedo() ? `Redo: ${history.redoLabel()} (Ctrl+Y)` : "Tidak ada yang bisa di-redo",
-        disabled: !history.canRedo(),
-        onclick: () => history.redo(),
-      }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Duplikat", title: "Duplikat objek terpilih (Ctrl+D)", onclick: duplicateSelection }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Salin", title: "Salin objek terpilih ke clipboard aplikasi (Ctrl+C); terkunci dilewati, RemoveBuilding tidak ikut", onclick: () => copySelection() }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: clipboardCount() > 0 ? `Tempel (${clipboardCount()})` : "Tempel", title: "Paste in Place di posisi salinan persis (Ctrl+V)", onclick: () => pasteClipboard("in-place") }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Tempel di Kamera", title: "Tempel dengan jangkar salinan di target kamera, susunan relatif utuh", onclick: () => pasteClipboard("at-camera") }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Template…", title: "Template/prefab grup: simpan seleksi, sisipkan ke scene mana pun (satu undo)", onclick: () => void openTemplatesDialog() }),
-      segButton("Box Select", boxSelectMode, "Mode kotak seleksi: seret untuk memilih pivot di dalam kotak (terkunci/tak terlihat dilewati; Shift+seret menambah; Esc keluar)", () => setBoxSelectMode(!boxSelectMode)),
-      segButton("Circle Select", circleSelectMode, "Mode lingkaran seleksi (C): klik/seret menambah pivot di dalam lingkaran (terkunci/tak terlihat dilewati; Shift+seret mengurangi; roda mouse radius; Esc keluar)", () => setCircleSelectMode(!circleSelectMode)),
-      segButton("Ukur", measureMode, "Mode ukur jarak: klik titik A lalu B di permukaan objek/grid; jarak 3D + ΔX/ΔY/ΔZ tampil di viewport; klik ketiga ukur baru; Esc keluar; seleksi/objek/undo tidak berubah", () => setMeasureMode(!measureMode)),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Group", title: "Buat grup dari seleksi (Ctrl+G)", onclick: groupSelection }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Ungroup", title: "Lepas grup (Ctrl+Shift+G)", onclick: ungroupSelection }),
-      el("button", { class: "btn btn--danger btn--compact", type: "button", text: "Hapus", title: "Hapus objek terpilih (Delete)", onclick: deleteSelection }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "🔒 Kunci", title: "Kunci objek terpilih (L; buka dari hierarchy)", onclick: lockSelection }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "? Pintasan", title: "Panel bantuan pintasan + riwayat undo/redo (?)", onclick: openShortcutsDialog }),
-      el("button", { class: "btn btn--ghost btn--compact", type: "button", text: "Riwayat", title: "Riwayat undo/redo, klik untuk melompat", onclick: openShortcutsDialog }),
-      el("span", { class: "studio-toolbar-spacer" }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Scenes…", title: "Kelola scene tersimpan", onclick: openSceneManager }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Baru", title: "Scene baru", onclick: () => void newSceneFlow() }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Simpan", title: "Simpan scene (Ctrl+S)", onclick: () => void saveScene() }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Save As…", title: "Simpan sebagai scene baru", onclick: () => void saveSceneAs() }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Import Pawn…", title: "Import kode Pawn menjadi objek scene", onclick: openImportDialog }),
-      el("button", { class: "btn btn--compact", type: "button", text: `RemoveBuilding (${removeBuildings.length})`, title: "Lihat/hapus entry RemoveBuildingForPlayer scene ini", onclick: () => openRemoveBuildingsDialog() }),
-      segButton("Penanda RB", prefs.removeBuildingMarkersVisible, "Tampil/sembunyi bola penanda 3D RemoveBuilding (klik penanda membuka daftar entry; objek selalu menang picking)", () => {
-        prefs.removeBuildingMarkersVisible = !prefs.removeBuildingMarkersVisible;
-        savePrefs(prefs);
-        syncRemoveBuildingMarkers();
-        refreshToolbar();
-      }),
-      el("button", { class: "btn btn--compact", type: "button", text: "Cek Scene…", title: "Pemeriksaan scene sebelum ekspor (P9-9)", onclick: openSceneCheckDialog }),
-      el("button", { class: "btn btn--accent btn--compact", type: "button", text: "Export Pawn…", title: "Export Pawn code", onclick: () => void openExportDialog() }),
-    );
-
-    // P9-3 arrangement tools. Align/distribute use item positions
-    // (pivots), not bounding boxes; mirror flips the preview scale sign
-    // on the mirror axis (scale is not exported to Pawn).
+    // P9-3 arrangement settings (axis/mode); Align/Distribute/
+    // Mirror/Array commands live in the Object menu.
     const axisSel = el(
       "select",
       {
         class: "select select--compact",
         "aria-label": "Sumbu penataan",
-        title: "Sumbu GTA untuk align/distribute/mirror",
+        title: "Sumbu GTA untuk align/distribute/mirror (Object menu)",
         onchange: (event: Event) => {
           arrangeAxis = (event.target as HTMLSelectElement).value as ArrangeAxis;
         },
@@ -6872,66 +7005,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("option", { value: "center", text: "Tengah", selected: alignMode === "center" }),
       el("option", { value: "max", text: "Max", selected: alignMode === "max" }),
     );
-    const row4 = el(
-      "div",
-      { class: "control-row studio-action-row" },
-      el("span", { class: "control-label", text: "Tata" }),
-      axisSel,
-      alignModeSel,
-      el("button", {
-        class: "btn btn--ghost btn--compact",
-        type: "button",
-        text: "Align",
-        title: "Ratakan posisi seleksi pada sumbu terpilih (pivot, bukan bounding box)",
-        onclick: alignSelection,
-      }),
-      el("button", {
-        class: "btn btn--ghost btn--compact",
-        type: "button",
-        text: "Distribute",
-        title: "Jarak merata di antara dua ujung seleksi pada sumbu terpilih (minimal 3 objek)",
-        onclick: distributeSelection,
-      }),
-      el("button", {
-        class: "btn btn--ghost btn--compact",
-        type: "button",
-        text: "Mirror",
-        title:
-          "Cerminkan seleksi terhadap bidang melalui centroid. Skala preview sumbu cermin dibalik tandanya; skala tidak diekspor ke Pawn",
-        onclick: mirrorSelection,
-      }),
-      el("button", {
-        class: "btn btn--ghost btn--compact",
-        type: "button",
-        text: "Array…",
-        title: "Salinan linear: jumlah, offset posisi, dan offset rotasi per langkah",
-        onclick: () => void arraySelectionFlow(),
-      }),
-      el("span", { class: "control-label", text: "Permukaan" }),
-      el("button", {
-        class: "btn btn--ghost btn--compact",
-        type: "button",
-        text: "Turunkan ke Permukaan",
-        title:
-          "Turunkan pivot seleksi ke permukaan objek scene terlihat di bawahnya atau grid z=0 (bukan tanah GTA asli). Tiap objek turun sendiri, sesama seleksi bukan permukaan, terkunci dilewati, satu undo",
-        onclick: () => dropSelectionToSurface(),
-      }),
-      segButton(
-        prefs.surfaceSnapEnabled ? "Snap Permukaan On" : "Snap Permukaan Off",
-        prefs.surfaceSnapEnabled,
-        "Saat gizmo Move diseret horizontal, pivot menempel ke permukaan scene/grid di bawahnya (bukan tanah GTA asli). Seret sumbu vertikal tidak menempel agar bisa mengangkat objek. Bawaan mati",
-        () => {
-          prefs.surfaceSnapEnabled = !prefs.surfaceSnapEnabled;
-          savePrefs(prefs);
-          applySnap();
-          refreshToolbar();
-        },
-      ),
-    );
-
-    // P9-6 environment row: camera bookmarks, jump-to-coordinate,
-    // grid follow, autosave draft status. Jump field state lives
-    // outside the DOM so toolbar rebuilds never eat typed values.
+    // P9-6 camera bookmarks + jump-to-coordinate. Jump field state
+    // lives outside the DOM so strip rebuilds never eat typed values.
     const bookmarkSel = el(
       "select",
       {
@@ -6972,9 +7047,42 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return el("label", { class: "studio-inline-field" },
         el("span", { class: "control-label", text: label }), input);
     };
-    const row5 = el(
+    const strip = el(
       "div",
-      { class: "control-row studio-action-row" },
+      { class: "control-row studio-settings-strip", "data-settings-strip": "true" },
+      el("span", { class: "control-label", text: "Pivot" }),
+      segButton("Median", prefs.pivotMode === "median",
+        "Pivot Median Point: rotate/scale modal multi mengelilingi titik median seleksi",
+        () => setPivotMode("median"), "data-pivot-median"),
+      segButton("Individual", prefs.pivotMode === "individual",
+        "Pivot Individual Origins: rotate/scale modal tiap objek di originnya",
+        () => setPivotMode("individual"), "data-pivot-individual"),
+      el("span", { class: "studio-strip-sep" }),
+      el("span", { class: "control-label", text: "Snap" }),
+      segButton("Grid", prefs.snapEnabled,
+        "Snap grid gizmo + modal G/R/S (Ctrl saat modal = toggle sementara; nilai POS/ROT/SCL di kanan)",
+        () => toggleSnap(), "data-snap-grid"),
+      segButton("Permukaan", prefs.surfaceSnapEnabled,
+        "Snap permukaan scene/grid saat gizmo Move / grab modal horizontal (bukan tanah GTA asli)",
+        () => toggleSurfaceSnap(), "data-snap-surface"),
+      snapNum("POS", prefs.snapTranslate, "Snap posisi (unit); on/off di Object > Snap Gizmo", (v) => {
+        prefs.snapTranslate = v;
+      }),
+      snapNum("ROT", prefs.snapRotate, "Snap rotasi (derajat)", (v) => {
+        prefs.snapRotate = v;
+      }),
+      snapNum("SCL", prefs.snapScale, "Snap skala", (v) => {
+        prefs.snapScale = v;
+      }),
+      el("span", { class: "studio-strip-sep" }),
+      el("span", { class: "control-label", text: "Grid" }),
+      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "SIZE" }), gridSizeSel),
+      el("label", { class: "studio-inline-field" }, el("span", { class: "control-label", text: "STEP" }), gridStepSel),
+      el("span", { class: "studio-strip-sep" }),
+      el("span", { class: "control-label", text: "Tata" }),
+      axisSel,
+      alignModeSel,
+      el("span", { class: "studio-strip-sep" }),
       el("span", { class: "control-label", text: "Area" }),
       bookmarkSel,
       el("button", {
@@ -7015,6 +7123,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         disabled: bookmarks.length === 0,
         onclick: () => void deleteBookmark(selectedBookmarkName),
       }),
+      el("span", { class: "studio-strip-sep" }),
       el("span", { class: "control-label", text: "Lompat" }),
       jumpInput("X", "x"),
       jumpInput("Y", "y"),
@@ -7026,45 +7135,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         title: "Pindahkan target kamera ke koordinat GTA X/Y/Z (sudut pandang tetap)",
         onclick: () => jumpFromFields(),
       }),
-      segButton(
-        prefs.gridFollow ? "Grid Ikuti Kamera" : "Grid di Origin",
-        prefs.gridFollow,
-        "Grid mengikuti target kamera, ter-snap ke langkah grid",
-        () => {
-          prefs.gridFollow = !prefs.gridFollow;
-          savePrefs(prefs);
-          ensureStudio().setGridFollow(prefs.gridFollow);
-          refreshToolbar();
-        },
-      ),
-      segButton(
-        prefs.autosaveEnabled ? "Autosave On" : "Autosave Off",
-        prefs.autosaveEnabled,
-        "Draft autosave terpisah dari simpan manual; ditawarkan untuk dipulihkan setelah crash",
-        () => {
-          prefs.autosaveEnabled = !prefs.autosaveEnabled;
-          savePrefs(prefs);
-          if (!prefs.autosaveEnabled) {
-            window.clearTimeout(autosaveTimer);
-            autosaveTimer = 0;
-          } else if (dirty) {
-            scheduleAutosave();
-          }
-          refreshToolbar();
-        },
-      ),
+      el("span", { class: "studio-toolbar-spacer" }),
       el("span", {
         class: "panel-hint",
         text: lastAutosavedAt
           ? `draft ${formatTimestamp(lastAutosavedAt)}`
           : "draft —",
-        title: "Autosave draft terakhir (bukan simpan manual)",
+        title: "Autosave draft terakhir (bukan simpan manual); on/off di File > Autosave draft",
       }),
     );
-
-    replace(toolbar, row1, row2, row3, row4, row5);
+    replace(toolbar, strip);
   }
-
 
   // ------------------------------------------------------------------ status
   function refreshSceneLabel(): void {
@@ -7101,7 +7182,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
         ? ` · draft autosave ${formatTimestamp(lastAutosavedAt)}`
         : "";
     statusCenter.textContent = modalTransform
-      ? modalIndicatorText(modalTransform.state)
+      ? modalIndicator()
       : placementEntry
       ? `Mode letak ${placementEntry.entryName} · rotasi ${placementRotationDeg}° · klik letak, R rotasi, Esc selesai`
       : measureMode
@@ -7130,8 +7211,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   // -------------------------------------------------------------- shortcuts
   function isTypingTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    const tag = target.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+    return isTypingTag(target.tagName, target.isContentEditable);
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -7141,7 +7221,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     // escape-modal/modal-axis/modal-numeric/modal-confirm document
     // them for the help panel; no key runs two commands).
     if (modalTransform && !modalIsOpen() && !isTypingTarget(event.target)) {
-      const result = feedModalKey(modalTransform.state, event.key, event.shiftKey);
+      const result = feedModalKey(modalTransform.state, event.key, event.shiftKey, prefs.snapEnabled);
       if (result.handled) {
         event.preventDefault();
         modalTransform.state = result.state;
@@ -7154,6 +7234,21 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     // B5: while the pie menu is open its digit/letter/Esc/Q keys win;
     // typing and dialogs never reach here (pie cannot open over them,
     // and a dialog opening closes it via the outside-click handler).
+    if (contextMenuEl && !modalIsOpen() && !isTypingTarget(event.target)) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeContextMenu();
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) &&
+          !(event.target instanceof HTMLElement && contextMenuEl.contains(event.target))) {
+        event.preventDefault();
+        const buttons = [...contextMenuEl.querySelectorAll<HTMLButtonElement>(".blender-context-item")];
+        const next = nextMenuIndex(buttons.map((b) => !b.disabled), -1, event.key === "ArrowUp" ? "End" : "Home");
+        if (next >= 0) buttons[next].focus();
+        return;
+      }
+    }
     if (pieMenuState && !modalIsOpen() && !isTypingTarget(event.target)) {
       const key = event.key.toLowerCase();
       if (key === "escape" || key === "q" || key === "~") {
@@ -7681,6 +7776,35 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return modalTransformInfo();
     },
     confirmModalTransform: () => confirmModalTransform(),
+    // P12-2/P12-3 pivot + modal snap introspection/control.
+    pivotSnapInfo: () => ({
+      pivotMode: prefs.pivotMode,
+      snapEnabled: prefs.snapEnabled,
+      snapTranslate: prefs.snapTranslate,
+      snapRotate: prefs.snapRotate,
+      snapScale: prefs.snapScale,
+      surfaceSnapEnabled: prefs.surfaceSnapEnabled,
+      modal: modalTransformInfo(),
+      strip: {
+        pivotMedian: Boolean(toolbar.querySelector("[data-pivot-median].seg--active")),
+        pivotIndividual: Boolean(toolbar.querySelector("[data-pivot-individual].seg--active")),
+        snapGrid: Boolean(toolbar.querySelector("[data-snap-grid].seg--active")),
+        snapSurface: Boolean(toolbar.querySelector("[data-snap-surface].seg--active")),
+      },
+    }),
+    setPivotMode: (mode: PivotMode) => {
+      setPivotMode(mode);
+      return debugApi.pivotSnapInfo();
+    },
+    setSnapValues: (translate: number, rotate: number, scale: number) => {
+      if (translate > 0) prefs.snapTranslate = translate;
+      if (rotate > 0) prefs.snapRotate = rotate;
+      if (scale > 0) prefs.snapScale = scale;
+      savePrefs(prefs);
+      applySnap();
+      refreshToolbar();
+      return debugApi.pivotSnapInfo();
+    },
     cancelModalTransform: () => cancelModalTransform(),
     duplicateSelected: () => duplicateSelection(),
     // P10-2/P10-3 clipboard + box select introspection for validation.
@@ -7733,6 +7857,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return debugApi.circleSelectInfo();
     },
     cameraInfo: () => (studio ? studio.cameraInfo() : null),
+    viewportInfo: () => (studio ? studio.viewportInfo() : null),
     setViewPreset: (preset: "front" | "right" | "top") => {
       ensureStudio().setViewPreset(preset);
       return debugApi.cameraInfo();
@@ -8214,6 +8339,17 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       outlinerRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
       propertiesTabs: propTabDefs.map((d) => d.key),
       toolButtons: toolRail.querySelectorAll("[data-blender-tool]").length,
+      activeTools: [...toolRail.querySelectorAll("[data-blender-tool]")]
+        .map((b, i) => (b.getAttribute("aria-pressed") === "true" ? i : -1))
+        .filter((i) => i >= 0),
+      toolbarHeight: toolbar.clientHeight,
+      settingsStrip: Boolean(toolbar.querySelector("[data-settings-strip]")),
+      menuItems: menuItemRefs.map(({ item, btn }) => ({
+        id: item.id ?? null,
+        label: btn.textContent,
+        checked: btn.getAttribute("aria-checked"),
+        disabled: btn.disabled,
+      })),
       headerScene: headerSceneEl.textContent,
     }),
     setPropTab: (tab: PropTab) => { setPropTab(tab); return propTab; },
