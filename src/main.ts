@@ -61,6 +61,10 @@ const ROUTES: Record<RouteId, RouteDefinition> = {
     title: "IDE Catalog",
     load: () => import("./views/ide").then((m) => m.renderIdeCatalog),
   },
+  gta5: {
+    title: "GTA V Asset Browser",
+    load: () => import("./views/gta5").then((m) => m.renderGta5),
+  },
   settings: {
     title: "Settings",
     load: () => import("./views/settings").then((m) => m.renderSettings),
@@ -83,6 +87,7 @@ const ROUTE_IDS: RouteId[] = [
   "favorites",
   "assets",
   "ide",
+  "gta5",
   "settings",
 ];
 

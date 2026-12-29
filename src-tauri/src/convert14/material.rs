@@ -1,0 +1,106 @@
+//! Material converter (P14-4): GTA V shader material -> IR material
+//! with an explicit mapping table to GTA SA equivalents.
+//!
+//! | GTA V property            | IR               | GTA SA equivalent        | Status      |
+//! |---------------------------|------------------|--------------------------|-------------|
+//! | DiffuseSampler (Texture)  | diffuse_texture  | DFF material texture     | Exact       |
+//! | matMaterialColorScale     | base_color tint  | DFF material colour      | Approximate |
+//! | RenderBucket (alpha)      | blend            | material alpha / TXD a.  | Approximate |
+//! | shader file cutout/decal  | blend/flags      | alpha-test approximation | Approximate |
+//! | BumpSampler/NormalSampler | texture_slots    | none (SA has no normals) | Unsupported |
+//! | SpecularSampler           | texture_slots    | none                     | Unsupported |
+//! | any other parameter       | unsupported_props| none                     | Unsupported |
+//!
+//! Unsupported properties are preserved verbatim and warned about —
+//! never silently dropped. Fallback: diffuse texture + tint only.
+
+use super::ir::{IrMaterial, PropStatus};
+use crate::gta5::model::Material;
+use crate::gta5::Diagnostic;
+use std::collections::BTreeMap;
+
+const DIFFUSE_SLOTS: [&str; 3] = ["DiffuseSampler", "diffuseSampler", "DiffuseTexSampler"];
+
+pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> IrMaterial {
+    let mut status: BTreeMap<&'static str, PropStatus> = BTreeMap::new();
+    let mut texture_slots = BTreeMap::new();
+    let mut unsupported_props = Vec::new();
+    let mut diffuse_texture = None;
+    let mut base_color = None;
+
+    for p in &mat.parameters {
+        match (p.kind.as_str(), p.texture_name.as_deref(), p.vector) {
+            ("Texture", Some(tex), _) => {
+                texture_slots.insert(p.name.clone(), tex.to_string());
+                if DIFFUSE_SLOTS.contains(&p.name.as_str()) {
+                    diffuse_texture = Some(tex.to_string());
+                } else {
+                    unsupported_props.push(format!("{}={} (no GTA SA equivalent)", p.name, tex));
+                }
+            }
+            ("Vector", _, Some(v)) if p.name == "matMaterialColorScale" => {
+                base_color = Some(v);
+            }
+            _ => {
+                unsupported_props.push(format!("{}:{} vector={:?}", p.name, p.kind, p.vector));
+            }
+        }
+    }
+    status.insert(
+        "diffuse_texture",
+        if diffuse_texture.is_some() { PropStatus::Native } else { PropStatus::Missing },
+    );
+    status.insert(
+        "base_color",
+        if base_color.is_some() { PropStatus::Approximated } else { PropStatus::Missing },
+    );
+    if !unsupported_props.is_empty() {
+        status.insert("shader_properties", PropStatus::Unsupported);
+        diagnostics.push(Diagnostic::new(
+            "material_props_unsupported",
+            format!(
+                "material '{}': {} shader propert{} without GTA SA equivalent kept as metadata: {}",
+                mat.name,
+                unsupported_props.len(),
+                if unsupported_props.len() == 1 { "y" } else { "ies" },
+                unsupported_props.join("; ")
+            ),
+        ));
+    }
+
+    // Blend classification: shader-file naming is a documented
+    // heuristic (Approximated), render bucket is the source signal.
+    let shader = mat.shader_file.clone().unwrap_or_default().to_ascii_lowercase();
+    let mut flags = Vec::new();
+    let blend = if shader.contains("cutout") || shader.contains("alpha") && shader.contains("test") {
+        flags.push("alpha_test_heuristic".to_string());
+        "alpha_test"
+    } else if shader.contains("decal") || shader.contains("transparent") || shader.contains("glass") {
+        flags.push("alpha_blend_heuristic".to_string());
+        "alpha_blend"
+    } else if shader.contains("emissive") {
+        flags.push("emissive_unsupported_in_sa".to_string());
+        "opaque"
+    } else {
+        match mat.render_bucket {
+            Some(0) | None => "opaque",
+            Some(_) => "alpha_blend",
+        }
+    };
+    status.insert("blend", PropStatus::Approximated);
+    let alpha = base_color.map(|c| c[3]);
+    status.insert("alpha", if alpha.is_some() { PropStatus::Approximated } else { PropStatus::Missing });
+
+    IrMaterial {
+        name: mat.name.clone(),
+        shader_file: mat.shader_file.clone(),
+        base_color,
+        diffuse_texture,
+        texture_slots,
+        alpha,
+        blend: blend.to_string(),
+        flags,
+        unsupported_props,
+        status,
+    }
+}

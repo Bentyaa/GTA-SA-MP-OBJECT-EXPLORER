@@ -36,6 +36,7 @@ const NAV: NavEntry[] = [
   { route: "favorites", label: "Favorites", icon: "sparkle", hint: "Model favorit" },
   { route: "assets", label: "Asset Importer", icon: "search", hint: "Scan IMG & impor IDE" },
   { route: "ide", label: "IDE Catalog", icon: "database", hint: "Discovery IDE & coverage Model ID" },
+  { route: "gta5", label: "GTA V Browser", icon: "cube", hint: "Reader GTA V (terpisah dari GTA SA)" },
   { route: "settings", label: "Settings", icon: "info", hint: "Pengaturan viewer & cache" },
 ];
 
@@ -64,7 +65,10 @@ export function createShell(mount: HTMLElement): Shell {
     "nav",
     { class: "nav", "aria-label": "Navigasi utama" },
     el("div", { class: "nav-label", text: "Workspace" }),
-    ...NAV.map((entry) => {
+    ...NAV.flatMap((entry) => {
+      const section = entry.route === "gta5"
+        ? [el("div", { class: "nav-label", text: "GTA V (Phase 13)" })]
+        : [];
       const button = el(
         "button",
         {
@@ -77,7 +81,7 @@ export function createShell(mount: HTMLElement): Shell {
         el("span", { text: entry.label }),
       );
       navButtons.set(entry.route, button);
-      return button;
+      return [...section, button];
     }),
   );
 

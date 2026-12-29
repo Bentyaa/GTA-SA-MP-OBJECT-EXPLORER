@@ -1,0 +1,22 @@
+{
+  "checks": {
+    "routeSeparated": true,
+    "resourcesListed": true,
+    "inspectReturned": true,
+    "canvasPresent": true,
+    "fixtureCounts": true,
+    "deepPreview": true,
+    "cacheHitOnReopen": true
+  },
+  "notes": [
+    "target=C:\\Users\\Pongo\\AppData\\Local\\Temp\\gta5-validate-T5vHdp (fixture sintetis temp)",
+    "resources=[{\"name\":\"validate_house.ydr.xml\",\"kind\":\"ydr\",\"status\":\"PARTIALLY_SUPPORTED\",\"counts\":{\"geometries\":1,\"vertices\":4,\"triangles\":2,\"materials\":1,\"textures\":0,\"entities\":0,\"archetypes\":0,\"boundsNodes\":0,\"drawables\":1}}]",
+    "state={\"opened\":{\"rootKind\":\"folder\",\"resources\":1,\"graphNodes\":2,\"graphEdges\":1},\"detail\":{\"name\":\"validate_house.ydr.xml\",\"status\":\"PARTIALLY_SUPPORTED\",\"hasDeep\":true,\"hasSegment\":false,\"preview\":{\"meshes\":1,\"vertices\":4,\"triangles\":2,\"bounds\":{\"min\":[-1,-1,0],\"max\":[1,1,2]}}}}",
+    "buka kedua cacheHits=1 v1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase13-gta5-browser.png",
+    "bytes": 232522
+  }
+}

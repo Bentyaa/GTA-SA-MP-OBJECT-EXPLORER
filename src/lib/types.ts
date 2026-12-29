@@ -1322,3 +1322,118 @@ export interface BenchmarkRow {
   decisionMs: number;
   decisionsPerSecond: number;
 }
+
+// ------------------------------------------- Phase 13: GTA V reader
+export type Gta5SupportStatus =
+  | "FULLY_SUPPORTED" | "PARTIALLY_SUPPORTED" | "HEADER_ONLY"
+  | "UNSUPPORTED" | "MALFORMED" | "UNVERIFIED";
+export interface Gta5Diagnostic { code: string; message: string }
+export interface Gta5Counts {
+  geometries: number; vertices: number; triangles: number;
+  materials: number; textures: number; entities: number;
+  archetypes: number; boundsNodes: number; drawables: number;
+}
+export interface Gta5ResourceSummary {
+  id: string; name: string; relativePath: string; kind: string;
+  kindLabel: string; status: Gta5SupportStatus; sizeBytes: number;
+  counts: Gta5Counts; diagnostics: Gta5Diagnostic[];
+  provenanceSource: string; archiveEntry: string | null; fromCache: boolean;
+}
+export interface Gta5GraphNode { id: string; kind: string; name: string; provenance: string }
+export interface Gta5GraphEdge { from: string; to: string; relation: string; resolved: boolean }
+export interface Gta5Graph {
+  nodes: Gta5GraphNode[]; edges: Gta5GraphEdge[]; diagnostics: Gta5Diagnostic[];
+}
+export interface Gta5OpenResult {
+  rootPath: string; rootKind: string; resources: Gta5ResourceSummary[];
+  graph: Gta5Graph; diagnostics: Gta5Diagnostic[];
+  cacheVersion: number; cacheHits: number; cacheMisses: number;
+}
+/** Deep CW-XML parse; field names mirror the Rust model (snake_case). */
+export interface Gta5DeepParse {
+  status: Gta5SupportStatus;
+  resource: { kind: string; [key: string]: unknown };
+  provenance: { source: string; archive_entry: string | null; source_bytes: number };
+  diagnostics: Gta5Diagnostic[];
+}
+export interface Gta5SegmentInfo {
+  status: Gta5SupportStatus;
+  header: { version: number; system_flags: number; graphics_flags: number } | null;
+  inflated_bytes: number | null; page_multiple_8192: boolean;
+  name_strings: { offset: number; text: string }[];
+  provenance: { source: string; archive_entry: string | null; source_bytes: number };
+  diagnostics: Gta5Diagnostic[];
+}
+export interface Gta5InspectResult {
+  summary: Gta5ResourceSummary; deep: Gta5DeepParse | null;
+  segment: Gta5SegmentInfo | null;
+  archive: {
+    status: Gta5SupportStatus; entry_count: number; names_bytes: number;
+    encryption: number;
+    entries: { name: string; kind: string; stored_size: number;
+      uncompressed_size: number; diagnostics: Gta5Diagnostic[] }[];
+    diagnostics: Gta5Diagnostic[];
+  } | null;
+  diagnostics: Gta5Diagnostic[]; fingerprint: string;
+  cacheVersion: number; fromCache: boolean;
+}
+
+// ------------------------------------------- Phase 14: conversion
+export interface ConvertOptions {
+  scale: number; uvVFlip: boolean; lod: string | null;
+  exportDff: boolean; exportTxd: boolean; exportCol: boolean;
+  txdFormat: string; colVersion: string; modelId: number;
+  overwrite: { fileName: string; existingSize: number | null; existingModifiedMs: number | null }[];
+}
+export interface ConvertMetrics {
+  submeshes: number; vertices: number; triangles: number;
+  materials: number; textures: number; texturesWithPixels: number;
+  entities: number; collisionPrimitives: number;
+  boundsMin: number[] | null; boundsMax: number[] | null;
+}
+export interface CompatCheck {
+  name: string; limit: string; actual: string; verdict: string; reason: string;
+}
+export interface CompatibilityReport {
+  asset_name: string | null; status: string; checks: CompatCheck[];
+  reasons: string[]; collision_metrics: unknown;
+}
+export interface ConvertPreviewGeometry {
+  positions: number[][]; normals: number[][]; colours0: number[][];
+  indices: number[]; shaderIndex: number | null;
+}
+export interface ConvertAssetInspect {
+  name: string | null; metrics: ConvertMetrics; compat: CompatibilityReport;
+  diagnostics: Gta5Diagnostic[]; materialNames: string[]; textureNames: string[];
+  preview: ConvertPreviewGeometry[]; previewTruncated: boolean;
+}
+export interface ConvertInspectResult {
+  source: string; status: Gta5SupportStatus;
+  assets: ConvertAssetInspect[]; diagnostics: Gta5Diagnostic[];
+}
+export interface ExportedFile {
+  file_name: string; status: string; path: string | null; bytes: number;
+  existing_size: number | null; existing_modified_ms: number | null;
+  diagnostics: Gta5Diagnostic[];
+}
+export interface ConvertAssetExport {
+  name: string | null; compatStatus: string; files: ExportedFile[];
+  roundTrip: Record<string, unknown>; diagnostics: Gta5Diagnostic[];
+}
+export interface ConvertExportResult {
+  source: string; folder: string; assets: ConvertAssetExport[];
+}
+export interface BatchItemReport {
+  source: string; status: string; compatStatuses: string[];
+  filesWritten: number; filesConflict: number; filesBlocked: number;
+  diagnostics: Gta5Diagnostic[];
+}
+export interface BatchResult {
+  items: BatchItemReport[]; converted: number; failed: number;
+  cancelled: number; elapsedMs: number;
+}
+export interface ConvertBenchmarkRow {
+  resources: number; parseMs: number; convertMs: number; exportMs: number;
+  totalMs: number; resourcesPerSecond: number; vertices: number;
+  triangles: number; outputBytes: number; approxIrBytes: number; failures: number;
+}
