@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "stripSnapGridActive": true,
+    "grabGridSnap": true,
+    "indicatorGridSnap": true,
+    "ctrlToggleOff": true,
+    "cancelClean": true,
+    "typedExactNotSnapped": true,
+    "rotateGridSnap": true,
+    "scaleGridSnap": true,
+    "surfaceSnapHorizontal": true,
+    "indicatorSurfaceDistinct": true,
+    "lockedUnchanged": true,
+    "surfaceCancelClean": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "grab snap x=2 indikator=Grab (geser) · sumbu X · pivot Median Point · snap grid ON (Ctrl) · Enter/klik konfirmasi · Esc/klik kanan batal",
+    "permukaan hits=[{\"z\":-2.808949,\"surface\":\"object\",\"hitId\":\"obj-30effd31-8\"},{\"z\":-2.896644,\"surface\":\"object\",\"hitId\":\"obj-30effd31-8\"},{\"z\":-3.97101,\"surface\":\"object\",\"hitId\":\"obj-30effd31-8\"}] expectedZ=-2.808949",
+    "deleteScene hasil=1 prefs dipulihkan"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-snap.png",
+    "bytes": 662807
+  }
+}

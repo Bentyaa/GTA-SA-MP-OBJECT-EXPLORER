@@ -1,0 +1,34 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "tooltipsPresent": true,
+    "activeToolIndicated": true,
+    "statusBarAccessible": true,
+    "shortcutHelpFromRegistry": true,
+    "modalAccessible": true,
+    "modalTabTrapAndEsc": true,
+    "headerMenuKeyboard": true,
+    "contextMenuClamped": true,
+    "contextMenuKeyboard": true,
+    "typingNotCaptured": true,
+    "transformInputFeedback": true,
+    "modalCancelExact": true,
+    "emptyStateAccessible": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "chrome={\"railTitles\":true,\"railPressed\":[\"false\",\"false\",\"true\",\"true\",\"false\",\"false\",\"false\",\"false\"],\"menuTitles\":true,\"statusLabel\":\"Status bar\",\"centerRole\":\"status\",\"centerText\":\"Phase12 Workflow Validasi 1798556478301 · tersimpan · 29 Des 2026, 22.01 · 36 draw · 1.492 tri · RAM 14.5 MB\",\"overlayLive\":\"polite\"}",
+    "help={\"registryCount\":56,\"rowCount\":56,\"idsMatch\":true,\"ariaModal\":\"true\",\"titleOk\":true,\"focusInside\":true,\"trapOk\":true,\"closedAfterEsc\":true}",
+    "headerNav={\"firstFocused\":true,\"addOpen\":true,\"closed\":true,\"focusBack\":true,\"selectionKept\":true}",
+    "ctx={\"clamped\":true,\"ariaLabel\":\"Object\",\"firstFocused\":true,\"moved\":true,\"closed\":true,\"selectionKept\":true}",
+    "typing={\"objects\":1,\"selected\":1,\"modal\":false}",
+    "modalFlow={\"barShown\":true,\"barRole\":\"status\",\"numericText\":\"Grab (geser) · sumbu X · 5 · pivot Median Point · snap grid off (Ctrl) · Enter/klik konfirmasi · Esc/klik kanan batal\",\"unchanged\":true,\"barHidden\":true}",
+    "empty={\"role\":\"status\",\"text\":\"Scene kosong. Klik objek di Object Library untuk menambahkan.\"}",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-workflow.png",
+    "bytes": 469003
+  }
+}

@@ -1,0 +1,269 @@
+{
+  "checks": {
+    "frameAllOk": true,
+    "frameAllTargetCenter": true,
+    "frameAllDistanceUnclamped": true,
+    "clipFarCoversScene": true,
+    "clipNearSane": true,
+    "focusFarObject": true,
+    "numpadPresetsMoveCamera": true,
+    "orthoHeightPreserved": true,
+    "orthoWheelZoom": true,
+    "backPerspHeightPreserved": true,
+    "navigationConfig": true,
+    "mouseButtonsBlender": true
+  },
+  "notes": [
+    "{\"a\":\"obj-fb4558d9-1\",\"b\":\"obj-30cf9e46-2\",\"frameAll\":{\"ok\":true,\"camera\":{\"camera\":[8473.350767,-9776.935941,6527.964402],\"target\":[0.000173,0.007051,10.002406],\"projection\":\"perspective\",\"distance\":14486.894531,\"orthoFrustumHeight\":null,\"near\":28.973789,\"far\":29486.894531,\"zoom\":1,\"panWorldPerPixel\":20.165223}},\"afterFrameAll\":{\"camera\":[8473.350767,-9776.935941,6527.964402],\"target\":[0.000173,0.007051,10.002406],\"projection\":\"perspective\",\"distance\":14486.894531,\"orthoFrustumHeight\":null,\"near\":28.973789,\"far\":29486.894531,\"zoom\":1,\"panWorldPerPixel\":20.165223},\"focus\":{\"ok\":true,\"camera\":{\"camera\":[2535.001666,2459.620713,36.926632],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":59.842082,\"orthoFrustumHeight\":null,\"near\":0.119684,\"far\":15059.842082,\"zoom\":1,\"panWorldPerPixel\":0.083298}},\"afterFocus\":{\"camera\":[2535.001666,2459.620713,36.926632],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":59.842082,\"orthoFrustumHeight\":null,\"near\":0.119684,\"far\":15059.842082,\"zoom\":1,\"panWorldPerPixel\":0.083298},\"front\":{\"camera\":[2500.000173,2440.164969,10.002406],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":59.842082,\"orthoFrustumHeight\":null,\"near\":0.119684,\"far\":15059.842082,\"zoom\":1,\"panWorldPerPixel\":0.083298},\"right\":{\"camera\":[2559.842255,2500.007051,10.002406],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":59.842082,\"orthoFrustumHeight\":null,\"near\":0.119684,\"far\":15059.842082,\"zoom\":1,\"panWorldPerPixel\":0.083298},\"top\":{\"camera\":[2500.000173,2499.947209,69.844488],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":59.842112,\"orthoFrustumHeight\":null,\"near\":0.119684,\"far\":15059.842082,\"zoom\":1,\"panWorldPerPixel\":0.083298},\"ortho\":{\"camera\":[2500.000173,2499.947209,69.844488],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"orthographic\",\"distance\":59.842112,\"orthoFrustumHeight\":55.80967,\"near\":0.119684,\"far\":15059.842112,\"zoom\":1,\"panWorldPerPixel\":0.083298},\"perspHeight\":55.809670211538275,\"canvasFound\":true,\"orthoZoomed\":{\"camera\":[2500.000173,2499.947209,69.844488],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"orthographic\",\"distance\":59.842112,\"orthoFrustumHeight\":43.184459,\"near\":0.119684,\"far\":15059.842112,\"zoom\":1.292355,\"panWorldPerPixel\":0.064454},\"backPersp\":{\"camera\":[2500.000173,2499.960746,56.307069],\"target\":[2500.000173,2500.007051,10.002406],\"projection\":\"perspective\",\"distance\":46.304685,\"orthoFrustumHeight\":null,\"near\":0.092609,\"far\":15046.304685,\"zoom\":1,\"panWorldPerPixel\":0.064454},\"backHeight\":43.18445844790978,\"viewport\":{\"mouseButtons\":{\"LEFT\":\"rotate\",\"MIDDLE\":\"rotate\",\"RIGHT\":\"pan\"},\"screenSpacePanning\":false,\"panEnabled\":true,\"placing\":false,\"boxSelecting\":false,\"circleSelecting\":false,\"measuring\":false,\"projection\":\"perspective\",\"surfaceSnap\":false,\"gizmoMode\":\"translate\",\"navigation\":{\"minDistance\":0.2,\"maxDistance\":20000,\"zoomSpeed\":1,\"panSpeed\":0.9,\"zoomToCursor\":false,\"damping\":true},\"grid\":{\"visible\":true,\"size\":100,\"step\":1,\"follow\":true,\"centerGta\":[2500,2500],\"endless\":true,\"extent\":555.670332,\"fadeStart\":152.805462,\"fadeEnd\":277.828113,\"fadeCenterGta\":[2500.000173,2500.007051]}}}"
+  ],
+  "flow": {
+    "a": "obj-fb4558d9-1",
+    "b": "obj-30cf9e46-2",
+    "frameAll": {
+      "ok": true,
+      "camera": {
+        "camera": [
+          8473.350767,
+          -9776.935941,
+          6527.964402
+        ],
+        "target": [
+          0.000173,
+          0.007051,
+          10.002406
+        ],
+        "projection": "perspective",
+        "distance": 14486.894531,
+        "orthoFrustumHeight": null,
+        "near": 28.973789,
+        "far": 29486.894531,
+        "zoom": 1,
+        "panWorldPerPixel": 20.165223
+      }
+    },
+    "afterFrameAll": {
+      "camera": [
+        8473.350767,
+        -9776.935941,
+        6527.964402
+      ],
+      "target": [
+        0.000173,
+        0.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 14486.894531,
+      "orthoFrustumHeight": null,
+      "near": 28.973789,
+      "far": 29486.894531,
+      "zoom": 1,
+      "panWorldPerPixel": 20.165223
+    },
+    "focus": {
+      "ok": true,
+      "camera": {
+        "camera": [
+          2535.001666,
+          2459.620713,
+          36.926632
+        ],
+        "target": [
+          2500.000173,
+          2500.007051,
+          10.002406
+        ],
+        "projection": "perspective",
+        "distance": 59.842082,
+        "orthoFrustumHeight": null,
+        "near": 0.119684,
+        "far": 15059.842082,
+        "zoom": 1,
+        "panWorldPerPixel": 0.083298
+      }
+    },
+    "afterFocus": {
+      "camera": [
+        2535.001666,
+        2459.620713,
+        36.926632
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 59.842082,
+      "orthoFrustumHeight": null,
+      "near": 0.119684,
+      "far": 15059.842082,
+      "zoom": 1,
+      "panWorldPerPixel": 0.083298
+    },
+    "front": {
+      "camera": [
+        2500.000173,
+        2440.164969,
+        10.002406
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 59.842082,
+      "orthoFrustumHeight": null,
+      "near": 0.119684,
+      "far": 15059.842082,
+      "zoom": 1,
+      "panWorldPerPixel": 0.083298
+    },
+    "right": {
+      "camera": [
+        2559.842255,
+        2500.007051,
+        10.002406
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 59.842082,
+      "orthoFrustumHeight": null,
+      "near": 0.119684,
+      "far": 15059.842082,
+      "zoom": 1,
+      "panWorldPerPixel": 0.083298
+    },
+    "top": {
+      "camera": [
+        2500.000173,
+        2499.947209,
+        69.844488
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 59.842112,
+      "orthoFrustumHeight": null,
+      "near": 0.119684,
+      "far": 15059.842082,
+      "zoom": 1,
+      "panWorldPerPixel": 0.083298
+    },
+    "ortho": {
+      "camera": [
+        2500.000173,
+        2499.947209,
+        69.844488
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "orthographic",
+      "distance": 59.842112,
+      "orthoFrustumHeight": 55.80967,
+      "near": 0.119684,
+      "far": 15059.842112,
+      "zoom": 1,
+      "panWorldPerPixel": 0.083298
+    },
+    "perspHeight": 55.809670211538275,
+    "canvasFound": true,
+    "orthoZoomed": {
+      "camera": [
+        2500.000173,
+        2499.947209,
+        69.844488
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "orthographic",
+      "distance": 59.842112,
+      "orthoFrustumHeight": 43.184459,
+      "near": 0.119684,
+      "far": 15059.842112,
+      "zoom": 1.292355,
+      "panWorldPerPixel": 0.064454
+    },
+    "backPersp": {
+      "camera": [
+        2500.000173,
+        2499.960746,
+        56.307069
+      ],
+      "target": [
+        2500.000173,
+        2500.007051,
+        10.002406
+      ],
+      "projection": "perspective",
+      "distance": 46.304685,
+      "orthoFrustumHeight": null,
+      "near": 0.092609,
+      "far": 15046.304685,
+      "zoom": 1,
+      "panWorldPerPixel": 0.064454
+    },
+    "backHeight": 43.18445844790978,
+    "viewport": {
+      "mouseButtons": {
+        "LEFT": "rotate",
+        "MIDDLE": "rotate",
+        "RIGHT": "pan"
+      },
+      "screenSpacePanning": false,
+      "panEnabled": true,
+      "placing": false,
+      "boxSelecting": false,
+      "circleSelecting": false,
+      "measuring": false,
+      "projection": "perspective",
+      "surfaceSnap": false,
+      "gizmoMode": "translate",
+      "navigation": {
+        "minDistance": 0.2,
+        "maxDistance": 20000,
+        "zoomSpeed": 1,
+        "panSpeed": 0.9,
+        "zoomToCursor": false,
+        "damping": true
+      },
+      "grid": {
+        "visible": true,
+        "size": 100,
+        "step": 1,
+        "follow": true,
+        "centerGta": [
+          2500,
+          2500
+        ],
+        "endless": true,
+        "extent": 555.670332,
+        "fadeStart": 152.805462,
+        "fadeEnd": 277.828113,
+        "fadeCenterGta": [
+          2500.000173,
+          2500.007051
+        ]
+      }
+    }
+  },
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase12-navigation.png",
+    "bytes": 186442
+  }
+}

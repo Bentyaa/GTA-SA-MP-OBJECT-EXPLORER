@@ -1,0 +1,24 @@
+{
+  "checks": {
+    "uniqueSceneSaved": true,
+    "sample_bistrobar_dff": true,
+    "sample_a51_radar_scan_dff": true,
+    "sample_bar_gatebar01_dff": true,
+    "sample_coach_dff": true,
+    "multiGeometryPlaced": true,
+    "testSceneDeleted": true
+  },
+  "notes": [
+    "bistrobar.dff stats={\"meshes\":11,\"triangles\":637,\"vertices\":10505,\"materials\":11,\"textures\":11} materials={\"basis\":\"dff-single-geometry\",\"geometryCount\":1,\"materialCount\":11,\"materials\":[{\"name\":\"mottled_grey_64HV_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0],\"dffTextureName\":\"mottled_grey_64HV\"}},{\"name\":\"vent_64_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[1],\"dffTextureName\":\"ve",
+    "a51_radar_scan.dff stats={\"meshes\":3,\"triangles\":8,\"vertices\":28,\"materials\":3,\"textures\":3} materials={\"basis\":\"dff-flattened-multi-geometry\",\"geometryCount\":2,\"materialCount\":3,\"materials\":[{\"name\":\"a51_radarscan_m_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0],\"dffTextureName\":\"a51_radarscan_m\"}},{\"name\":\"a51_radardisp_1\",\"provenance\":{\"dffGeometry\":1,\"dffMaterialIndices\":[0],\"dffTextur",
+    "bar_gatebar01.dff stats={\"meshes\":2,\"triangles\":50,\"vertices\":104,\"materials\":2,\"textures\":2} materials={\"basis\":\"dff-single-geometry\",\"geometryCount\":1,\"materialCount\":2,\"materials\":[{\"name\":\"redband_64Ha_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0],\"dffTextureName\":\"redband_64Ha\"}},{\"name\":\"banding8_64HV_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[1],\"dffTextureName\":\"banding",
+    "coach.dff stats={\"meshes\":69,\"triangles\":2043,\"vertices\":25303,\"materials\":69,\"textures\":3} materials={\"basis\":\"dff-flattened-multi-geometry\",\"geometryCount\":18,\"materialCount\":85,\"materials\":[{\"name\":\"mat_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[0,5],\"dffTextureName\":null}},{\"name\":\"vehiclegrunge256_0\",\"provenance\":{\"dffGeometry\":0,\"dffMaterialIndices\":[1],\"dffTextureName\":\"vehiclegru",
+    "placed={\"id\":\"obj-bbb6942e-1\",\"items\":1}",
+    "deleteScene hasil=1"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase11-dff.png",
+    "bytes": 448748
+  }
+}
