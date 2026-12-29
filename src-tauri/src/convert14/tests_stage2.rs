@@ -1,0 +1,334 @@
+//! P14 stage 2 tests: collision converter, compatibility report,
+//! DFF/TXD/COL exporters proven by re-reading with the SA readers,
+//! folder export overwrite safety, CW-XML drawable end-to-end.
+
+use super::collision::{convert_collision, CollisionOptions};
+use super::compat::{assess, ConversionStatus};
+use super::export::{
+    export_asset_to_folder, round_trip, write_col, write_dff, write_txd, ColVersion,
+    DffOptions, FolderExportOptions, TxdFormat,
+};
+use super::geometry::GeometryOptions;
+use super::ir::{IrAsset, IrBounds, IrCollision, IrCollisionPrimitive, IrTexture, PropStatus};
+use super::{convert_resource, texture};
+use crate::gta5::cwxml::parse_cwxml;
+use crate::gta5::Provenance;
+
+fn prov() -> Provenance {
+    Provenance::file("fixture.ydr.xml", 0)
+}
+
+fn prim(kind: &str, idx: Vec<u32>, radius: Option<f32>, material: Option<u32>) -> IrCollisionPrimitive {
+    IrCollisionPrimitive { kind: kind.into(), vertex_indices: idx, radius, material_index: material, room_id: None }
+}
+
+fn bounds_node() -> IrCollision {
+    // Composite: mesh child (2 triangles, 1 degenerate, 1 invalid),
+    // capsule + sphere + box polygon + unknown; Box leaf child.
+    IrCollision {
+        node_type: "Composite".into(),
+        vertices: vec![],
+        primitives: vec![],
+        bounds: IrBounds { min: Some([-2.0, -2.0, 0.0]), max: Some([2.0, 2.0, 3.0]), ..Default::default() },
+        children: vec![
+            IrCollision {
+                node_type: "GeometryBVH".into(),
+                vertices: vec![
+                    [-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0],
+                    [0.0, 0.0, 2.0], // capsule end A (index 4)
+                    [0.0, 0.0, 3.0], // capsule end B (index 5)
+                ],
+                primitives: vec![
+                    prim("Triangle", vec![0, 1, 2], None, Some(7)),
+                    prim("Triangle", vec![0, 2, 3], None, None),
+                    prim("Triangle", vec![0, 0, 1], None, None),       // degenerate
+                    prim("Triangle", vec![0, 1, 99], None, None),      // invalid
+                    prim("Capsule", vec![4, 5], Some(0.25), Some(300)), // material clamped
+                    prim("Sphere", vec![4], Some(0.5), None),
+                    prim("Box", vec![0, 1, 2, 3], None, None),
+                    prim("TaperedCapsule", vec![4, 5], Some(0.2), None), // unsupported
+                ],
+                bounds: IrBounds::default(),
+                children: vec![],
+                status: PropStatus::Native,
+            },
+            IrCollision {
+                node_type: "Box".into(),
+                vertices: vec![],
+                primitives: vec![],
+                bounds: IrBounds { min: Some([-0.5, -0.5, 0.0]), max: Some([0.5, 0.5, 1.0]), ..Default::default() },
+                children: vec![],
+                status: PropStatus::Native,
+            },
+        ],
+        status: PropStatus::Native,
+    }
+}
+
+#[test]
+fn collision_converter_primitives_metrics_and_loss() {
+    let (sa, m) = convert_collision(&bounds_node(), CollisionOptions::default());
+    assert_eq!(sa.faces.len(), 2);
+    assert_eq!(m.dropped_triangles, 2);
+    assert_eq!(m.source_triangles, 4);
+    assert_eq!(m.source_capsules, 1);
+    assert_eq!(m.source_unsupported, 1);
+    // Capsule 1 m at r=0.25 -> 5 chain spheres + 1 sphere polygon.
+    assert_eq!(sa.spheres.len(), 6);
+    // Box polygon AABB + Box leaf.
+    assert_eq!(sa.boxes.len(), 2);
+    assert_eq!(sa.faces[0].material, 7, "present material index carried");
+    assert_eq!(sa.faces[1].material, 0, "absent material stays 0, not fabricated");
+    assert!(sa.spheres.iter().any(|s| s.surface[0] == 255), "material 300 clamped to 255");
+    assert_eq!(sa.status["primitives"], PropStatus::Approximated);
+    assert_eq!(sa.status["surface_material"], PropStatus::Approximated);
+    assert!(m.converted_mesh_area > 3.9 && m.converted_mesh_area < 4.1, "2x2 quad area {}", m.converted_mesh_area);
+    assert!(m.converted_primitive_volume > 0.0);
+    assert_eq!(m.source_bbox_volume, 4.0 * 4.0 * 3.0);
+    for code in ["collision_primitive_approximated", "collision_material_clamped",
+                 "collision_primitive_unsupported", "collision_triangles_dropped"] {
+        assert!(sa.diagnostics.iter().any(|d| d.code == code), "missing {code}: {:?}", sa.diagnostics);
+    }
+    // Offset/scale transform applies uniformly.
+    let (sa2, _) = convert_collision(&bounds_node(), CollisionOptions { offset: [10.0, 0.0, 0.0], scale: 2.0 });
+    assert_eq!(sa2.bounds.min.unwrap()[0], -2.0 + 10.0); // box-polygon AABB min -1 scaled x2
+}
+
+#[test]
+fn col_export_round_trip_col2_and_col3() {
+    let (sa, _) = convert_collision(&bounds_node(), CollisionOptions::default());
+    for version in [ColVersion::Col2, ColVersion::Col3] {
+        let (bytes, report) = write_col(&sa, "testhouse", 1234, version).unwrap();
+        assert_eq!(report.bytes, bytes.len());
+        let parsed = crate::assets::col::parse(&bytes).unwrap();
+        assert_eq!(parsed.models.len(), 1);
+        let model = &parsed.models[0];
+        assert_eq!(model.body_status, "ok", "{version:?}: {:?}", model.body.as_ref().map(|b| &b.warnings));
+        assert_eq!(model.name, "testhouse");
+        assert_eq!(model.model_id, 1234);
+        assert_eq!(model.vertex_count(), sa.vertices.len());
+        assert_eq!(model.face_count(), sa.faces.len());
+        let body = model.body.as_ref().unwrap();
+        assert_eq!(body.spheres.len(), sa.spheres.len());
+        assert_eq!(body.boxes.len(), sa.boxes.len());
+        assert_eq!(body.faces[0].material, 7);
+        assert_eq!(body.face_groups.len(), 1);
+        assert_eq!(body.trailing_bytes, 0);
+        // Quantised vertices within 1/256 m of source.
+        for (a, b) in body.vertices.iter().zip(sa.vertices.iter()) {
+            for i in 0..3 {
+                assert!((a[i] - b[i]).abs() <= 1.0 / 256.0 + 1e-6, "{a:?} vs {b:?}");
+            }
+        }
+    }
+    // Empty / out-of-range blocked, no fake file.
+    assert!(write_col(&Default::default(), "x", 0, ColVersion::Col2).is_err());
+    let mut far = sa.clone();
+    far.vertices.push([300.0, 0.0, 0.0]);
+    assert!(write_col(&far, "x", 0, ColVersion::Col2).is_err());
+}
+
+const DRAWABLE_XML: &str = r#"<?xml version="1.0"?>
+<Drawable><Name>cube</Name>
+<BoundingBoxMin x="-1" y="-1" z="0"/><BoundingBoxMax x="1" y="1" z="2"/>
+<ShaderGroup>
+<TextureDictionary><Item><Name>wall</Name><Width value="64"/><Height value="64"/>
+<MipLevels value="4"/><Format>D3DFMT_DXT5</Format><FileName>wall.dds</FileName></Item></TextureDictionary>
+<Shaders><Item><Name>default</Name><FileName>default.sps</FileName><RenderBucket value="0"/>
+<Parameters>
+<Item name="DiffuseSampler" type="Texture"><Name>wall</Name></Item>
+<Item name="BumpSampler" type="Texture"><Name>wall_n</Name></Item>
+<Item name="matMaterialColorScale" type="Vector" x="1" y="0.5" z="0.25" w="0.8"/>
+</Parameters></Item></Shaders></ShaderGroup>
+<DrawableModelsHigh><Item><HasSkin value="0"/><Geometries><Item>
+<ShaderIndex value="0"/>
+<VertexBuffer><Layout type="GTAV1"><Position/><Normal/><Colour0/><TexCoord0/></Layout>
+<Data>
+-1 -1 0  0 0 1  255 255 255 255  0 1
+ 1 -1 0  0 0 1  255 0 0 128     1 1
+ 1  1 0  0 0 1  0 255 0 255     1 0
+-1  1 0  0 0 1  0 0 255 255     0 0
+</Data></VertexBuffer>
+<IndexBuffer><Data>0 1 2 0 2 3</Data></IndexBuffer>
+</Item></Geometries></Item></DrawableModelsHigh>
+<Bounds type="Box"><BoxMin x="-1" y="-1" z="0"/><BoxMax x="1" y="1" z="2"/>
+<MaterialIndex value="3"/><RoomID value="7"/></Bounds>
+</Drawable>"#;
+
+fn dds_rgba_texture(name: &str, w: u32, h: u32, rgba: [u8; 4]) -> IrTexture {
+    // Build a DDS with uncompressed BGRA payload via decode_dds path:
+    // simpler to construct IrTexture directly with decoded pixels.
+    IrTexture {
+        name: name.into(),
+        width: Some(w),
+        height: Some(h),
+        source_format: Some("D3DFMT_A8R8G8B8".into()),
+        mip_levels: Some(1),
+        has_alpha: Some(true),
+        rgba8: Some(rgba.repeat((w * h) as usize)),
+        pixel_status: PropStatus::Converted,
+        provenance: "fixture".into(),
+    }
+}
+
+#[test]
+fn xml_drawable_end_to_end_dff_txd_col_round_trip() {
+    let parsed = parse_cwxml("cube.ydr.xml", DRAWABLE_XML.as_bytes());
+    let mut assets = convert_resource(&parsed.resource, prov(), GeometryOptions::default());
+    let asset = &mut assets[0];
+    // Supply decoded pixels for the diffuse texture (DDS sidecar role).
+    asset.textures = vec![dds_rgba_texture("wall", 8, 8, [200, 30, 30, 255])];
+
+    let (dff, _) = write_dff(asset, &DffOptions::default()).unwrap();
+    let (txd, _) = write_txd(&asset.textures, TxdFormat::Auto).unwrap();
+    let (sa, _) = convert_collision(asset.collision.as_ref().unwrap(), CollisionOptions::default());
+    let (col, _) = write_col(&sa, "cube", 42, ColVersion::Col3).unwrap();
+
+    let proof = round_trip(Some(&dff), Some(&txd), Some(&col));
+    assert_eq!(proof.dff_geometries, 1);
+    assert_eq!(proof.dff_vertices, 4);
+    assert_eq!(proof.dff_triangles, 2);
+    assert_eq!(proof.dff_materials, 1);
+    assert_eq!(proof.dff_texture_names, vec!["wall".to_string()]);
+    assert_eq!(proof.txd_textures, 1);
+    assert_eq!(proof.txd_decoded, 1);
+    assert_eq!(proof.col_models, 1);
+    assert_eq!(proof.col_body_status, vec!["ok".to_string()]);
+    assert_eq!(proof.col_boxes, 1);
+
+    // DFF content exactness through the SA reader.
+    let parsed_dff = crate::assets::dff::parse(&dff).unwrap();
+    let g = &parsed_dff.geometries[0];
+    assert_eq!(g.positions[1], [1.0, -1.0, 0.0]);
+    assert_eq!(g.triangles, vec![[0, 1, 2], [0, 2, 3]]);
+    assert_eq!(g.uvs[0][0], [0.0, 1.0]);
+    assert_eq!(g.prelit[1], [255, 0, 0, 128]);
+    assert_eq!(g.normals[0], [0.0, 0.0, 1.0]);
+    assert_eq!(g.materials[0].color, [255, 128, 64, 204], "tint approximated to bytes");
+    assert_eq!(parsed_dff.frames.len(), 2);
+    assert_eq!(parsed_dff.atomics.len(), 1);
+
+    // Compatibility: bump unsupported + tint approximated + texture
+    // pixels supplied => with-loss, never exact.
+    let report = assess(asset);
+    assert_eq!(report.status, ConversionStatus::ConvertedWithLoss, "{:?}", report.reasons);
+    assert!(report.collision_metrics.is_some());
+}
+
+#[test]
+fn txd_dxt1_and_uncompressed_round_trip() {
+    // Opaque gradient 8x8 -> Auto picks DXT1; decode error bounded.
+    let mut tex = dds_rgba_texture("grad", 8, 8, [0, 0, 0, 255]);
+    let rgba = tex.rgba8.as_mut().unwrap();
+    for y in 0..8 {
+        for x in 0..8 {
+            let i = (y * 8 + x) * 4;
+            rgba[i] = (x * 32) as u8;
+            rgba[i + 1] = (y * 32) as u8;
+            rgba[i + 2] = 128;
+        }
+    }
+    let (txd, report) = write_txd(std::slice::from_ref(&tex), TxdFormat::Auto).unwrap();
+    assert!(report.diagnostics.iter().any(|d| d.code == "export_txd_dxt1_lossy"));
+    let parsed = crate::assets::txd::parse(&txd).unwrap();
+    let raster = &parsed.textures[0].rasters[0];
+    assert_eq!(raster.d3d_format, crate::assets::txd::D3DFMT_DXT1);
+    let raw = &txd[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+    let decoded = crate::assets::txd::decode_rgba8(raster, raw).unwrap().unwrap();
+    let orig = tex.rgba8.as_ref().unwrap();
+    let max_err = decoded.iter().zip(orig.iter()).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap();
+    assert!(max_err <= 64, "DXT1 gradient max channel error {max_err}");
+
+    // Alpha used -> Auto picks uncompressed, pixel-exact.
+    let alpha = dds_rgba_texture("alpha", 4, 4, [10, 20, 30, 40]);
+    let (txd, _) = write_txd(std::slice::from_ref(&alpha), TxdFormat::Auto).unwrap();
+    let parsed = crate::assets::txd::parse(&txd).unwrap();
+    let raster = &parsed.textures[0].rasters[0];
+    assert_eq!(raster.d3d_format, crate::assets::txd::D3DFMT_A8R8G8B8);
+    let raw = &txd[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+    let decoded = crate::assets::txd::decode_rgba8(raster, raw).unwrap().unwrap();
+    assert_eq!(decoded, alpha.rgba8.unwrap(), "uncompressed round-trip exact");
+
+    // Metadata-only texture -> BLOCKED, no fake TXD.
+    let mut diags = Vec::new();
+    let meta = texture::decode_dds("x", b"nope", &mut diags);
+    assert!(write_txd(&[meta], TxdFormat::Auto).is_err());
+}
+
+#[test]
+fn compat_statuses_blocked_partial_unsupported() {
+    // Unsupported: undecoded resource.
+    let assets = convert_resource(
+        &crate::gta5::model::ParsedResource::Undecoded { label: "rsc7".into() },
+        prov(),
+        GeometryOptions::default(),
+    );
+    assert_eq!(assess(&assets[0]).status, ConversionStatus::Unsupported);
+
+    // Blocked: submesh over u16 vertex limit.
+    let parsed = parse_cwxml("cube.ydr.xml", DRAWABLE_XML.as_bytes());
+    let mut assets = convert_resource(&parsed.resource, prov(), GeometryOptions::default());
+    assets[0].submeshes[0].positions = vec![[0.0, 0.0, 0.0]; 70_000];
+    let report = assess(&assets[0]);
+    assert_eq!(report.status, ConversionStatus::Blocked, "{:?}", report.reasons);
+    assert!(write_dff(&assets[0], &DffOptions::default()).is_err());
+
+    // Partial: texture metadata-only (pixels missing) + geometry ok.
+    let mut assets = convert_resource(&parsed.resource, prov(), GeometryOptions::default());
+    assets[0].materials[0].unsupported_props.clear();
+    assets[0].materials[0].base_color = None;
+    assets[0].materials[0].alpha = None;
+    let report = assess(&assets[0]);
+    assert_eq!(report.status, ConversionStatus::PartiallyConverted, "{:?}", report.reasons);
+}
+
+#[test]
+fn folder_export_conflict_overwrite_and_guards() {
+    let parsed = parse_cwxml("cube.ydr.xml", DRAWABLE_XML.as_bytes());
+    let mut assets = convert_resource(&parsed.resource, prov(), GeometryOptions::default());
+    assets[0].textures = vec![dds_rgba_texture("wall", 8, 8, [200, 30, 30, 255])];
+    let asset: &IrAsset = &assets[0];
+
+    let dir = std::env::temp_dir().join(format!("convert14-export-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let opts = FolderExportOptions { model_id: 42, ..Default::default() };
+    let (results, proof) = export_asset_to_folder(asset, &dir, "cube", &opts).unwrap();
+    assert!(results.iter().all(|r| r.status == "written"), "{results:?}");
+    assert_eq!(proof.col_body_status, vec!["ok".to_string()]);
+    for ext in ["dff", "txd", "col"] {
+        assert!(dir.join(format!("cube.{ext}")).exists());
+    }
+
+    // Second run without overwrite: conflicts, files untouched.
+    let before = std::fs::read(dir.join("cube.dff")).unwrap();
+    let (results, _) = export_asset_to_folder(asset, &dir, "cube", &opts).unwrap();
+    assert!(results.iter().all(|r| r.status == "conflict"), "{results:?}");
+    assert_eq!(std::fs::read(dir.join("cube.dff")).unwrap(), before);
+
+    // Overwrite with stale fingerprint: still conflict.
+    let mut opts2 = opts.clone();
+    opts2.overwrite = results
+        .iter()
+        .map(|r| (r.file_name.clone(), Some(1), r.existing_modified_ms))
+        .collect();
+    let (results2, _) = export_asset_to_folder(asset, &dir, "cube", &opts2).unwrap();
+    assert!(results2.iter().all(|r| r.status == "conflict"), "{results2:?}");
+
+    // Overwrite with the fingerprint the user saw: written.
+    let mut opts3 = opts.clone();
+    opts3.overwrite = results
+        .iter()
+        .map(|r| (r.file_name.clone(), r.existing_size, r.existing_modified_ms))
+        .collect();
+    let (results3, _) = export_asset_to_folder(asset, &dir, "cube", &opts3).unwrap();
+    assert!(results3.iter().all(|r| r.status == "written"), "{results3:?}");
+
+    // Traversal basename sanitised into the folder; production refused.
+    let (results4, _) = export_asset_to_folder(asset, &dir, "../evil", &opts).unwrap();
+    assert!(results4.iter().all(|r| r.path.as_deref().map(|p| p.contains("evil")).unwrap_or(true)));
+    assert!(!dir.parent().unwrap().join("evil.dff").exists());
+    let prod = dir.join("SERVER_SAMP_CEF");
+    assert!(export_asset_to_folder(asset, &prod, "cube", &opts).is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -28,6 +28,13 @@ import type {
   ResolverPage,
   BenchmarkRow,
   CorpusReport,
+  Gta5InspectResult,
+  BatchResult,
+  ConvertBenchmarkRow,
+  ConvertExportResult,
+  ConvertInspectResult,
+  ConvertOptions,
+  Gta5OpenResult,
   ModelDiagnostic,
   ResolverReport,
   ObjectRecord,
@@ -369,4 +376,46 @@ export function corpusReport(): Promise<CorpusReport> {
 /** Synthetic resolver-decision benchmark 100/500/1000 assets. */
 export function corpusBenchmark(): Promise<BenchmarkRow[]> {
   return call<BenchmarkRow[]>("corpus_benchmark");
+}
+
+// ------------------------------------------- Phase 13: GTA V browser
+
+/** Open a user-chosen GTA V file/folder/RPF (read-only). */
+export function gta5OpenPath(path: string): Promise<Gta5OpenResult> {
+  return call<Gta5OpenResult>("gta5_open_path", { path });
+}
+
+/** Inspect one GTA V resource (`path` or `archive.rpf#entry`). */
+export function gta5InspectPath(path: string): Promise<Gta5InspectResult> {
+  return call<Gta5InspectResult>("gta5_inspect_path", { path });
+}
+
+// ------------------------------------------- Phase 14: conversion
+
+/** Compat analysis + metrics + converted-IR preview, nothing written. */
+export function gta5ConvertInspect(path: string, options: ConvertOptions): Promise<ConvertInspectResult> {
+  return call<ConvertInspectResult>("gta5_convert_inspect", { path, options });
+}
+
+/** Export selected DFF/TXD/COL to a user folder (Phase 8 overwrite). */
+export function gta5ConvertExport(
+  path: string, folder: string, basename: string | null, options: ConvertOptions,
+): Promise<ConvertExportResult> {
+  return call<ConvertExportResult>("gta5_convert_export", { path, folder, basename, options });
+}
+
+/** Batch convert with per-item isolation; cancel via gta5ConvertCancel. */
+export function gta5ConvertBatch(
+  paths: string[], folder: string, options: ConvertOptions,
+): Promise<BatchResult> {
+  return call<BatchResult>("gta5_convert_batch", { paths, folder, options });
+}
+
+export function gta5ConvertCancel(): Promise<void> {
+  return call<void>("gta5_convert_cancel");
+}
+
+/** Synthetic parse+convert+export benchmark 1/100/500/1000. */
+export function gta5ConvertBenchmark(): Promise<ConvertBenchmarkRow[]> {
+  return call<ConvertBenchmarkRow[]>("gta5_convert_benchmark");
 }

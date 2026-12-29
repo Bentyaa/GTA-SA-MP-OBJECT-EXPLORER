@@ -10,7 +10,8 @@ export type RouteId =
   | "textures"
   | "collision"
   | "favorites"
-  | "settings";
+  | "settings"
+  | "gta5";
 
 export type BadgeTone = "ok" | "warn" | "error";
 

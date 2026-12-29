@@ -1,0 +1,994 @@
+//! GTA SA exporters (P14-6) — a separate adapter layer consuming the
+//! IR. Writers produce DFF (RenderWare clump), TXD (texture
+//! dictionary) and COL (COL2/COL3) bytes that are **proven by
+//! re-reading them with the existing SA readers**
+//! (`crate::assets::{dff,txd,col}`) in [`round_trip`] and in tests.
+//! In-game behaviour is NOT claimed: structural validity per the
+//! proven readers is what is established here.
+//!
+//! Safety semantics mirror Phase 8 export: writing to a folder never
+//! silently overwrites — without explicit overwrite confirmation an
+//! existing target is a `conflict` (atomic `create_new`); overwrite
+//! requires the fingerprint (size + mtime) the user saw, writes via
+//! temp file + rename, and re-checks before renaming. Basenames are
+//! sanitised (no separators/traversal) and a folder inside
+//! `SERVER_SAMP_CEF` (production) is refused.
+//!
+//! A writer that cannot prove its output returns a BLOCKED
+//! diagnostic instead of a fake file.
+
+use super::collision::{convert_collision, CollisionOptions, SaCollision, COL_COORD_LIMIT};
+use super::ir::{IrAsset, IrTexture};
+use crate::assets::txd::{D3DFMT_A8R8G8B8, D3DFMT_DXT1};
+use crate::gta5::Diagnostic;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+/// RenderWare version word observed in SA DFF/TXD corpus fixtures.
+const RW_VERSION: u32 = 0x1803_FFFF;
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ExportReport {
+    pub format: String,
+    pub bytes: usize,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+fn blocked(code: &'static str, msg: String) -> Diagnostic {
+    Diagnostic::new(code, msg)
+}
+
+fn chunk(kind: u32, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(12 + payload.len());
+    out.extend(kind.to_le_bytes());
+    out.extend((payload.len() as u32).to_le_bytes());
+    out.extend(RW_VERSION.to_le_bytes());
+    out.extend(payload);
+    out
+}
+
+fn trunc_name(name: &str, max: usize, what: &str, diagnostics: &mut Vec<Diagnostic>) -> String {
+    let clean: String = name.chars().map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '_' }).collect();
+    if clean.len() > max {
+        diagnostics.push(Diagnostic::new(
+            "export_name_truncated",
+            format!("{what} name '{clean}' truncated to {max} chars for SA field width"),
+        ));
+        clean[..max].to_string()
+    } else {
+        clean
+    }
+}
+
+// ---------------------------------------------------------------- DFF
+
+#[derive(Debug, Clone)]
+pub struct DffOptions {
+    /// LOD bucket to export when several exist ("High" preferred by
+    /// default selection); `None` exports every submesh.
+    pub lod: Option<String>,
+}
+
+impl Default for DffOptions {
+    fn default() -> Self {
+        Self { lod: None }
+    }
+}
+
+/// Select submeshes for export: explicit LOD, else "High" when the
+/// asset carries several LOD buckets, else everything.
+fn select_submeshes<'a>(asset: &'a IrAsset, opts: &DffOptions) -> Vec<&'a super::ir::IrSubmesh> {
+    let usable: Vec<_> = asset
+        .submeshes
+        .iter()
+        .filter(|s| !s.positions.is_empty() && !s.indices.is_empty())
+        .collect();
+    if let Some(lod) = &opts.lod {
+        let picked: Vec<_> = usable.iter().copied().filter(|s| &s.lod == lod).collect();
+        if !picked.is_empty() {
+            return picked;
+        }
+    }
+    let mut lods: Vec<&str> = usable.iter().map(|s| s.lod.as_str()).collect();
+    lods.sort();
+    lods.dedup();
+    if lods.len() > 1 && lods.contains(&"High") {
+        return usable.into_iter().filter(|s| s.lod == "High").collect();
+    }
+    usable
+}
+
+fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
+    let mat = material_index.and_then(|i| asset.materials.get(i));
+    let (color, texture_name) = match mat {
+        Some(m) => {
+            let c = m.base_color.unwrap_or([1.0, 1.0, 1.0, m.alpha.unwrap_or(1.0)]);
+            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            (
+                [byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])],
+                m.diffuse_texture.as_ref().map(|t| trunc_name(t, 31, "texture", diagnostics)),
+            )
+        }
+        None => ([255, 255, 255, 255], None),
+    };
+    let mut st = Vec::with_capacity(28);
+    st.extend(0u32.to_le_bytes()); // flags
+    st.extend(color);
+    st.extend(0u32.to_le_bytes()); // unused
+    st.extend((texture_name.is_some() as u32).to_le_bytes()); // isTextured
+    st.extend(1.0f32.to_le_bytes()); // ambient
+    st.extend(0.0f32.to_le_bytes()); // specular
+    st.extend(1.0f32.to_le_bytes()); // diffuse
+    let mut payload = chunk(0x01, &st);
+    if let Some(name) = texture_name {
+        // Texture chunk: struct (filtering word) + name string chunk.
+        // Filtering 0x1102 = linear mipmap linear / wrap, the common
+        // SA value; reader records it verbatim.
+        let tex_payload = [
+            chunk(0x01, &0x1102u32.to_le_bytes()),
+            chunk(0x02, name.as_bytes()),
+        ]
+        .concat();
+        payload.extend(chunk(0x06, &tex_payload));
+    }
+    payload.extend(chunk(0x03, &[])); // extension (empty)
+    chunk(0x07, &payload)
+}
+
+/// IR asset -> DFF bytes. One geometry per selected submesh, one
+/// material per geometry (the submesh's material), atomics binding
+/// frame i+1 to geometry i under a root frame.
+pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let submeshes = select_submeshes(asset, opts);
+    if submeshes.is_empty() {
+        return Err(blocked("export_dff_blocked", "no usable submesh geometry to write as DFF".into()));
+    }
+    if submeshes.len() < asset.submeshes.len() {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_lod_selection",
+            format!("exporting {} of {} submeshes (LOD selection); other LODs not written", submeshes.len(), asset.submeshes.len()),
+        ));
+    }
+
+    let mut geometries: Vec<Vec<u8>> = Vec::new();
+    for (gi, s) in submeshes.iter().enumerate() {
+        if s.positions.len() > 65_536 {
+            return Err(blocked(
+                "export_dff_blocked",
+                format!("submesh[{gi}] has {} vertices; DFF triangle indices are u16 (max 65536) and splitting is not implemented", s.positions.len()),
+            ));
+        }
+        if s.positions.iter().any(|p| !p.iter().all(|c| c.is_finite())) {
+            return Err(blocked("export_dff_blocked", format!("submesh[{gi}] has non-finite positions")));
+        }
+        let nv = s.positions.len();
+        let has_uv = s.uvs.len() == nv && nv > 0;
+        let has_normals = s.normals.len() == nv && nv > 0;
+        let has_colors = s.colors.len() == nv && nv > 0;
+        if !s.uvs.is_empty() && !has_uv {
+            diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} UVs vs {nv} vertices; UVs dropped", s.uvs.len())));
+        }
+        if !s.normals.is_empty() && !has_normals {
+            diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} normals vs {nv} vertices; normals dropped", s.normals.len())));
+        }
+        if !s.colors.is_empty() && !has_colors {
+            diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} colours vs {nv} vertices; colours dropped", s.colors.len())));
+        }
+        // flags: positions 0x02 | textured 0x04 | prelit 0x08 | normals 0x10
+        let mut flags: u16 = 0x02;
+        if has_uv {
+            flags |= 0x04;
+        }
+        if has_colors {
+            flags |= 0x08;
+        }
+        if has_normals {
+            flags |= 0x10;
+        }
+        let triangles = s.indices.len() / 3;
+        let mut st = Vec::new();
+        st.extend(flags.to_le_bytes());
+        st.extend((has_uv as u16).to_le_bytes()); // num texture coord sets
+        st.extend((triangles as u32).to_le_bytes());
+        st.extend((nv as u32).to_le_bytes());
+        st.extend(1u32.to_le_bytes()); // morph targets
+        if has_colors {
+            for c in &s.colors {
+                st.extend(c);
+            }
+        }
+        if has_uv {
+            for uv in &s.uvs {
+                st.extend(uv[0].to_le_bytes());
+                st.extend(uv[1].to_le_bytes());
+            }
+        }
+        for tri in s.indices.chunks_exact(3) {
+            // Record layout proven by reader: v1, v2, material, v3 (u16s).
+            st.extend((tri[0] as u16).to_le_bytes());
+            st.extend((tri[1] as u16).to_le_bytes());
+            st.extend(0u16.to_le_bytes()); // material slot 0 of this geometry
+            st.extend((tri[2] as u16).to_le_bytes());
+        }
+        // Morph target 0: bounding sphere + hasPositions + hasNormals.
+        let b = &s.bounds;
+        let center = b.sphere_center.unwrap_or([0.0; 3]);
+        let radius = b.sphere_radius.unwrap_or(0.0);
+        for c in center {
+            st.extend(c.to_le_bytes());
+        }
+        st.extend(radius.to_le_bytes());
+        st.extend(1u32.to_le_bytes());
+        st.extend((has_normals as u32).to_le_bytes());
+        for p in &s.positions {
+            for c in p {
+                st.extend(c.to_le_bytes());
+            }
+        }
+        if has_normals {
+            for n in &s.normals {
+                for c in n {
+                    st.extend(c.to_le_bytes());
+                }
+            }
+        }
+        // Material list: struct (count + -1 per own material) + material.
+        let mut ml_struct = Vec::new();
+        ml_struct.extend(1u32.to_le_bytes());
+        ml_struct.extend((-1i32).to_le_bytes());
+        let material_list = chunk(
+            0x08,
+            &[chunk(0x01, &ml_struct), write_material(asset, s.material_index, &mut diagnostics)].concat(),
+        );
+        let geometry = chunk(0x0F, &[chunk(0x01, &st), material_list, chunk(0x03, &[])].concat());
+        geometries.push(geometry);
+    }
+
+    // Frame list: root + one frame per geometry, identity transforms
+    // (IR geometry is already in asset space).
+    let frame_count = geometries.len() + 1;
+    let mut fl_struct = Vec::new();
+    fl_struct.extend((frame_count as u32).to_le_bytes());
+    for i in 0..frame_count {
+        for row in [[1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+            for c in row {
+                fl_struct.extend(c.to_le_bytes());
+            }
+        }
+        fl_struct.extend([0.0f32; 3].iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<_>>());
+        fl_struct.extend((if i == 0 { -1i32 } else { 0 }).to_le_bytes()); // parent
+        fl_struct.extend(0u32.to_le_bytes()); // flags
+    }
+    let root_name = trunc_name(asset.name.as_deref().unwrap_or("converted"), 31, "frame", &mut diagnostics);
+    let mut names = root_name.into_bytes();
+    names.push(0);
+    for i in 0..geometries.len() {
+        names.extend(format!("geom{i}").bytes());
+        names.push(0);
+    }
+    let frame_list = chunk(0x0E, &[chunk(0x01, &fl_struct), chunk(0x03, &names)].concat());
+
+    let mut gl_struct = Vec::new();
+    gl_struct.extend((geometries.len() as u32).to_le_bytes());
+    let geometry_list = chunk(0x1A, &[chunk(0x01, &gl_struct), geometries.concat()].concat());
+
+    let mut atomics = Vec::new();
+    for i in 0..submeshes.len() {
+        let mut st = Vec::new();
+        st.extend(((i + 1) as u32).to_le_bytes()); // frame index
+        st.extend((i as u32).to_le_bytes()); // geometry index
+        st.extend(0u32.to_le_bytes()); // flags
+        st.extend(0u32.to_le_bytes()); // unused
+        atomics.extend(chunk(0x14, &[chunk(0x01, &st), chunk(0x03, &[])].concat()));
+    }
+
+    // Clump struct: numAtomics, numLights, numCameras.
+    let mut clump_struct = Vec::new();
+    clump_struct.extend((submeshes.len() as u32).to_le_bytes());
+    clump_struct.extend(0u32.to_le_bytes());
+    clump_struct.extend(0u32.to_le_bytes());
+    let payload = [chunk(0x01, &clump_struct), frame_list, geometry_list, atomics, chunk(0x03, &[])].concat();
+    let bytes = chunk(0x10, &payload);
+    let report = ExportReport { format: "dff".into(), bytes: bytes.len(), diagnostics };
+    Ok((bytes, report))
+}
+
+// ---------------------------------------------------------------- TXD
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TxdFormat {
+    /// DXT1 when opaque + dims multiple of 4, else uncompressed.
+    Auto,
+    Dxt1,
+    Uncompressed,
+}
+
+fn rgb565(r: u8, g: u8, b: u8) -> u16 {
+    (((r >> 3) as u16) << 11) | (((g >> 2) as u16) << 5) | ((b >> 3) as u16)
+}
+
+fn expand565(v: u16) -> [u8; 3] {
+    let r = ((v >> 11) & 0x1F) as u8;
+    let g = ((v >> 5) & 0x3F) as u8;
+    let b = (v & 0x1F) as u8;
+    [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)]
+}
+
+/// DXT1 (BC1) encoder: per-4x4 min/max endpoints, nearest of the 4
+/// interpolated colours. Lossy by design; proven by decoding the
+/// result with the Phase 11 decoder in round-trip tests.
+pub fn encode_dxt1(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let (w, h) = (width as usize, height as usize);
+    let mut out = Vec::with_capacity((w / 4) * (h / 4) * 8);
+    for by in (0..h).step_by(4) {
+        for bx in (0..w).step_by(4) {
+            let mut pixels = [[0u8; 3]; 16];
+            for y in 0..4 {
+                for x in 0..4 {
+                    let i = ((by + y) * w + (bx + x)) * 4;
+                    pixels[y * 4 + x] = [rgba[i], rgba[i + 1], rgba[i + 2]];
+                }
+            }
+            let mut min = [255u8; 3];
+            let mut max = [0u8; 3];
+            for p in &pixels {
+                for c in 0..3 {
+                    min[c] = min[c].min(p[c]);
+                    max[c] = max[c].max(p[c]);
+                }
+            }
+            let (mut c0, mut c1) = (rgb565(max[0], max[1], max[2]), rgb565(min[0], min[1], min[2]));
+            if c0 < c1 {
+                std::mem::swap(&mut c0, &mut c1);
+            }
+            if c0 == c1 {
+                // Keep c0 > c1 so the decoder uses 4-colour mode.
+                if c0 > 0 {
+                    c1 = c0 - 1;
+                } else {
+                    c0 = 1;
+                }
+            }
+            let e0 = expand565(c0);
+            let e1 = expand565(c1);
+            let palette: [[u8; 3]; 4] = [
+                e0,
+                e1,
+                [
+                    ((2 * e0[0] as u16 + e1[0] as u16) / 3) as u8,
+                    ((2 * e0[1] as u16 + e1[1] as u16) / 3) as u8,
+                    ((2 * e0[2] as u16 + e1[2] as u16) / 3) as u8,
+                ],
+                [
+                    ((e0[0] as u16 + 2 * e1[0] as u16) / 3) as u8,
+                    ((e0[1] as u16 + 2 * e1[1] as u16) / 3) as u8,
+                    ((e0[2] as u16 + 2 * e1[2] as u16) / 3) as u8,
+                ],
+            ];
+            let mut indices: u32 = 0;
+            for (i, p) in pixels.iter().enumerate() {
+                let mut best = 0usize;
+                let mut best_err = u32::MAX;
+                for (j, q) in palette.iter().enumerate() {
+                    let err: u32 = (0..3).map(|c| {
+                        let d = p[c] as i32 - q[c] as i32;
+                        (d * d) as u32
+                    }).sum();
+                    if err < best_err {
+                        best_err = err;
+                        best = j;
+                    }
+                }
+                indices |= (best as u32) << (i * 2);
+            }
+            out.extend(c0.to_le_bytes());
+            out.extend(c1.to_le_bytes());
+            out.extend(indices.to_le_bytes());
+        }
+    }
+    out
+}
+
+fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<u8>, Diagnostic> {
+    let (w, h) = match (tex.width, tex.height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 && w <= 8192 && h <= 8192 => (w, h),
+        _ => return Err(blocked("export_txd_blocked", format!("texture '{}' has missing/oversized dimensions {:?}x{:?}", tex.name, tex.width, tex.height))),
+    };
+    let rgba = tex.rgba8.as_ref().ok_or_else(|| {
+        blocked("export_txd_blocked", format!("texture '{}' has no decoded pixels (metadata only)", tex.name))
+    })?;
+    if rgba.len() != (w * h * 4) as usize {
+        return Err(blocked(
+            "export_txd_blocked",
+            format!("texture '{}' pixel buffer {} bytes, expected {}", tex.name, rgba.len(), w * h * 4),
+        ));
+    }
+    let alpha_used = rgba.chunks_exact(4).any(|p| p[3] != 255);
+    let use_dxt1 = match format {
+        TxdFormat::Dxt1 => {
+            if w % 4 != 0 || h % 4 != 0 {
+                return Err(blocked("export_txd_blocked", format!("texture '{}' {w}x{h} not multiple of 4 for DXT1", tex.name)));
+            }
+            if alpha_used {
+                diagnostics.push(Diagnostic::new(
+                    "export_txd_alpha_loss",
+                    format!("texture '{}': DXT1 forced but alpha is used; alpha will be lost (1-bit at best)", tex.name),
+                ));
+            }
+            true
+        }
+        TxdFormat::Uncompressed => false,
+        TxdFormat::Auto => !alpha_used && w % 4 == 0 && h % 4 == 0,
+    };
+    let (pixels, d3d_format, depth, raster_format, compression) = if use_dxt1 {
+        diagnostics.push(Diagnostic::new(
+            "export_txd_dxt1_lossy",
+            format!("texture '{}' written as DXT1 (lossy); level 0 only, no mipmaps generated", tex.name),
+        ));
+        // raster_format/compression values observed on a real SA DXT1
+        // raster in Bent's corpus (coach.txd: 0x200 / 8).
+        (encode_dxt1(rgba, w, h), D3DFMT_DXT1, 16u8, 0x200u32, 8u8)
+    } else {
+        let mut bgra = Vec::with_capacity(rgba.len());
+        for p in rgba.chunks_exact(4) {
+            bgra.extend([p[2], p[1], p[0], p[3]]);
+        }
+        // raster_format/compression 0: not corpus-verified for
+        // uncompressed rasters; the proven reader keys on d3d_format.
+        (bgra, D3DFMT_A8R8G8B8, 32u8, 0u32, 0u8)
+    };
+    let name = trunc_name(&tex.name, 31, "texture", diagnostics);
+    let mut st = Vec::with_capacity(92 + pixels.len());
+    st.extend(9u32.to_le_bytes()); // platform id (D3D9, as in SA TXDs)
+    st.extend(0u32.to_le_bytes()); // flags
+    let mut name_field = [0u8; 32];
+    name_field[..name.len()].copy_from_slice(name.as_bytes());
+    st.extend(name_field);
+    st.extend([0u8; 32]); // mask name (none; mask composition is source-side)
+    st.extend(raster_format.to_le_bytes());
+    st.extend(d3d_format.to_le_bytes());
+    st.extend((w as u16).to_le_bytes());
+    st.extend((h as u16).to_le_bytes());
+    st.push(depth);
+    st.push(1); // levels
+    st.push(4); // raster type (texture)
+    st.push(compression);
+    st.extend((pixels.len() as u32).to_le_bytes());
+    st.extend(pixels);
+    Ok(chunk(0x15, &chunk(0x01, &st)))
+}
+
+/// Textures with pixels -> TXD bytes. Textures without pixels are
+/// skipped with diagnostics; if none can be written, BLOCKED.
+pub fn write_txd(textures: &[IrTexture], format: TxdFormat) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut natives = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for tex in textures {
+        let key = tex.name.to_ascii_lowercase();
+        if seen.contains(&key) {
+            diagnostics.push(Diagnostic::new("export_txd_duplicate_skipped", format!("duplicate texture name '{}' skipped", tex.name)));
+            continue;
+        }
+        match write_raster(tex, format, &mut diagnostics) {
+            Ok(bytes) => {
+                seen.push(key);
+                natives.extend(bytes);
+            }
+            Err(d) => diagnostics.push(d),
+        }
+    }
+    if natives.is_empty() {
+        return Err(blocked(
+            "export_txd_blocked",
+            format!("no texture could be written ({} skipped; see diagnostics)", textures.len()),
+        ));
+    }
+    let mut dict_struct = Vec::new();
+    dict_struct.extend((seen.len() as u16).to_le_bytes());
+    dict_struct.extend(0u16.to_le_bytes()); // device id
+    let payload = [chunk(0x01, &dict_struct), natives].concat();
+    let bytes = chunk(0x16, &payload);
+    Ok((bytes.clone(), ExportReport { format: "txd".into(), bytes: bytes.len(), diagnostics }))
+}
+
+// ---------------------------------------------------------------- COL
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColVersion {
+    Col2,
+    Col3,
+}
+
+/// SA collision model -> COL2/COL3 entry bytes. Face groups are
+/// generated in chunks of 1024 faces with per-chunk bounds.
+pub fn write_col(
+    sa: &SaCollision,
+    name: &str,
+    model_id: u16,
+    version: ColVersion,
+) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
+    let mut diagnostics = Vec::new();
+    if sa.faces.is_empty() && sa.spheres.is_empty() && sa.boxes.is_empty() {
+        return Err(blocked("export_col_blocked", "collision model is empty; nothing to write".into()));
+    }
+    if sa.vertices.len() > 65_536 || sa.faces.len() > 65_535 || sa.spheres.len() > 65_535 || sa.boxes.len() > 65_535 {
+        return Err(blocked(
+            "export_col_blocked",
+            format!(
+                "counts exceed COL format limits (v={} f={} s={} b={}); decimation/splitting not implemented",
+                sa.vertices.len(), sa.faces.len(), sa.spheres.len(), sa.boxes.len()
+            ),
+        ));
+    }
+    for (i, v) in sa.vertices.iter().enumerate() {
+        if !v.iter().all(|c| c.is_finite() && c.abs() <= COL_COORD_LIMIT) {
+            return Err(blocked(
+                "export_col_blocked",
+                format!("vertex {i} {v:?} outside COL fixed-point range +-{COL_COORD_LIMIT:.3} m"),
+            ));
+        }
+    }
+    for f in &sa.faces {
+        if f.indices.iter().any(|i| *i as usize >= sa.vertices.len()) {
+            return Err(blocked("export_col_blocked", format!("face indices {:?} out of range ({} vertices)", f.indices, sa.vertices.len())));
+        }
+    }
+
+    let header_end = match version {
+        ColVersion::Col2 => 0x6Cusize,
+        ColVersion::Col3 => 0x78usize,
+    };
+    let mut body: Vec<u8> = Vec::new();
+    let spheres_off = header_end + body.len();
+    for s in &sa.spheres {
+        for c in s.center {
+            body.extend(c.to_le_bytes());
+        }
+        body.extend(s.radius.to_le_bytes());
+        body.extend(s.surface);
+    }
+    let boxes_off = header_end + body.len();
+    for b in &sa.boxes {
+        for c in b.min {
+            body.extend(c.to_le_bytes());
+        }
+        for c in b.max {
+            body.extend(c.to_le_bytes());
+        }
+        body.extend(b.surface);
+    }
+    let vertices_off = header_end + body.len();
+    for v in &sa.vertices {
+        for c in v {
+            let q = (c * 128.0).round().clamp(-32768.0, 32767.0) as i16;
+            body.extend(q.to_le_bytes());
+        }
+    }
+    if sa.vertices.len() % 2 == 1 {
+        body.extend([0u8; 2]); // alignment pad proven by reader
+    }
+    // Face groups (28 B each) then u32 count then faces — the exact
+    // order the proven parser reads.
+    let mut groups: Vec<([f32; 3], [f32; 3], u16, u16)> = Vec::new();
+    if !sa.faces.is_empty() {
+        for (start, chunk_faces) in sa.faces.chunks(1024).enumerate() {
+            let start_face = start * 1024;
+            let end_face = start_face + chunk_faces.len() - 1;
+            let pts: Vec<[f32; 3]> = chunk_faces
+                .iter()
+                .flat_map(|f| f.indices.iter().map(|i| sa.vertices[*i as usize]))
+                .collect();
+            let b = super::ir::IrBounds::from_positions(&pts);
+            groups.push((b.min.unwrap_or([0.0; 3]), b.max.unwrap_or([0.0; 3]), start_face as u16, end_face as u16));
+        }
+        for (min, max, start_face, end_face) in &groups {
+            for c in min {
+                body.extend(c.to_le_bytes());
+            }
+            for c in max {
+                body.extend(c.to_le_bytes());
+            }
+            body.extend(start_face.to_le_bytes());
+            body.extend(end_face.to_le_bytes());
+        }
+        body.extend((groups.len() as u32).to_le_bytes());
+    }
+    let faces_off = header_end + body.len();
+    for f in &sa.faces {
+        for i in f.indices {
+            body.extend((i as u16).to_le_bytes());
+        }
+        body.push(f.material);
+        body.push(f.light);
+    }
+
+    let bounds = &sa.bounds;
+    let bbox_min = bounds.min.unwrap_or([0.0; 3]);
+    let bbox_max = bounds.max.unwrap_or([0.0; 3]);
+    let sphere_center = bounds.sphere_center.unwrap_or([
+        (bbox_min[0] + bbox_max[0]) / 2.0,
+        (bbox_min[1] + bbox_max[1]) / 2.0,
+        (bbox_min[2] + bbox_max[2]) / 2.0,
+    ]);
+    let sphere_radius = bounds.sphere_radius.unwrap_or(0.0);
+    let flags: u32 = 2 | if groups.is_empty() { 0 } else { 8 }; // NOT_EMPTY | FACE_GROUPS
+    let rel = |abs: usize| (abs - 4) as u32; // offsets relative to entry+4
+
+    let name = trunc_name(name, 22, "COL model", &mut diagnostics);
+    let mut out = vec![0u8; header_end];
+    out[0..4].copy_from_slice(match version {
+        ColVersion::Col2 => b"COL2",
+        ColVersion::Col3 => b"COL3",
+    });
+    // Declared size: everything after the 8-byte magic+size prefix.
+    let declared = (header_end + body.len() - 8) as u32;
+    out[4..8].copy_from_slice(&declared.to_le_bytes());
+    out[8..8 + name.len()].copy_from_slice(name.as_bytes());
+    out[0x1E..0x20].copy_from_slice(&model_id.to_le_bytes());
+    let put3 = |out: &mut [u8], off: usize, v: [f32; 3]| {
+        for (i, c) in v.iter().enumerate() {
+            out[off + i * 4..off + i * 4 + 4].copy_from_slice(&c.to_le_bytes());
+        }
+    };
+    put3(&mut out, 0x20, bbox_min);
+    put3(&mut out, 0x2C, bbox_max);
+    put3(&mut out, 0x38, sphere_center);
+    out[0x44..0x48].copy_from_slice(&sphere_radius.to_le_bytes());
+    out[0x48..0x4A].copy_from_slice(&(sa.spheres.len() as u16).to_le_bytes());
+    out[0x4A..0x4C].copy_from_slice(&(sa.boxes.len() as u16).to_le_bytes());
+    out[0x4C..0x4E].copy_from_slice(&(sa.faces.len() as u16).to_le_bytes());
+    out[0x50..0x54].copy_from_slice(&flags.to_le_bytes());
+    out[0x54..0x58].copy_from_slice(&rel(spheres_off).to_le_bytes());
+    out[0x58..0x5C].copy_from_slice(&rel(boxes_off).to_le_bytes());
+    // 0x5C lines/cones offset: none written, flag bit 1 stays clear.
+    out[0x60..0x64].copy_from_slice(&rel(vertices_off).to_le_bytes());
+    out[0x64..0x68].copy_from_slice(&rel(faces_off).to_le_bytes());
+    // 0x68 unknown, COL3 shadow fields at 0x6C/0x70/0x74 stay zero:
+    // no shadow mesh is generated (documented loss vs COL3 sources).
+    if version == ColVersion::Col3 {
+        diagnostics.push(Diagnostic::new(
+            "export_col_no_shadow",
+            "COL3 written without shadow mesh (count 0); shadow generation is not implemented",
+        ));
+    }
+    out.extend(body);
+    Ok((out.clone(), ExportReport { format: "col".into(), bytes: out.len(), diagnostics }))
+}
+
+// ------------------------------------------------------- round-trip
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RoundTripReport {
+    pub dff_geometries: usize,
+    pub dff_vertices: usize,
+    pub dff_triangles: usize,
+    pub dff_materials: usize,
+    pub dff_texture_names: Vec<String>,
+    pub txd_textures: usize,
+    pub txd_decoded: usize,
+    pub col_models: usize,
+    pub col_body_status: Vec<String>,
+    pub col_vertices: usize,
+    pub col_faces: usize,
+    pub col_spheres: usize,
+    pub col_boxes: usize,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Re-read exported bytes with the existing SA readers and summarise.
+/// Any reader error becomes a diagnostic (export not proven).
+pub fn round_trip(dff: Option<&[u8]>, txd: Option<&[u8]>, col: Option<&[u8]>) -> RoundTripReport {
+    let mut r = RoundTripReport::default();
+    if let Some(bytes) = dff {
+        match crate::assets::dff::parse(bytes) {
+            Ok(parsed) => {
+                r.dff_geometries = parsed.geometries.len();
+                for g in &parsed.geometries {
+                    r.dff_vertices += g.positions.len();
+                    r.dff_triangles += g.triangles.len();
+                    r.dff_materials += g.materials.len();
+                    for m in &g.materials {
+                        if let Some(n) = &m.texture_name {
+                            r.dff_texture_names.push(n.clone());
+                        }
+                    }
+                }
+                for w in parsed.warnings {
+                    r.diagnostics.push(Diagnostic::new("round_trip_dff_warning", w));
+                }
+            }
+            Err(e) => r.diagnostics.push(Diagnostic::new("round_trip_dff_failed", e.to_string())),
+        }
+    }
+    if let Some(bytes) = txd {
+        match crate::assets::txd::parse(bytes) {
+            Ok(parsed) => {
+                r.txd_textures = parsed.textures.len();
+                for t in &parsed.textures {
+                    for raster in &t.rasters {
+                        let raw = &bytes[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+                        match crate::assets::txd::decode_rgba8(raster, raw) {
+                            Ok(Some(_)) => r.txd_decoded += 1,
+                            Ok(None) => r.diagnostics.push(Diagnostic::new(
+                                "round_trip_txd_unsupported",
+                                format!("raster '{}' format not decodable by SA reader", raster.name),
+                            )),
+                            Err(e) => r.diagnostics.push(Diagnostic::new("round_trip_txd_failed", e.to_string())),
+                        }
+                    }
+                }
+            }
+            Err(e) => r.diagnostics.push(Diagnostic::new("round_trip_txd_failed", e.to_string())),
+        }
+    }
+    if let Some(bytes) = col {
+        match crate::assets::col::parse(bytes) {
+            Ok(parsed) => {
+                r.col_models = parsed.models.len();
+                for m in &parsed.models {
+                    r.col_body_status.push(m.body_status.clone());
+                    r.col_vertices += m.vertex_count();
+                    r.col_faces += m.face_count();
+                    if let Some(body) = &m.body {
+                        r.col_spheres += body.spheres.len();
+                        r.col_boxes += body.boxes.len();
+                        for w in &body.warnings {
+                            r.diagnostics.push(Diagnostic::new("round_trip_col_warning", w.clone()));
+                        }
+                    }
+                }
+            }
+            Err(e) => r.diagnostics.push(Diagnostic::new("round_trip_col_failed", e.to_string())),
+        }
+    }
+    r
+}
+
+// ------------------------------------------------- folder export API
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportedFile {
+    pub file_name: String,
+    /// "written" | "conflict" | "blocked"
+    pub status: String,
+    pub path: Option<String>,
+    pub bytes: usize,
+    pub existing_size: Option<u64>,
+    pub existing_modified_ms: Option<i64>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FolderExportOptions {
+    pub dff: DffOptions,
+    pub txd_format: Option<TxdFormat>,
+    pub col_version: Option<ColVersion>,
+    pub model_id: u16,
+    /// Explicit user-confirmed overwrite + the fingerprint they saw,
+    /// per file name. Absent = never overwrite (Phase 8 semantics).
+    pub overwrite: Vec<(String, Option<u64>, Option<i64>)>,
+    /// (dff, txd, col) selection; `None` = all formats. Unselected
+    /// formats are reported blocked/skipped and never written.
+    pub formats: Option<(bool, bool, bool)>,
+}
+
+fn fingerprint(path: &Path) -> (Option<u64>, Option<i64>) {
+    match std::fs::metadata(path) {
+        Ok(m) => {
+            let ms = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64);
+            (Some(m.len()), ms)
+        }
+        Err(_) => (None, None),
+    }
+}
+
+fn guard_dir(dir: &Path) -> Result<PathBuf, Diagnostic> {
+    let canonical = dir
+        .canonicalize()
+        .map_err(|e| blocked("export_dir_invalid", format!("export folder {} cannot be resolved: {e}", dir.display())))?;
+    if canonical
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case("SERVER_SAMP_CEF"))
+    {
+        return Err(blocked(
+            "export_dir_production",
+            "export folder is inside SERVER_SAMP_CEF (production); refused".into(),
+        ));
+    }
+    Ok(canonical)
+}
+
+fn sanitize_basename(base: &str) -> Result<String, Diagnostic> {
+    let clean: String = base
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    let clean = clean.trim_matches('_').to_string();
+    if clean.is_empty() || clean == "." || clean == ".." {
+        return Err(blocked("export_bad_basename", format!("basename '{base}' has no usable characters")));
+    }
+    Ok(clean)
+}
+
+fn write_one(
+    dir: &Path,
+    file_name: &str,
+    content: &[u8],
+    overwrite: Option<(Option<u64>, Option<i64>)>,
+    diagnostics: Vec<Diagnostic>,
+) -> ExportedFile {
+    use std::io::Write;
+    let path = dir.join(file_name);
+    let conflict = |diagnostics: Vec<Diagnostic>| {
+        let (size, modified) = fingerprint(&path);
+        ExportedFile {
+            file_name: file_name.to_string(),
+            status: "conflict".into(),
+            path: Some(path.to_string_lossy().to_string()),
+            bytes: 0,
+            existing_size: size,
+            existing_modified_ms: modified,
+            diagnostics,
+        }
+    };
+    match overwrite {
+        None => match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => match f.write_all(content) {
+                Ok(()) => ExportedFile {
+                    file_name: file_name.to_string(),
+                    status: "written".into(),
+                    path: Some(path.to_string_lossy().to_string()),
+                    bytes: content.len(),
+                    existing_size: None,
+                    existing_modified_ms: None,
+                    diagnostics,
+                },
+                Err(e) => {
+                    let _ = std::fs::remove_file(&path);
+                    let mut d = diagnostics;
+                    d.push(blocked("export_write_failed", e.to_string()));
+                    ExportedFile { file_name: file_name.to_string(), status: "blocked".into(), path: None, bytes: 0, existing_size: None, existing_modified_ms: None, diagnostics: d }
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => conflict(diagnostics),
+            Err(e) => {
+                let mut d = diagnostics;
+                d.push(blocked("export_write_failed", e.to_string()));
+                ExportedFile { file_name: file_name.to_string(), status: "blocked".into(), path: None, bytes: 0, existing_size: None, existing_modified_ms: None, diagnostics: d }
+            }
+        },
+        Some((expected_size, expected_modified)) => {
+            let (size, modified) = fingerprint(&path);
+            if size.is_none() || size != expected_size || modified != expected_modified {
+                return conflict(diagnostics);
+            }
+            let tmp = dir.join(format!(".{file_name}.tmp-{}", std::process::id()));
+            let write_tmp = (|| -> std::io::Result<()> {
+                let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+                f.write_all(content)
+            })();
+            if let Err(e) = write_tmp {
+                let _ = std::fs::remove_file(&tmp);
+                let mut d = diagnostics;
+                d.push(blocked("export_write_failed", e.to_string()));
+                return ExportedFile { file_name: file_name.to_string(), status: "blocked".into(), path: None, bytes: 0, existing_size: None, existing_modified_ms: None, diagnostics: d };
+            }
+            let (size2, modified2) = fingerprint(&path);
+            if size2 != expected_size || modified2 != expected_modified {
+                let _ = std::fs::remove_file(&tmp);
+                return conflict(diagnostics);
+            }
+            match std::fs::rename(&tmp, &path) {
+                Ok(()) => ExportedFile {
+                    file_name: file_name.to_string(),
+                    status: "written".into(),
+                    path: Some(path.to_string_lossy().to_string()),
+                    bytes: content.len(),
+                    existing_size: None,
+                    existing_modified_ms: None,
+                    diagnostics,
+                },
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    let mut d = diagnostics;
+                    d.push(blocked("export_write_failed", e.to_string()));
+                    ExportedFile { file_name: file_name.to_string(), status: "blocked".into(), path: None, bytes: 0, existing_size: None, existing_modified_ms: None, diagnostics: d }
+                }
+            }
+        }
+    }
+}
+
+/// Export DFF/TXD/COL for one IR asset into a user folder. Each
+/// format is attempted independently; a BLOCKED format is reported,
+/// never written as a fake file. Returns per-file results plus the
+/// round-trip proof over the bytes that were produced.
+pub fn export_asset_to_folder(
+    asset: &IrAsset,
+    dir: &Path,
+    basename: &str,
+    opts: &FolderExportOptions,
+) -> Result<(Vec<ExportedFile>, RoundTripReport), Diagnostic> {
+    let base = sanitize_basename(basename)?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| blocked("export_dir_invalid", format!("export folder {} cannot be created: {e}", dir.display())))?;
+    let dir = guard_dir(dir)?;
+
+    let mut produced: Vec<(String, Vec<u8>, Vec<Diagnostic>)> = Vec::new();
+    let mut results: Vec<ExportedFile> = Vec::new();
+
+    let (want_dff, want_txd, want_col) = opts.formats.unwrap_or((true, true, true));
+    let skipped = |ext: &str| ExportedFile {
+        file_name: format!("{base}.{ext}"),
+        status: "blocked".into(),
+        path: None,
+        bytes: 0,
+        existing_size: None,
+        existing_modified_ms: None,
+        diagnostics: vec![Diagnostic::new("skipped_by_user", "format not selected for export")],
+    };
+    if !want_dff { results.push(skipped("dff")); }
+    if !want_txd { results.push(skipped("txd")); }
+    if !want_col && asset.collision.is_some() { results.push(skipped("col")); }
+    match if want_dff { write_dff(asset, &opts.dff) } else { Err(blocked("skipped_by_user", "dff not selected".into())) } {
+        Ok((bytes, report)) => produced.push((format!("{base}.dff"), bytes, report.diagnostics)),
+        Err(d) if want_dff => results.push(ExportedFile {
+            file_name: format!("{base}.dff"),
+            status: "blocked".into(),
+            path: None,
+            bytes: 0,
+            existing_size: None,
+            existing_modified_ms: None,
+            diagnostics: vec![d],
+        }),
+        Err(_) => {}
+    }
+    match if want_txd { write_txd(&asset.textures, opts.txd_format.unwrap_or(TxdFormat::Auto)) } else { Err(blocked("skipped_by_user", "txd not selected".into())) } {
+        Ok((bytes, report)) => produced.push((format!("{base}.txd"), bytes, report.diagnostics)),
+        Err(d) if want_txd => results.push(ExportedFile {
+            file_name: format!("{base}.txd"),
+            status: "blocked".into(),
+            path: None,
+            bytes: 0,
+            existing_size: None,
+            existing_modified_ms: None,
+            diagnostics: vec![d],
+        }),
+        Err(_) => {}
+    }
+    if let Some(col) = asset.collision.as_ref().filter(|_| want_col) {
+        let (sa, _metrics) = convert_collision(col, CollisionOptions::default());
+        match write_col(&sa, &base, opts.model_id, opts.col_version.unwrap_or(ColVersion::Col3)) {
+            Ok((bytes, report)) => produced.push((format!("{base}.col"), bytes, report.diagnostics)),
+            Err(d) => results.push(ExportedFile {
+                file_name: format!("{base}.col"),
+                status: "blocked".into(),
+                path: None,
+                bytes: 0,
+                existing_size: None,
+                existing_modified_ms: None,
+                diagnostics: vec![d],
+            }),
+        }
+    }
+
+    let get = |ext: &str| produced.iter().find(|(n, _, _)| n.ends_with(ext)).map(|(_, b, _)| b.as_slice());
+    let proof = round_trip(get(".dff"), get(".txd"), get(".col"));
+
+    for (name, bytes, diagnostics) in produced {
+        let overwrite = opts
+            .overwrite
+            .iter()
+            .find(|(n, _, _)| n == &name)
+            .map(|(_, s, m)| (*s, *m));
+        results.push(write_one(&dir, &name, &bytes, overwrite, diagnostics));
+    }
+    results.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+    Ok((results, proof))
+}

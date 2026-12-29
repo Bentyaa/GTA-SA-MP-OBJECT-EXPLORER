@@ -1563,6 +1563,79 @@ pub fn corpus_benchmark() -> Vec<crate::diagnostic::BenchmarkRow> {
     crate::diagnostic::synthetic_benchmark(&[100, 500, 1000])
 }
 
+// ----------------------------------------------------------------- Phase 13 GTA V browser
+
+/// Open a user-chosen GTA V file/folder/RPF (read-only listing +
+/// dependency graph). Encrypted RPFs report UNSUPPORTED honestly.
+#[tauri::command]
+pub fn gta5_open_path(path: String) -> AppResult<crate::gta5::browser::Gta5OpenResult> {
+    crate::gta5::browser::open_path(&path)
+        .map_err(|d| AppError::InvalidInput(format!("[{}] {}", d.code, d.message)))
+}
+
+/// Inspect one GTA V resource (`path` or `archive.rpf#entry`):
+/// deep CW-XML parse for preview, or binary RSC7 metadata only.
+#[tauri::command]
+pub fn gta5_inspect_path(path: String) -> AppResult<crate::gta5::browser::Gta5InspectResult> {
+    crate::gta5::browser::inspect_path(&path)
+        .map_err(|d| AppError::InvalidInput(format!("[{}] {}", d.code, d.message)))
+}
+
+
+// ----------------------------------------------------------------- Phase 14 conversion
+
+use crate::convert14::pipeline::{self, ConvertOptions};
+static CONVERT_CANCEL: AtomicBool = AtomicBool::new(false);
+
+fn conv_err(d: crate::gta5::Diagnostic) -> AppError {
+    AppError::InvalidInput(format!("[{}] {}", d.code, d.message))
+}
+
+/// P14-7 inspect: compat report + diagnostics + metrics + IR preview.
+#[tauri::command]
+pub fn gta5_convert_inspect(
+    path: String,
+    options: ConvertOptions,
+) -> AppResult<pipeline::ConvertInspectResult> {
+    pipeline::convert_inspect(&path, &options).map_err(conv_err)
+}
+
+/// P14-7 export DFF/TXD/COL (selected formats) to a user folder with
+/// Phase 8 overwrite semantics.
+#[tauri::command]
+pub fn gta5_convert_export(
+    path: String,
+    folder: String,
+    basename: Option<String>,
+    options: ConvertOptions,
+) -> AppResult<pipeline::ConvertExportResult> {
+    pipeline::convert_export(&path, &folder, basename.as_deref(), &options).map_err(conv_err)
+}
+
+/// P14-8 batch convert; per-item output isolation, cancel via
+/// `gta5_convert_cancel` checked before each item.
+#[tauri::command]
+pub fn gta5_convert_batch(
+    paths: Vec<String>,
+    folder: String,
+    options: ConvertOptions,
+) -> AppResult<pipeline::BatchResult> {
+    CONVERT_CANCEL.store(false, Ordering::SeqCst);
+    pipeline::batch_convert(&paths, &folder, &options, &CONVERT_CANCEL, &mut |_, _, _| {})
+        .map_err(conv_err)
+}
+
+#[tauri::command]
+pub fn gta5_convert_cancel() {
+    CONVERT_CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// P14-10 synthetic benchmark 1/100/500/1000 resources.
+#[tauri::command]
+pub fn gta5_convert_benchmark() -> Vec<pipeline::BenchmarkRow> {
+    pipeline::benchmark(&[1, 100, 500, 1000])
+}
+
 #[cfg(test)]
 mod export_overwrite_tests {
     use super::*;

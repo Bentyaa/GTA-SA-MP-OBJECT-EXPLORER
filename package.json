@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -100,7 +100,9 @@
     "validate:phase12-navigation": "node scripts/validate-phase12-navigation.mjs",
     "validate:phase12-performance": "node scripts/validate-phase12-performance.mjs",
     "test:workflow-a11y": "node scripts/test-workflow-a11y.mjs",
-    "validate:phase12-workflow": "node scripts/validate-phase12-workflow.mjs"
+    "validate:phase12-workflow": "node scripts/validate-phase12-workflow.mjs",
+    "validate:phase13-gta5-browser": "node scripts/validate-phase13-gta5-browser.mjs",
+    "validate:phase14-conversion": "node scripts/validate-phase14-conversion.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
