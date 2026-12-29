@@ -419,3 +419,34 @@ export function gta5ConvertCancel(): Promise<void> {
 export function gta5ConvertBenchmark(): Promise<ConvertBenchmarkRow[]> {
   return call<ConvertBenchmarkRow[]>("gta5_convert_benchmark");
 }
+
+// ------------------------------------------- Phase 15: MLO interior
+
+/** Parse+reconstruct+validate MLO from a ytyp/ymap file or folder. */
+export function gta5MloLoad(path: string): Promise<import("./interior").MloLoadResult> {
+  return call("gta5_mlo_load", { path });
+}
+
+// ------------------------------------------- Phase 16: interior conversion
+
+export function convert16Analyze(
+  path: string, options: import("./interior").InteriorExportOptions,
+): Promise<import("./interior").InteriorConversion> {
+  return call("convert16_analyze", { path, options });
+}
+export function convert16Export(
+  path: string, folder: string, options: import("./interior").InteriorExportOptions,
+): Promise<import("./interior").InteriorExportResult> {
+  return call("convert16_export", { path, folder, options });
+}
+export function convert16Batch(
+  paths: string[], folder: string, options: import("./interior").InteriorExportOptions,
+): Promise<import("./interior").InteriorBatchResult> {
+  return call("convert16_batch", { paths, folder, options });
+}
+export function convert16Cancel(): Promise<void> {
+  return call<void>("convert16_cancel");
+}
+export function convert16Benchmark(): Promise<import("./interior").InteriorBenchmarkRow[]> {
+  return call("convert16_benchmark");
+}

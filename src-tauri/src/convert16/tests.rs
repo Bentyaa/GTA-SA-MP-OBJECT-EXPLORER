@@ -1,0 +1,423 @@
+//! Phase 16 stage 1 tests: synthetic multi-room interior (no real
+//! MLO archetype sample exists — see Phase 15 inventory).
+
+use super::*;
+use crate::convert14::ir::*;
+use crate::gta5::mlo::*;
+use std::collections::BTreeMap;
+
+fn cube_asset(name: &str, texture: &str, with_pixels: bool) -> IrAsset {
+    let positions = vec![
+        [-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0],
+        [-1.0, -1.0, 2.0], [1.0, -1.0, 2.0], [1.0, 1.0, 2.0], [-1.0, 1.0, 2.0],
+    ];
+    let indices = vec![0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
+                       0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2,
+                       2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0];
+    IrAsset {
+        name: Some(name.into()),
+        submeshes: vec![IrSubmesh {
+            material_index: Some(0), source_shader_index: Some(0),
+            lod: "High".into(),
+            normals: vec![[0.0, 0.0, 1.0]; 8], tangents: Vec::new(),
+            uvs: vec![[0.0, 0.0]; 8], colors: Vec::new(),
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices, status: BTreeMap::new(),
+        }],
+        materials: vec![IrMaterial {
+            name: "mat".into(), shader_file: None, base_color: None,
+            diffuse_texture: Some(texture.into()),
+            texture_slots: BTreeMap::new(), alpha: None,
+            blend: "opaque".into(), flags: Vec::new(),
+            unsupported_props: Vec::new(), status: BTreeMap::new(),
+        }],
+        textures: vec![IrTexture {
+            name: texture.into(), width: Some(4), height: Some(4),
+            source_format: Some("DXT1".into()), mip_levels: Some(1),
+            has_alpha: Some(false),
+            rgba8: with_pixels.then(|| vec![255u8; 4 * 4 * 4]),
+            pixel_status: if with_pixels { PropStatus::Converted } else { PropStatus::Missing },
+            provenance: "synthetic".into(),
+        }],
+        collision: Some(IrCollision {
+            node_type: "BoundComposite".into(),
+            vertices: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]],
+            primitives: vec![
+                IrCollisionPrimitive { kind: "Triangle".into(), vertex_indices: vec![0, 1, 2],
+                    radius: None, material_index: Some(0), room_id: None },
+                IrCollisionPrimitive { kind: "Triangle".into(), vertex_indices: vec![0, 2, 3],
+                    radius: None, material_index: Some(0), room_id: None },
+            ],
+            bounds: IrBounds { min: Some([-1.0, -1.0, 0.0]), max: Some([1.0, 1.0, 2.0]),
+                sphere_center: None, sphere_radius: None },
+            children: Vec::new(), status: PropStatus::Native,
+        }),
+        entities: Vec::new(), interior: InteriorExtension::default(),
+        bounds: IrBounds::default(),
+        provenance: Provenance::file("synthetic", 0),
+        diagnostics: Vec::new(),
+    }
+}
+
+fn entity(index: usize, arch: &str, room: Option<usize>, portal: Option<usize>,
+          door: bool, scale_xy: f32, scale_z: f32) -> MloEntity {
+    MloEntity {
+        index, entity_type: "CEntityDef".into(),
+        archetype_name: Some(arch.into()),
+        position: Some([index as f32, 0.0, 0.0]),
+        rotation: Some([0.0, 0.0, 0.0, 1.0]),
+        scale_xy: Some(scale_xy), scale_z: Some(scale_z),
+        parent_index: Some(-1), guid: Some(1000 + index as u64),
+        lod_dist: Some(50.0), room_index: room, portal_index: portal,
+        door: door.then(|| DoorExtension {
+            enable_limit_angle: Some(true), starts_locked: Some(true),
+            can_break: Some(false), limit_angle: Some(1.5),
+            door_target_ratio: Some(0.0), audio_hash: None,
+        }),
+    }
+}
+
+fn interior() -> MloArchetype {
+    let room = |index: usize, name: &str, attached: Vec<i64>| MloRoom {
+        index, name: Some(name.into()),
+        bb_min: Some([-5.0, -5.0, 0.0]), bb_max: Some([5.0, 5.0, 3.0]),
+        blend: None, timecycle_name: None, secondary_timecycle_name: None,
+        flags: None, portal_count: None, floor_id: Some(0),
+        exterior_visibility_depth: None, attached_objects: attached,
+    };
+    MloArchetype {
+        name: "synthetic_interior".into(),
+        texture_dictionary: Some("synthetic_txd".into()),
+        drawable_dictionary: None, physics_dictionary: Some("synthetic".into()),
+        asset_name: None,
+        bb_min: Some([-5.0, -5.0, 0.0]), bb_max: Some([15.0, 5.0, 3.0]),
+        bs_centre: None, bs_radius: None, mlo_flags: None,
+        rooms: vec![room(0, "living", vec![0, 1]), room(1, "kitchen", vec![2])],
+        portals: vec![MloPortal {
+            index: 0, room_from: Some(0), room_to: Some(1),
+            flags: None, mirror_priority: None, opacity: None,
+            audio_occlusion: None,
+            corners: vec![[5.0, -0.5, 0.0], [5.0, 0.5, 0.0], [5.0, 0.5, 2.2], [5.0, -0.5, 2.2]],
+            attached_objects: vec![1],
+        }],
+        entities: vec![
+            entity(0, "shell", Some(0), None, false, 1.0, 1.0),
+            entity(1, "door01", Some(0), Some(0), true, 1.0, 1.0),
+            entity(2, "counter", Some(1), None, false, 2.0, 1.0),
+            entity(3, "missing_prop", None, None, false, 1.0, 1.0),
+        ],
+        entity_sets: Vec::new(), timecycle_modifiers: Vec::new(),
+        provenance: Provenance::file("synthetic.ytyp.xml", 0),
+        diagnostics: Vec::new(),
+    }
+}
+
+fn assets() -> BTreeMap<String, IrAsset> {
+    BTreeMap::from([
+        ("shell".into(), cube_asset("shell", "wall_tex", true)),
+        ("door01".into(), cube_asset("door01", "door_tex", false)),
+        ("counter".into(), cube_asset("counter", "wall_tex", true)),
+    ])
+}
+
+#[test]
+fn multi_room_conversion_honest_statuses() {
+    let arch = interior();
+    let rec = reconstruct(&arch);
+    let out = convert_interior(&arch, &rec, &assets(), &InteriorOptions::default());
+    assert_eq!(out.rooms.len(), 2);
+    assert_eq!(out.rooms[0].editor_group, "synthetic_interior / living");
+    assert_eq!(out.portals[0].representation, "editor_metadata");
+    assert_eq!(out.unassigned_entity_indices, vec![3]);
+    // Unresolved entity BLOCKED, never fabricated.
+    assert_eq!(out.entities[3].status, CompatStatus::Blocked);
+    assert!(out.entities[3].export_asset.is_none());
+    assert_eq!(out.overall_status, CompatStatus::Blocked);
+    let rooms = out.compatibility.iter().find(|p| p.property == "rooms").unwrap();
+    assert_eq!(rooms.status, CompatStatus::ConvertedWithLoss);
+    let portals = out.compatibility.iter().find(|p| p.property == "portals").unwrap();
+    assert_eq!(portals.status, CompatStatus::Unsupported);
+    // Door destination from declared portal only.
+    assert_eq!(out.doors.len(), 1);
+    assert_eq!(out.doors[0].source_room, Some(0));
+    assert_eq!(out.doors[0].destination_room, Some(1));
+    assert!(out.doors[0].valid, "{:?}", out.doors[0].problems);
+    // Texture dedup: wall_tex shared, door_tex missing pixels.
+    assert_eq!(out.budget.unique_textures, 2);
+    assert_eq!(out.txd_groups.len(), 1);
+    assert_eq!(out.txd_groups[0].missing_pixels, vec!["door_tex".to_string()]);
+    assert_eq!(out.budget.object_count, 3);
+    assert_eq!(out.budget.per_room_objects, vec![(0, 2), (1, 1)]);
+    assert!(out.budget.warnings.iter().any(|w| w.contains("unresolved")));
+}
+
+#[test]
+fn scale_applied_to_geometry_and_collision() {
+    let arch = interior();
+    let rec = reconstruct(&arch);
+    let opts = InteriorOptions { scale: 2.0, ..Default::default() };
+    let out = convert_interior(&arch, &rec, &assets(), &opts);
+    // Entity 0: global 2x. Geometry x max 1 -> 2, collision too.
+    let e0 = &out.entities[0];
+    let asset = e0.export_asset.as_ref().unwrap();
+    let max_x = asset.submeshes[0].positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+    assert_eq!(max_x, 2.0);
+    let col = e0.collision.as_ref().unwrap();
+    assert_eq!(col.bounds.max.unwrap()[0], 2.0);
+    // Entity 2: scaleXY 2 x global 2 = 4 in XY, 2 in Z.
+    let e2 = &out.entities[2];
+    assert_eq!(e2.effective_scale, [4.0, 4.0, 2.0]);
+    assert_eq!(e2.status, CompatStatus::Approximated); // non-uniform
+    let col2 = e2.collision.as_ref().unwrap();
+    assert_eq!(col2.bounds.max.unwrap(), [4.0, 4.0, 0.0]);
+    // Export through DL-proven writers; embedded COL3 present.
+    let (dff, col_bytes) = export_entity(e0).expect("export");
+    assert!(dff.windows(4).any(|w| w == b"COL3"), "embedded COL3 missing");
+    assert!(col_bytes.unwrap().starts_with(b"COL3"));
+    // Unresolved export refused.
+    assert!(export_entity(&out.entities[3]).is_err());
+}
+
+#[test]
+fn geometry_split_by_triangles_lossless() {
+    // 30k disjoint triangles = 90k vertices > 65_536.
+    let tris = 30_000usize;
+    let mut positions = Vec::with_capacity(tris * 3);
+    let mut indices = Vec::with_capacity(tris * 3);
+    for i in 0..tris {
+        let x = i as f32;
+        positions.extend([[x, 0.0, 0.0], [x + 0.5, 0.0, 0.0], [x, 0.5, 0.0]]);
+        let b = (i * 3) as u32;
+        indices.extend([b, b + 1, b + 2]);
+    }
+    let sub = IrSubmesh {
+        material_index: Some(0), source_shader_index: None, lod: "High".into(),
+        normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+        tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+        colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+        positions, indices, status: BTreeMap::new(),
+    };
+    let parts = split_submesh(&sub, DFF_MAX_VERTICES);
+    assert!(parts.len() >= 2);
+    assert!(parts.iter().all(|p| p.positions.len() <= DFF_MAX_VERTICES));
+    assert_eq!(parts.iter().map(|p| p.indices.len()).sum::<usize>(), tris * 3);
+    assert_eq!(parts.iter().map(|p| p.positions.len()).sum::<usize>(), tris * 3);
+    assert!(parts.iter().all(|p| p.normals.len() == p.positions.len()
+        && p.uvs.len() == p.positions.len()));
+    // Small submesh untouched.
+    let small = cube_asset("s", "t", true).submeshes.into_iter().next().unwrap();
+    assert_eq!(split_submesh(&small, DFF_MAX_VERTICES).len(), 1);
+}
+
+#[test]
+fn budget_warnings_and_txd_grouping() {
+    let arch = interior();
+    let rec = reconstruct(&arch);
+    let opts = InteriorOptions {
+        txd_max_textures: 1, budget_max_objects: 2,
+        budget_max_txd_groups: 1, ..Default::default()
+    };
+    let out = convert_interior(&arch, &rec, &assets(), &opts);
+    assert_eq!(out.txd_groups.len(), 2);
+    assert!(out.budget.warnings.iter().any(|w| w.contains("object count")));
+    assert!(out.budget.warnings.iter().any(|w| w.contains("TXD groups")));
+}
+
+#[test]
+fn door_without_portal_destination_not_guessed() {
+    let mut arch = interior();
+    arch.entities[1].portal_index = None;
+    arch.portals[0].attached_objects.clear();
+    let rec = reconstruct(&arch);
+    let out = convert_interior(&arch, &rec, &assets(), &InteriorOptions::default());
+    assert_eq!(out.doors[0].destination_room, None);
+    assert!(!out.doors[0].valid);
+}
+
+// ---------------- stage 2 pipeline tests ----------------
+
+use super::pipeline::*;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("gtoe-p16s2-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+const SHELL_XML: &str = r#"<?xml version="1.0"?>
+<Drawable><Name>shell</Name>
+<BoundingBoxMin x="-1" y="-1" z="0"/><BoundingBoxMax x="1" y="1" z="2"/>
+<ShaderGroup><TextureDictionary>
+<Item><Name>wall</Name><Width value="4"/><Height value="4"/><MipLevels value="1"/><Format>D3DFMT_DXT1</Format></Item>
+</TextureDictionary><Shaders>
+<Item><Name>wall_mat</Name><FileName>default.sps</FileName><Parameters>
+<Item name="DiffuseSampler" type="Texture"><Name>wall</Name></Item>
+</Parameters></Item>
+</Shaders></ShaderGroup>
+<DrawableModelsHigh><Item><HasSkin value="0"/><Geometries>
+<Item><ShaderIndex value="0"/><VertexBuffer><Layout type="GTAV1"><Position/><Normal/><Colour0/><TexCoord0/></Layout>
+<Data>-1 -1 0 0 0 1 255 255 255 255 0 0
+1 -1 0 0 0 1 255 255 255 255 1 0
+1 1 0 0 0 1 255 255 255 255 1 1
+-1 1 0 0 0 1 255 255 255 255 0 1</Data></VertexBuffer>
+<IndexBuffer><Data>0 1 2 0 2 3</Data></IndexBuffer></Item>
+</Geometries></Item></DrawableModelsHigh>
+<Bounds type="Composite"><Children>
+<Item type="GeometryBVH"><Vertices>-1, -1, 0
+1, -1, 0
+1, 1, 0
+-1, 1, 0</Vertices><Polygons>
+<Triangle v1="0" v2="1" v3="2"/>
+<Triangle v1="0" v2="2" v3="3"/>
+</Polygons></Item>
+</Children></Bounds>
+</Drawable>"#;
+
+const YTYP_XML: &str = r#"<?xml version="1.0"?>
+<CMapTypes><archetypes><Item type="CMloArchetypeDef">
+<bbMin x="-10" y="-10" z="0"/><bbMax x="10" y="10" z="6"/>
+<name>test_interior</name><textureDictionary>test_txd</textureDictionary>
+<drawableDictionary>test_interior</drawableDictionary>
+<physicsDictionary>test_interior</physicsDictionary>
+<assetName>test_interior</assetName><mloFlags value="0"/>
+<entities>
+<Item type="CEntityDef"><archetypeName>shell</archetypeName><guid value="1"/>
+<position x="0" y="0" z="0"/><rotation x="0" y="0" z="0" w="1"/>
+<scaleXY value="1"/><scaleZ value="1"/><parentIndex value="-1"/><extensions/></Item>
+<Item type="CEntityDef"><archetypeName>shell</archetypeName><guid value="2"/>
+<position x="3" y="0" z="0"/><rotation x="0" y="0" z="0.7071" w="0.7071"/>
+<scaleXY value="1"/><scaleZ value="1"/><parentIndex value="-1"/><extensions/></Item>
+<Item type="CEntityDef"><archetypeName>ghost_prop</archetypeName><guid value="3"/>
+<position x="-3" y="2" z="0"/><rotation x="0" y="0" z="0" w="1"/>
+<scaleXY value="1"/><scaleZ value="1"/><parentIndex value="-1"/><extensions/></Item>
+</entities>
+<rooms>
+<Item type="CMloRoomDef"><name>living</name>
+<bbMin x="-5" y="-5" z="0"/><bbMax x="5" y="5" z="3"/>
+<portalCount value="1"/><attachedObjects>0 2</attachedObjects></Item>
+<Item type="CMloRoomDef"><name>kitchen</name>
+<bbMin x="5" y="-5" z="0"/><bbMax x="10" y="5" z="3"/>
+<portalCount value="1"/><attachedObjects>1</attachedObjects></Item>
+</rooms>
+<portals><Item type="CMloPortalDef">
+<roomFrom value="0"/><roomTo value="1"/>
+<corners><Item>5, -0.5, 0</Item><Item>5, 0.5, 0</Item>
+<Item>5, 0.5, 2.2</Item><Item>5, -0.5, 2.2</Item></corners>
+<attachedObjects></attachedObjects></Item></portals>
+</Item></archetypes><name>test_types</name></CMapTypes>"#;
+
+fn write_fixture(dir: &PathBuf) {
+    std::fs::write(dir.join("test.ytyp.xml"), YTYP_XML).unwrap();
+    std::fs::write(dir.join("shell.ydr.xml"), SHELL_XML).unwrap();
+    let mut dds = vec![0u8; 128];
+    dds[0..4].copy_from_slice(b"DDS ");
+    dds[12..16].copy_from_slice(&4u32.to_le_bytes());
+    dds[16..20].copy_from_slice(&4u32.to_le_bytes());
+    dds[28..32].copy_from_slice(&1u32.to_le_bytes());
+    dds[80..84].copy_from_slice(&0x4u32.to_le_bytes());
+    dds[84..88].copy_from_slice(b"DXT1");
+    dds.extend_from_slice(&[0x00, 0xF8, 0x1F, 0x00, 0, 0, 0, 0]);
+    std::fs::write(dir.join("wall.dds"), dds).unwrap();
+}
+
+#[test]
+fn export_pipeline_manifest_pawn_roundtrip_conflict() {
+    let dir = temp_dir("export");
+    write_fixture(&dir);
+    let out = dir.join("out");
+    let cancel = AtomicBool::new(false);
+    let r = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
+        &InteriorExportOptions::default(), &cancel).unwrap();
+    // Dedup: two shell entities share one model/newid -2001.
+    assert_eq!(r.manifest.len(), 3);
+    assert_eq!(r.manifest[0].new_model_id, Some(-2001));
+    assert_eq!(r.manifest[1].new_model_id, Some(-2001));
+    assert_eq!(r.manifest[2].new_model_id, None, "ghost unresolved, not fabricated");
+    assert!(out.join("shell.dff").is_file());
+    assert!(out.join("shell.txd").is_file());
+    assert!(out.join("shell.col").is_file());
+    assert!(out.join("test_interior_manifest.json").is_file());
+    assert!(out.join("test_interior_compatibility.md").is_file());
+    let pawn = std::fs::read_to_string(out.join("test_interior_interior.pwn")).unwrap();
+    assert!(pawn.contains("AddSimpleModel(-1, 19379, -2001, \"shell.dff\", \"shell.txd\")"), "{pawn}");
+    assert_eq!(pawn.matches("CreateObject(-2001").count(), 2);
+    assert!(pawn.contains("\"/p16\""));
+    assert!(pawn.contains("OnFilterScriptInit"));
+    // Embedded COL3 in exported DFF (DL-proven path preserved).
+    let dff = std::fs::read(out.join("shell.dff")).unwrap();
+    assert!(dff.windows(4).any(|w| w == b"COL3"));
+    // Round-trip re-read proof.
+    assert!(r.round_trip_ok, "{:?}", r.round_trip.diagnostics);
+    assert_eq!(r.round_trip.dff_triangles, 2);
+    assert!(r.round_trip.col_faces >= 2);
+    // Manifest JSON maps source -> output.
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("test_interior_manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["entries"][0]["dff"], "shell.dff");
+    assert_eq!(manifest["entries"][0]["newModelId"], -2001);
+    // Re-export without confirmation: conflicts, bytes untouched.
+    let before = std::fs::read(out.join("shell.dff")).unwrap();
+    let again = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
+        &InteriorExportOptions::default(), &cancel).unwrap();
+    assert!(again.files.iter().any(|f| f.status == "conflict"));
+    assert_eq!(std::fs::read(out.join("shell.dff")).unwrap(), before);
+    // Room selection: only kitchen (room 1) -> entity 0 skipped.
+    let out2 = dir.join("out2");
+    let opts = InteriorExportOptions { selected_rooms: Some(vec![1]),
+        include_unassigned: false, ..Default::default() };
+    let sel = export_interior(&dir.to_string_lossy(), &out2.to_string_lossy(), &opts, &cancel).unwrap();
+    assert_eq!(sel.manifest[0].status, "SkippedRoomNotSelected");
+    assert!(sel.manifest[1].new_model_id.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn batch_isolation_cancel_retry_and_benchmark() {
+    let dir = temp_dir("batch");
+    write_fixture(&dir);
+    let out = dir.join("batch-out");
+    let cancel = AtomicBool::new(true);
+    let paths = vec![dir.to_string_lossy().to_string(), "/nonexistent-mlo".into()];
+    let cancelled = batch_export_interior(&paths, &out.to_string_lossy(),
+        &InteriorExportOptions::default(), &cancel).unwrap();
+    assert_eq!(cancelled.cancelled, 2);
+    cancel.store(false, Ordering::SeqCst);
+    let r = batch_export_interior(&paths, &out.to_string_lossy(),
+        &InteriorExportOptions::default(), &cancel).unwrap();
+    assert_eq!(r.converted, 1);
+    assert_eq!(r.failed, 1, "missing path isolated, other item converted");
+    // Retry failed only still fails honestly; retry converted conflicts.
+    let retry = batch_export_interior(&paths[1..], &out.to_string_lossy(),
+        &InteriorExportOptions::default(), &cancel).unwrap();
+    assert_eq!(retry.failed, 1);
+    let rows = benchmark();
+    println!("BENCH16 {}", serde_json::to_string(&rows).unwrap());
+    assert_eq!(rows.len(), 4);
+    assert_eq!((rows[0].rooms, rows[0].entities), (1, 100));
+    assert_eq!((rows[3].rooms, rows[3].entities), (25, 1000));
+    assert!(rows.iter().all(|r| r.failures == 0 && r.objects == r.entities));
+    // Quat -> Euler: identity and 90-degree yaw.
+    assert_eq!(quat_to_euler_deg([0.0, 0.0, 0.0, 1.0]), [0.0, 0.0, 0.0]);
+    let yaw = quat_to_euler_deg([0.0, 0.0, 0.7071068, 0.7071068]);
+    assert!((yaw[2] - 90.0).abs() < 0.01, "{yaw:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Generate ingame-test-phase16 package from the synthetic fixture.
+/// Env: P16_INGAME_OUT (folder). Run manually, not in CI.
+#[test]
+#[ignore]
+fn generate_p16_ingame_package() {
+    let out = std::env::var("P16_INGAME_OUT").expect("P16_INGAME_OUT");
+    let dir = temp_dir("ingame-src");
+    write_fixture(&dir);
+    let cancel = AtomicBool::new(false);
+    let r = export_interior(&dir.to_string_lossy(), &out,
+        &InteriorExportOptions::default(), &cancel).expect("export");
+    println!("EXPORT {}", serde_json::to_string_pretty(&r).unwrap());
+    assert!(r.round_trip_ok);
+    let _ = std::fs::remove_dir_all(&dir);
+}

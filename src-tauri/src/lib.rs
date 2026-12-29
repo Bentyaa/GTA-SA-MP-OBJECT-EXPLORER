@@ -1,5 +1,6 @@
 pub mod assets;
 pub mod convert14;
+pub mod convert16;
 pub mod gta5;
 pub mod col_index;
 pub mod commands;
@@ -110,6 +111,12 @@ pub fn run() {
             commands::gta5_convert_batch,
             commands::gta5_convert_cancel,
             commands::gta5_convert_benchmark,
+            commands::gta5_mlo_load,
+            commands::convert16_analyze,
+            commands::convert16_export,
+            commands::convert16_batch,
+            commands::convert16_cancel,
+            commands::convert16_benchmark,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run GTA SA-MP Object Explorer");

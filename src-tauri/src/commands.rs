@@ -1630,6 +1630,64 @@ pub fn gta5_convert_cancel() {
     CONVERT_CANCEL.store(true, Ordering::SeqCst);
 }
 
+/// P15 MLO load: parse + reconstruct + collision + validation
+/// for a .ytyp.xml/.ymap.xml file or folder (read-only).
+#[tauri::command]
+pub fn gta5_mlo_load(path: String) -> AppResult<crate::gta5::mlo::MloLoadResult> {
+    crate::gta5::mlo::load_mlo_path(&path).map_err(conv_err)
+}
+
+
+// ----------------------------------------------------------------- Phase 16 interior conversion
+
+static INTERIOR_CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// P16-8 analyze: compatibility + budget + doors, nothing written.
+#[tauri::command]
+pub fn convert16_analyze(
+    path: String,
+    options: crate::convert16::pipeline::InteriorExportOptions,
+) -> AppResult<crate::convert16::InteriorConversion> {
+    crate::convert16::pipeline::analyze_interior(&path, &options)
+        .map(|l| l.conversion).map_err(conv_err)
+}
+
+/// P16-9 export DFF/TXD/COL per model + manifest + compatibility +
+/// separate generated Pawn filterscript to a user folder.
+#[tauri::command]
+pub fn convert16_export(
+    path: String,
+    folder: String,
+    options: crate::convert16::pipeline::InteriorExportOptions,
+) -> AppResult<crate::convert16::pipeline::InteriorExportResult> {
+    INTERIOR_CANCEL.store(false, Ordering::SeqCst);
+    crate::convert16::pipeline::export_interior(&path, &folder, &options, &INTERIOR_CANCEL)
+        .map_err(conv_err)
+}
+
+/// P16-10 batch interior export, isolated subfolder per interior.
+#[tauri::command]
+pub fn convert16_batch(
+    paths: Vec<String>,
+    folder: String,
+    options: crate::convert16::pipeline::InteriorExportOptions,
+) -> AppResult<crate::convert16::pipeline::InteriorBatchResult> {
+    INTERIOR_CANCEL.store(false, Ordering::SeqCst);
+    crate::convert16::pipeline::batch_export_interior(&paths, &folder, &options, &INTERIOR_CANCEL)
+        .map_err(conv_err)
+}
+
+#[tauri::command]
+pub fn convert16_cancel() {
+    INTERIOR_CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// P16-12 synthetic benchmark 1/5/10/25 rooms, 100/500/1000 entities.
+#[tauri::command]
+pub fn convert16_benchmark() -> Vec<crate::convert16::pipeline::InteriorBenchmarkRow> {
+    crate::convert16::pipeline::benchmark()
+}
+
 /// P14-10 synthetic benchmark 1/100/500/1000 resources.
 #[tauri::command]
 pub fn gta5_convert_benchmark() -> Vec<pipeline::BenchmarkRow> {

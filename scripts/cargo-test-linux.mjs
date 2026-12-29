@@ -24,7 +24,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const extra = process.argv.slice(2).filter((a) => a !== "--");
+const argv = process.argv.slice(2);
+const sep = argv.indexOf("--");
+const extra = sep === -1 ? argv : [...argv.slice(0, sep), "--", ...argv.slice(sep + 1)];
 
 // Pustaka sistem yang dicari crate *-sys Tauri 2 di Linux.
 const PACKAGES = [

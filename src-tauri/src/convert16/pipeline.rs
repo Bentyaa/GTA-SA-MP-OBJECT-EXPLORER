@@ -1,0 +1,678 @@
+//! Phase 16 stage 2 (P16-9..P16-12): interior export pipeline,
+//! manifest, separate generated Pawn file, batch, round-trip
+//! validation and synthetic benchmark.
+//!
+//! The generated Pawn is a NEW standalone filterscript using only
+//! the SA-MP 0.3.DL API verified from the official DL package
+//! (`AddSimpleModel(-1, baseid, newid, "x.dff", "x.txd")` with
+//! NEGATIVE newids, `CreateObject`, `OnFilterScriptInit`). It does
+//! not touch or alter the Mapping Studio Pawn exporter format.
+
+use super::{convert_interior, InteriorConversion, InteriorOptions};
+use crate::convert14::export::{
+    export_asset_to_folder, ExportedFile, FolderExportOptions, RoundTripReport,
+};
+use crate::convert14::geometry::GeometryOptions;
+use crate::convert14::ir::IrAsset;
+use crate::convert14::{convert_resource, texture};
+use crate::gta5::cwxml::parse_cwxml;
+use crate::gta5::mlo::{load_mlo_path, MloArchetype, MloEntity, MloPortal, MloRoom};
+use crate::gta5::{Diagnostic, Provenance};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InteriorExportOptions {
+    pub scale: f32,
+    /// None/empty = all rooms. Unassigned entities only when
+    /// `include_unassigned`.
+    pub selected_rooms: Option<Vec<usize>>,
+    pub include_unassigned: bool,
+    pub write_pawn: bool,
+    /// World origin added to entity positions in generated Pawn.
+    pub origin: [f32; 3],
+    /// First (negative) custom model id; decrements per model.
+    pub first_new_id: i32,
+    pub base_model_id: i32,
+    pub overwrite: Vec<OverwriteConfirm>,
+}
+
+impl Default for InteriorExportOptions {
+    fn default() -> Self {
+        Self {
+            scale: 1.0, selected_rooms: None, include_unassigned: true,
+            write_pawn: true, origin: [1500.0, -2593.0, 13.5],
+            first_new_id: -2001, base_model_id: 19379, overwrite: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverwriteConfirm {
+    pub file_name: String,
+    pub existing_size: Option<u64>,
+    pub existing_modified_ms: Option<i64>,
+}
+
+impl InteriorExportOptions {
+    fn interior(&self) -> InteriorOptions {
+        InteriorOptions { scale: self.scale, ..Default::default() }
+    }
+    fn room_selected(&self, room: Option<usize>) -> bool {
+        match (&self.selected_rooms, room) {
+            (None, _) => true,
+            (Some(rooms), Some(_)) if rooms.is_empty() => true,
+            (Some(rooms), Some(r)) => rooms.contains(&r),
+            (Some(_), None) => self.include_unassigned,
+        }
+    }
+}
+
+// ------------------------------------------------------------ loading
+
+/// Scan the MLO folder (or the file's parent) read-only for drawable
+/// XMLs and convert them to IR assets keyed by lowercase stem and
+/// asset name. DDS sidecars next to the XML attach pixels.
+fn scan_entity_assets(root: &Path) -> (BTreeMap<String, IrAsset>, Vec<Diagnostic>) {
+    let dir = if root.is_dir() { root.to_path_buf() }
+        else { root.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
+    let mut assets = BTreeMap::new();
+    let mut diagnostics = Vec::new();
+    let mut stack = vec![dir];
+    let mut files = Vec::new();
+    while let Some(d) = stack.pop() {
+        if let Ok(entries) = std::fs::read_dir(&d) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() { stack.push(p); }
+                else if files.len() < 2000 { files.push(p); }
+            }
+        }
+    }
+    files.sort();
+    for file in files {
+        let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".ydr.xml") || lower.ends_with(".ydd.xml")) { continue; }
+        let Ok(bytes) = std::fs::read(&file) else { continue };
+        if bytes.len() > crate::gta5::limits::MAX_INPUT_BYTES {
+            diagnostics.push(Diagnostic::new("interior_asset_too_large",
+                format!("{name} exceeds input cap; skipped")));
+            continue;
+        }
+        let parsed = parse_cwxml(&name, &bytes);
+        let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
+        let provenance = Provenance::file(file.to_string_lossy().to_string(), bytes.len());
+        for mut asset in convert_resource(&parsed.resource, provenance, GeometryOptions::default()) {
+            if asset.submeshes.is_empty() { continue; }
+            if let Some(parent) = file.parent() {
+                for tex in asset.textures.iter_mut() {
+                    if tex.rgba8.is_some() { continue; }
+                    let cand = parent.join(format!("{}.dds", tex.name));
+                    if let Ok(dds) = std::fs::read(&cand) {
+                        let mut diags = Vec::new();
+                        let decoded = texture::decode_dds(&tex.name, &dds, &mut diags);
+                        if decoded.rgba8.is_some() { *tex = decoded; }
+                    }
+                }
+            }
+            if let Some(n) = &asset.name {
+                assets.entry(n.to_ascii_lowercase()).or_insert_with(|| asset.clone());
+            }
+            assets.entry(stem.clone()).or_insert(asset);
+        }
+    }
+    (assets, diagnostics)
+}
+
+pub struct LoadedInterior {
+    pub conversion: InteriorConversion,
+    pub source_path: String,
+    pub asset_count: usize,
+}
+
+pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
+    -> Result<LoadedInterior, Diagnostic>
+{
+    if path.trim().is_empty() {
+        return Err(Diagnostic::new("invalid_input", "MLO path is empty"));
+    }
+    let loaded = load_mlo_path(path)?;
+    let report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
+        "mlo_none_found", "no MLO archetype in path; nothing to convert"))?;
+    let (assets, mut diags) = scan_entity_assets(Path::new(path));
+    let asset_count = assets.len();
+    let mut conversion = convert_interior(
+        &report.archetype, &report.reconstructed, &assets, &opts.interior());
+    conversion.diagnostics.append(&mut diags);
+    conversion.diagnostics.extend(loaded.diagnostics);
+    Ok(LoadedInterior { conversion, source_path: path.to_string(), asset_count })
+}
+
+// ------------------------------------------------------------ writing
+
+fn fingerprint(path: &Path) -> (Option<u64>, Option<i64>) {
+    match std::fs::metadata(path) {
+        Ok(m) => (Some(m.len()), m.modified().ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)),
+        Err(_) => (None, None),
+    }
+}
+
+/// Same Phase 8 semantics as convert14 folder export: no silent
+/// overwrite; confirmed overwrite is fingerprint-checked and atomic
+/// (temp file + rename in the same folder).
+fn write_text_file(dir: &Path, name: &str, content: &[u8],
+                   overwrite: Option<(Option<u64>, Option<i64>)>) -> ExportedFile {
+    use std::io::Write;
+    let path = dir.join(name);
+    let mk = |status: &str, bytes: usize, diags: Vec<Diagnostic>| {
+        let (size, modified) = fingerprint(&path);
+        ExportedFile { file_name: name.to_string(), status: status.into(),
+            path: Some(path.to_string_lossy().to_string()), bytes,
+            existing_size: size, existing_modified_ms: modified, diagnostics: diags }
+    };
+    match overwrite {
+        None => match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => match f.write_all(content) {
+                Ok(()) => mk("written", content.len(), Vec::new()),
+                Err(e) => mk("blocked", 0, vec![Diagnostic::new("export_write_failed", e.to_string())]),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => mk("conflict", 0,
+                vec![Diagnostic::new("export_conflict",
+                    "file exists; explicit overwrite confirmation required")]),
+            Err(e) => mk("blocked", 0, vec![Diagnostic::new("export_write_failed", e.to_string())]),
+        },
+        Some((size, modified)) => {
+            if fingerprint(&path) != (size, modified) {
+                return mk("conflict", 0, vec![Diagnostic::new("export_conflict_changed",
+                    "existing file changed since confirmation; re-confirm")]);
+            }
+            let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+            let result = std::fs::write(&tmp, content)
+                .and_then(|()| std::fs::rename(&tmp, &path));
+            match result {
+                Ok(()) => mk("written", content.len(), Vec::new()),
+                Err(e) => { let _ = std::fs::remove_file(&tmp);
+                    mk("blocked", 0, vec![Diagnostic::new("export_write_failed", e.to_string())]) }
+            }
+        }
+    }
+}
+
+fn guard_folder(folder: &str) -> Result<PathBuf, Diagnostic> {
+    if folder.trim().is_empty() {
+        return Err(Diagnostic::new("invalid_input", "export folder is empty"));
+    }
+    let dir = PathBuf::from(folder);
+    std::fs::create_dir_all(&dir).map_err(|e| Diagnostic::new(
+        "export_dir_invalid", format!("cannot create {}: {e}", dir.display())))?;
+    let canonical = dir.canonicalize().map_err(|e| Diagnostic::new(
+        "export_dir_invalid", format!("cannot resolve {}: {e}", dir.display())))?;
+    if canonical.components().any(|c|
+        c.as_os_str().to_string_lossy().eq_ignore_ascii_case("SERVER_SAMP_CEF")) {
+        return Err(Diagnostic::new("export_dir_production",
+            "export folder is inside SERVER_SAMP_CEF (production); refused"));
+    }
+    Ok(canonical)
+}
+
+// ------------------------------------------------------------ export
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestEntry {
+    pub entity_index: usize,
+    pub archetype_name: Option<String>,
+    pub room_index: Option<usize>,
+    pub is_door: bool,
+    pub status: String,
+    pub model_basename: Option<String>,
+    pub new_model_id: Option<i32>,
+    pub dff: Option<String>,
+    pub txd: Option<String>,
+    pub col: Option<String>,
+    pub pawn_handle: Option<String>,
+    pub position: Option<[f32; 3]>,
+    pub rotation_quat: Option<[f32; 4]>,
+    pub effective_scale: [f32; 3],
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteriorExportResult {
+    pub source: String,
+    pub folder: String,
+    pub interior_name: String,
+    pub overall_status: String,
+    pub files: Vec<ExportedFile>,
+    pub manifest: Vec<ManifestEntry>,
+    pub round_trip: RoundTripReport,
+    pub round_trip_ok: bool,
+    pub pawn_file: Option<String>,
+    pub cancelled: bool,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Quaternion (x,y,z,w) -> SA Euler degrees (rx, ry, rz), ZYX order.
+pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
+    let [x, y, z, w] = q;
+    let len = (x * x + y * y + z * z + w * w).sqrt();
+    if !len.is_finite() || len < 1e-6 { return [0.0, 0.0, 0.0]; }
+    let (x, y, z, w) = (x / len, y / len, z / len, w / len);
+    let roll = (2.0 * (w * x + y * z)).atan2(1.0 - 2.0 * (x * x + y * y));
+    let pitch = (2.0 * (w * y - z * x)).clamp(-1.0, 1.0).asin();
+    let yaw = (2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z));
+    [roll.to_degrees(), pitch.to_degrees(), yaw.to_degrees()]
+}
+
+fn pawn_source(conv: &InteriorConversion, manifest: &[ManifestEntry],
+               opts: &InteriorExportOptions) -> String {
+    let mut models: Vec<&ManifestEntry> = Vec::new();
+    for m in manifest {
+        if m.new_model_id.is_some()
+            && !models.iter().any(|x| x.model_basename == m.model_basename) {
+            models.push(m);
+        }
+    }
+    let mut s = String::new();
+    s.push_str(&format!(
+"// Interior hasil konversi Phase 16: {} (sumber MLO GTA V)\n\
+// File TERPISAH hasil generate — bukan ekspor Pawn Mapping Studio.\n\
+// API SA-MP 0.3.DL terverifikasi dari paket resmi: AddSimpleModel\n\
+// dengan newid NEGATIF, file .dff/.txd di folder models server,\n\
+// collision tertanam COL3 di dalam DFF. Room/portal GTA V tidak\n\
+// punya padanan engine SA: objek statis + metadata editor saja.\n\
+#include <a_samp>\n\n\
+public OnFilterScriptInit()\n{{\n", conv.interior_name));
+    for m in &models {
+        let base = m.model_basename.as_deref().unwrap_or("interior");
+        s.push_str(&format!(
+            "    AddSimpleModel(-1, {}, {}, \"{base}.dff\", \"{base}.txd\");\n",
+            opts.base_model_id, m.new_model_id.unwrap()));
+    }
+    for m in manifest.iter().filter(|m| m.new_model_id.is_some()) {
+        let p = m.position.unwrap_or([0.0; 3]);
+        let e = quat_to_euler_deg(m.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]));
+        s.push_str(&format!(
+            "    CreateObject({}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, 300.0); // entity {} room {:?}{}\n",
+            m.new_model_id.unwrap(),
+            opts.origin[0] + p[0], opts.origin[1] + p[1], opts.origin[2] + p[2],
+            e[0], e[1], e[2], m.entity_index, m.room_index,
+            if m.is_door { " door(metadata)" } else { "" }));
+    }
+    s.push_str(&format!(
+        "    return 1;\n}}\n\npublic OnPlayerCommandText(playerid, cmdtext[])\n{{\n    if (!strcmp(cmdtext, \"/p16\", true))\n    {{\n        SetPlayerPos(playerid, {:.4}, {:.4}, {:.4});\n        SetPlayerFacingAngle(playerid, 0.0);\n        SetCameraBehindPlayer(playerid);\n        SendClientMessage(playerid, 0xFFFFFFFF, \"Phase16 interior {}: {} objek.\");\n        return 1;\n    }}\n    return 0;\n}}\n",
+        opts.origin[0], opts.origin[1] - 8.0, opts.origin[2] + 1.5,
+        conv.interior_name, manifest.iter().filter(|m| m.new_model_id.is_some()).count()));
+    s
+}
+
+pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
+                       cancel: &AtomicBool)
+    -> Result<InteriorExportResult, Diagnostic>
+{
+    let dir = guard_folder(folder)?;
+    let loaded = analyze_interior(path, opts)?;
+    let conv = &loaded.conversion;
+    let overwrite_of = |name: &str| opts.overwrite.iter()
+        .find(|o| o.file_name == name)
+        .map(|o| (o.existing_size, o.existing_modified_ms));
+
+    // Dedup models by archetype + effective scale.
+    let mut model_keys: BTreeMap<String, (String, i32)> = BTreeMap::new();
+    let mut next_id = if opts.first_new_id < 0 { opts.first_new_id } else { -2001 };
+    let mut files: Vec<ExportedFile> = Vec::new();
+    let mut manifest: Vec<ManifestEntry> = Vec::new();
+    let mut round_trip = RoundTripReport::default();
+    let mut cancelled = false;
+
+    for entity in &conv.entities {
+        let selected = opts.room_selected(entity.room_index);
+        let mut entry = ManifestEntry {
+            entity_index: entity.entity_index,
+            archetype_name: entity.archetype_name.clone(),
+            room_index: entity.room_index, is_door: entity.is_door,
+            status: format!("{:?}", entity.status),
+            model_basename: None, new_model_id: None,
+            dff: None, txd: None, col: None, pawn_handle: None,
+            position: entity.position, rotation_quat: entity.rotation_quat,
+            effective_scale: entity.effective_scale,
+        };
+        if !selected {
+            entry.status = "SkippedRoomNotSelected".into();
+            manifest.push(entry);
+            continue;
+        }
+        let Some(asset) = &entity.export_asset else {
+            manifest.push(entry); // BLOCKED, not fabricated
+            continue;
+        };
+        if entity.triangle_count == 0 {
+            entry.status = "BlockedNoGeometry".into();
+            manifest.push(entry);
+            continue;
+        }
+        if cancel.load(Ordering::SeqCst) {
+            cancelled = true;
+            entry.status = "Cancelled".into();
+            manifest.push(entry);
+            continue;
+        }
+        let key = format!("{}|{:?}",
+            entity.archetype_name.as_deref().unwrap_or("entity").to_ascii_lowercase(),
+            entity.effective_scale);
+        let (basename, new_id) = match model_keys.get(&key) {
+            Some(v) => v.clone(),
+            None => {
+                let base = super::sanitize(
+                    entity.archetype_name.as_deref().unwrap_or("interior_entity"));
+                let base = if model_keys.values().any(|(b, _)| *b == base) {
+                    format!("{base}_{}", entity.entity_index)
+                } else { base };
+                let v = (base, next_id);
+                next_id -= 1;
+                model_keys.insert(key, v.clone());
+                // Write this model's files once.
+                let folder_opts = FolderExportOptions {
+                    overwrite: opts.overwrite.iter()
+                        .map(|o| (o.file_name.clone(), o.existing_size, o.existing_modified_ms))
+                        .collect(),
+                    ..Default::default()
+                };
+                let (mut written, proof) =
+                    export_asset_to_folder(asset, &dir, &v.0, &folder_opts)?;
+                files.append(&mut written);
+                round_trip.dff_geometries += proof.dff_geometries;
+                round_trip.dff_vertices += proof.dff_vertices;
+                round_trip.dff_triangles += proof.dff_triangles;
+                round_trip.dff_materials += proof.dff_materials;
+                round_trip.dff_texture_names.extend(proof.dff_texture_names);
+                round_trip.txd_textures += proof.txd_textures;
+                round_trip.txd_decoded += proof.txd_decoded;
+                round_trip.col_models += proof.col_models;
+                round_trip.col_body_status.extend(proof.col_body_status);
+                round_trip.col_vertices += proof.col_vertices;
+                round_trip.col_faces += proof.col_faces;
+                round_trip.col_spheres += proof.col_spheres;
+                round_trip.col_boxes += proof.col_boxes;
+                round_trip.diagnostics.extend(proof.diagnostics);
+                v
+            }
+        };
+        entry.model_basename = Some(basename.clone());
+        entry.new_model_id = Some(new_id);
+        entry.dff = Some(format!("{basename}.dff"));
+        entry.txd = Some(format!("{basename}.txd"));
+        entry.col = entity.collision.as_ref().map(|_| format!("{basename}.col"));
+        entry.pawn_handle = Some(format!("CreateObject({new_id}, ...)"));
+        manifest.push(entry);
+    }
+
+    let stem = super::sanitize(&conv.interior_name);
+    // Manifest + compatibility report (JSON) — source->output mapping.
+    let manifest_json = serde_json::json!({
+        "phase": 16, "interior": conv.interior_name, "source": path,
+        "overallStatus": format!("{:?}", conv.overall_status),
+        "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
+        "budget": conv.budget, "compatibility": conv.compatibility,
+        "txdGroups": conv.txd_groups, "entries": manifest,
+        "diagnostics": conv.diagnostics,
+        "note": "rooms=editor groups, portals=editor metadata; SA has no MLO system",
+    });
+    files.push(write_text_file(&dir, &format!("{stem}_manifest.json"),
+        serde_json::to_string_pretty(&manifest_json).unwrap_or_default().as_bytes(),
+        overwrite_of(&format!("{stem}_manifest.json"))));
+    let mut compat_md = format!("# Compatibility interior {}\n\nStatus keseluruhan: {:?}\n\n| Properti | Status | Strategi | Alasan |\n|---|---|---|---|\n",
+        conv.interior_name, conv.overall_status);
+    for p in &conv.compatibility {
+        compat_md.push_str(&format!("| {} | {:?} | {} | {} |\n",
+            p.property, p.status, p.strategy, p.reason.replace('|', "/")));
+    }
+    files.push(write_text_file(&dir, &format!("{stem}_compatibility.md"),
+        compat_md.as_bytes(), overwrite_of(&format!("{stem}_compatibility.md"))));
+
+    let mut pawn_file = None;
+    if opts.write_pawn && !cancelled {
+        let name = format!("{stem}_interior.pwn");
+        let f = write_text_file(&dir, &name,
+            pawn_source(conv, &manifest, opts).as_bytes(), overwrite_of(&name));
+        if f.status == "written" { pawn_file = Some(name); }
+        files.push(f);
+    }
+    files.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+    let round_trip_ok = round_trip.dff_triangles > 0
+        && !round_trip.diagnostics.iter().any(|d| d.code.contains("_failed"));
+    Ok(InteriorExportResult {
+        source: path.to_string(), folder: dir.to_string_lossy().to_string(),
+        interior_name: conv.interior_name.clone(),
+        overall_status: format!("{:?}", conv.overall_status),
+        files, manifest, round_trip, round_trip_ok, pawn_file, cancelled,
+        diagnostics: conv.diagnostics.clone(),
+    })
+}
+
+// ------------------------------------------------------------ batch
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteriorBatchItem {
+    pub source: String,
+    /// "converted" | "failed" | "cancelled"
+    pub status: String,
+    pub interior_name: Option<String>,
+    pub overall_status: Option<String>,
+    pub files_written: usize,
+    pub files_conflict: usize,
+    pub files_blocked: usize,
+    pub round_trip_ok: bool,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteriorBatchResult {
+    pub items: Vec<InteriorBatchItem>,
+    pub converted: usize,
+    pub failed: usize,
+    pub cancelled: usize,
+    pub elapsed_ms: u64,
+}
+
+/// Per-interior isolated subfolder; one failure never touches
+/// others; cancel checked before each item. Retry = call again with
+/// only failed sources (UI button does exactly that).
+pub fn batch_export_interior(paths: &[String], folder: &str,
+                             opts: &InteriorExportOptions, cancel: &AtomicBool)
+    -> Result<InteriorBatchResult, Diagnostic>
+{
+    if paths.len() > 100 {
+        return Err(Diagnostic::new("batch_too_large", "interior batch cap 100"));
+    }
+    let base = guard_folder(folder)?;
+    let started = Instant::now();
+    let mut items = Vec::new();
+    for path in paths {
+        if cancel.load(Ordering::SeqCst) {
+            items.push(InteriorBatchItem {
+                source: path.clone(), status: "cancelled".into(),
+                interior_name: None, overall_status: None,
+                files_written: 0, files_conflict: 0, files_blocked: 0,
+                round_trip_ok: false,
+                diagnostics: vec![Diagnostic::new("batch_cancelled",
+                    "cancelled before item started; nothing written")],
+            });
+            continue;
+        }
+        let stem = Path::new(path).file_stem()
+            .map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "interior".into());
+        let item_dir = base.join(super::sanitize(&stem));
+        let item = match export_interior(path, &item_dir.to_string_lossy(), opts, cancel) {
+            Ok(r) => {
+                let count = |st: &str| r.files.iter().filter(|f| f.status == st).count();
+                InteriorBatchItem {
+                    source: path.clone(),
+                    status: if count("written") > 0 { "converted".into() } else { "failed".into() },
+                    interior_name: Some(r.interior_name),
+                    overall_status: Some(r.overall_status),
+                    files_written: count("written"), files_conflict: count("conflict"),
+                    files_blocked: count("blocked"), round_trip_ok: r.round_trip_ok,
+                    diagnostics: r.diagnostics,
+                }
+            }
+            Err(d) => InteriorBatchItem {
+                source: path.clone(), status: "failed".into(),
+                interior_name: None, overall_status: None,
+                files_written: 0, files_conflict: 0, files_blocked: 0,
+                round_trip_ok: false, diagnostics: vec![d],
+            },
+        };
+        items.push(item);
+    }
+    Ok(InteriorBatchResult {
+        converted: items.iter().filter(|i| i.status == "converted").count(),
+        failed: items.iter().filter(|i| i.status == "failed").count(),
+        cancelled: items.iter().filter(|i| i.status == "cancelled").count(),
+        items, elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+// ------------------------------------------------------------ benchmark
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteriorBenchmarkRow {
+    pub rooms: usize,
+    pub entities: usize,
+    pub convert_ms: f64,
+    pub export_ms: f64,
+    pub total_ms: f64,
+    pub objects: usize,
+    pub vertices: usize,
+    pub triangles: usize,
+    pub collision_faces: usize,
+    pub output_bytes: usize,
+    pub failures: usize,
+}
+
+fn synthetic_interior(rooms: usize, entities: usize)
+    -> (MloArchetype, BTreeMap<String, IrAsset>)
+{
+    use crate::convert14::ir::*;
+    let positions = vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0],
+                         [-1.0, -1.0, 2.0], [1.0, -1.0, 2.0], [1.0, 1.0, 2.0], [-1.0, 1.0, 2.0]];
+    let asset = IrAsset {
+        name: Some("bench_prop".into()),
+        submeshes: vec![IrSubmesh {
+            material_index: Some(0), source_shader_index: Some(0), lod: "High".into(),
+            normals: vec![[0.0, 0.0, 1.0]; 8], tangents: Vec::new(),
+            uvs: vec![[0.0, 0.0]; 8], colors: Vec::new(),
+            bounds: IrBounds::from_positions(&positions), positions,
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1,
+                          1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0],
+            status: BTreeMap::new(),
+        }],
+        materials: vec![IrMaterial {
+            name: "mat".into(), shader_file: None, base_color: None,
+            diffuse_texture: Some("bench_tex".into()), texture_slots: BTreeMap::new(),
+            alpha: None, blend: "opaque".into(), flags: Vec::new(),
+            unsupported_props: Vec::new(), status: BTreeMap::new(),
+        }],
+        textures: vec![IrTexture {
+            name: "bench_tex".into(), width: Some(4), height: Some(4),
+            source_format: Some("DXT1".into()), mip_levels: Some(1),
+            has_alpha: Some(false), rgba8: Some(vec![200u8; 64]),
+            pixel_status: PropStatus::Converted, provenance: "synthetic".into(),
+        }],
+        collision: Some(IrCollision {
+            node_type: "BoundBox".into(),
+            vertices: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]],
+            primitives: vec![
+                IrCollisionPrimitive { kind: "Triangle".into(), vertex_indices: vec![0, 1, 2],
+                    radius: None, material_index: Some(0), room_id: None },
+                IrCollisionPrimitive { kind: "Triangle".into(), vertex_indices: vec![0, 2, 3],
+                    radius: None, material_index: Some(0), room_id: None },
+            ],
+            bounds: IrBounds { min: Some([-1.0, -1.0, 0.0]), max: Some([1.0, 1.0, 2.0]),
+                sphere_center: None, sphere_radius: None },
+            children: Vec::new(), status: PropStatus::Native,
+        }),
+        entities: Vec::new(), interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: Provenance::file("synthetic", 0),
+        diagnostics: Vec::new(),
+    };
+    let per_room = entities.div_ceil(rooms.max(1));
+    let arch = MloArchetype {
+        name: format!("bench_interior_{rooms}r_{entities}e"),
+        texture_dictionary: None, drawable_dictionary: None,
+        physics_dictionary: None, asset_name: None,
+        bb_min: None, bb_max: None, bs_centre: None, bs_radius: None,
+        mlo_flags: None,
+        rooms: (0..rooms).map(|r| MloRoom {
+            index: r, name: Some(format!("room_{r}")),
+            bb_min: Some([0.0, 0.0, 0.0]), bb_max: Some([10.0, 10.0, 3.0]),
+            blend: None, timecycle_name: None, secondary_timecycle_name: None,
+            flags: None, portal_count: None, floor_id: Some(0),
+            exterior_visibility_depth: None,
+            attached_objects: (r * per_room..((r + 1) * per_room).min(entities))
+                .map(|i| i as i64).collect(),
+        }).collect(),
+        portals: (0..rooms.saturating_sub(1)).map(|p| MloPortal {
+            index: p, room_from: Some(p as i64), room_to: Some(p as i64 + 1),
+            flags: None, mirror_priority: None, opacity: None, audio_occlusion: None,
+            corners: vec![[5.0, -0.5, 0.0], [5.0, 0.5, 0.0], [5.0, 0.5, 2.2], [5.0, -0.5, 2.2]],
+            attached_objects: Vec::new(),
+        }).collect(),
+        entities: (0..entities).map(|i| MloEntity {
+            index: i, entity_type: "CEntityDef".into(),
+            archetype_name: Some("bench_prop".into()),
+            position: Some([(i % 50) as f32, (i / 50) as f32, 0.0]),
+            rotation: Some([0.0, 0.0, 0.0, 1.0]),
+            scale_xy: Some(1.0), scale_z: Some(1.0),
+            parent_index: Some(-1), guid: Some(i as u64), lod_dist: Some(50.0),
+            room_index: Some((i / per_room).min(rooms - 1)), portal_index: None,
+            door: None,
+        }).collect(),
+        entity_sets: Vec::new(), timecycle_modifiers: Vec::new(),
+        provenance: Provenance::file("synthetic.ytyp.xml", 0), diagnostics: Vec::new(),
+    };
+    (arch, BTreeMap::from([("bench_prop".into(), asset)]))
+}
+
+/// Synthetic benchmark: rooms 1/5/10/25 x entities 100/500/1000
+/// (paired rows). Convert + export bytes in memory, nothing written.
+pub fn benchmark() -> Vec<InteriorBenchmarkRow> {
+    [(1usize, 100usize), (5, 500), (10, 1000), (25, 1000)].iter()
+        .map(|&(rooms, entities)| {
+            let (arch, assets) = synthetic_interior(rooms, entities);
+            let rec = crate::gta5::mlo::reconstruct(&arch);
+            let t0 = Instant::now();
+            let conv = convert_interior(&arch, &rec, &assets, &InteriorOptions::default());
+            let convert_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let t1 = Instant::now();
+            let (mut output_bytes, mut failures) = (0usize, 0usize);
+            // Export each unique model once (dedup like pipeline).
+            if let Some(first) = conv.entities.first() {
+                match super::export_entity(first) {
+                    Ok((dff, col)) => output_bytes += dff.len() + col.map(|c| c.len()).unwrap_or(0),
+                    Err(_) => failures += 1,
+                }
+            }
+            let export_ms = t1.elapsed().as_secs_f64() * 1000.0;
+            InteriorBenchmarkRow {
+                rooms, entities, convert_ms, export_ms,
+                total_ms: convert_ms + export_ms,
+                objects: conv.budget.object_count,
+                vertices: conv.budget.total_vertices,
+                triangles: conv.budget.total_triangles,
+                collision_faces: conv.budget.collision_faces,
+                output_bytes, failures,
+            }
+        }).collect()
+}

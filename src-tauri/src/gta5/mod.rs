@@ -13,6 +13,7 @@ pub mod browser;
 pub mod cwxml;
 pub mod graph;
 pub mod inflate;
+pub mod mlo;
 pub mod model;
 pub mod resource;
 pub mod rpf;
@@ -22,6 +23,8 @@ pub mod segment;
 mod tests;
 #[cfg(test)]
 mod tests_deep;
+#[cfg(test)]
+mod tests_mlo;
 
 /// Honest support status for a format or structure. Derived from
 /// parser capability plus test/sample evidence, never assumed.
