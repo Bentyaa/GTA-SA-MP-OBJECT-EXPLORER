@@ -1,0 +1,26 @@
+{
+  "checks": {
+    "panelPresent": true,
+    "resourcesListed": true,
+    "convertInspect": true,
+    "compatStatusHonest": true,
+    "exportAttempted": true,
+    "batchRan": true,
+    "benchmarkRows": true,
+    "fixtureMetrics": true,
+    "fixturePreview": true,
+    "fixtureExportWritten": true,
+    "fixtureRoundTrip": true,
+    "conflictOnReexport": true,
+    "fixtureBatch": true
+  },
+  "notes": [
+    "target=C:\\Users\\Pongo\\AppData\\Local\\Temp\\phase14-validate-gwzPur (fixture sintetis temp) ekspor=C:\\Users\\Pongo\\AppData\\Local\\Temp\\phase14-validate-gwzPur\\export",
+    "hasil={\"resources\":1,\"detailStatus\":\"PARTIALLY_SUPPORTED\",\"inspect\":{\"assets\":1,\"statuses\":[\"CONVERTED_EXACT\"],\"metrics\":[{\"submeshes\":1,\"vertices\":4,\"triangles\":2,\"materials\":1,\"textures\":1,\"texturesWithPixels\":1,\"entities\":0,\"collisionPrimitives\":0,\"boundsMin\":[-1,-1,0],\"boundsMax\":[1,1,2]}]},\"exported\":[{\"name\":\"validate_house.col\",\"status\":\"written\",\"roundTrip\":{\"dff_geometries\":1,\"dff_vertices\":4,\"dff_triangles\":2,\"dff_materials\":1,\"dff_texture_names\":[\"wall\"],\"txd_textures\":1,\"txd_decoded\":1,\"col_models\":1,\"col_body_status\":[\"ok\"],\"col_vertices\":0,\"col_faces\":0,\"col_spheres\":0,\"col_boxes\":1,\"diagnostics\":[]}},{\"name\":\"validate_house.dff\",\"status\":\"written\",\"roundTrip\":{\"dff_geometries\":1,\"dff_vertices\":4,\"dff_triangles\":2,\"dff_materials\":1,\"dff_texture_names\":[\"wall\"],\"txd_textures\":1,\"txd_decoded\":1,\"col_models\":1,\"col_body_status\":[\"ok\"],\"col_vertices\":0,\"col_faces\":0,\"col_spheres\":0,\"col_boxes\":1,\"diagnostics\":[]}},{\"name\":\"validate_house.txd\",\"status\":\"written\",\"roundTrip\":{\"dff_geometries\":1,\"dff_vertices\":4,\"dff_triangles\":2,\"dff_materials\":1,\"dff_texture_names\":[\"wall\"],\"txd_textures\":1,\"txd_decoded\":1,\"col_models\":1,\"col_body_status\":[\"ok\"],\"col_vertices\":0,\"col_faces\":0,\"col_spheres\":0,\"col_boxes\":1,\"diagnostics\":[]}}],\"again\":[{\"name\":\"validate_house.col\",\"status\":\"conflict\"},{\"name\":\"validate_house.dff\",\"status\":\"conflict\"},{\"name\":\"validate_house.txd\",\"status\":\"conflict\"}],\"batch\":{\"converted\":1,\"failed\":0,\"cancelled\":0},\"benchmark\":[{\"resources\":1,\"totalMs\":0.5628,\"failures\":0,\"vertices\":81},{\"resources\":100,\"totalMs\":36.832600000000006,\"failures\":0,\"vertices\":8100},{\"resources\":500,\"totalMs\":197.2453,\"failures\":0,\"vertices\":40500},{\"resources\":1000,\"totalMs\":374.0592999999998,\"failures\":0,\"vertices\":81000}],\"conversion\":{\"queue\":[],\"history\":[\"23.24.19 · batch 1 → 1 ok/0 gagal/0 batal\",\"23.24.19 · export \\\\\\\\?\\\\C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\phase14-validate-gwzPur\\\\validate_house.ydr.xml → C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\phase14-validate-gwzPur\\\\export (0 file)\",\"23.24.19 · export \\\\\\\\?\\\\C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\phase14-validate-gwzPur\\\\validate_house.ydr.xml → C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\phase14-validate-gwzPur\\\\export (3 file)\",\"23.24.19 · inspect \\\\\\\\?\\\\C:\\\\Users\\\\Pongo\\\\AppData\\\\Local\\\\Temp\\\\phase14-validate-gwzPur\\\\validate_house.ydr.xml → CONVERTED_EXACT\"],\"lastInspect\":{\"assets\":1,\"statuses\":[\"CONVERTED_EXACT\"],\"metrics\":[{\"submeshes\":1,\"vertices\":4,\"triangles\":2,\"materials\":1,\"textures\":1,\"texturesWithPixels\":1,\"entities\":0,\"collisionPrimitives\":0,\"boundsMin\":[-1,-1,0],\"boundsMax\":[1,1,2]}],\"preview\":{\"meshes\":1,\"vertices\":4,\"triangles\":2,\"bounds\":{\"min\":[-1,-1,0],\"max\":[1,1,2]}}},\"lastExport\":{\"files\":[{\"name\":\"validate_house.col\",\"status\":\"conflict\"},{\"name\":\"validate_house.dff\",\"status\":\"conflict\"},{\"name\":\"validate_house.txd\",\"status\":\"conflict\"}]},\"lastBatch\":{\"converted\":1,\"failed\":0,\"cancelled\":0}},\"panelPresent\":true}"
+  ],
+  "failures": 0,
+  "screenshot": {
+    "file": "D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER\\validation\\phase14-conversion.png",
+    "bytes": 226184
+  }
+}
