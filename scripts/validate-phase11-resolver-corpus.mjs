@@ -80,10 +80,11 @@ await runMain("validate-phase11-resolver-corpus", async () => {
     // Winner unchanged: diagnostic DFF/TXD archive == model_details.
     checks[`winner_${key}`] =
       (diag.dff?.chosen.archiveLabel ?? null) === (details.dffArchiveLabel ?? null) &&
-      (diag.txd?.chosen.archiveLabel ?? null) === (details.txdArchiveLabel ?? null);
+      (diag.txd?.chosen.archiveLabel ?? null) === (details.txdArchiveLabel ?? null) &&
+      (diag.txdResolution ?? null) === (details.txdResolution ?? null);
     notes.push(
       `${entry}: ide=${diag.ide ? `${diag.ide.chosen.modelName}#${diag.ide.chosen.modelId} faktor=${diag.ide.decidingFactor} kalah=${diag.ide.losers.length}` : "tidak ada"} ` +
-      `dff=${diag.dff?.chosen.archiveLabel ?? "-"} txd=${diag.txd?.chosen.archiveLabel ?? "-"} col=${diag.col?.status ?? "-"} ` +
+      `dff=${diag.dff?.chosen.archiveLabel ?? "-"} txd=${diag.txd?.chosen.archiveLabel ?? "-"}(${diag.txdResolution ?? "-"}) col=${diag.col?.status ?? "-"} ` +
       `hilang=${diag.missing.length} konflik=${diag.conflicts.length} unsupported=${diag.unsupported.length}`,
     );
   }

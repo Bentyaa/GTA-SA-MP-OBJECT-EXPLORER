@@ -71,12 +71,14 @@ await runMain("validate-phase12-navigation", async () => {
     await sleep(300);
     out.afterFocus = d.cameraInfo();
     // Numpad 1/3/7 preset + 5 ortho toggle lewat handler keyboard asli.
-    const key = (code) => window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
-    key("Numpad1"); await sleep(200); out.front = d.cameraInfo();
-    key("Numpad3"); await sleep(200); out.right = d.cameraInfo();
-    key("Numpad7"); await sleep(200); out.top = d.cameraInfo();
+    // Registry matches key+code (top-row digits excluded): dispatch
+    // both, like a real numpad press. Code-only events never match.
+    const key = (k, code) => d.pressKey(k, { code });
+    key("1", "Numpad1"); await sleep(200); out.front = d.cameraInfo();
+    key("3", "Numpad3"); await sleep(200); out.right = d.cameraInfo();
+    key("7", "Numpad7"); await sleep(200); out.top = d.cameraInfo();
     const perspHeight = 2 * out.top.distance * Math.tan((50 * Math.PI) / 360);
-    key("Numpad5"); await sleep(200); out.ortho = d.cameraInfo();
+    key("5", "Numpad5"); await sleep(200); out.ortho = d.cameraInfo();
     out.perspHeight = perspHeight;
     // Zoom roda di ortho (event wheel asli ke canvas), lalu balik
     // perspektif: tinggi terlihat harus dipertahankan, bukan snap.
@@ -94,10 +96,10 @@ await runMain("validate-phase12-navigation", async () => {
     }
     await sleep(300);
     out.orthoZoomed = d.cameraInfo();
-    key("Numpad5"); await sleep(300);
+    key("5", "Numpad5"); await sleep(300);
     out.backPersp = d.cameraInfo();
     out.backHeight = 2 * out.backPersp.distance * Math.tan((50 * Math.PI) / 360);
-    out.viewport = d.viewportInfo ? d.viewportInfo() : null;
+    out.viewport = d.viewportInfo ? d.viewportInfo() : (d.circleSelectInfo ? d.circleSelectInfo().viewport : null);
     d.select([]);
     d.frameAll();
     await sleep(300);

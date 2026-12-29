@@ -7857,6 +7857,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       return debugApi.circleSelectInfo();
     },
     cameraInfo: () => (studio ? studio.cameraInfo() : null),
+    viewportInfo: () => (studio ? studio.viewportInfo() : null),
     setViewPreset: (preset: "front" | "right" | "top") => {
       ensureStudio().setViewPreset(preset);
       return debugApi.cameraInfo();

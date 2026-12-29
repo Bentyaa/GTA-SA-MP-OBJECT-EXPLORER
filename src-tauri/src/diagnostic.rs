@@ -57,6 +57,10 @@ pub struct ModelDiagnostic {
     /// Winning DFF entry + duplicate losers (None = no readable entry).
     pub dff: Option<EntryDecision>,
     pub txd_name: Option<String>,
+    /// ide | basename | content | ide-unresolved — same tiers as
+    /// model_details (P11-6 fix: no-IDE models like coach.dff resolve
+    /// TXD by basename/content, diagnostic must not report unknown).
+    pub txd_resolution: Option<String>,
     pub txd: Option<EntryDecision>,
     pub col: Option<ColDiagnostic>,
     /// Human-readable missing dependencies (empty = none known).
@@ -77,22 +81,41 @@ pub fn model_diagnostic(conn: &Connection, entry_name: &str) -> AppResult<ModelD
     let ctx = ResolverContext::load(conn)?;
     let ide = crate::resolver::resolve_model_name(conn, &ctx, &base)?;
     let dff = crate::resolver::resolve_entry(conn, &ctx, &format!("{base}.dff"))?;
-    let txd_name = ide.as_ref().map(|d| d.chosen.txd_name.clone());
-    let txd = match &txd_name {
-        Some(name) if !name.trim().is_empty() => {
-            crate::resolver::resolve_entry(conn, &ctx, &format!("{}.txd", name.trim()))?
-        }
-        _ => None,
+    // Same TXD tiers as model_details: IDE name, else basename, else
+    // dictionary content. Winner entry decision re-resolved so losers
+    // and deciding factor travel too.
+    let ide_txd = ide.as_ref().map(|d| d.chosen.txd_name.clone());
+    let (txd_entry, txd_resolution) =
+        match crate::assets::explorer::resolve_txd_inner(conn, entry_name, ide_txd.as_deref())
+            .ok()
+            .flatten()
+        {
+            Some((entry, tier)) => (Some(entry), Some(tier)),
+            None => (
+                None,
+                ide_txd
+                    .as_deref()
+                    .filter(|n| !n.trim().is_empty())
+                    .map(|_| "ide-unresolved".to_string()),
+            ),
+        };
+    let txd = match &txd_entry {
+        Some(entry) => crate::resolver::resolve_entry(conn, &ctx, entry)?,
+        None => None,
     };
-    let col = match &ide {
-        Some(d) => {
-            let res = crate::col_index::resolve_for_model_with_context(
-                conn,
-                &ctx,
-                &d.chosen.model_name,
-                Some(d.chosen.model_id),
-            )?;
-            Some(ColDiagnostic {
+    let txd_name = txd_entry
+        .as_ref()
+        .map(|e| e.trim_end_matches(".txd").trim_end_matches(".TXD").to_string())
+        .or_else(|| ide_txd.clone());
+    // COL by model name even without IDE (name-first), like details.
+    let col = {
+        let res = crate::col_index::resolve_for_model_with_context(
+            conn,
+            &ctx,
+            ide.as_ref().map(|d| d.chosen.model_name.as_str()).unwrap_or(&base),
+            ide.as_ref().map(|d| d.chosen.model_id),
+        )?;
+        Some(ColDiagnostic {
                 status: res.status.clone(),
                 resolved: res.resolved,
                 provenance: res.provenance.clone(),
@@ -100,11 +123,9 @@ pub fn model_diagnostic(conn: &Connection, entry_name: &str) -> AppResult<ModelD
                 header_mismatch: res.header_mismatch,
                 id_points_elsewhere: res.id_points_elsewhere,
                 name_multiple_distinct: res.name_multiple_distinct,
-                name_matches: res.name_matches.len(),
-                id_matches: res.id_matches.len(),
-            })
-        }
-        None => None,
+            name_matches: res.name_matches.len(),
+            id_matches: res.id_matches.len(),
+        })
     };
 
     let mut missing = Vec::new();
@@ -113,7 +134,7 @@ pub fn model_diagnostic(conn: &Connection, entry_name: &str) -> AppResult<ModelD
     let mut notes = Vec::new();
     if ide.is_none() {
         notes.push(format!(
-            "tidak ada definisi IDE untuk '{base}' — status TXD/COL tidak diketahui, bukan dinyatakan hilang"
+            "tidak ada definisi IDE untuk '{base}' — TXD/COL dicari by-name (basename/content), bukan dinyatakan hilang"
         ));
     }
     if dff.is_none() {
@@ -185,6 +206,7 @@ pub fn model_diagnostic(conn: &Connection, entry_name: &str) -> AppResult<ModelD
         ide,
         dff,
         txd_name,
+        txd_resolution,
         txd,
         col,
         missing,
@@ -487,9 +509,35 @@ mod tests {
     fn diagnostic_unknown_model_is_honest_not_missing() {
         let conn = empty_db();
         let d = model_diagnostic(&conn, "ghost.dff").unwrap();
-        assert!(d.ide.is_none() && d.dff.is_none() && d.col.is_none());
-        assert!(d.notes.iter().any(|n| n.contains("tidak diketahui")), "{:?}", d.notes);
+        assert!(d.ide.is_none() && d.dff.is_none() && d.txd.is_none());
+        assert_eq!(d.col.as_ref().map(|c| c.resolved), Some(false));
+        assert!(d.notes.iter().any(|n| n.contains("by-name")), "{:?}", d.notes);
         assert!(d.missing.iter().any(|m| m.contains("ghost.dff")), "{:?}", d.missing);
+    }
+
+    #[test]
+    fn diagnostic_no_ide_resolves_txd_basename_like_details() {
+        // coach.dff pattern (Windows 2026-12-29): no IDE definition,
+        // same-name TXD in archive. Diagnostic winner must equal
+        // model_details instead of reporting TXD unknown.
+        let conn = empty_db();
+        conn.execute_batch(
+            "INSERT INTO asset_sources (id, path, kind, label) VALUES
+               (2,'C:/models/gta3.img','img','gta3.img');
+             INSERT INTO scan_runs (id, source_id, kind, status) VALUES
+               (2,2,'img','completed');
+             INSERT INTO img_entries (id, scan_id, source_id, index_no, name, name_lower, extension, offset_sector, size_sector, offset_bytes, size_bytes, bounds_ok, is_duplicate) VALUES
+               (1,2,2,0,'coach.dff','coach.dff','dff',1,1,2048,2048,1,0),
+               (2,2,2,1,'coach.txd','coach.txd','txd',2,1,4096,2048,1,0);",
+        )
+        .unwrap();
+        let d = model_diagnostic(&conn, "coach.dff").unwrap();
+        assert!(d.ide.is_none());
+        assert_eq!(d.txd_resolution.as_deref(), Some("basename"));
+        assert_eq!(d.txd.as_ref().unwrap().chosen.archive_label, "gta3.img");
+        let details = crate::assets::explorer::model_details(&conn, "coach.dff").unwrap();
+        assert_eq!(details.txd_archive_label.as_deref(), Some("gta3.img"));
+        assert_eq!(details.txd_resolution.as_deref(), Some("basename"));
     }
 
     #[test]

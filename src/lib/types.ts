@@ -1279,6 +1279,7 @@ export interface ModelDiagnostic {
   ide: DefinitionDecision | null;
   dff: EntryDecision | null;
   txdName: string | null;
+  txdResolution: string | null;
   txd: EntryDecision | null;
   col: ColDiagnostic | null;
   missing: string[];

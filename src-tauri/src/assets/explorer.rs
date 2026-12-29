@@ -1083,7 +1083,7 @@ pub fn resolve_txd_entry_name(conn: &Connection, entry_name: &str) -> AppResult<
 /// can record it for audit (P6-2). `preferred_ide_txd` lets model_details
 /// pass the TXD name of the exact IDE row it displays instead of re-querying
 /// an arbitrary duplicate definition.
-fn resolve_txd_inner(
+pub(crate) fn resolve_txd_inner(
     conn: &Connection,
     entry_name: &str,
     preferred_ide_txd: Option<&str>,
