@@ -1,0 +1,20 @@
+{
+  "phase": 16,
+  "status": "PARTIAL",
+  "archetypeXmlRealSample": "UNVERIFIED",
+  "rustLinuxStub": {"passed": 267, "failed": 0, "ignored": 33, "note": "stub linking, not GUI/WebView2 proof"},
+  "js": {"passed": 2289, "failed": 0, "suites": 36, "note": "all test:* except test:rust-linux"},
+  "tsc": "clean",
+  "build": "ok (three-core chunk >500kB warning remains)",
+  "benchmarkSynthetic": [
+    {"rooms": 1, "entities": 100, "convertMs": 2.52, "exportMs": 0.13, "totalMs": 2.64, "objects": 100, "vertices": 800, "triangles": 1200, "collisionFaces": 200, "outputBytes": 1523, "failures": 0},
+    {"rooms": 5, "entities": 500, "convertMs": 11.01, "exportMs": 0.15, "totalMs": 11.16, "objects": 500, "vertices": 4000, "triangles": 6000, "collisionFaces": 1000, "outputBytes": 1523, "failures": 0},
+    {"rooms": 10, "entities": 1000, "convertMs": 80.33, "exportMs": 0.14, "totalMs": 80.47, "objects": 1000, "vertices": 8000, "triangles": 12000, "collisionFaces": 2000, "outputBytes": 1523, "failures": 0},
+    {"rooms": 25, "entities": 1000, "convertMs": 20.60, "exportMs": 0.14, "totalMs": 20.74, "objects": 1000, "vertices": 8000, "triangles": 12000, "collisionFaces": 2000, "outputBytes": 1523, "failures": 0}
+  ],
+  "roundTrip": "exported DFF/TXD/COL re-read by SA readers in tests; roundTripOk true on synthetic fixture",
+  "ingamePackage": "ingame-test-phase16.zip (synthetic 2-room, /p16) PENDING_BENT_RUN",
+  "windowsValidation": "PENDING_BENT_RUN",
+  "windowsScript": "npm run validate:phase16-interior",
+  "manualReview": "PENDING"
+}

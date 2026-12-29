@@ -1,0 +1,12 @@
+{
+  "phase": 15,
+  "status": "PARTIAL",
+  "archetypeXmlRealSample": "UNVERIFIED",
+  "rustLinuxStub": {"passed": 260, "failed": 0, "ignored": 32},
+  "jsInterior": {"passed": 13, "failed": 0, "script": "scripts/test-interior.mjs"},
+  "tsc": "clean",
+  "build": "ok",
+  "windowsValidation": "PENDING_BENT_RUN",
+  "windowsScript": "npm run validate:phase15-mlo",
+  "manualReview": "PENDING"
+}

@@ -4,8 +4,10 @@
 // only CW-XML deep parses produce preview geometry (no fake models).
 
 import {
+  convert16Analyze, convert16Batch, convert16Benchmark, convert16Cancel,
+  convert16Export,
   gta5ConvertBatch, gta5ConvertBenchmark, gta5ConvertCancel,
-  gta5ConvertExport, gta5ConvertInspect, gta5InspectPath, gta5OpenPath,
+  gta5ConvertExport, gta5ConvertInspect, gta5InspectPath, gta5MloLoad, gta5OpenPath,
 } from "../lib/api";
 import type { ViewContext } from "../lib/context";
 import type {
@@ -18,6 +20,13 @@ import type {
   Gta5ResourceSummary,
 } from "../lib/types";
 import { Gta5Preview, type Gta5PreviewGeometry } from "../three/gta5-preview";
+import {
+  buildHierarchy, defaultInteriorState, isolateRoom, roomVisible,
+  toggleRoom, type HierarchyNode, type InteriorConversion,
+  type InteriorExportOptions, type InteriorExportResult,
+  type InteriorViewState, type MloInteriorReport, type MloLoadResult,
+} from "../lib/interior";
+import { MloPreview } from "../three/mlo-preview";
 import { el, replace } from "../ui/dom";
 
 interface DrawableLike {
@@ -344,6 +353,316 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
   );
 
 
+  // ------------------------------------------------ Phase 15 MLO interior
+  let mloResult: MloLoadResult | null = null;
+  let mloReport: MloInteriorReport | null = null;
+  let mloState: InteriorViewState = defaultInteriorState("");
+  let mloPreview: MloPreview | null = null;
+  const mloPathInput = el("input", {
+    class: "input mono",
+    placeholder: "Path .ytyp.xml / folder MLO (read-only)",
+    "aria-label": "Path MLO", style: "flex:1;min-width:280px",
+  }) as HTMLInputElement;
+  const mloHost = el("div", {});
+  const mloPreviewHost = el("div", {
+    style: "height:360px;background:#232323;border:1px solid #3a3a3a;border-radius:6px;overflow:hidden;margin-top:10px",
+    "aria-label": "Preview interior MLO",
+  });
+  const showPortalsInput = el("input", { type: "checkbox", checked: true, "aria-label": "Tampilkan portal" }) as HTMLInputElement;
+  const showCollisionInput = el("input", { type: "checkbox", checked: true, "aria-label": "Tampilkan collision" }) as HTMLInputElement;
+  const showDoorsInput = el("input", { type: "checkbox", checked: true, "aria-label": "Tampilkan door" }) as HTMLInputElement;
+  const showEntitiesInput = el("input", { type: "checkbox", checked: true, "aria-label": "Tampilkan entity" }) as HTMLInputElement;
+
+  function refreshMlo(): void {
+    mloState = {
+      ...mloState,
+      showPortals: showPortalsInput.checked,
+      showCollision: showCollisionInput.checked,
+      showDoors: showDoorsInput.checked,
+      showEntities: showEntitiesInput.checked,
+    };
+    mloPreview?.show(mloReport, mloState);
+    renderMlo();
+  }
+
+  function hierarchyRows(node: HierarchyNode, depth: number): HTMLElement[] {
+    const roomIndex = node.id.startsWith("room:")
+      ? Number(node.id.slice(5)) : null;
+    const row = el("div", {
+      style: `display:flex;gap:6px;align-items:center;padding:2px 0 2px ${depth * 16}px;cursor:pointer;${mloState.selected === node.id ? "background:#3a2c18" : ""}`,
+      onclick: () => { mloState = { ...mloState, selected: node.id }; refreshMlo(); },
+    },
+      el("span", { class: "notice-text", text: node.label }),
+      ...(roomIndex !== null ? [
+        el("button", { class: "btn", type: "button",
+          text: roomVisible(mloState, roomIndex) ? "Sembunyikan" : "Tampilkan",
+          onclick: (e: Event) => { e.stopPropagation(); mloState = toggleRoom(mloState, roomIndex); refreshMlo(); } }),
+        el("button", { class: "btn", type: "button",
+          text: mloState.isolatedRoom === roomIndex ? "Keluar isolasi" : "Isolasi",
+          onclick: (e: Event) => { e.stopPropagation();
+            mloState = isolateRoom(mloState, mloState.isolatedRoom === roomIndex ? null : roomIndex);
+            refreshMlo(); } }),
+      ] : []),
+    );
+    return [row, ...node.children.flatMap((c) => hierarchyRows(c, depth + 1))];
+  }
+
+  function renderMlo(): void {
+    if (!mloResult) {
+      replace(mloHost, el("div", { class: "notice-text",
+        text: "Belum ada MLO dimuat. Archetype XML: fixture-proven, UNVERIFIED terhadap ekspor archetype asli; instance ymap terbukti dari sampel Sollumz." }));
+      return;
+    }
+    const children: HTMLElement[] = [
+      el("div", { class: "notice-text",
+        text: `${mloResult.source_path}: status ${mloResult.status}, ${mloResult.interiors.length} interior, ${mloResult.instances.length} instance MLO.` }),
+      ...mloResult.diagnostics.map((d) =>
+        el("div", { class: "notice-text", text: `[${d.code}] ${d.message}` })),
+      ...mloResult.instances.map((i) => el("div", { class: "notice-text mono",
+        text: `instance ${i.archetype_name ?? "?"} · exit portals ${i.num_exit_portals ?? "?"} · pos ${i.position?.join(", ") ?? "?"}` })),
+    ];
+    if (mloReport) {
+      const arch = mloReport.archetype;
+      children.push(el("div", { class: "notice-text", style: "margin-top:8px",
+        text: `Interior ${arch.name} · txd ${arch.texture_dictionary ?? "-"} · drawable ${arch.drawable_dictionary ?? "-"} · physics ${arch.physics_dictionary ?? "-"} · terpilih ${mloState.selected ?? "-"} · preview ${JSON.stringify(mloPreview?.stats ?? {})}` }));
+      children.push(...hierarchyRows(buildHierarchy(mloReport), 0));
+      children.push(el("div", { class: "notice-text", style: "margin-top:8px",
+        text: `Collision: ${mloReport.collision.refs.length} referensi (${mloReport.collision.refs.map((r) => `${r.source}:${r.name}${r.polygon_count ? ` ${r.polygon_count} poly` : ""}`).join(" · ")})` }));
+      children.push(el("div", { class: "notice-text", style: "margin-top:8px",
+        text: `Validation (${mloReport.validation.length}) — klik untuk memilih target:` }));
+      for (const issue of mloReport.validation) {
+        children.push(el("div", {
+          class: "notice-text", style: "cursor:pointer",
+          onclick: () => { mloState = { ...mloState, selected: issue.target }; refreshMlo(); },
+          text: `[${issue.severity}] [${issue.code}] ${issue.message} → ${issue.target}`,
+        }));
+      }
+      if (!mloReport.validation.length) {
+        children.push(el("div", { class: "notice-text", text: "Tidak ada masalah validation." }));
+      }
+    }
+    replace(mloHost, ...children);
+  }
+
+  async function loadMlo(path: string): Promise<MloLoadResult> {
+    if (!path) throw new Error("isi path MLO dulu");
+    setStatus(`Memuat MLO ${path} …`);
+    mloResult = await gta5MloLoad(path);
+    mloReport = mloResult.interiors[0] ?? null;
+    mloState = defaultInteriorState(mloReport?.archetype.name ?? "");
+    showPortalsInput.checked = true;
+    showCollisionInput.checked = true;
+    showDoorsInput.checked = true;
+    showEntitiesInput.checked = true;
+    refreshMlo();
+    setStatus(`MLO: ${mloResult.interiors.length} interior, ${mloResult.instances.length} instance, validation ${mloReport?.validation.length ?? 0} masalah.`);
+    return mloResult;
+  }
+
+  const mloPanel = el("div", { class: "panel", style: "margin-top:14px" },
+    el("div", { class: "panel-head" },
+      el("div", { class: "panel-title", text: "Interior MLO (Phase 15)" })),
+    el("div", { class: "panel-body" },
+      el("div", { class: "notice-text",
+        text: "Rekonstruksi Interior > Room > Entities/Portals/Doors dari deklarasi sumber (attachedObjects, roomFrom/roomTo) — tidak ditebak dari posisi. Preview editor saja; scene Mapping Studio tidak diubah." }),
+      el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" },
+        mloPathInput,
+        el("button", { class: "btn btn--accent", type: "button", text: "Muat MLO (read-only)",
+          onclick: () => void loadMlo(mloPathInput.value.trim())
+            .catch((e) => setStatus(`MLO gagal: ${e instanceof Error ? e.message : String(e)}`)) }),
+        el("button", { class: "btn", type: "button", text: "Reset view interior",
+          onclick: () => {
+            mloState = defaultInteriorState(mloReport?.archetype.name ?? "");
+            showPortalsInput.checked = true; showCollisionInput.checked = true;
+            showDoorsInput.checked = true; showEntitiesInput.checked = true;
+            refreshMlo();
+          } }),
+      ),
+      el("div", { style: "display:flex;gap:10px;flex-wrap:wrap;margin-top:10px" },
+        el("label", { class: "notice-text" }, showPortalsInput, " Portal"),
+        el("label", { class: "notice-text" }, showCollisionInput, " Collision"),
+        el("label", { class: "notice-text" }, showDoorsInput, " Door"),
+        el("label", { class: "notice-text" }, showEntitiesInput, " Entity"),
+      ),
+      mloPreviewHost,
+      mloHost,
+    ),
+  );
+  for (const input of [showPortalsInput, showCollisionInput, showDoorsInput, showEntitiesInput]) {
+    input.addEventListener("change", refreshMlo);
+  }
+
+
+  // ------------------------------------------------ Phase 16 interior conversion
+  let interiorAnalysis: InteriorConversion | null = null;
+  let lastInteriorExport: InteriorExportResult | null = null;
+  const selectedRooms = new Set<number>();
+  const interiorFolderInput = el("input", {
+    class: "input mono", placeholder: "Folder ekspor interior (pilihanmu)",
+    "aria-label": "Folder ekspor interior", style: "flex:1;min-width:240px",
+  }) as HTMLInputElement;
+  const interiorScaleInput = el("input", {
+    class: "input", type: "number", value: "1", step: "0.1", min: "0.01",
+    "aria-label": "Skala ekspor interior", style: "width:80px",
+  }) as HTMLInputElement;
+  const interiorHost = el("div", {});
+
+  function interiorOptions(overwrite: InteriorExportOptions["overwrite"] = []): InteriorExportOptions {
+    const scale = Number(interiorScaleInput.value);
+    return {
+      scale: Number.isFinite(scale) && scale > 0 ? scale : 1,
+      selectedRooms: selectedRooms.size ? [...selectedRooms].sort((a, b) => a - b) : null,
+      includeUnassigned: true, writePawn: true,
+      origin: [1500, -2593, 13.5], firstNewId: -2001, baseModelId: 19379,
+      overwrite,
+    };
+  }
+
+  function renderInteriorAnalysis(): void {
+    if (!interiorAnalysis) {
+      replace(interiorHost, el("div", { class: "notice-text",
+        text: "Muat MLO dulu (panel Phase 15), lalu Analisis Konversi. Room = grup editor, portal = metadata — SA tidak punya sistem MLO." }));
+      return;
+    }
+    const a = interiorAnalysis;
+    const b = a.budget;
+    const children: HTMLElement[] = [
+      el("div", { class: "notice-text",
+        text: `Interior ${a.interior_name} · status ${a.overall_status} · ${b.object_count} objek target dari ${b.entity_count} entity (${b.unresolved_entities} unresolved) · ${b.total_vertices} vtx/${b.total_triangles} tri · ${b.unique_textures} tekstur unik/${b.txd_group_count} grup TXD · collision ${b.collision_faces} face` }),
+      el("div", { class: "notice-text", style: "margin-top:6px",
+        text: "Pilih room untuk diekspor (kosong = semua room):" }),
+    ];
+    for (const room of a.rooms) {
+      const box = el("input", { type: "checkbox",
+        "aria-label": `Ekspor room ${room.room_index}` }) as HTMLInputElement;
+      box.checked = selectedRooms.has(room.room_index);
+      box.addEventListener("change", () => {
+        if (box.checked) selectedRooms.add(room.room_index);
+        else selectedRooms.delete(room.room_index);
+      });
+      children.push(el("label", { class: "notice-text", style: "display:block" },
+        box, ` Room ${room.room_index}${room.name ? ` · ${room.name}` : ""} — ${room.entity_indices.length} entity, ${room.door_entity_indices.length} door · objek/room ${b.per_room_objects.find(([r]) => r === room.room_index)?.[1] ?? 0}`));
+    }
+    children.push(el("div", { class: "notice-text", style: "margin-top:6px",
+      text: `Compatibility (${a.compatibility.length}):` }));
+    for (const c of a.compatibility) {
+      children.push(el("div", { class: "notice-text mono",
+        text: `${c.property}: ${c.status} [${c.strategy}] ${c.reason}` }));
+    }
+    children.push(el("div", { class: "notice-text", style: "margin-top:6px",
+      text: `Door/Transition Inspector (${a.doors.length}):` }));
+    for (const d of a.doors) {
+      children.push(el("div", { class: "notice-text mono",
+        text: `door entity ${d.entity_index} ${d.archetype_name ?? "?"} · room ${d.source_room ?? "?"} → ${d.destination_room ?? "?"} (portal ${d.portal_index ?? "-"}) · locked ${d.starts_locked ?? "?"} · break ${d.can_break ?? "?"} · ${d.valid ? "valid" : d.problems.join("; ")}` }));
+    }
+    for (const w of b.warnings) {
+      children.push(el("div", { class: "notice-text", text: `Budget: ${w}` }));
+    }
+    for (const d of a.diagnostics) {
+      children.push(el("div", { class: "notice-text mono", text: `[${d.code}] ${d.message}` }));
+    }
+    replace(interiorHost, ...children);
+  }
+
+  async function runInteriorAnalyze(): Promise<InteriorConversion> {
+    const path = mloPathInput.value.trim();
+    if (!path) throw new Error("isi path MLO dulu");
+    interiorAnalysis = await convert16Analyze(path, interiorOptions());
+    selectedRooms.clear();
+    renderInteriorAnalysis();
+    setStatus(`Analisis interior ${interiorAnalysis.interior_name}: ${interiorAnalysis.overall_status}, ${interiorAnalysis.budget.object_count} objek.`);
+    return interiorAnalysis;
+  }
+
+  function renderInteriorExport(r: InteriorExportResult): void {
+    const conflicts = r.files.filter((f) => f.status === "conflict");
+    const children: HTMLElement[] = [
+      el("div", { class: "notice-text",
+        text: `Ekspor ${r.interiorName} → ${r.folder}: ${r.files.filter((f) => f.status === "written").length} tertulis, ${conflicts.length} konflik, ${r.files.filter((f) => f.status === "blocked").length} blocked · round-trip ${r.roundTripOk ? "OK" : "GAGAL"} (${r.roundTrip.dff_triangles} tri, TXD ${r.roundTrip.txd_decoded}/${r.roundTrip.txd_textures} terdekode, COL ${r.roundTrip.col_faces} face) · pawn ${r.pawnFile ?? "-"}` }),
+      ...r.files.map((f) => el("div", { class: "notice-text mono",
+        text: `${f.file_name}: ${f.status}${f.bytes ? ` ${f.bytes} B` : ""}${f.diagnostics.length ? ` — ${f.diagnostics.map((d) => d.message).join("; ")}` : ""}` })),
+      ...r.manifest.map((m) => el("div", { class: "notice-text mono",
+        text: `entity ${m.entityIndex} ${m.archetypeName ?? "?"} room ${m.roomIndex ?? "-"}: ${m.status} model ${m.modelBasename ?? "-"} newid ${m.newModelId ?? "-"}` })),
+    ];
+    if (conflicts.length) {
+      children.push(el("button", { class: "btn", type: "button",
+        text: `Timpa ${conflicts.length} file konflik (konfirmasi eksplisit)`,
+        onclick: () => void runInteriorExport(true)
+          .catch((e) => setStatus(`Ekspor gagal: ${e instanceof Error ? e.message : String(e)}`)) }));
+    }
+    replace(interiorHost, ...children);
+  }
+
+  async function runInteriorExport(overwriteConflicts = false): Promise<InteriorExportResult> {
+    const path = mloPathInput.value.trim();
+    const folder = interiorFolderInput.value.trim();
+    if (!path || !folder) throw new Error("isi path MLO dan folder ekspor dulu");
+    const overwrite = overwriteConflicts && lastInteriorExport
+      ? lastInteriorExport.files.filter((f) => f.status === "conflict")
+          .map((f) => ({ fileName: f.file_name, existingSize: f.existing_size,
+            existingModifiedMs: f.existing_modified_ms }))
+      : [];
+    lastInteriorExport = await convert16Export(path, folder, interiorOptions(overwrite));
+    renderInteriorExport(lastInteriorExport);
+    setStatus(`Ekspor interior selesai: round-trip ${lastInteriorExport.roundTripOk ? "OK" : "GAGAL"}.`);
+    return lastInteriorExport;
+  }
+
+  async function runInteriorBatch(paths: string[], folder: string) {
+    const r = await convert16Batch(paths, folder, interiorOptions());
+    const failed = r.items.filter((i) => i.status === "failed").map((i) => i.source);
+    const children: HTMLElement[] = [
+      el("div", { class: "notice-text",
+        text: `Batch interior ${r.elapsedMs} ms: ${r.converted} converted, ${r.failed} failed, ${r.cancelled} cancelled.` }),
+      ...r.items.map((i) => el("div", { class: "notice-text mono",
+        text: `${i.source}: ${i.status} ${i.interiorName ?? ""} ${i.overallStatus ?? ""} tertulis ${i.filesWritten} konflik ${i.filesConflict} blocked ${i.filesBlocked} round-trip ${i.roundTripOk ? "OK" : "-"}` })),
+    ];
+    if (failed.length) {
+      children.push(el("button", { class: "btn", type: "button",
+        text: `Retry ${failed.length} item gagal`,
+        onclick: () => void runInteriorBatch(failed, folder)
+          .catch((e) => setStatus(`Batch gagal: ${e instanceof Error ? e.message : String(e)}`)) }));
+    }
+    replace(interiorHost, ...children);
+    setStatus(`Batch interior: ${r.converted} ok, ${r.failed} gagal, ${r.cancelled} batal.`);
+    return r;
+  }
+
+  const interiorPanel = el("div", { class: "panel", style: "margin-top:14px" },
+    el("div", { class: "panel-head" },
+      el("div", { class: "panel-title", text: "Konversi Interior (Phase 16)" })),
+    el("div", { class: "panel-body" },
+      el("div", { class: "notice-text",
+        text: "Analisis compatibility/budget/door, pilih room, ekspor DFF/TXD/COL per model (collision COL3 tertanam) + manifest JSON + laporan compatibility + filterscript Pawn terpisah (AddSimpleModel newid negatif, /p16). Ekspor Pawn Mapping Studio tidak diubah." }),
+      el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" },
+        interiorFolderInput, interiorScaleInput,
+        el("button", { class: "btn btn--accent", type: "button", text: "Analisis Konversi",
+          onclick: () => void runInteriorAnalyze()
+            .catch((e) => setStatus(`Analisis interior gagal: ${e instanceof Error ? e.message : String(e)}`)) }),
+        el("button", { class: "btn", type: "button", text: "Ekspor Interior",
+          onclick: () => void runInteriorExport()
+            .catch((e) => setStatus(`Ekspor interior gagal: ${e instanceof Error ? e.message : String(e)}`)) }),
+        el("button", { class: "btn", type: "button", text: "Batch (path MLO ini)",
+          onclick: () => void runInteriorBatch(
+              [mloPathInput.value.trim()].filter(Boolean), interiorFolderInput.value.trim())
+            .catch((e) => setStatus(`Batch interior gagal: ${e instanceof Error ? e.message : String(e)}`)) }),
+        el("button", { class: "btn", type: "button", text: "Batalkan",
+          onclick: () => void convert16Cancel()
+            .then(() => setStatus("Pembatalan interior diminta; item berjalan menyelesaikan tulis atomiknya.")) }),
+        el("button", { class: "btn", type: "button", text: "Benchmark Interior",
+          onclick: () => void convert16Benchmark().then((rows) => {
+            replace(interiorHost,
+              el("div", { class: "notice-text", text: "Benchmark sintetis interior (bukan MLO asli):" }),
+              ...rows.map((r) => el("div", { class: "notice-text mono",
+                text: `${r.rooms} room/${r.entities} entity: total ${r.totalMs.toFixed(1)} ms · convert ${r.convertMs.toFixed(1)} · export ${r.exportMs.toFixed(1)} · ${r.objects} objek · ${r.vertices} vtx/${r.triangles} tri · collision ${r.collisionFaces} face · output ${r.outputBytes} B · gagal ${r.failures}` })));
+          }).catch((e) => setStatus(`Benchmark gagal: ${e instanceof Error ? e.message : String(e)}`)) }),
+      ),
+      interiorHost,
+    ),
+  );
+  renderInteriorAnalysis();
+
+
   replace(container,
     el("div", { class: "notice notice--info", style: "margin-bottom:14px" },
       el("div", {},
@@ -368,12 +687,17 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
           el("div", { class: "panel-body" }, inspectorHost))),
     ),
     convertPanel,
+    mloPanel,
+    interiorPanel,
   );
 
   preview = new Gta5Preview(previewHost);
   preview.show([], null, null);
   convertPreview = new Gta5Preview(convertPreviewHost);
   convertPreview.show([], null, null);
+  mloPreview = new MloPreview(mloPreviewHost);
+  mloPreview.show(null, mloState);
+  renderMlo();
   renderQueue();
 
   function setStatus(text: string): void {
@@ -581,6 +905,53 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     convertExport: (folder: string) => { folderInput.value = folder; return runConvertExport(); },
     convertBatch: (paths: string[], folder: string) => { folderInput.value = folder; return runBatch(paths); },
     convertBenchmark: () => gta5ConvertBenchmark(),
+    interiorAnalyze: (path: string) => { mloPathInput.value = path; return runInteriorAnalyze(); },
+    interiorExport: (path: string, folder: string) => {
+      mloPathInput.value = path; interiorFolderInput.value = folder;
+      return runInteriorExport();
+    },
+    interiorBatch: (paths: string[], folder: string) => runInteriorBatch(paths, folder),
+    interiorBenchmark: () => convert16Benchmark(),
+    interiorState: () => ({
+      analyzed: Boolean(interiorAnalysis),
+      interiorName: interiorAnalysis?.interior_name ?? null,
+      overallStatus: interiorAnalysis?.overall_status ?? null,
+      rooms: interiorAnalysis?.rooms.length ?? 0,
+      doors: interiorAnalysis?.doors.length ?? 0,
+      objects: interiorAnalysis?.budget.object_count ?? 0,
+      unresolved: interiorAnalysis?.budget.unresolved_entities ?? 0,
+      exported: Boolean(lastInteriorExport),
+      roundTripOk: lastInteriorExport?.roundTripOk ?? null,
+      pawnFile: lastInteriorExport?.pawnFile ?? null,
+      panelPresent: [...document.querySelectorAll(".panel-title")]
+        .some((n) => n.textContent?.includes("Konversi Interior")),
+    }),
+    mloLoad: (path: string) => { mloPathInput.value = path; return loadMlo(path); },
+    mloToggleRoom: (room: number) => { mloState = toggleRoom(mloState, room); refreshMlo(); return mloState; },
+    mloIsolateRoom: (room: number | null) => { mloState = isolateRoom(mloState, room); refreshMlo(); return mloState; },
+    mloSelect: (target: string) => { mloState = { ...mloState, selected: target }; refreshMlo(); return mloState; },
+    mloSetToggles: (t: Partial<Record<"portals" | "collision" | "doors" | "entities", boolean>>) => {
+      if (t.portals !== undefined) showPortalsInput.checked = t.portals;
+      if (t.collision !== undefined) showCollisionInput.checked = t.collision;
+      if (t.doors !== undefined) showDoorsInput.checked = t.doors;
+      if (t.entities !== undefined) showEntitiesInput.checked = t.entities;
+      refreshMlo();
+      return mloState;
+    },
+    mloState: () => ({
+      loaded: Boolean(mloResult),
+      interiors: mloResult?.interiors.length ?? 0,
+      instances: mloResult?.instances.length ?? 0,
+      rooms: mloReport?.archetype.rooms.length ?? 0,
+      portals: mloReport?.archetype.portals.length ?? 0,
+      entities: mloReport?.archetype.entities.length ?? 0,
+      doors: mloReport?.reconstructed.door_entity_indices.length ?? 0,
+      unassigned: mloReport?.reconstructed.unassigned_entity_indices.length ?? 0,
+      collisionRefs: mloReport?.collision.refs.length ?? 0,
+      validation: mloReport?.validation ?? [],
+      view: mloState,
+      preview: mloPreview?.stats ?? null,
+    }),
     conversionState: () => ({
       queue: [...queue],
       history: [...history],
