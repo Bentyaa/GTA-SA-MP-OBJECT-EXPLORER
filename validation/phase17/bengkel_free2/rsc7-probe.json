@@ -1,0 +1,216 @@
+{
+  "bengkelgratisnew.ytd": {
+    "version": 13,
+    "inflated": 34668544,
+    "names": [
+      "BG_spraydoor_Albedo",
+      "BG_spraydoor_Normal",
+      "tl_v_carshowroom_banners"
+    ]
+  },
+  "bg_doormain.ydr": {
+    "version": 165,
+    "inflated": 1359872,
+    "names": [
+      "Prop_Pris_door_01_L",
+      "bg_doormain"
+    ]
+  },
+  "bg_doorsecond.ydr": {
+    "version": 165,
+    "inflated": 1359872,
+    "names": [
+      "Prop_Pris_door_01_L",
+      "bg_doorsecond"
+    ]
+  },
+  "bg_doorthird.ydr": {
+    "version": 165,
+    "inflated": 1327104,
+    "names": [
+      "Prop_Pris_door_01_L",
+      "bg_doorthird"
+    ]
+  },
+  "bg_lampfront.ydr": {
+    "version": 165,
+    "inflated": 102400,
+    "names": []
+  },
+  "carlift_ramp.ydr": {
+    "version": 165,
+    "inflated": 1114112,
+    "names": []
+  },
+  "dt1_25_0.ybn": {
+    "version": 43,
+    "inflated": 122880,
+    "names": []
+  },
+  "dt1_25_build.ydr": {
+    "version": 165,
+    "inflated": 9060352,
+    "names": [
+      "BG_garagedoor_Albedo",
+      "BG_garagedoor_Normal",
+      "ja_rn_hw1_2_door_1"
+    ]
+  },
+  "dt1_25_build_gluea.ydr": {
+    "version": 165,
+    "inflated": 90112,
+    "names": []
+  },
+  "dt1_25_build_ns.ydr": {
+    "version": 165,
+    "inflated": 3358720,
+    "names": []
+  },
+  "dt1_rd1_8.ybn": {
+    "version": 43,
+    "inflated": 606208,
+    "names": []
+  },
+  "dt1_rd1_r1_03.ydr": {
+    "version": 165,
+    "inflated": 212992,
+    "names": []
+  },
+  "dt1_rd1_r1_37.ydr": {
+    "version": 165,
+    "inflated": 188416,
+    "names": []
+  },
+  "hei_dt1_25_strm_0.ymap": {
+    "version": 2,
+    "inflated": 49152,
+    "names": []
+  },
+  "hei_dt1_occl_05.ymap": {
+    "version": 2,
+    "inflated": 32768,
+    "names": []
+  },
+  "hei_dt1_rd1_critical_1.ymap": {
+    "version": 2,
+    "inflated": 65536,
+    "names": []
+  },
+  "hei_dt1_rd1_strm_5.ymap": {
+    "version": 2,
+    "inflated": 81920,
+    "names": []
+  },
+  "hi@dt1_25_0.ybn": {
+    "version": 43,
+    "inflated": 196608,
+    "names": []
+  },
+  "hi@dt1_rd1_9.ybn": {
+    "version": 43,
+    "inflated": 524288,
+    "names": []
+  },
+  "int_noyagarage_main.ytyp": {
+    "version": 2,
+    "inflated": 16384,
+    "names": [
+      "Room1",
+      "Room2",
+      "Room3",
+      "Room4",
+      "Room5"
+    ]
+  },
+  "int_noyagarage_room1.ydr": {
+    "version": 165,
+    "inflated": 6701056,
+    "names": [
+      "BG_spraydoor_Albedo",
+      "BG_spraydoor_Normal",
+      "int_noyagarage_room1",
+      "tl_v_carshowroom_banners"
+    ]
+  },
+  "int_noyagarage_room2.ydr": {
+    "version": 165,
+    "inflated": 1728512,
+    "names": [
+      "int_noyagarage_room2",
+      "tl_v_carshowroom_banners"
+    ]
+  },
+  "int_noyagarage_room3.ydr": {
+    "version": 165,
+    "inflated": 2170880,
+    "names": [
+      "int_noyagarage_room3"
+    ]
+  },
+  "int_noyagarage_room4.ydr": {
+    "version": 165,
+    "inflated": 466944,
+    "names": [
+      "int_noyagarage_room4"
+    ]
+  },
+  "int_noyagarage_room5.ydr": {
+    "version": 165,
+    "inflated": 786432,
+    "names": [
+      "int_noyagarage_room5",
+      "tl_v_carshowroom_banners"
+    ]
+  },
+  "m25_2_distlodlights_medium019.ymap": {
+    "version": 2,
+    "inflated": 49152,
+    "names": []
+  },
+  "m25_2_lodlights_medium019.ymap": {
+    "version": 2,
+    "inflated": 65536,
+    "names": []
+  },
+  "noyagarage.ybn": {
+    "version": 43,
+    "inflated": 24576,
+    "names": []
+  },
+  "noyagarage.ymap": {
+    "version": 2,
+    "inflated": 8192,
+    "names": [
+      "noyagarage"
+    ]
+  },
+  "noyagarage2.ymap": {
+    "version": 2,
+    "inflated": 16384,
+    "names": [
+      "noyagarage2"
+    ]
+  },
+  "noyagarage_shell.ydr": {
+    "version": 165,
+    "inflated": 1294336,
+    "names": [
+      "noyagarage_shell"
+    ]
+  },
+  "vw_distlodlights_medium019.ymap": {
+    "version": 2,
+    "inflated": 49152,
+    "names": []
+  },
+  "vw_lodlights_medium019.ymap": {
+    "version": 2,
+    "inflated": 65536,
+    "names": []
+  },
+  "vw_lodlights_small029.ymap": {
+    "version": 2,
+    "inflated": 8192,
+    "names": []
+  }
+}

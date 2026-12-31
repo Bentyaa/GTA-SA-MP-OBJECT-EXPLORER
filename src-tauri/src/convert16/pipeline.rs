@@ -211,6 +211,26 @@ fn guard_folder(folder: &str) -> Result<PathBuf, Diagnostic> {
         return Err(Diagnostic::new("invalid_input", "export folder is empty"));
     }
     let dir = PathBuf::from(folder);
+    // Phase 17: judge BEFORE creating anything. Lexical segment check
+    // (both separators, trailing dots/spaces stripped as Windows does)
+    // plus canonical nearest-existing-ancestor check, so a symlink/
+    // junction into production is refused without creating folders
+    // inside the production tree.
+    let lexical_bad = folder.split(['/', '\\']).any(|part|
+        part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case("SERVER_SAMP_CEF"));
+    let mut ancestor: &std::path::Path = &dir;
+    let resolved_bad = loop {
+        if ancestor.exists() {
+            break std::fs::canonicalize(ancestor).map(|c| c.components().any(|comp|
+                comp.as_os_str().to_string_lossy().trim_end_matches(['.', ' '])
+                    .eq_ignore_ascii_case("SERVER_SAMP_CEF"))).unwrap_or(false);
+        }
+        match ancestor.parent() { Some(p) => ancestor = p, None => break false }
+    };
+    if lexical_bad || resolved_bad {
+        return Err(Diagnostic::new("export_dir_production",
+            "export folder is inside SERVER_SAMP_CEF (production); refused"));
+    }
     std::fs::create_dir_all(&dir).map_err(|e| Diagnostic::new(
         "export_dir_invalid", format!("cannot create {}: {e}", dir.display())))?;
     let canonical = dir.canonicalize().map_err(|e| Diagnostic::new(
@@ -675,4 +695,21 @@ pub fn benchmark() -> Vec<InteriorBenchmarkRow> {
                 output_bytes, failures,
             }
         }).collect()
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::guard_folder;
+    #[test]
+    fn production_folder_refused_before_creation() {
+        let base = std::env::temp_dir().join(format!("p17-guard-{}", std::process::id()));
+        let prod = base.join("SERVER_SAMP_CEF").join("nested").join("export");
+        assert!(guard_folder(&prod.to_string_lossy()).is_err());
+        assert!(!base.join("SERVER_SAMP_CEF").exists(), "guard must not create inside production");
+        let traversal = base.join("x").join("..").join("SERVER_SAMP_CEF");
+        assert!(guard_folder(&traversal.to_string_lossy()).is_err());
+        let ok = base.join("safe-export");
+        assert!(guard_folder(&ok.to_string_lossy()).is_ok());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

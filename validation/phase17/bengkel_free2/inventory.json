@@ -1,0 +1,227 @@
+{
+  "source": "bengkel_free2.zip uploaded by Bent via Google Drive",
+  "files": [
+    {
+      "path": "README.txt",
+      "bytes": 98,
+      "sha256": "e8111e4f475379aaa51e05f9adc93e5f38ff498f6b4118bfae32ed8e5c96b0b5",
+      "magic": "MLO "
+    },
+    {
+      "path": "fxmanifest.lua",
+      "bytes": 197,
+      "sha256": "1b2ba904ca3dfa2f49fcd15f75c46c694869c5b8b730fb49ff66b9ab156215b9",
+      "magic": "fx_v"
+    },
+    {
+      "path": "stream/bengkelgratisnew.ytd",
+      "bytes": 13593004,
+      "sha256": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/bg_doormain.ydr",
+      "bytes": 214194,
+      "sha256": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/bg_doorsecond.ydr",
+      "bytes": 213107,
+      "sha256": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/bg_doorthird.ydr",
+      "bytes": 196471,
+      "sha256": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/bg_lampfront.ydr",
+      "bytes": 60695,
+      "sha256": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/carlift_ramp.ydr",
+      "bytes": 226249,
+      "sha256": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_25_0.ybn",
+      "bytes": 71387,
+      "sha256": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_25_build.ydr",
+      "bytes": 3438919,
+      "sha256": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_25_build_gluea.ydr",
+      "bytes": 39508,
+      "sha256": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_25_build_ns.ydr",
+      "bytes": 1879998,
+      "sha256": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_rd1_8.ybn",
+      "bytes": 405618,
+      "sha256": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_rd1_r1_03.ydr",
+      "bytes": 102952,
+      "sha256": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/dt1_rd1_r1_37.ydr",
+      "bytes": 92643,
+      "sha256": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hei_dt1_25_strm_0.ymap",
+      "bytes": 8628,
+      "sha256": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hei_dt1_occl_05.ymap",
+      "bytes": 19208,
+      "sha256": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hei_dt1_rd1_critical_1.ymap",
+      "bytes": 11384,
+      "sha256": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hei_dt1_rd1_strm_5.ymap",
+      "bytes": 14650,
+      "sha256": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hi@dt1_25_0.ybn",
+      "bytes": 89161,
+      "sha256": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/hi@dt1_rd1_9.ybn",
+      "bytes": 327466,
+      "sha256": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_main.ytyp",
+      "bytes": 2533,
+      "sha256": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_room1.ydr",
+      "bytes": 2680656,
+      "sha256": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_room2.ydr",
+      "bytes": 777295,
+      "sha256": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_room3.ydr",
+      "bytes": 930871,
+      "sha256": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_room4.ydr",
+      "bytes": 274390,
+      "sha256": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/int_noyagarage_room5.ydr",
+      "bytes": 335944,
+      "sha256": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/m25_2_distlodlights_medium019.ymap",
+      "bytes": 16787,
+      "sha256": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/m25_2_lodlights_medium019.ymap",
+      "bytes": 19094,
+      "sha256": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/noyagarage.ybn",
+      "bytes": 9536,
+      "sha256": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/noyagarage.ymap",
+      "bytes": 1138,
+      "sha256": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/noyagarage.ymf",
+      "bytes": 1056,
+      "sha256": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+      "magic": "PSIN"
+    },
+    {
+      "path": "stream/noyagarage2.ymap",
+      "bytes": 1677,
+      "sha256": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/noyagarage_shell.ydr",
+      "bytes": 531426,
+      "sha256": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/vw_distlodlights_medium019.ymap",
+      "bytes": 16820,
+      "sha256": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/vw_lodlights_medium019.ymap",
+      "bytes": 19107,
+      "sha256": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+      "magic": "RSC7"
+    },
+    {
+      "path": "stream/vw_lodlights_small029.ymap",
+      "bytes": 780,
+      "sha256": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0",
+      "magic": "RSC7"
+    }
+  ]
+}
