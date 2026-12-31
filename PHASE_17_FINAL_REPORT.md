@@ -37,3 +37,18 @@ Manual Bent berikutnya: (1) ekspor XML CodeWalker/Sollumz
 bengkel + DDS sidecar, jalankan `validate:phase17-real-mlo`;
 (2) visual WebView2 checklist; (3) qawno/open.mp bila ingin
 klaim open.mp; (4) validasi Windows cargo+script Phase 17.
+
+## Proposal lanjutan: decoder RSC7 biner native
+
+Agar konversi MLO GTA V tidak lagi mensyaratkan ekspor XML
+CodeWalker, diusulkan decoder struktur biner RSC7 di dalam
+aplikasi: probe split segmen system/graphics + pointer,
+lalu YTD → YDR → YBN → YTYP (archetype MLO) → YMAP,
+mengisi model/IR yang sudah ada sehingga converter Phase
+14/16 tidak berubah. CodeWalker berubah peran menjadi alat
+validasi ground-truth sekali jalan (diff biner vs XML file
+yang sama: bengkel, ls_hills_house, Sollumz), bukan
+prasyarat produksi. RPF terenkripsi tetap UNSUPPORTED.
+Estimasi kasar 9–13 sesi; selesai hanya terbukti bila
+paket hasil konversi biner bengkel lulus uji in-game DL.
+Detail: [PHASE_17_RSC7_DECODER_PROPOSAL.md](PHASE_17_RSC7_DECODER_PROPOSAL.md).
