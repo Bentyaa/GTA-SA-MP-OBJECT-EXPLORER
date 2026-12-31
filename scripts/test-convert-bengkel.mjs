@@ -16,6 +16,18 @@ ok(src.includes("(/bengkel)"), "instruksi teleport /bengkel");
 ok(!src.includes("/p16"), "command lama /p16 sudah diganti");
 ok(!src.includes("geometri di\ndalamnya belum ter-decode"),
   "pesan BLOCKED lama (biner belum ter-decode) sudah dihapus");
+// Re-export conflict: --run membersihkan file generate lama dulu.
+ok(src.includes("cleanGeneratedExportDir();"), "pembersihan export dipanggil sebelum harness");
+for (const ext of [".dff", ".txd", ".col", ".pwn", ".json", ".md"]) {
+  ok(src.includes(`"${ext}"`), `ekstensi generate ${ext} dibersihkan`);
+}
+ok(src.includes('resolve(REPO_ROOT, "validation", "phase18", "export")'),
+  "pembersihan hanya folder export persis");
+ok(src.includes("isSymbolicLink()"), "symlink folder export ditolak");
+ok(src.includes("assertNoForbiddenPathsOrExit(\"convert-bengkel-mlo\", { export: EXPORT_DIR })"),
+  "folder export melewati guard produksi");
+ok(src.includes("file hasil generate lama dihapus"), "jumlah file terhapus di-log");
+ok(!src.includes("rmSync"), "tidak ada hapus rekursif");
 
 const structural = spawnSync(process.execPath,
   ["scripts/convert-bengkel-mlo.mjs", "--structural-only"], { encoding: "utf8" });

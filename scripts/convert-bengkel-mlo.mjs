@@ -8,7 +8,7 @@
 // Exit: 0 sukses/structural/rencana · 1 validasi gagal · 2 BLOCKED.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CDP_FLAG_SPEC, parseFlags } from "./lib-cdp.mjs";
@@ -46,10 +46,47 @@ if (flags["structural-only"]) {
   console.log("    harness Rust phase18_bengkel_e2e_export (env PHASE18_BENGKEL_DIR/");
   console.log("    PHASE18_EXPORT_DIR/PHASE18_EVIDENCE_DIR) -> DFF/TXD/COL+manifest+Pawn");
   console.log("    ke validation/phase18/export + evidence JSON + round-trip re-read;");
+  console.log("    sebelum harness, file generate lama (.dff/.txd/.col/.pwn/.json/.md)");
+  console.log("    di folder export persis itu dihapus agar re-export tidak conflict;");
   console.log("  jalur XML (--xml): archetype XML CMloArchetypeDef wajib -> aplikasi CDP ->");
   console.log("    validate-phase17-real-mlo mode penuh -> paket in-game -> langkah pasang DL;");
   console.log("  tanpa .ytyp biner dan tanpa archetype XML: BLOCKED exit 2, tanpa output palsu.");
   process.exit(0);
+}
+
+// Re-export: file hasil run sebelumnya di EXPORT_DIR membuat pipeline
+// melaporkan "conflict" dan Pawn tidak tertulis. Bersihkan HANYA file
+// generate (ekstensi hasil ekspor, level atas saja, tanpa rekursi) di
+// folder export persis ini sebelum harness jalan. Tolak bila path
+// resolve ke tempat lain / symlink / terlarang.
+const GENERATED_EXTS = new Set([".dff", ".txd", ".col", ".pwn", ".json", ".md"]);
+function cleanGeneratedExportDir() {
+  const expected = resolve(REPO_ROOT, "validation", "phase18", "export");
+  if (resolve(EXPORT_DIR) !== expected) {
+    console.error(`BLOCKED (exit 2): folder export resolve ke ${resolve(EXPORT_DIR)}, bukan ${expected}; pembersihan ditolak.`);
+    process.exit(2);
+  }
+  assertNoForbiddenPathsOrExit("convert-bengkel-mlo", { export: EXPORT_DIR });
+  if (!existsSync(EXPORT_DIR)) {
+    console.log("export bersih: folder belum ada, 0 file lama dihapus.");
+    return;
+  }
+  const real = resolve(realpathSync(EXPORT_DIR));
+  const sameReal = process.platform === "win32"
+    ? real.toLowerCase() === expected.toLowerCase() : real === expected;
+  if (lstatSync(EXPORT_DIR).isSymbolicLink() || !sameReal) {
+    console.error(`BLOCKED (exit 2): ${EXPORT_DIR} symlink/resolve ke tempat lain; pembersihan ditolak.`);
+    process.exit(2);
+  }
+  let removed = 0;
+  for (const name of readdirSync(EXPORT_DIR)) {
+    if (!GENERATED_EXTS.has(extname(name).toLowerCase())) continue;
+    const path = join(EXPORT_DIR, name);
+    if (!lstatSync(path).isFile()) continue;
+    unlinkSync(path);
+    removed++;
+  }
+  console.log(`export bersih: ${removed} file hasil generate lama dihapus dari ${EXPORT_DIR}.`);
 }
 
 function inventory(root) {
@@ -108,6 +145,7 @@ if (!flags.xml && binaryYtyp.length > 0) {
     console.log("  cargo test --manifest-path src-tauri/Cargo.toml phase18_bengkel_e2e_export -- --ignored --nocapture");
     process.exit(0);
   }
+  cleanGeneratedExportDir();
   const env = {
     ...process.env,
     PHASE18_BENGKEL_DIR: flags.source,
