@@ -267,6 +267,45 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         has_normals |= valid(s.normals.len(), nv);
         has_colors |= valid(s.colors.len(), nv);
     }
+    // GTA V Colour0 is often packed non-RGB data (AO / blend
+    // weights / flags), not a tint: bengkel vertices are dominated
+    // by values like 003300ff (mean G 51-107, R/B ~0-46, alpha
+    // often 0). Written as SA prelit colours they multiply the
+    // texture down to green-only (solid green building in-game,
+    // 2027-01-01). Signature per vertex: green-dominant packed
+    // value, max(R, B) <= 48, G in 8..=160 and G > max(R, B);
+    // drop when a majority (>50%) of validly-coloured vertices
+    // match. (A stricter first cut at max(R,B) <= 16 missed two
+    // bengkel models on regeneration: room1_part1's dominant
+    // colour is (35,98,0,0) on 34% of vertices, scoring only
+    // 38.8% at <=16 vs 74.7% with this signature; bg_doorthird
+    // scored 40.0% vs 52.1%. The G > max(R,B) term keeps dark
+    // non-green colours, e.g. (10,20,30), from matching.
+    // Plausible RGB colours — white, red, saturated green/blue —
+    // score ~0% and are kept.)
+    if has_colors {
+        let (mut total, mut packed) = (0usize, 0usize);
+        for s in &submeshes {
+            if valid(s.colors.len(), s.positions.len()) {
+                for c in &s.colors {
+                    total += 1;
+                    let rb = c[0].max(c[2]);
+                    if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb {
+                        packed += 1;
+                    }
+                }
+            }
+        }
+        if total > 0 && packed * 2 > total {
+            has_colors = false;
+            diagnostics.push(Diagnostic::new(
+                "export_dff_vertex_colours_dropped_packed",
+                format!(
+                    "vertex colours dropped (no prelit flag): {packed}/{total} vertices match the GTA V packed Colour0 signature (max(R,B)<=48, G in 8..=160, G>max(R,B)), i.e. non-RGB data that would tint the texture green in SA"
+                ),
+            ));
+        }
+    }
     for (gi, s) in submeshes.iter().enumerate() {
         let nv = s.positions.len();
         for (present, merged, what, fill) in [
@@ -661,10 +700,14 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
 /// Textures with pixels -> TXD bytes. Textures without pixels are
 /// skipped with diagnostics; if none can be written, BLOCKED.
 pub fn write_txd(textures: &[IrTexture], format: TxdFormat) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
+    write_txd_refs(&textures.iter().collect::<Vec<_>>(), format)
+}
+
+fn write_txd_refs(textures: &[&IrTexture], format: TxdFormat) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut natives = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for tex in textures {
+    for tex in textures.iter().copied() {
         let key = tex.name.to_ascii_lowercase();
         if seen.contains(&key) {
             diagnostics.push(Diagnostic::new("export_txd_duplicate_skipped", format!("duplicate texture name '{}' skipped", tex.name)));
@@ -1104,6 +1147,69 @@ fn write_one(
     }
 }
 
+/// Texture-name key exactly as the DFF/TXD writers emit it:
+/// sanitised, truncated to the 31-char SA field, case-insensitive.
+fn sa_texture_key(name: &str) -> String {
+    let clean: String = name.chars().map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '_' }).collect();
+    clean[..clean.len().min(31)].to_ascii_lowercase()
+}
+
+/// Textures to write into this asset's TXD: only those referenced
+/// as diffuse by the selected submeshes' materials. An interior
+/// part asset otherwise carries the whole entity texture set
+/// (normal/spec/bump included): bengkel room1 part1/part2 TXDs
+/// held 61 identical rasters each and were the two models the DL
+/// client deleted on download, while room3 (47 rasters, more
+/// vertices/materials) was accepted (in-game 2027-01-01). SA has
+/// no use for the unreferenced maps. Order follows
+/// `asset.textures`; duplicates are left to `write_txd`. With no
+/// diffuse references at all, previous behaviour is kept (write
+/// everything) rather than producing an empty TXD.
+fn txd_textures_for_export<'a>(asset: &'a IrAsset, opts: &DffOptions) -> (Vec<&'a IrTexture>, Vec<Diagnostic>) {
+    let mut refs: Vec<(String, String)> = Vec::new(); // (key, display name)
+    for s in select_submeshes(asset, opts) {
+        if let Some(tex) = s
+            .material_index
+            .and_then(|i| asset.materials.get(i))
+            .and_then(|m| m.diffuse_texture.as_ref())
+        {
+            let key = sa_texture_key(tex);
+            if !refs.iter().any(|(k, _)| *k == key) {
+                refs.push((key, tex.clone()));
+            }
+        }
+    }
+    if refs.is_empty() {
+        return (asset.textures.iter().collect(), Vec::new());
+    }
+    let kept: Vec<&IrTexture> = asset
+        .textures
+        .iter()
+        .filter(|t| refs.iter().any(|(k, _)| *k == sa_texture_key(&t.name)))
+        .collect();
+    let mut diagnostics = Vec::new();
+    for (key, display) in &refs {
+        if !asset.textures.iter().any(|t| sa_texture_key(&t.name) == *key) {
+            diagnostics.push(Diagnostic::new(
+                "export_txd_referenced_texture_missing",
+                format!("diffuse texture '{display}' referenced by an exported material has no texture in the asset; DFF will reference a raster the TXD does not contain"),
+            ));
+        }
+    }
+    if kept.len() < asset.textures.len() {
+        diagnostics.push(Diagnostic::new(
+            "export_txd_pruned_unreferenced",
+            format!(
+                "TXD pruned to {} of {} textures: only diffuse textures referenced by the exported materials are written; {} unreferenced (normal/spec/bump/other) dropped",
+                kept.len(),
+                asset.textures.len(),
+                asset.textures.len() - kept.len()
+            ),
+        ));
+    }
+    (kept, diagnostics)
+}
+
 /// Export DFF/TXD/COL for one IR asset into a user folder. Each
 /// format is attempted independently; a BLOCKED format is reported,
 /// never written as a fake file. Returns per-file results plus the
@@ -1148,17 +1254,30 @@ pub fn export_asset_to_folder(
         }),
         Err(_) => {}
     }
-    match if want_txd { write_txd(&asset.textures, opts.txd_format.unwrap_or(TxdFormat::Auto)) } else { Err(blocked("skipped_by_user", "txd not selected".into())) } {
-        Ok((bytes, report)) => produced.push((format!("{base}.txd"), bytes, report.diagnostics)),
-        Err(d) if want_txd => results.push(ExportedFile {
-            file_name: format!("{base}.txd"),
-            status: "blocked".into(),
-            path: None,
-            bytes: 0,
-            existing_size: None,
-            existing_modified_ms: None,
-            diagnostics: vec![d],
-        }),
+    let (txd_textures, txd_prune_diags) = if want_txd {
+        txd_textures_for_export(asset, &opts.dff)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    match if want_txd { write_txd_refs(&txd_textures, opts.txd_format.unwrap_or(TxdFormat::Auto)) } else { Err(blocked("skipped_by_user", "txd not selected".into())) } {
+        Ok((bytes, report)) => {
+            let mut diagnostics = txd_prune_diags;
+            diagnostics.extend(report.diagnostics);
+            produced.push((format!("{base}.txd"), bytes, diagnostics));
+        }
+        Err(d) if want_txd => {
+            let mut diagnostics = txd_prune_diags;
+            diagnostics.push(d);
+            results.push(ExportedFile {
+                file_name: format!("{base}.txd"),
+                status: "blocked".into(),
+                path: None,
+                bytes: 0,
+                existing_size: None,
+                existing_modified_ms: None,
+                diagnostics,
+            });
+        }
         Err(_) => {}
     }
     if let Some(col) = asset.collision.as_ref().filter(|_| want_col) {

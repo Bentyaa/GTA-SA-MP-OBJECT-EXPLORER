@@ -186,6 +186,45 @@ fn material_blend_heuristics_and_fallback() {
 }
 
 #[test]
+fn material_color_scale_scalar_expands_to_grey_tint_preserved() {
+    // Phase 18 in-game: matMaterialColorScale=[1,0,0,1] is a scalar
+    // scale, not a red tint — read literally it produced ff0000ff
+    // material colours (pink/red surfaces). [s,0,0,a] -> [s,s,s,a];
+    // a genuine tint with g, b > 0 is unchanged (also asserted via
+    // DRAWABLE_XML above: [1, 0.5, 0.25, 0.8] preserved).
+    let mat = |v: [f32; 4]| Material {
+        name: "m".into(),
+        shader_file: Some("default.sps".into()),
+        render_bucket: Some(0),
+        parameters: vec![ShaderParameter {
+            name: "matMaterialColorScale".into(), kind: "Vector".into(),
+            texture_name: None, vector: Some(v),
+        }],
+    };
+    let mut diags = Vec::new();
+    assert_eq!(
+        material::convert_material(&mat([1.0, 0.0, 0.0, 1.0]), &mut diags).base_color,
+        Some([1.0, 1.0, 1.0, 1.0]),
+        "scale 1 -> white, not red"
+    );
+    assert_eq!(
+        material::convert_material(&mat([0.5, 0.0, 0.0, 0.8]), &mut diags).base_color,
+        Some([0.5, 0.5, 0.5, 0.8]),
+        "scale 0.5 -> grey, alpha kept"
+    );
+    assert_eq!(
+        material::convert_material(&mat([1.0, 0.5, 0.25, 0.8]), &mut diags).base_color,
+        Some([1.0, 0.5, 0.25, 0.8]),
+        "genuine tint unchanged"
+    );
+    // r == 0 is not the scale pattern: preserved as-is.
+    assert_eq!(
+        material::convert_material(&mat([0.0, 0.0, 0.0, 1.0]), &mut diags).base_color,
+        Some([0.0, 0.0, 0.0, 1.0])
+    );
+}
+
+#[test]
 fn undecoded_resource_converts_to_empty_ir_with_diagnostic() {
     let res = ParsedResource::Undecoded { label: "binary RSC7".into() };
     let assets = convert_resource(&res, prov(), GeometryOptions::default());

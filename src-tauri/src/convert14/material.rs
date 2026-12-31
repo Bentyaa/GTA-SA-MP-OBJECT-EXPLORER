@@ -5,6 +5,7 @@
 //! |---------------------------|------------------|--------------------------|-------------|
 //! | DiffuseSampler (Texture)  | diffuse_texture  | DFF material texture     | Exact       |
 //! | matMaterialColorScale     | base_color tint  | DFF material colour      | Approximate |
+//! |   [s,0,0,a] scalar scale  | grey [s,s,s,a]   | DFF material colour      | Approximate |
 //! | RenderBucket (alpha)      | blend            | material alpha / TXD a.  | Approximate |
 //! | shader file cutout/decal  | blend/flags      | alpha-test approximation | Approximate |
 //! | BumpSampler/NormalSampler | texture_slots    | none (SA has no normals) | Unsupported |
@@ -39,7 +40,18 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
                 }
             }
             ("Vector", _, Some(v)) if p.name == "matMaterialColorScale" => {
-                base_color = Some(v);
+                // [s, 0, 0, a] is the common GTA V encoding of a
+                // scalar material colour *scale* (s in x only), not
+                // an RGB tint: read literally it made every such
+                // surface solid red/pink in SA (ff0000ff, bengkel
+                // in-game 2027-01-01). Expand to grey [s, s, s, a]
+                // (s = 1 => white). A genuine tint carries g, b > 0
+                // and is preserved unchanged.
+                base_color = Some(if v[0] > 0.0 && v[1] == 0.0 && v[2] == 0.0 {
+                    [v[0], v[0], v[0], v[3]]
+                } else {
+                    v
+                });
             }
             _ => {
                 unsupported_props.push(format!("{}:{} vector={:?}", p.name, p.kind, p.vector));

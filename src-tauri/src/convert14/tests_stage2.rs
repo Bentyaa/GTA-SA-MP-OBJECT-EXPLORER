@@ -455,3 +455,137 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     assert_eq!(body.boxes[0].max, [5.0, 1.0, 2.0]);
     assert!(body.faces.is_empty(), "no detailed collision fabricated");
 }
+
+/// Phase 18 in-game regression (bengkel, 2027-01-01): room1
+/// part1/part2 TXDs carried the full 61-raster entity texture set
+/// (normal/spec/bump included) and were the two models the DL
+/// client deleted on download, while room3 (47 rasters, more
+/// vertices/materials) was accepted. Folder export must write
+/// only diffuse-referenced textures, matching the truncated-to-31
+/// case-insensitive name the DFF emits, and diagnose referenced
+/// textures that are missing. No diffuse refs at all keeps the
+/// previous write-everything behaviour.
+#[test]
+fn folder_export_prunes_txd_to_diffuse_references() {
+    let material = |name: &str, tex: Option<&str>| IrMaterial {
+        name: name.into(), shader_file: None, base_color: None,
+        diffuse_texture: tex.map(|t| t.into()), texture_slots: Default::default(),
+        alpha: None, blend: "opaque".into(), flags: Vec::new(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    let quad = |mat: usize, x: f32| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 2.0], [x, 1.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: Vec::new(), tangents: Vec::new(),
+            uvs: vec![[0.0, 0.0]; 4], colors: Vec::new(),
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    // >31 chars: DFF and TXD both truncate; matching must too.
+    let long = "wall_diffuse_name_exceeding_31_chars";
+    assert!(long.len() > 31);
+    let mut asset = IrAsset {
+        name: Some("prune".into()),
+        submeshes: vec![quad(0, 0.0), quad(1, 2.0)],
+        materials: vec![material("a", Some(long)), material("b", Some("missing_tex"))],
+        textures: vec![
+            // Case differs from the material reference on purpose.
+            dds_rgba_texture(&long.to_ascii_uppercase(), 4, 4, [200, 30, 30, 255]),
+            dds_rgba_texture("wall_n", 4, 4, [128, 128, 255, 255]),
+            dds_rgba_texture("wall_s", 4, 4, [10, 10, 10, 255]),
+        ],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let dir = std::env::temp_dir().join(format!("convert14-prune-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let opts = FolderExportOptions::default();
+    let (results, proof) = export_asset_to_folder(&asset, &dir, "prune", &opts).unwrap();
+    let txd = results.iter().find(|r| r.file_name == "prune.txd").unwrap();
+    assert_eq!(txd.status, "written", "{results:?}");
+    for code in ["export_txd_pruned_unreferenced", "export_txd_referenced_texture_missing"] {
+        assert!(txd.diagnostics.iter().any(|d| d.code == code),
+            "missing {code}: {:?}", txd.diagnostics);
+    }
+    assert_eq!(proof.txd_textures, 1, "only the referenced diffuse raster");
+    let parsed = crate::assets::txd::parse(&std::fs::read(dir.join("prune.txd")).unwrap()).unwrap();
+    assert_eq!(parsed.textures.len(), 1);
+    assert_eq!(parsed.textures[0].rasters[0].name.to_ascii_lowercase(), &long[..31],
+        "raster name is the truncated diffuse name the DFF references");
+    assert!(proof.dff_texture_names.iter().any(|n| n == &long[..31]),
+        "DFF references truncated name: {:?}", proof.dff_texture_names);
+
+    // No diffuse references: previous behaviour, everything written.
+    for m in &mut asset.materials {
+        m.diffuse_texture = None;
+    }
+    let (results, proof) = export_asset_to_folder(&asset, &dir, "all", &opts).unwrap();
+    assert!(results.iter().all(|r| r.status == "written"), "{results:?}");
+    assert_eq!(proof.txd_textures, 3, "no refs -> no pruning");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Phase 18 in-game regression: GTA V packed Colour0 (dominant
+/// 003300ff-style values) written as SA prelit multiplied the
+/// texture to solid green. A majority matching the packed
+/// signature drops prelit entirely; plausible RGB colours and a
+/// minority packed mix are kept verbatim.
+#[test]
+fn packed_vertex_colours_dropped_plausible_rgb_kept() {
+    let asset_with = |colors: Vec<[u8; 4]>| {
+        let positions = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 2.0], [0.0, 1.0, 2.0]];
+        IrAsset {
+            name: Some("vc".into()),
+            submeshes: vec![IrSubmesh {
+                material_index: None, source_shader_index: None, lod: "High".into(),
+                normals: Vec::new(), tangents: Vec::new(), uvs: Vec::new(),
+                colors, bounds: IrBounds::from_positions(&positions),
+                positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+            }],
+            materials: Vec::new(), textures: Vec::new(), collision: None,
+            entities: Vec::new(), interior: InteriorExtension::default(),
+            bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+        }
+    };
+
+    // Packed signature on every vertex (incl. alpha 0 and the
+    // (35,98,0,0) dominant colour of bengkel room1_part1).
+    let packed = asset_with(vec![[0, 51, 0, 0], [0, 0x33, 0, 255], [35, 98, 0, 0], [0, 8, 0, 255]]);
+    let (bytes, report) = write_dff(&packed, &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"),
+        "{:?}", report.diagnostics);
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_eq!(g.flags & 0x08, 0, "no prelit flag for packed colours");
+    assert!(g.prelit.is_empty());
+
+    // Plausible RGB (white/red/green/blue) is kept exactly.
+    let rgb = vec![[255, 255, 255, 255], [255, 0, 0, 128], [0, 255, 0, 255], [0, 0, 255, 255]];
+    let (bytes, report) = write_dff(&asset_with(rgb.clone()), &DffOptions::default()).unwrap();
+    assert!(!report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"));
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_ne!(g.flags & 0x08, 0, "prelit flag kept for RGB colours");
+    assert_eq!(g.prelit, rgb);
+
+    // Exactly 50% packed is not a majority: kept verbatim. Dark
+    // non-green colours like (10,20,30) never match the signature.
+    let half = vec![[35, 98, 0, 0], [0, 51, 0, 255], [10, 20, 30, 255], [255, 255, 255, 255]];
+    let (bytes, _) = write_dff(&asset_with(half.clone()), &DffOptions::default()).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_ne!(g.flags & 0x08, 0, "50% packed is not a majority");
+    assert_eq!(g.prelit, half);
+
+    // Majority packed mixed with genuine colours (bengkel
+    // room1_part1 74.7%, bg_doorthird 52.1%): dropped.
+    let majority = vec![[35, 98, 0, 0], [0, 51, 0, 255], [0, 88, 0, 255], [255, 255, 255, 255]];
+    let (bytes, report) = write_dff(&asset_with(majority), &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"));
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_eq!(g.flags & 0x08, 0, "majority packed drops prelit");
+    assert!(g.prelit.is_empty());
+}
