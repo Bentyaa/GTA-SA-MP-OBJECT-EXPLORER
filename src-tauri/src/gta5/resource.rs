@@ -9,9 +9,9 @@
 //! test asset), YFT 162/171, YTD 13, YBN 43, YMAP/YTYP 2.
 //! `_manifest.ymf` is NOT RSC7 — it starts with `PSIN`.
 //!
-//! The exact page-count encoding inside the flags words is not yet
-//! proven, so segment sizes are reported as unknown rather than
-//! guessed; the inflated total size is exact.
+//! The flags -> segment-size encoding is proven exact on the
+//! bengkel_free2 corpus (Phase 18, `rsc7bin::segment_size`); see
+//! validation/phase18/RSC7_BINARY_FORMAT_NOTES.md.
 
 use super::{limits, Diagnostic, Provenance, SupportStatus};
 
@@ -125,10 +125,27 @@ pub fn inspect_resource(name: &str, data: &[u8]) -> ResourceInfo {
     };
     match super::inflate::inflate(&data[RSC7_HEADER_BYTES..], limits::MAX_DECOMPRESSED_BYTES) {
         Ok(payload) => {
-            diagnostics.push(Diagnostic::new(
-                "segment_split_unproven",
-                "RSC7 container inflated exactly; system/graphics segment split from flags not yet proven, inner structure not parsed yet",
-            ));
+            // Segment split from flags is proven exact on the bengkel
+            // corpus (Phase 18); report the sizes and whether they
+            // add up to this payload. Decoders enforce the exact
+            // split via rsc7bin::Segments::split.
+            let sys = super::rsc7bin::segment_size(header.system_flags);
+            let gfx = super::rsc7bin::segment_size(header.graphics_flags);
+            if sys + gfx == payload.len() as u64 {
+                diagnostics.push(Diagnostic::new(
+                    "segment_split",
+                    format!("RSC7 inflated exactly; system {sys} + graphics {gfx} bytes from flags"),
+                ));
+            } else {
+                diagnostics.push(Diagnostic::new(
+                    "segment_size_mismatch",
+                    format!(
+                        "flags encode system {sys} + graphics {gfx} = {} bytes, inflated payload is {} bytes; binary decode will refuse this split",
+                        sys + gfx,
+                        payload.len()
+                    ),
+                ));
+            }
             ResourceInfo {
                 kind,
                 status: SupportStatus::PartiallySupported,

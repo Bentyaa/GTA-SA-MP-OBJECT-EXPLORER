@@ -91,6 +91,10 @@ pub struct MapEntity {
     /// Item type attribute, e.g. CEntityDef / CMloInstanceDef.
     pub entity_type: String,
     pub archetype_name: Option<String>,
+    /// Binary YMAP archetypeName hash (Phase 18); the name itself
+    /// is only present when proven by joaat equality.
+    pub archetype_hash: Option<u32>,
+    pub flags: Option<u32>,
     pub position: Option<Vec3>,
     pub rotation: Option<Quat>,
     pub scale_xy: Option<f32>,
@@ -103,7 +107,10 @@ pub struct MapEntity {
 #[derive(Debug, Clone, Serialize)]
 pub struct MapData {
     pub name: Option<String>,
+    /// Binary YMAP name/parent hashes when names are unproven.
+    pub name_hash: Option<u32>,
     pub parent: Option<String>,
+    pub parent_hash: Option<u32>,
     pub entities: Vec<MapEntity>,
     pub entities_extents_min: Option<Vec3>,
     pub entities_extents_max: Option<Vec3>,
@@ -113,18 +120,30 @@ pub struct MapData {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Archetype {
+    /// Proven name, or `hash_xxxxxxxx` for binary YTYP archetypes
+    /// whose name string is not in the file.
     pub name: String,
+    pub name_hash: Option<u32>,
     pub archetype_type: Option<String>,
     pub texture_dictionary: Option<String>,
+    pub texture_dictionary_hash: Option<u32>,
     pub drawable_dictionary: Option<String>,
+    pub drawable_dictionary_hash: Option<u32>,
     pub physics_dictionary: Option<String>,
+    pub physics_dictionary_hash: Option<u32>,
     pub asset_name: Option<String>,
+    pub asset_name_hash: Option<u32>,
     pub bounds: Bounds,
+    /// MLO interior sizes (binary YTYP; 0 for base archetypes).
+    pub mlo_rooms: usize,
+    pub mlo_portals: usize,
+    pub mlo_entities: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MapTypes {
     pub name: Option<String>,
+    pub name_hash: Option<u32>,
     pub archetypes: Vec<Archetype>,
 }
 

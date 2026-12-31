@@ -1,0 +1,10 @@
+bengkel MLO instance noyagarage.ymap arch=0xf64ad03b pos=(364.09100341796875, -1105.719970703125, 28.464399337768555) numExitPortals=0
+OK   bengkel: 11 YMAP, 885 entities
+bengkel: MLO instances in YMAPs = 1
+bengkel MLO archetype 0xf64ad03b (noyagarage): 6 rooms ['limbo', 'Room1', 'Room2', 'Room3', 'Room4', 'Room5'], 9 portals, 12 entities, portalCounts=[5, 6, 3, 2, 1, 1]
+OK   bengkel: rooms limbo+Room1..5
+OK   bengkel: 9 portals / 12 entities
+OK   bengkel: portalCounts 5/6/3/2/1/1
+OK   bengkel: attachedObjects cover 0..11 exactly once
+bengkel int_noyagarage_main.ytyp: 12 archetypes {'0x10506455': 1, '0x82d6fc83': 11}, names resolved 12/12
+RESULT PASS

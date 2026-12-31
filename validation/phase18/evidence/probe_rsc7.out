@@ -1,0 +1,52 @@
+bengkelgratisnew.ytd                       v13   sys_flags=0x00080001 gfx_flags=0xd1200008 sys=65536 gfx=34603008 inflated=34668544 OK
+bg_doormain.ydr                            v165  sys_flags=0xa0040080 gfx_flags=0x500000c3 sys=49152 gfx=1310720 inflated=1359872 OK
+bg_doorsecond.ydr                          v165  sys_flags=0xa0040080 gfx_flags=0x500000c3 sys=49152 gfx=1310720 inflated=1359872 OK
+bg_doorthird.ydr                           v165  sys_flags=0xa0040000 gfx_flags=0x500000c3 sys=16384 gfx=1310720 inflated=1327104 OK
+bg_lampfront.ydr                           v165  sys_flags=0xa2040001 gfx_flags=0x50020003 sys=36864 gfx=65536 inflated=102400 OK
+carlift_ramp.ydr                           v165  sys_flags=0xa0081000 gfx_flags=0x50000043 sys=65536 gfx=1048576 inflated=1114112 OK
+dt1_25_0.ybn                               v43   sys_flags=0x20020980 gfx_flags=0xb0000000 sys=122880 gfx=0 inflated=122880 OK
+dt1_25_build.ydr                           v165  sys_flags=0xa1140972 gfx_flags=0x50042584 sys=1982464 gfx=7077888 inflated=9060352 OK
+dt1_25_build_gluea.ydr                     v165  sys_flags=0xa0040100 gfx_flags=0x50020000 sys=81920 gfx=8192 inflated=90112 OK
+dt1_25_build_ns.ydr                        v165  sys_flags=0xa0081920 gfx_flags=0x50001094 sys=212992 gfx=3145728 inflated=3358720 OK
+dt1_rd1_8.ybn                              v43   sys_flags=0x220e0803 gfx_flags=0xb0000000 sys=606208 gfx=0 inflated=606208 OK
+dt1_rd1_r1_03.ydr                          v165  sys_flags=0xa0180980 gfx_flags=0x50000000 sys=212992 gfx=0 inflated=212992 OK
+dt1_rd1_r1_37.ydr                          v165  sys_flags=0xa01a0900 gfx_flags=0x50000000 sys=188416 gfx=0 inflated=188416 OK
+hei_dt1_25_strm_0.ymap                     v2    sys_flags=0x0c000005 gfx_flags=0x20000000 sys=49152 gfx=0 inflated=49152 OK
+hei_dt1_occl_05.ymap                       v2    sys_flags=0x02000004 gfx_flags=0x20000000 sys=32768 gfx=0 inflated=32768 OK
+hei_dt1_rd1_critical_1.ymap                v2    sys_flags=0x02000005 gfx_flags=0x20000000 sys=65536 gfx=0 inflated=65536 OK
+hei_dt1_rd1_strm_5.ymap                    v2    sys_flags=0x0a000005 gfx_flags=0x20000000 sys=81920 gfx=0 inflated=81920 OK
+hi@dt1_25_0.ybn                            v43   sys_flags=0x20000060 gfx_flags=0xb0000000 sys=196608 gfx=0 inflated=196608 OK
+hi@dt1_rd1_9.ybn                           v43   sys_flags=0x200c0803 gfx_flags=0xb0000000 sys=524288 gfx=0 inflated=524288 OK
+int_noyagarage_main.ytyp                   v2    sys_flags=0x04000004 gfx_flags=0x20000000 sys=16384 gfx=0 inflated=16384 OK
+int_noyagarage_room1.ydr                   v165  sys_flags=0xa9100045 gfx_flags=0x50000041 sys=6438912 gfx=262144 inflated=6701056 OK
+int_noyagarage_room2.ydr                   v165  sys_flags=0xa32021c2 gfx_flags=0x50000000 sys=1728512 gfx=0 inflated=1728512 OK
+int_noyagarage_room3.ydr                   v165  sys_flags=0xa2145292 gfx_flags=0x50000000 sys=2170880 gfx=0 inflated=2170880 OK
+int_noyagarage_room4.ydr                   v165  sys_flags=0xa1000191 gfx_flags=0x50000000 sys=466944 gfx=0 inflated=466944 OK
+int_noyagarage_room5.ydr                   v165  sys_flags=0xa00c0812 gfx_flags=0x50000000 sys=786432 gfx=0 inflated=786432 OK
+m25_2_distlodlights_medium019.ymap         v2    sys_flags=0x0c000005 gfx_flags=0x20000000 sys=49152 gfx=0 inflated=49152 OK
+m25_2_lodlights_medium019.ymap             v2    sys_flags=0x02000005 gfx_flags=0x20000000 sys=65536 gfx=0 inflated=65536 OK
+noyagarage.ybn                             v43   sys_flags=0x20020800 gfx_flags=0xb0000000 sys=24576 gfx=0 inflated=24576 OK
+noyagarage.ymap                            v2    sys_flags=0x08000004 gfx_flags=0x20000000 sys=8192 gfx=0 inflated=8192 OK
+noyagarage.ymf: magic b'PSIN' (not RSC7, skipped)
+noyagarage2.ymap                           v2    sys_flags=0x04000004 gfx_flags=0x20000000 sys=16384 gfx=0 inflated=16384 OK
+noyagarage_shell.ydr                       v165  sys_flags=0xa3060013 gfx_flags=0x50000000 sys=1294336 gfx=0 inflated=1294336 OK
+vw_distlodlights_medium019.ymap            v2    sys_flags=0x0c000005 gfx_flags=0x20000000 sys=49152 gfx=0 inflated=49152 OK
+vw_lodlights_medium019.ymap                v2    sys_flags=0x02000005 gfx_flags=0x20000000 sys=65536 gfx=0 inflated=65536 OK
+vw_lodlights_small029.ymap                 v2    sys_flags=0x08000004 gfx_flags=0x20000000 sys=8192 gfx=0 inflated=8192 OK
+segment formula: 34/34 exact
+ytd sha256 5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0
+ytd v13 sys=65536 gfx=34603008 hashes@0x8c0 count=271/271 textures@0x40 count=271/271
+OK   hash ptr is system pointer (0x5...)
+OK   texture ptr is system pointer (0x5...)
+OK   counts agree
+OK   hashes sorted ascending
+OK   all texture ptrs system + in-bounds
+OK   joaat(lower(name)) == dictionary hash for all
+OK   stride matches format/width for all
+OK   data ptr graphics (0x6...) + level0 in-bounds for all
+OK   names unique (case-insensitive)
+formats {b'DXT1': 201, b'DXT5': 63, b'\x15\x00\x00\x00': 7}
+mip levels {1: 24, 4: 10, 5: 43, 6: 47, 7: 88, 8: 55, 9: 4}
+top dims [((256, 256), 76), ((512, 512), 55), ((128, 128), 36), ((64, 64), 28), ((128, 64), 13), ((256, 128), 9)]
+first textures ['prop_vw_plant_05_n', 'BG_wall_tile_Normal', 'prop_tool_draw_01_details', 'BG_spraywall_Normal', 'ah_stripvin_n']
+RESULT PASS

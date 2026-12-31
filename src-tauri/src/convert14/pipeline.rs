@@ -15,6 +15,8 @@ use super::geometry::GeometryOptions;
 use super::ir::{IrAsset, PropStatus};
 use super::{convert_resource, texture};
 use crate::gta5::cwxml::parse_cwxml;
+use crate::gta5::ydrbin::parse_ydr_binary_detailed;
+use crate::gta5::ytdbin::parse_ytd_binary;
 use crate::gta5::model::ParsedResource;
 use crate::gta5::resource::ResourceKind;
 use crate::gta5::rpf::{extract_file_entry, parse_rpf, RpfEntryKind};
@@ -286,8 +288,54 @@ fn load_and_convert(raw: &str, opts: &ConvertOptions) -> Result<Loaded, Diagnost
         || std::str::from_utf8(&payload[..payload.len().min(64)])
             .map(|t| t.trim_start_matches('\u{feff}').trim_start().starts_with('<'))
             .unwrap_or(false);
+    // Phase 18 stage 2: binary YDR carries embedded textures with
+    // proven pixel references; keep them aside so IR textures get
+    // real pixels after conversion (provenance: binary).
+    let mut ydr_embedded: Option<(Vec<crate::gta5::ytdbin::YtdTexture>, Vec<u8>)> = None;
     let (resource, status, mut diagnostics) = if is_xml {
         let parsed = parse_cwxml(&name, &payload);
+        (parsed.resource, parsed.status, parsed.diagnostics)
+    } else if name.to_ascii_lowercase().ends_with(".ydr") {
+        let detailed = parse_ydr_binary_detailed(&name, &payload);
+        let status = if detailed.total_vertices > 0 {
+            SupportStatus::PartiallySupported
+        } else {
+            SupportStatus::HeaderOnly
+        };
+        let mut diags = detailed.diagnostics.clone();
+        diags.push(Diagnostic::new(
+            "ydr_binary_decoded",
+            format!(
+                "binary YDR v{} decoded (provenance: binary RSC7): {} vertices, {} indices, {} shaders, {} embedded textures",
+                detailed.version,
+                detailed.total_vertices,
+                detailed.total_indices,
+                detailed.shaders.len(),
+                detailed.embedded_textures.len()
+            ),
+        ));
+        let resource = match detailed.drawable.clone() {
+            Some(drawable) if detailed.total_vertices > 0 => {
+                ParsedResource::Drawable(drawable)
+            }
+            _ => ParsedResource::Undecoded { label: name.clone() },
+        };
+        ydr_embedded = Some((detailed.embedded_textures.clone(), detailed.graphics.clone()));
+        (resource, status, diags)
+    } else if name.to_ascii_lowercase().ends_with(".ytd") {
+        // Phase 18: binary YTD dictionary decode is proven on the
+        // bengkel corpus; other binary formats stay Undecoded below.
+        let parsed = parse_ytd_binary(&name, &payload);
+        (parsed.resource, parsed.status, parsed.diagnostics)
+    } else if name.to_ascii_lowercase().ends_with(".ybn") {
+        // Phase 18: binary YBN bounds decode (collision IR only).
+        let parsed = crate::gta5::ybnbin::parse_ybn_binary(&name, &payload);
+        (parsed.resource, parsed.status, parsed.diagnostics)
+    } else if name.to_ascii_lowercase().ends_with(".ydd") {
+        // Phase 18: binary YDD entries are proven (names/offsets);
+        // drawable geometry inside YDD is NOT decoded yet and the
+        // parser diagnostic states that explicitly.
+        let parsed = crate::gta5::yddbin::parse_ydd_binary(&name, &payload);
         (parsed.resource, parsed.status, parsed.diagnostics)
     } else {
         (
@@ -300,6 +348,26 @@ fn load_and_convert(raw: &str, opts: &ConvertOptions) -> Result<Loaded, Diagnost
         )
     };
     let mut assets = convert_resource(&resource, provenance, opts.geometry());
+    if let Some((embedded, graphics)) = &ydr_embedded {
+        for asset in assets.iter_mut() {
+            for tex in asset.textures.iter_mut() {
+                if tex.rgba8.is_some() {
+                    continue;
+                }
+                if let Some(emb) = embedded
+                    .iter()
+                    .find(|e| e.name.eq_ignore_ascii_case(&tex.name))
+                {
+                    let mut diags = Vec::new();
+                    let decoded = texture::decode_ytd_level0(emb, graphics, &mut diags);
+                    asset.diagnostics.extend(diags);
+                    if decoded.rgba8.is_some() {
+                        *tex = decoded;
+                    }
+                }
+            }
+        }
+    }
     let source_dir = if entry_part.is_none() { path.parent().map(|p| p.to_path_buf()) } else { None };
     for asset in assets.iter_mut() {
         attach_dds_sidecars(asset, source_dir.as_deref());

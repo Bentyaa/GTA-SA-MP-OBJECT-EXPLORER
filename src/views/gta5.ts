@@ -1,7 +1,8 @@
 // GTA V Asset Browser (P13-3/P13-5). Deliberately separate from the
 // GTA SA views: own route, own backend commands, read-only sources.
-// Binary RSC7 shows metadata + name strings + honest diagnostics;
-// only CW-XML deep parses produce preview geometry (no fake models).
+// Binary RSC7 (Phase 18): YDR/YTD/YBN/YTYP/YMAP decoded with real
+// counts + preview; YDD entries only; YFT/YMF metadata + diagnostics;
+// preview geometry comes from CW-XML or proven binary decode (no fake models).
 
 import {
   convert16Analyze, convert16Batch, convert16Benchmark, convert16Cancel,
@@ -671,7 +672,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
       el("div", {},
         el("div", { class: "notice-title", text: "GTA V Asset Browser — terpisah dari GTA SA" }),
         el("div", { class: "notice-text",
-          text: "CW-XML (CodeWalker/Sollumz) diparse dalam + preview geometri. Binary RSC7: metadata + nama string saja, geometri tidak dikarang. RPF retail terenkripsi (AES/NG): UNSUPPORTED jujur. Sumber tidak pernah ditulis." }),
+          text: "CW-XML (CodeWalker/Sollumz) diparse dalam + preview geometri. Binary RSC7 Phase 18: YDR/YTD/YBN/YTYP/YMAP ter-decode (counts + preview nyata), YDD entries saja, YFT/YMF metadata. RPF retail terenkripsi (AES/NG): UNSUPPORTED jujur. Sumber tidak pernah ditulis." }),
       ),
     ),
     el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" },
@@ -755,6 +756,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     if (c.textures) parts.push(`${c.textures} tex`);
     if (c.entities) parts.push(`${c.entities} ent`);
     if (c.archetypes) parts.push(`${c.archetypes} arch`);
+    if (c.rooms) parts.push(`${c.rooms} room/${c.portals} portal`);
     if (c.boundsNodes) parts.push(`${c.boundsNodes} bounds`);
     return parts.join(" · ") || `${r.sizeBytes.toLocaleString("id-ID")} B`;
   }
@@ -813,7 +815,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     if (detail.segment) {
       const seg = detail.segment;
       children.push(el("div", { class: "notice-text", style: "margin-top:8px",
-        text: `RSC7 v${seg.header?.version ?? "?"} · inflated ${seg.inflated_bytes?.toLocaleString("id-ID") ?? "?"} byte · page-8192: ${seg.page_multiple_8192 ? "ya" : "tidak"} · ${seg.name_strings.length} nama string. Geometri binary belum dibuktikan — tidak ada model palsu.` }));
+        text: `RSC7 v${seg.header?.version ?? "?"} · inflated ${seg.inflated_bytes?.toLocaleString("id-ID") ?? "?"} byte · page-8192: ${seg.page_multiple_8192 ? "ya" : "tidak"} · ${seg.name_strings.length} nama string. Counts/preview biner dari decoder Phase 18 bila format terbukti — tidak ada model palsu.` }));
       children.push(el("div", { class: "notice-text mono",
         text: seg.name_strings.slice(0, 40).map((n) => n.text).join(", ") }));
     }

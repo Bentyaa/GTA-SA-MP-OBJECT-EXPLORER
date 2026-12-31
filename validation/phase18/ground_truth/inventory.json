@@ -1,0 +1,4878 @@
+{
+ "generated": "2027-01-01",
+ "scope": "~/workspace recursive, excl .git/node_modules/target/blender-* toolchains; sources read-only",
+ "counts_by_corpus": {
+  "Sollumz test assets": {
+   ".dds": 4,
+   ".ycd.xml": 3,
+   ".ydr": 4,
+   ".ydr.xml": 3,
+   ".yft": 10,
+   ".yft.xml": 6,
+   ".ymap.xml": 13,
+   ".ytd": 2,
+   ".ytd.xml": 1
+  },
+  "ls_hills_house (FiveM MLO, binary only)": {
+   ".ybn": 1,
+   ".ydr": 23,
+   ".ymap": 19,
+   ".ymf": 1,
+   ".ytd": 6,
+   ".ytyp": 1
+  },
+  "manz01 (FiveM ped, binary only)": {
+   ".ydd": 15,
+   ".yft": 1,
+   ".ymt": 1,
+   ".ytd": 15
+  },
+  "repo:bengkel_free2 (Phase17 real MLO)": {
+   ".ybn": 5,
+   ".ydr": 16,
+   ".ymap": 11,
+   ".ymf": 1,
+   ".ytd": 1,
+   ".ytyp": 1
+  },
+  "repo:other (ingame-test-phase14)": {
+   ".dds": 2,
+   ".ydr.xml": 2
+  },
+  "szio test data": {
+   ".dds": 15,
+   ".ybn": 1,
+   ".ybn.xml": 1,
+   ".ydd": 2,
+   ".ydd.xml": 1,
+   ".ydr": 2,
+   ".ydr.xml": 1,
+   ".yft": 8,
+   ".yft.xml": 4
+  }
+ },
+ "counts_total": {
+  ".dds": 21,
+  ".ybn": 7,
+  ".ybn.xml": 1,
+  ".ycd.xml": 3,
+  ".ydd": 17,
+  ".ydd.xml": 1,
+  ".ydr": 45,
+  ".ydr.xml": 6,
+  ".yft": 19,
+  ".yft.xml": 10,
+  ".ymap": 30,
+  ".ymap.xml": 13,
+  ".ymf": 2,
+  ".ymt": 1,
+  ".ytd": 24,
+  ".ytd.xml": 1,
+  ".ytyp": 2
+ },
+ "binary_versions": {
+  ".ybn v43": 7,
+  ".ydd v159": 1,
+  ".ydd v165": 16,
+  ".ydr v159": 3,
+  ".ydr v165": 42,
+  ".yft v162": 10,
+  ".yft v171": 9,
+  ".ymap v2": 30,
+  ".ymf vNone": 2,
+  ".ymt v2": 1,
+  ".ytd v5": 1,
+  ".ytd v13": 23,
+  ".ytyp v2": 2
+ },
+ "pairs": [
+  {
+   "stem": "cloth_only.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_only.yft",
+     "size": 5607,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_only.yft",
+     "size": 5781,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_only.yft.xml",
+     "size": 141180,
+     "sha256": "1b394211cd75b18e6dd71ee1c54935eee24ae8acbe7510e88178cbfe11d9f9d6",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 144,
+      "index_buffers": 1,
+      "indices": 720,
+      "triangles": 240,
+      "layouts": [
+       {
+        "type": "GTAV3",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "cloth_default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       }
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Composite": 1
+       },
+       "child_types": {
+        "None": 2
+       },
+       "polygon_types": {},
+       "bound_vertices": 144,
+       "materials": 0
+      },
+      "fragment_drawables": 2,
+      "name": "pack:/cloth_only"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "cloth_with_mesh.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_mesh.yft",
+     "size": 6432,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_mesh.yft",
+     "size": 6771,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_mesh.yft.xml",
+     "size": 152060,
+     "sha256": "b1d6398b0b7061ad0314d7616a3685554ad92bab60bd4dbbbde22465fbdefadd",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 2,
+      "vertices": 192,
+      "index_buffers": 2,
+      "indices": 792,
+      "triangles": 264,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       },
+       {
+        "type": "GTAV3",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 2,
+      "models": {
+       "High": 2
+      },
+      "shaders": [
+       "cloth_default",
+       "default",
+       "cloth_default",
+       "default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       },
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       }
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Composite": 1
+       },
+       "child_types": {
+        "None": 2
+       },
+       "polygon_types": {},
+       "bound_vertices": 144,
+       "materials": 0
+      },
+      "fragment_drawables": 3,
+      "name": "pack:/cloth_with_mesh"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "cloth_with_world_bounds_capsules.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_capsules.yft",
+     "size": 5801,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_capsules.yft",
+     "size": 5995,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_capsules.yft.xml",
+     "size": 144904,
+     "sha256": "9b3cb9ae41b4c240c2653c09534eaa9c1bb5bb2b5153dcb125014bf6be7f1d6c",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 144,
+      "index_buffers": 1,
+      "indices": 720,
+      "triangles": 240,
+      "layouts": [
+       {
+        "type": "GTAV3",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "cloth_default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       }
+      ],
+      "bounds": {
+       "bounds_elements": 2,
+       "types": {
+        "Composite": 2
+       },
+       "child_types": {
+        "None": 2,
+        "Capsule": 2
+       },
+       "polygon_types": {},
+       "bound_vertices": 144,
+       "materials": 0
+      },
+      "fragment_drawables": 2,
+      "name": "pack:/cloth_with_world_bounds_capsules"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "cloth_with_world_bounds_planes.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_planes.yft",
+     "size": 5755,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_planes.yft",
+     "size": 5921,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_planes.yft.xml",
+     "size": 144757,
+     "sha256": "4aceb0c26e765d8816164683e22bf987a55b8ac348317f1c59f912bfa92f1fac",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 144,
+      "index_buffers": 1,
+      "indices": 720,
+      "triangles": 240,
+      "layouts": [
+       {
+        "type": "GTAV3",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "cloth_default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       }
+      ],
+      "bounds": {
+       "bounds_elements": 2,
+       "types": {
+        "Composite": 2
+       },
+       "child_types": {
+        "None": 2,
+        "Cloth": 2
+       },
+       "polygon_types": {},
+       "bound_vertices": 144,
+       "materials": 0
+      },
+      "fragment_drawables": 2,
+      "name": "pack:/cloth_with_world_bounds_planes"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "cloth_with_world_bounds_planes_and_capsules.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_planes_and_capsules.yft",
+     "size": 5830,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_planes_and_capsules.yft",
+     "size": 6022,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_planes_and_capsules.yft.xml",
+     "size": 144895,
+     "sha256": "539478d213cdf3eab54f9afdfa0d60d91cb5fdbde9fd729ac8203023cf60d171",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 144,
+      "index_buffers": 1,
+      "indices": 720,
+      "triangles": 240,
+      "layouts": [
+       {
+        "type": "GTAV3",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "cloth_default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "0",
+        "format": "D3DFMT_DXT1",
+        "file": "test_image.dds"
+       }
+      ],
+      "bounds": {
+       "bounds_elements": 2,
+       "types": {
+        "Composite": 2
+       },
+       "child_types": {
+        "None": 2,
+        "Capsule": 1,
+        "Cloth": 1
+       },
+       "polygon_types": {},
+       "bound_vertices": 144,
+       "materials": 0
+      },
+      "fragment_drawables": 2,
+      "name": "pack:/cloth_with_world_bounds_planes_and_capsules"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "model_with_embedded_textures.ydr",
+   "ext": ".ydr",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/model_with_embedded_textures.ydr",
+     "size": 1181,
+     "version": 165,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/model_with_embedded_textures.ydr",
+     "size": 1316,
+     "version": 159,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/model_with_embedded_textures.ydr.xml",
+     "size": 3646,
+     "sha256": "05423a3bed28378c8d37458f4228f7877f5a741b9aa0adad32ed5a3baf006567",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Drawable",
+      "vertex_buffers": 1,
+      "vertices": 24,
+      "index_buffers": 1,
+      "indices": 36,
+      "triangles": 12,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "1",
+        "format": "D3DFMT_DXT5",
+        "file": "test_image.dds"
+       }
+      ],
+      "name": "test_model"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "model_with_simple_bounds.ydr",
+   "ext": ".ydr",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/model_with_simple_bounds.ydr",
+     "size": 825,
+     "version": 165,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/model_with_simple_bounds.ydr",
+     "size": 992,
+     "version": 159,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/model_with_simple_bounds.ydr.xml",
+     "size": 6408,
+     "sha256": "eda0dc10bb99044106b81a3db9dc6138787019cb58c25e427620eab5d8e9ff4d",
+     "corpus": "repo:other (ingame-test-phase14)",
+     "metrics": {
+      "root": "Drawable",
+      "vertex_buffers": 2,
+      "vertices": 48,
+      "index_buffers": 2,
+      "indices": 72,
+      "triangles": 24,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       },
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 2,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Box": 1
+       },
+       "child_types": {},
+       "polygon_types": {},
+       "bound_vertices": 0,
+       "materials": 0
+      },
+      "name": "test_model"
+     }
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/model_with_simple_bounds.ydr.xml",
+     "size": 6408,
+     "sha256": "eda0dc10bb99044106b81a3db9dc6138787019cb58c25e427620eab5d8e9ff4d",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "Drawable",
+      "vertex_buffers": 2,
+      "vertices": 48,
+      "index_buffers": 2,
+      "indices": 72,
+      "triangles": 24,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       },
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 2,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_image"
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Box": 1
+       },
+       "child_types": {},
+       "polygon_types": {},
+       "bound_vertices": 0,
+       "materials": 0
+      },
+      "name": "test_model"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_bounds.ybn",
+   "ext": ".ybn",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_bounds.ybn",
+     "size": 346,
+     "version": 43,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_bounds.ybn.xml",
+     "size": 2084,
+     "sha256": "a7926594a200102cec568472e6da12310f2dcd99361464f60caff9c1975ec87b",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "BoundsFile",
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Composite": 1
+       },
+       "child_types": {
+        "GeometryBVH": 1
+       },
+       "polygon_types": {
+        "Capsule": 1
+       },
+       "bound_vertices": 2,
+       "materials": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_drawable.ydr",
+   "ext": ".ydr",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_drawable.ydr",
+     "size": 537,
+     "version": 165,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_drawable.ydr",
+     "size": 654,
+     "version": 159,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_drawable.ydr.xml",
+     "size": 1987,
+     "sha256": "b289c06c1619a30b164bd0ff0fdb4a3aa50f9748ce28a956e62de3fab75185cd",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "Drawable",
+      "vertex_buffers": 1,
+      "vertices": 8,
+      "index_buffers": 1,
+      "indices": 12,
+      "triangles": 4,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "emissive"
+      ],
+      "texture_params": [
+       "test_texture"
+      ],
+      "name": "test_drawable"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_drawable_dictionary.ydd",
+   "ext": ".ydd",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_drawable_dictionary.ydd",
+     "size": 672,
+     "version": 165,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_drawable_dictionary.ydd",
+     "size": 864,
+     "version": 159,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_drawable_dictionary.ydd.xml",
+     "size": 4848,
+     "sha256": "77159ce84881b0ea6c6f4febf29a3e63fd3cd02a514b6375ac69d510f583a4da",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "DrawableDictionary",
+      "vertex_buffers": 2,
+      "vertices": 8,
+      "index_buffers": 2,
+      "indices": 12,
+      "triangles": 4,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "Colour1",
+         "TexCoord0",
+         "TexCoord1",
+         "TexCoord2",
+         "TexCoord3"
+        ]
+       },
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "Colour1",
+         "TexCoord0",
+         "TexCoord1",
+         "TexCoord2",
+         "TexCoord3"
+        ]
+       }
+      ],
+      "geometries": 2,
+      "models": {
+       "High": 2
+      },
+      "shaders": [
+       "trees_lod2",
+       "trees_lod2"
+      ],
+      "texture_params": [
+       "test_lod_texture_a",
+       "test_lod_texture_b"
+      ],
+      "drawables": 2,
+      "drawable_names": [
+       "test_object_a_lod",
+       "test_object_b_lod"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_fragment_articulated.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_articulated.yft",
+     "size": 1277,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_articulated.yft",
+     "size": 1463,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_articulated.yft.xml",
+     "size": 13601,
+     "sha256": "81909c00e00ffdb7524dd9b1b132fba0ff44b00e2f3a3a852621dccd676a026c",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 8,
+      "index_buffers": 1,
+      "indices": 12,
+      "triangles": 4,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_texture"
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Composite": 1
+       },
+       "child_types": {
+        "Box": 3
+       },
+       "polygon_types": {},
+       "bound_vertices": 0,
+       "materials": 3
+      },
+      "fragment_drawables": 1,
+      "name": "test_fragment_articulated"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_fragment_cloth.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_cloth.yft",
+     "size": 736,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_cloth.yft",
+     "size": 822,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_cloth.yft.xml",
+     "size": 4623,
+     "sha256": "9625678ca41a15a3763ff0f15a5b5278b9d359092b01b09c11060043f731a983",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 4,
+      "index_buffers": 1,
+      "indices": 6,
+      "triangles": 2,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "cloth_default"
+      ],
+      "texture_params": [
+       "test_cloth_texture"
+      ],
+      "fragment_drawables": 1,
+      "name": "test_fragment_cloth"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_fragment_damaged.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_damaged.yft",
+     "size": 971,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_damaged.yft",
+     "size": 1132,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_damaged.yft.xml",
+     "size": 10128,
+     "sha256": "d097a5d4d1887d63f7fad6ca5ecc57e78008de2f6b76901feadeb17239000722",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 2,
+      "vertices": 16,
+      "index_buffers": 2,
+      "indices": 24,
+      "triangles": 8,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       },
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 2,
+      "models": {
+       "High": 2
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_texture"
+      ],
+      "bounds": {
+       "bounds_elements": 2,
+       "types": {
+        "Composite": 2
+       },
+       "child_types": {
+        "Box": 2
+       },
+       "polygon_types": {},
+       "bound_vertices": 0,
+       "materials": 2
+      },
+      "fragment_drawables": 1,
+      "name": "test_fragment"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "test_fragment_simple.yft",
+   "ext": ".yft",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_simple.yft",
+     "size": 814,
+     "version": 162,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_simple.yft",
+     "size": 969,
+     "version": 171,
+     "magic": "RSC7",
+     "corpus": "szio test data"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_simple.yft.xml",
+     "size": 6542,
+     "sha256": "1d68495574613b51c7831efcb90e391b40eab96a5e91057e67e0ce8b0a83dbaf",
+     "corpus": "szio test data",
+     "metrics": {
+      "root": "Fragment",
+      "vertex_buffers": 1,
+      "vertices": 8,
+      "index_buffers": 1,
+      "indices": 12,
+      "triangles": 4,
+      "layouts": [
+       {
+        "type": "GTAV1",
+        "attrs": [
+         "Position",
+         "Normal",
+         "Colour0",
+         "TexCoord0"
+        ]
+       }
+      ],
+      "geometries": 1,
+      "models": {
+       "High": 1
+      },
+      "shaders": [
+       "default"
+      ],
+      "texture_params": [
+       "test_texture"
+      ],
+      "bounds": {
+       "bounds_elements": 1,
+       "types": {
+        "Composite": 1
+       },
+       "child_types": {
+        "Box": 1
+       },
+       "polygon_types": {},
+       "bound_vertices": 0,
+       "materials": 1
+      },
+      "fragment_drawables": 1,
+      "name": "test_fragment"
+     }
+    }
+   ]
+  },
+  {
+   "stem": "txd.ytd",
+   "ext": ".ytd",
+   "binaries": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/txd.ytd",
+     "size": 624,
+     "version": 13,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    },
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/txd.ytd",
+     "size": 653,
+     "version": 5,
+     "magic": "RSC7",
+     "corpus": "Sollumz test assets"
+    }
+   ],
+   "xmls": [
+    {
+     "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/txd.ytd.xml",
+     "size": 368,
+     "sha256": "436d09649d60addcd0282e3948078125b068790fb399d9a6acd04b4338442e10",
+     "corpus": "Sollumz test assets",
+     "metrics": {
+      "root": "TextureDictionary",
+      "textures": [
+       {
+        "name": "test_image",
+        "width": "64",
+        "height": "64",
+        "mip_levels": "1",
+        "format": "D3DFMT_DXT5",
+        "file": "test_image.dds"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "unpaired_xml": [
+  {
+   "stem": "roundtrip_anim.ycd",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim.ycd.xml"
+   ]
+  },
+  {
+   "stem": "roundtrip_anim_clip_anim_list.ycd",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim_clip_anim_list.ycd.xml"
+   ]
+  },
+  {
+   "stem": "roundtrip_anim_values.ycd",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim_values.ycd.xml"
+   ]
+  },
+  {
+   "stem": "sollumz_cube.ydr",
+   "xmls": [
+    "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/sollumz_cube.ydr.xml",
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/sollumz_cube.ydr.xml"
+   ]
+  },
+  {
+   "stem": "sollumz_cube.yft",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/sollumz_cube.yft.xml"
+   ]
+  },
+  {
+   "stem": "test_cargens.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_cargens.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_hd_lod_pair.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_hd_lod_pair.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_hd_lod_pair_lod.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_hd_lod_pair_lod.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_mlo.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_mlo.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_mlo_parent.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_mlo_parent.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_occluders.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_occluders.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_occluders_box_shaped_models.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_occluders_box_shaped_models.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_orphan_hd.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_orphan_hd.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_partial_bad_parent_index.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partial_bad_parent_index.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_partition_lod.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_lod.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_partition_long.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_long.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_partition_strm.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_strm.ymap.xml"
+   ]
+  },
+  {
+   "stem": "test_tcm.ymap",
+   "xmls": [
+    "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_tcm.ymap.xml"
+   ]
+  }
+ ],
+ "unpaired_binary_count": 118,
+ "files": [
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/model_with_simple_bounds.ydr.xml",
+   "corpus": "repo:other (ingame-test-phase14)",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 6408,
+   "basename": "model_with_simple_bounds.ydr.xml",
+   "stem": "model_with_simple_bounds.ydr",
+   "sha256": "eda0dc10bb99044106b81a3db9dc6138787019cb58c25e427620eab5d8e9ff4d",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 2,
+    "vertices": 48,
+    "index_buffers": 2,
+    "indices": 72,
+    "triangles": 24,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     },
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Box": 1
+     },
+     "child_types": {},
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 0
+    },
+    "name": "test_model"
+   }
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/sollumz_cube.ydr.xml",
+   "corpus": "repo:other (ingame-test-phase14)",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 5527,
+   "basename": "sollumz_cube.ydr.xml",
+   "stem": "sollumz_cube.ydr",
+   "sha256": "135511287b1cfe8690d222b8e7e932abdda7998f8f13d81a800d87b8be880181",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 1,
+    "vertices": 24,
+    "index_buffers": 1,
+    "indices": 36,
+    "triangles": 12,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "sollumz_icon"
+    ],
+    "textures": [
+     {
+      "name": "sollumz_icon",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "sollumz_icon.dds"
+     }
+    ],
+    "name": "sollumz_cube"
+   }
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/sollumz_icon.dds",
+   "corpus": "repo:other (ingame-test-phase14)",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "sollumz_icon.dds"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/ingame-test-phase14/source/test_image.dds",
+   "corpus": "repo:other (ingame-test-phase14)",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "test_image.dds"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/bengkelgratisnew.ytd",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 13593004,
+   "basename": "bengkelgratisnew.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x80001",
+   "graphics_flags": "0xd1200008",
+   "stem": "bengkelgratisnew.ytd"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/bg_doormain.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 214194,
+   "basename": "bg_doormain.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040080",
+   "graphics_flags": "0x500000c3",
+   "stem": "bg_doormain.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/bg_doorsecond.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 213107,
+   "basename": "bg_doorsecond.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040080",
+   "graphics_flags": "0x500000c3",
+   "stem": "bg_doorsecond.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/bg_doorthird.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 196471,
+   "basename": "bg_doorthird.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040000",
+   "graphics_flags": "0x500000c3",
+   "stem": "bg_doorthird.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/bg_lampfront.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 60695,
+   "basename": "bg_lampfront.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa2040001",
+   "graphics_flags": "0x50020003",
+   "stem": "bg_lampfront.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/carlift_ramp.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 226249,
+   "basename": "carlift_ramp.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0081000",
+   "graphics_flags": "0x50000043",
+   "stem": "carlift_ramp.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_25_0.ybn",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 71387,
+   "basename": "dt1_25_0.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x20020980",
+   "graphics_flags": "0xb0000000",
+   "stem": "dt1_25_0.ybn"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_25_build.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 3438919,
+   "basename": "dt1_25_build.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa1140972",
+   "graphics_flags": "0x50042584",
+   "stem": "dt1_25_build.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_25_build_gluea.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 39508,
+   "basename": "dt1_25_build_gluea.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040100",
+   "graphics_flags": "0x50020000",
+   "stem": "dt1_25_build_gluea.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_25_build_ns.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1879998,
+   "basename": "dt1_25_build_ns.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0081920",
+   "graphics_flags": "0x50001094",
+   "stem": "dt1_25_build_ns.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_rd1_8.ybn",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 405618,
+   "basename": "dt1_rd1_8.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x220e0803",
+   "graphics_flags": "0xb0000000",
+   "stem": "dt1_rd1_8.ybn"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_rd1_r1_03.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 102952,
+   "basename": "dt1_rd1_r1_03.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0180980",
+   "graphics_flags": "0x50000000",
+   "stem": "dt1_rd1_r1_03.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/dt1_rd1_r1_37.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 92643,
+   "basename": "dt1_rd1_r1_37.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa01a0900",
+   "graphics_flags": "0x50000000",
+   "stem": "dt1_rd1_r1_37.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hei_dt1_25_strm_0.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 8628,
+   "basename": "hei_dt1_25_strm_0.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xc000005",
+   "graphics_flags": "0x20000000",
+   "stem": "hei_dt1_25_strm_0.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hei_dt1_occl_05.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 19208,
+   "basename": "hei_dt1_occl_05.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x2000004",
+   "graphics_flags": "0x20000000",
+   "stem": "hei_dt1_occl_05.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hei_dt1_rd1_critical_1.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 11384,
+   "basename": "hei_dt1_rd1_critical_1.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x2000005",
+   "graphics_flags": "0x20000000",
+   "stem": "hei_dt1_rd1_critical_1.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hei_dt1_rd1_strm_5.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 14650,
+   "basename": "hei_dt1_rd1_strm_5.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xa000005",
+   "graphics_flags": "0x20000000",
+   "stem": "hei_dt1_rd1_strm_5.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hi@dt1_25_0.ybn",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 89161,
+   "basename": "hi@dt1_25_0.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x20000060",
+   "graphics_flags": "0xb0000000",
+   "stem": "hi@dt1_25_0.ybn"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/hi@dt1_rd1_9.ybn",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 327466,
+   "basename": "hi@dt1_rd1_9.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x200c0803",
+   "graphics_flags": "0xb0000000",
+   "stem": "hi@dt1_rd1_9.ybn"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_main.ytyp",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ytyp",
+   "size": 2533,
+   "basename": "int_noyagarage_main.ytyp",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "int_noyagarage_main.ytyp"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_room1.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 2680656,
+   "basename": "int_noyagarage_room1.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa9100045",
+   "graphics_flags": "0x50000041",
+   "stem": "int_noyagarage_room1.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_room2.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 777295,
+   "basename": "int_noyagarage_room2.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa32021c2",
+   "graphics_flags": "0x50000000",
+   "stem": "int_noyagarage_room2.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_room3.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 930871,
+   "basename": "int_noyagarage_room3.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa2145292",
+   "graphics_flags": "0x50000000",
+   "stem": "int_noyagarage_room3.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_room4.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 274390,
+   "basename": "int_noyagarage_room4.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa1000191",
+   "graphics_flags": "0x50000000",
+   "stem": "int_noyagarage_room4.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/int_noyagarage_room5.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 335944,
+   "basename": "int_noyagarage_room5.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa00c0812",
+   "graphics_flags": "0x50000000",
+   "stem": "int_noyagarage_room5.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/m25_2_distlodlights_medium019.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 16787,
+   "basename": "m25_2_distlodlights_medium019.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xc000005",
+   "graphics_flags": "0x20000000",
+   "stem": "m25_2_distlodlights_medium019.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/m25_2_lodlights_medium019.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 19094,
+   "basename": "m25_2_lodlights_medium019.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x2000005",
+   "graphics_flags": "0x20000000",
+   "stem": "m25_2_lodlights_medium019.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/noyagarage.ybn",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 9536,
+   "basename": "noyagarage.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x20020800",
+   "graphics_flags": "0xb0000000",
+   "stem": "noyagarage.ybn"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/noyagarage.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1138,
+   "basename": "noyagarage.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "noyagarage.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/noyagarage.ymf",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymf",
+   "size": 1056,
+   "basename": "noyagarage.ymf",
+   "magic": "PSIN",
+   "version": null,
+   "system_flags": "0x0",
+   "graphics_flags": "0x0",
+   "stem": "noyagarage.ymf"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/noyagarage2.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1677,
+   "basename": "noyagarage2.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "noyagarage2.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/noyagarage_shell.ydr",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 531426,
+   "basename": "noyagarage_shell.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa3060013",
+   "graphics_flags": "0x50000000",
+   "stem": "noyagarage_shell.ydr"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/vw_distlodlights_medium019.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 16820,
+   "basename": "vw_distlodlights_medium019.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xc000005",
+   "graphics_flags": "0x20000000",
+   "stem": "vw_distlodlights_medium019.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/vw_lodlights_medium019.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 19107,
+   "basename": "vw_lodlights_medium019.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x2000005",
+   "graphics_flags": "0x20000000",
+   "stem": "vw_lodlights_medium019.ymap"
+  },
+  {
+   "path": "~/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream/vw_lodlights_small029.ymap",
+   "corpus": "repo:bengkel_free2 (Phase17 real MLO)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 780,
+   "basename": "vw_lodlights_small029.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "vw_lodlights_small029.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/_manifest.ymf",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymf",
+   "size": 1380,
+   "basename": "_manifest.ymf",
+   "magic": "PSIN",
+   "version": null,
+   "system_flags": "0x0",
+   "graphics_flags": "0x0",
+   "stem": "_manifest.ymf"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/bathroom1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1306055,
+   "basename": "bathroom1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa8020007",
+   "graphics_flags": "0x50040007",
+   "stem": "bathroom1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/bathroom1_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1154,
+   "basename": "bathroom1_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "bathroom1_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/door1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 161623,
+   "basename": "door1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020001",
+   "graphics_flags": "0x50040005",
+   "stem": "door1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/door2_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 330140,
+   "basename": "door2_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040001",
+   "graphics_flags": "0x51060005",
+   "stem": "door2_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/door_coul1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 163018,
+   "basename": "door_coul1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0x50040005",
+   "stem": "door_coul1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/door_garage_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 494363,
+   "basename": "door_garage_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020003",
+   "graphics_flags": "0x500a0005",
+   "stem": "door_garage_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/door_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1486,
+   "basename": "door_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "door_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/fire_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1192,
+   "basename": "fire_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "fire_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/gate_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 389383,
+   "basename": "gate_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040002",
+   "graphics_flags": "0x50060005",
+   "stem": "gate_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/interrupteur_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 22833,
+   "basename": "interrupteur_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50040001",
+   "stem": "interrupteur_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/interrupteur_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1531,
+   "basename": "interrupteur_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "interrupteur_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/kitch_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 2012293,
+   "basename": "kitch_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xac040008",
+   "graphics_flags": "0x520a0006",
+   "stem": "kitch_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/kitch_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1142,
+   "basename": "kitch_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "kitch_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/kitch_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 119817,
+   "basename": "kitch_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd1060004",
+   "stem": "kitch_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lights_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 127429,
+   "basename": "lights_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa4020006",
+   "graphics_flags": "0x50060004",
+   "stem": "lights_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lights_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1151,
+   "basename": "lights_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "lights_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/ls_hills_house.ytyp",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytyp",
+   "size": 2282,
+   "basename": "ls_hills_house.ytyp",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x20000",
+   "graphics_flags": "0x20000000",
+   "stem": "ls_hills_house.ytyp"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lshh_props1.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 9827,
+   "basename": "lshh_props1.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xa000005",
+   "graphics_flags": "0x20000000",
+   "stem": "lshh_props1.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lshh_props2.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 6667,
+   "basename": "lshh_props2.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x2000005",
+   "graphics_flags": "0x20000000",
+   "stem": "lshh_props2.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lshh_structure.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 4699705,
+   "basename": "lshh_structure.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa5040007",
+   "graphics_flags": "0x5602000a",
+   "stem": "lshh_structure.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lshh_structure.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1153,
+   "basename": "lshh_structure.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "lshh_structure.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lustre2_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 253309,
+   "basename": "lustre2_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xab020006",
+   "graphics_flags": "0x50040002",
+   "stem": "lustre2_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lustre2_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 105979,
+   "basename": "lustre2_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd1020005",
+   "stem": "lustre2_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lustre_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 73391,
+   "basename": "lustre_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa1020005",
+   "graphics_flags": "0x50020000",
+   "stem": "lustre_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lustre_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1176,
+   "basename": "lustre_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "lustre_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/lustre_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 69060,
+   "basename": "lustre_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020007",
+   "stem": "lustre_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/meuble1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 78913,
+   "basename": "meuble1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0040001",
+   "graphics_flags": "0x50040004",
+   "stem": "meuble1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/meuble1_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1189,
+   "basename": "meuble1_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "meuble1_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/meuble2_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1617431,
+   "basename": "meuble2_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xae040006",
+   "graphics_flags": "0x5c040007",
+   "stem": "meuble2_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/meuble2_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1151,
+   "basename": "meuble2_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "meuble2_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 558171,
+   "basename": "plante1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020008",
+   "graphics_flags": "0x50000000",
+   "stem": "plante1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante1_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 105687,
+   "basename": "plante1_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0060003",
+   "stem": "plante1_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante2_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 270159,
+   "basename": "plante2_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa1020005",
+   "graphics_flags": "0x51040004",
+   "stem": "plante2_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante2_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 33686,
+   "basename": "plante2_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0040002",
+   "stem": "plante2_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1422,
+   "basename": "plante_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "plante_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/plante_ramp1.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 2086,
+   "basename": "plante_ramp1.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0xc000004",
+   "graphics_flags": "0x20000000",
+   "stem": "plante_ramp1.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/room1_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 2801337,
+   "basename": "room1_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa40c0006",
+   "graphics_flags": "0x53060007",
+   "stem": "room1_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/room2_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1078918,
+   "basename": "room2_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xaa060005",
+   "graphics_flags": "0x50020008",
+   "stem": "room2_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/room2_lshh.ytd",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 188387,
+   "basename": "room2_lshh.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0040005",
+   "stem": "room2_lshh.ytd"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/room3_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1814039,
+   "basename": "room3_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa9080006",
+   "graphics_flags": "0x58040007",
+   "stem": "room3_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/room_lsh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1184,
+   "basename": "room_lsh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "room_lsh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/sculpt_art_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 556811,
+   "basename": "sculpt_art_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa4020005",
+   "graphics_flags": "0x50020007",
+   "stem": "sculpt_art_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/sculpt_art_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1150,
+   "basename": "sculpt_art_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "sculpt_art_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/store_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 121598,
+   "basename": "store_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020006",
+   "graphics_flags": "0x51040004",
+   "stem": "store_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/store_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1144,
+   "basename": "store_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "store_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/tableaux_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 6571923,
+   "basename": "tableaux_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa7020005",
+   "graphics_flags": "0x51120008",
+   "stem": "tableaux_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/tableaux_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1152,
+   "basename": "tableaux_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "tableaux_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/water_col_lshh.ybn",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 2011,
+   "basename": "water_col_lshh.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x20020000",
+   "graphics_flags": "0xb0000000",
+   "stem": "water_col_lshh.ybn"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/water_lshh.ydr",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1705,
+   "basename": "water_lshh.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50000000",
+   "stem": "water_lshh.ydr"
+  },
+  {
+   "path": "~/workspace/ls_hills_house/ls_hills_house/stream/water_lshh.ymap",
+   "corpus": "ls_hills_house (FiveM MLO, binary only)",
+   "kind": "binary",
+   "ext": ".ymap",
+   "size": 1141,
+   "basename": "water_lshh.ymap",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x8000004",
+   "graphics_flags": "0x20000000",
+   "stem": "water_lshh.ymap"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01.yft",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 22764,
+   "basename": "manz01.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0080800",
+   "graphics_flags": "0x20000000",
+   "stem": "manz01.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01.ymt",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ymt",
+   "size": 1309,
+   "basename": "manz01.ymt",
+   "magic": "RSC7",
+   "version": 2,
+   "system_flags": "0x4000004",
+   "graphics_flags": "0x20000000",
+   "stem": "manz01.ymt"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^accs_001_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 233100,
+   "basename": "manz01^accs_001_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000011",
+   "graphics_flags": "0x50000083",
+   "stem": "manz01^accs_001_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^accs_diff_001_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 61730,
+   "basename": "manz01^accs_diff_001_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020005",
+   "stem": "manz01^accs_diff_001_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^feet_000_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 570451,
+   "basename": "manz01^feet_000_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000013",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^feet_000_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^feet_001_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 64592,
+   "basename": "manz01^feet_001_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000020",
+   "graphics_flags": "0x50000081",
+   "stem": "manz01^feet_001_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^feet_diff_000_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 169510,
+   "basename": "manz01^feet_diff_000_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020007",
+   "stem": "manz01^feet_diff_000_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^feet_diff_001_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 28307,
+   "basename": "manz01^feet_diff_001_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020003",
+   "stem": "manz01^feet_diff_001_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^hair_000_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 1609629,
+   "basename": "manz01^hair_000_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000045",
+   "graphics_flags": "0x50020806",
+   "stem": "manz01^hair_000_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^hair_diff_000_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 1156354,
+   "basename": "manz01^hair_diff_000_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd002000b",
+   "stem": "manz01^hair_diff_000_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^head_000_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 3617112,
+   "basename": "manz01^head_000_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa00000c5",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^head_000_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^head_diff_000_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 373417,
+   "basename": "manz01^head_diff_000_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020009",
+   "stem": "manz01^head_diff_000_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^jbib_001_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 1281042,
+   "basename": "manz01^jbib_001_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000014",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^jbib_001_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^jbib_002_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 240668,
+   "basename": "manz01^jbib_002_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000011",
+   "graphics_flags": "0x50000083",
+   "stem": "manz01^jbib_002_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^jbib_diff_001_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 290687,
+   "basename": "manz01^jbib_diff_001_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020009",
+   "stem": "manz01^jbib_diff_001_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^jbib_diff_002_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 78158,
+   "basename": "manz01^jbib_diff_002_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020005",
+   "stem": "manz01^jbib_diff_002_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^lowr_000_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 203813,
+   "basename": "manz01^lowr_000_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000011",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^lowr_000_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^lowr_001_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 178245,
+   "basename": "manz01^lowr_001_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000010",
+   "graphics_flags": "0x50000804",
+   "stem": "manz01^lowr_001_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^lowr_diff_000_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 107618,
+   "basename": "manz01^lowr_diff_000_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020007",
+   "stem": "manz01^lowr_diff_000_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^lowr_diff_001_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 89747,
+   "basename": "manz01^lowr_diff_001_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020005",
+   "stem": "manz01^lowr_diff_001_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^task_001_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 651677,
+   "basename": "manz01^task_001_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020013",
+   "graphics_flags": "0x50040005",
+   "stem": "manz01^task_001_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^task_diff_001_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 706,
+   "basename": "manz01^task_diff_001_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020005",
+   "stem": "manz01^task_diff_001_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^teef_000_u.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 859400,
+   "basename": "manz01^teef_000_u.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000014",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^teef_000_u.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^teef_diff_000_a_uni.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 55791,
+   "basename": "manz01^teef_diff_000_a_uni.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020007",
+   "stem": "manz01^teef_diff_000_a_uni.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_000_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 1436563,
+   "basename": "manz01^uppr_000_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000014",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^uppr_000_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_001_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 934324,
+   "basename": "manz01^uppr_001_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000813",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^uppr_001_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_002_r.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 719971,
+   "basename": "manz01^uppr_002_r.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000013",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01^uppr_002_r.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_diff_000_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 42683,
+   "basename": "manz01^uppr_diff_000_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020009",
+   "stem": "manz01^uppr_diff_000_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_diff_001_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 42683,
+   "basename": "manz01^uppr_diff_001_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020009",
+   "stem": "manz01^uppr_diff_001_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01^uppr_diff_002_a_whi.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 42683,
+   "basename": "manz01^uppr_diff_002_a_whi.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020009",
+   "stem": "manz01^uppr_diff_002_a_whi.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01_p^p_eyes_000.ydd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 714886,
+   "basename": "manz01_p^p_eyes_000.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0000013",
+   "graphics_flags": "0x50020805",
+   "stem": "manz01_p^p_eyes_000.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream/manz01_p^p_eyes_diff_000_a.ytd",
+   "corpus": "manz01 (FiveM ped, binary only)",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 3397,
+   "basename": "manz01_p^p_eyes_diff_000_a.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020006",
+   "stem": "manz01_p^p_eyes_diff_000_a.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_only.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 141180,
+   "basename": "cloth_only.yft.xml",
+   "stem": "cloth_only.yft",
+   "sha256": "1b394211cd75b18e6dd71ee1c54935eee24ae8acbe7510e88178cbfe11d9f9d6",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 144,
+    "index_buffers": 1,
+    "indices": 720,
+    "triangles": 240,
+    "layouts": [
+     {
+      "type": "GTAV3",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "cloth_default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "None": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 144,
+     "materials": 0
+    },
+    "fragment_drawables": 2,
+    "name": "pack:/cloth_only"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_mesh.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 152060,
+   "basename": "cloth_with_mesh.yft.xml",
+   "stem": "cloth_with_mesh.yft",
+   "sha256": "b1d6398b0b7061ad0314d7616a3685554ad92bab60bd4dbbbde22465fbdefadd",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 2,
+    "vertices": 192,
+    "index_buffers": 2,
+    "indices": 792,
+    "triangles": 264,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     },
+     {
+      "type": "GTAV3",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 2
+    },
+    "shaders": [
+     "cloth_default",
+     "default",
+     "cloth_default",
+     "default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     },
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "None": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 144,
+     "materials": 0
+    },
+    "fragment_drawables": 3,
+    "name": "pack:/cloth_with_mesh"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_capsules.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 144904,
+   "basename": "cloth_with_world_bounds_capsules.yft.xml",
+   "stem": "cloth_with_world_bounds_capsules.yft",
+   "sha256": "9b3cb9ae41b4c240c2653c09534eaa9c1bb5bb2b5153dcb125014bf6be7f1d6c",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 144,
+    "index_buffers": 1,
+    "indices": 720,
+    "triangles": 240,
+    "layouts": [
+     {
+      "type": "GTAV3",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "cloth_default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 2,
+     "types": {
+      "Composite": 2
+     },
+     "child_types": {
+      "None": 2,
+      "Capsule": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 144,
+     "materials": 0
+    },
+    "fragment_drawables": 2,
+    "name": "pack:/cloth_with_world_bounds_capsules"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_planes.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 144757,
+   "basename": "cloth_with_world_bounds_planes.yft.xml",
+   "stem": "cloth_with_world_bounds_planes.yft",
+   "sha256": "4aceb0c26e765d8816164683e22bf987a55b8ac348317f1c59f912bfa92f1fac",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 144,
+    "index_buffers": 1,
+    "indices": 720,
+    "triangles": 240,
+    "layouts": [
+     {
+      "type": "GTAV3",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "cloth_default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 2,
+     "types": {
+      "Composite": 2
+     },
+     "child_types": {
+      "None": 2,
+      "Cloth": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 144,
+     "materials": 0
+    },
+    "fragment_drawables": 2,
+    "name": "pack:/cloth_with_world_bounds_planes"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/cloth_with_world_bounds_planes_and_capsules.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 144895,
+   "basename": "cloth_with_world_bounds_planes_and_capsules.yft.xml",
+   "stem": "cloth_with_world_bounds_planes_and_capsules.yft",
+   "sha256": "539478d213cdf3eab54f9afdfa0d60d91cb5fdbde9fd729ac8203023cf60d171",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 144,
+    "index_buffers": 1,
+    "indices": 720,
+    "triangles": 240,
+    "layouts": [
+     {
+      "type": "GTAV3",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "cloth_default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "test_image.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 2,
+     "types": {
+      "Composite": 2
+     },
+     "child_types": {
+      "None": 2,
+      "Capsule": 1,
+      "Cloth": 1
+     },
+     "polygon_types": {},
+     "bound_vertices": 144,
+     "materials": 0
+    },
+    "fragment_drawables": 2,
+    "name": "pack:/cloth_with_world_bounds_planes_and_capsules"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/model_with_embedded_textures.ydr.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 3646,
+   "basename": "model_with_embedded_textures.ydr.xml",
+   "stem": "model_with_embedded_textures.ydr",
+   "sha256": "05423a3bed28378c8d37458f4228f7877f5a741b9aa0adad32ed5a3baf006567",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 1,
+    "vertices": 24,
+    "index_buffers": 1,
+    "indices": 36,
+    "triangles": 12,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "1",
+      "format": "D3DFMT_DXT5",
+      "file": "test_image.dds"
+     }
+    ],
+    "name": "test_model"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/model_with_embedded_textures/test_image.dds",
+   "corpus": "Sollumz test assets",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "test_image.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/model_with_simple_bounds.ydr.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 6408,
+   "basename": "model_with_simple_bounds.ydr.xml",
+   "stem": "model_with_simple_bounds.ydr",
+   "sha256": "eda0dc10bb99044106b81a3db9dc6138787019cb58c25e427620eab5d8e9ff4d",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 2,
+    "vertices": 48,
+    "index_buffers": 2,
+    "indices": 72,
+    "triangles": 24,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     },
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_image"
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Box": 1
+     },
+     "child_types": {},
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 0
+    },
+    "name": "test_model"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/txd.ytd.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ytd",
+   "size": 368,
+   "basename": "txd.ytd.xml",
+   "stem": "txd.ytd",
+   "sha256": "436d09649d60addcd0282e3948078125b068790fb399d9a6acd04b4338442e10",
+   "metrics": {
+    "root": "TextureDictionary",
+    "textures": [
+     {
+      "name": "test_image",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "1",
+      "format": "D3DFMT_DXT5",
+      "file": "test_image.dds"
+     }
+    ]
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/txd/test_image.dds",
+   "corpus": "Sollumz test assets",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "test_image.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_cargens.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 2515,
+   "basename": "test_cargens.ymap.xml",
+   "stem": "test_cargens.ymap",
+   "sha256": "1ff7caf821936133906d6f32b0e48e5b3682520b663e702c217e3a642d6208d2",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 0,
+     "types": {},
+     "archetype_names": [],
+     "num_exit_portals": []
+    },
+    "carGenerators": 3,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_cargens"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_hd_lod_pair.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1941,
+   "basename": "test_hd_lod_pair.ymap.xml",
+   "stem": "test_hd_lod_pair.ymap",
+   "sha256": "282aada825442d248fd6420d486cca8c1a56de794dddabcedfe9015cf2532673",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CEntityDef": 1
+     },
+     "archetype_names": [
+      "test_arch_hd"
+     ],
+     "num_exit_portals": [
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_hd_lod_pair"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_hd_lod_pair_lod.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1923,
+   "basename": "test_hd_lod_pair_lod.ymap.xml",
+   "stem": "test_hd_lod_pair_lod.ymap",
+   "sha256": "a7f06c96ad6452ebdf235ca68967af4fe5a1c23403e1837c771962acdf45a633",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CEntityDef": 1
+     },
+     "archetype_names": [
+      "test_arch_lod"
+     ],
+     "num_exit_portals": [
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_hd_lod_pair_lod"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_mlo.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 2095,
+   "basename": "test_mlo.ymap.xml",
+   "stem": "test_mlo.ymap",
+   "sha256": "8edc64d7b76bf1c57c063505637beafeb19a0ead3837c871b09947ecc3121f71",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CMloInstanceDef": 1
+     },
+     "archetype_names": [
+      "test_interior"
+     ],
+     "num_exit_portals": [
+      "6"
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_mlo"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_mlo_parent.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1930,
+   "basename": "test_mlo_parent.ymap.xml",
+   "stem": "test_mlo_parent.ymap",
+   "sha256": "829b484568c397792310a813ff60e2e4de0cc8d0ce1887243635fd238a689f1c",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CEntityDef": 1
+     },
+     "archetype_names": [
+      "test_building"
+     ],
+     "num_exit_portals": [
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_mlo_parent"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_occluders.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 2907,
+   "basename": "test_occluders.ymap.xml",
+   "stem": "test_occluders.ymap",
+   "sha256": "f754001896f4af8f955e75aa2bae17bed03a10167606b392f333a8d52d3153ef",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 0,
+     "types": {},
+     "archetype_names": [],
+     "num_exit_portals": []
+    },
+    "carGenerators": 0,
+    "boxOccluders": 7,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_occluders"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_occluders_box_shaped_models.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 4602,
+   "basename": "test_occluders_box_shaped_models.ymap.xml",
+   "stem": "test_occluders_box_shaped_models.ymap",
+   "sha256": "e2e4d9e71db6ea42449a84967597fa69f343d4f6f589f45450a3637570d556be",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 0,
+     "types": {},
+     "archetype_names": [],
+     "num_exit_portals": []
+    },
+    "carGenerators": 0,
+    "boxOccluders": 6,
+    "occludeModels": 1,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_occluders_box_shaped_models"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_orphan_hd.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1931,
+   "basename": "test_orphan_hd.ymap.xml",
+   "stem": "test_orphan_hd.ymap",
+   "sha256": "7f5efb7f258ea0f146aee89a8e6b03f15292478cd527e00dfec5129aa8ad6256",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CEntityDef": 1
+     },
+     "archetype_names": [
+      "test_arch_orphan"
+     ],
+     "num_exit_portals": [
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_orphan_hd"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partial_bad_parent_index.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1938,
+   "basename": "test_partial_bad_parent_index.ymap.xml",
+   "stem": "test_partial_bad_parent_index.ymap",
+   "sha256": "eaa4743d67bade1a6624b7ceba35acca4c34186df12deb46b2016f4de8dc3ef5",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 1,
+     "types": {
+      "CEntityDef": 1
+     },
+     "archetype_names": [
+      "test_arch_bad_parent"
+     ],
+     "num_exit_portals": [
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_partial_bad_parent_index"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_lod.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 2552,
+   "basename": "test_partition_lod.ymap.xml",
+   "stem": "test_partition_lod.ymap",
+   "sha256": "f0aa8e932d1e6dfdf2a8c0590a54b823f859663c2be51ed5038df2df80635ef1",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 2,
+     "types": {
+      "CEntityDef": 2
+     },
+     "archetype_names": [
+      "test_sector_lod_a",
+      "test_sector_lod_b"
+     ],
+     "num_exit_portals": [
+      null,
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_partition_lod"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_long.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 2578,
+   "basename": "test_partition_long.ymap.xml",
+   "stem": "test_partition_long.ymap",
+   "sha256": "76acf3bf9947207918a21ca9bbe8a5e4914e1602073a12138625a05dfb013ba0",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 2,
+     "types": {
+      "CEntityDef": 2
+     },
+     "archetype_names": [
+      "test_orphan_bush",
+      "test_hd_far_prop"
+     ],
+     "num_exit_portals": [
+      null,
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_partition_long"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_partition_strm.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 3189,
+   "basename": "test_partition_strm.ymap.xml",
+   "stem": "test_partition_strm.ymap",
+   "sha256": "8028809e32ee5025cb2d965e679a4cf4d6d1901d2bb20a2599966c97c4734ac3",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 3,
+     "types": {
+      "CEntityDef": 3
+     },
+     "archetype_names": [
+      "test_hd_building_a",
+      "test_hd_building_b",
+      "test_hd_building_c"
+     ],
+     "num_exit_portals": [
+      null,
+      null,
+      null
+     ]
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 0,
+    "name": "test_partition_strm"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/cwxml/ymap/test_tcm.ymap.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ymap",
+   "size": 1575,
+   "basename": "test_tcm.ymap.xml",
+   "stem": "test_tcm.ymap",
+   "sha256": "2dfcbb827e20c613d93fbb48db1871db229e1bdd06cf338c178c2bced480973f",
+   "metrics": {
+    "root": "CMapData",
+    "entities": {
+     "count": 0,
+     "types": {},
+     "archetype_names": [],
+     "num_exit_portals": []
+    },
+    "carGenerators": 0,
+    "boxOccluders": 0,
+    "occludeModels": 0,
+    "containerLods": 0,
+    "timeCycleModifiers": 1,
+    "name": "test_tcm"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_only.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5607,
+   "basename": "cloth_only.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0x20020000",
+   "stem": "cloth_only.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_mesh.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 6432,
+   "basename": "cloth_with_mesh.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0080000",
+   "graphics_flags": "0x20020000",
+   "stem": "cloth_with_mesh.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_capsules.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5801,
+   "basename": "cloth_with_world_bounds_capsules.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0x20020000",
+   "stem": "cloth_with_world_bounds_capsules.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_planes.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5755,
+   "basename": "cloth_with_world_bounds_planes.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0x20020000",
+   "stem": "cloth_with_world_bounds_planes.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/cloth_with_world_bounds_planes_and_capsules.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5830,
+   "basename": "cloth_with_world_bounds_planes_and_capsules.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0x20020000",
+   "stem": "cloth_with_world_bounds_planes_and_capsules.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/model_with_embedded_textures.ydr",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1181,
+   "basename": "model_with_embedded_textures.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50020000",
+   "stem": "model_with_embedded_textures.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/model_with_simple_bounds.ydr",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 825,
+   "basename": "model_with_simple_bounds.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50000000",
+   "stem": "model_with_simple_bounds.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen8/txd.ytd",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 624,
+   "basename": "txd.ytd",
+   "magic": "RSC7",
+   "version": 13,
+   "system_flags": "0x20000",
+   "graphics_flags": "0xd0020000",
+   "stem": "txd.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_only.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5781,
+   "basename": "cloth_only.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0xb0020000",
+   "stem": "cloth_only.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_mesh.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 6771,
+   "basename": "cloth_with_mesh.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0080000",
+   "graphics_flags": "0xb0020000",
+   "stem": "cloth_with_mesh.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_capsules.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5995,
+   "basename": "cloth_with_world_bounds_capsules.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0xb0020000",
+   "stem": "cloth_with_world_bounds_capsules.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_planes.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 5921,
+   "basename": "cloth_with_world_bounds_planes.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0xb0020000",
+   "stem": "cloth_with_world_bounds_planes.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/cloth_with_world_bounds_planes_and_capsules.yft",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 6022,
+   "basename": "cloth_with_world_bounds_planes_and_capsules.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0060000",
+   "graphics_flags": "0xb0020000",
+   "stem": "cloth_with_world_bounds_planes_and_capsules.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/model_with_embedded_textures.ydr",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 1316,
+   "basename": "model_with_embedded_textures.ydr",
+   "magic": "RSC7",
+   "version": 159,
+   "system_flags": "0x90020000",
+   "graphics_flags": "0xf0020000",
+   "stem": "model_with_embedded_textures.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/model_with_simple_bounds.ydr",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 992,
+   "basename": "model_with_simple_bounds.ydr",
+   "magic": "RSC7",
+   "version": 159,
+   "system_flags": "0x90020000",
+   "graphics_flags": "0xf0000000",
+   "stem": "model_with_simple_bounds.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/gen9/txd.ytd",
+   "corpus": "Sollumz test assets",
+   "kind": "binary",
+   "ext": ".ytd",
+   "size": 653,
+   "basename": "txd.ytd",
+   "magic": "RSC7",
+   "version": 5,
+   "system_flags": "0x20000",
+   "graphics_flags": "0x50020000",
+   "stem": "txd.ytd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim.ycd.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ycd",
+   "size": 1397,
+   "basename": "roundtrip_anim.ycd.xml",
+   "stem": "roundtrip_anim.ycd",
+   "sha256": "3df92ecde4cd0daa838b63ee9fe0928012cb7dcbd255897d272be46b663e3f9b",
+   "metrics": {
+    "root": "ClipDictionary"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim_clip_anim_list.ycd.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ycd",
+   "size": 2958,
+   "basename": "roundtrip_anim_clip_anim_list.ycd.xml",
+   "stem": "roundtrip_anim_clip_anim_list.ycd",
+   "sha256": "4017a7ee43e8232f08de3770e91bf5f6750a70d51dd5dc6f8ffe33f16134c073",
+   "metrics": {
+    "root": "ClipDictionary"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/roundtrip_anim_values.ycd.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ycd",
+   "size": 1727,
+   "basename": "roundtrip_anim_values.ycd.xml",
+   "stem": "roundtrip_anim_values.ycd",
+   "sha256": "5e66234ae19f132cd071521c31dd749b051128ae9437ca267e45b7f781ce54ab",
+   "metrics": {
+    "root": "ClipDictionary"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/sollumz_cube.ydr.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 5527,
+   "basename": "sollumz_cube.ydr.xml",
+   "stem": "sollumz_cube.ydr",
+   "sha256": "135511287b1cfe8690d222b8e7e932abdda7998f8f13d81a800d87b8be880181",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 1,
+    "vertices": 24,
+    "index_buffers": 1,
+    "indices": 36,
+    "triangles": 12,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "sollumz_icon"
+    ],
+    "textures": [
+     {
+      "name": "sollumz_icon",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "sollumz_icon.dds"
+     }
+    ],
+    "name": "sollumz_cube"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/sollumz_cube.yft.xml",
+   "corpus": "Sollumz test assets",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 21232,
+   "basename": "sollumz_cube.yft.xml",
+   "stem": "sollumz_cube.yft",
+   "sha256": "1c985febe66115c1a2315f2275d55c5b2896513a27a377b84dc589d184174d5e",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 2,
+    "vertices": 48,
+    "index_buffers": 2,
+    "indices": 72,
+    "triangles": 24,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     },
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 2
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "sollumz_icon"
+    ],
+    "textures": [
+     {
+      "name": "sollumz_icon",
+      "width": "64",
+      "height": "64",
+      "mip_levels": "0",
+      "format": "D3DFMT_DXT1",
+      "file": "sollumz_icon.dds"
+     }
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "Box": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 0
+    },
+    "fragment_drawables": 3,
+    "name": "pack:/sollumz_cube"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/assets/sollumz_cube/sollumz_icon.dds",
+   "corpus": "Sollumz test assets",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "sollumz_icon.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/Sollumz/tests/data/textures/test_image.dds",
+   "corpus": "Sollumz test assets",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 4224,
+   "basename": "test_image.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_drawable.ydr",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 537,
+   "basename": "test_drawable.ydr",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50000000",
+   "stem": "test_drawable.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_drawable_dictionary.ydd",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 672,
+   "basename": "test_drawable_dictionary.ydd",
+   "magic": "RSC7",
+   "version": 165,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x50000000",
+   "stem": "test_drawable_dictionary.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_articulated.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 1277,
+   "basename": "test_fragment_articulated.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x20000000",
+   "stem": "test_fragment_articulated.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_cloth.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 736,
+   "basename": "test_fragment_cloth.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x20000000",
+   "stem": "test_fragment_cloth.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_damaged.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 971,
+   "basename": "test_fragment_damaged.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x20000000",
+   "stem": "test_fragment_damaged.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen8/test_fragment_simple.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 814,
+   "basename": "test_fragment_simple.yft",
+   "magic": "RSC7",
+   "version": 162,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0x20000000",
+   "stem": "test_fragment_simple.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_drawable.ydr",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".ydr",
+   "size": 654,
+   "basename": "test_drawable.ydr",
+   "magic": "RSC7",
+   "version": 159,
+   "system_flags": "0x90020000",
+   "graphics_flags": "0xf0000000",
+   "stem": "test_drawable.ydr"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_drawable_dictionary.ydd",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".ydd",
+   "size": 864,
+   "basename": "test_drawable_dictionary.ydd",
+   "magic": "RSC7",
+   "version": 159,
+   "system_flags": "0x90020000",
+   "graphics_flags": "0xf0000000",
+   "stem": "test_drawable_dictionary.ydd"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_articulated.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 1463,
+   "basename": "test_fragment_articulated.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0040000",
+   "graphics_flags": "0xb0000000",
+   "stem": "test_fragment_articulated.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_cloth.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 822,
+   "basename": "test_fragment_cloth.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0xb0000000",
+   "stem": "test_fragment_cloth.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_damaged.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 1132,
+   "basename": "test_fragment_damaged.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0xb0000000",
+   "stem": "test_fragment_damaged.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/gen9/test_fragment_simple.yft",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".yft",
+   "size": 969,
+   "basename": "test_fragment_simple.yft",
+   "magic": "RSC7",
+   "version": 171,
+   "system_flags": "0xa0020000",
+   "graphics_flags": "0xb0000000",
+   "stem": "test_fragment_simple.yft"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_bounds.ybn",
+   "corpus": "szio test data",
+   "kind": "binary",
+   "ext": ".ybn",
+   "size": 346,
+   "basename": "test_bounds.ybn",
+   "magic": "RSC7",
+   "version": 43,
+   "system_flags": "0x20020000",
+   "graphics_flags": "0xb0000000",
+   "stem": "test_bounds.ybn"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_bounds.ybn.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".ybn",
+   "size": 2084,
+   "basename": "test_bounds.ybn.xml",
+   "stem": "test_bounds.ybn",
+   "sha256": "a7926594a200102cec568472e6da12310f2dcd99361464f60caff9c1975ec87b",
+   "metrics": {
+    "root": "BoundsFile",
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "GeometryBVH": 1
+     },
+     "polygon_types": {
+      "Capsule": 1
+     },
+     "bound_vertices": 2,
+     "materials": 1
+    }
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_drawable.ydr.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".ydr",
+   "size": 1987,
+   "basename": "test_drawable.ydr.xml",
+   "stem": "test_drawable.ydr",
+   "sha256": "b289c06c1619a30b164bd0ff0fdb4a3aa50f9748ce28a956e62de3fab75185cd",
+   "metrics": {
+    "root": "Drawable",
+    "vertex_buffers": 1,
+    "vertices": 8,
+    "index_buffers": 1,
+    "indices": 12,
+    "triangles": 4,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "emissive"
+    ],
+    "texture_params": [
+     "test_texture"
+    ],
+    "name": "test_drawable"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_drawable_dictionary.ydd.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".ydd",
+   "size": 4848,
+   "basename": "test_drawable_dictionary.ydd.xml",
+   "stem": "test_drawable_dictionary.ydd",
+   "sha256": "77159ce84881b0ea6c6f4febf29a3e63fd3cd02a514b6375ac69d510f583a4da",
+   "metrics": {
+    "root": "DrawableDictionary",
+    "vertex_buffers": 2,
+    "vertices": 8,
+    "index_buffers": 2,
+    "indices": 12,
+    "triangles": 4,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "Colour1",
+       "TexCoord0",
+       "TexCoord1",
+       "TexCoord2",
+       "TexCoord3"
+      ]
+     },
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "Colour1",
+       "TexCoord0",
+       "TexCoord1",
+       "TexCoord2",
+       "TexCoord3"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 2
+    },
+    "shaders": [
+     "trees_lod2",
+     "trees_lod2"
+    ],
+    "texture_params": [
+     "test_lod_texture_a",
+     "test_lod_texture_b"
+    ],
+    "drawables": 2,
+    "drawable_names": [
+     "test_object_a_lod",
+     "test_object_b_lod"
+    ]
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_articulated.yft.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 13601,
+   "basename": "test_fragment_articulated.yft.xml",
+   "stem": "test_fragment_articulated.yft",
+   "sha256": "81909c00e00ffdb7524dd9b1b132fba0ff44b00e2f3a3a852621dccd676a026c",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 8,
+    "index_buffers": 1,
+    "indices": 12,
+    "triangles": 4,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_texture"
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "Box": 3
+     },
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 3
+    },
+    "fragment_drawables": 1,
+    "name": "test_fragment_articulated"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_cloth.yft.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 4623,
+   "basename": "test_fragment_cloth.yft.xml",
+   "stem": "test_fragment_cloth.yft",
+   "sha256": "9625678ca41a15a3763ff0f15a5b5278b9d359092b01b09c11060043f731a983",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 4,
+    "index_buffers": 1,
+    "indices": 6,
+    "triangles": 2,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "cloth_default"
+    ],
+    "texture_params": [
+     "test_cloth_texture"
+    ],
+    "fragment_drawables": 1,
+    "name": "test_fragment_cloth"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_damaged.yft.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 10128,
+   "basename": "test_fragment_damaged.yft.xml",
+   "stem": "test_fragment_damaged.yft",
+   "sha256": "d097a5d4d1887d63f7fad6ca5ecc57e78008de2f6b76901feadeb17239000722",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 2,
+    "vertices": 16,
+    "index_buffers": 2,
+    "indices": 24,
+    "triangles": 8,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     },
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 2,
+    "models": {
+     "High": 2
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_texture"
+    ],
+    "bounds": {
+     "bounds_elements": 2,
+     "types": {
+      "Composite": 2
+     },
+     "child_types": {
+      "Box": 2
+     },
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 2
+    },
+    "fragment_drawables": 1,
+    "name": "test_fragment"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/gta5/test_fragment_simple.yft.xml",
+   "corpus": "szio test data",
+   "kind": "xml",
+   "ext": ".yft",
+   "size": 6542,
+   "basename": "test_fragment_simple.yft.xml",
+   "stem": "test_fragment_simple.yft",
+   "sha256": "1d68495574613b51c7831efcb90e391b40eab96a5e91057e67e0ce8b0a83dbaf",
+   "metrics": {
+    "root": "Fragment",
+    "vertex_buffers": 1,
+    "vertices": 8,
+    "index_buffers": 1,
+    "indices": 12,
+    "triangles": 4,
+    "layouts": [
+     {
+      "type": "GTAV1",
+      "attrs": [
+       "Position",
+       "Normal",
+       "Colour0",
+       "TexCoord0"
+      ]
+     }
+    ],
+    "geometries": 1,
+    "models": {
+     "High": 1
+    },
+    "shaders": [
+     "default"
+    ],
+    "texture_params": [
+     "test_texture"
+    ],
+    "bounds": {
+     "bounds_elements": 1,
+     "types": {
+      "Composite": 1
+     },
+     "child_types": {
+      "Box": 1
+     },
+     "polygon_types": {},
+     "bound_vertices": 0,
+     "materials": 1
+    },
+    "fragment_drawables": 1,
+    "name": "test_fragment"
+   }
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/bad_24x24_mip5.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 895,
+   "basename": "bad_24x24_mip5.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_1024x1024_mip11.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 699178,
+   "basename": "dxt1_1024x1024_mip11.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_128x128_mip8.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 11050,
+   "basename": "dxt1_128x128_mip8.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_256x256_mip9.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 43818,
+   "basename": "dxt1_256x256_mip9.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_32x32_mip6.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 810,
+   "basename": "dxt1_32x32_mip6.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_512x128_mip10.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 43818,
+   "basename": "dxt1_512x128_mip10.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_512x512_mip9.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 174890,
+   "basename": "dxt1_512x512_mip9.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt1_64x64_mip7.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 2858,
+   "basename": "dxt1_64x64_mip7.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt3_128x128_mip8.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 21973,
+   "basename": "dxt3_128x128_mip8.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt5_128x128_mip8.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 21973,
+   "basename": "dxt5_128x128_mip8.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt5_128x256_mip9.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 43818,
+   "basename": "dxt5_128x256_mip9.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt5_256x128_mip9.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 43818,
+   "basename": "dxt5_256x128_mip9.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/bad_mips/dxt5_256x256_mip9.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 87509,
+   "basename": "dxt5_256x256_mip9.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/good_mips/dxt5_64x32_mip4.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 2848,
+   "basename": "dxt5_64x32_mip4.dds"
+  },
+  {
+   "path": "~/workspace/work/manz01-ped-conversion/tools/szio/tests/data/textures/good_mips/l8_256x256_mip8.dds",
+   "corpus": "szio test data",
+   "kind": "dds",
+   "ext": ".dds",
+   "size": 87508,
+   "basename": "l8_256x256_mip8.dds"
+  }
+ ]
+}

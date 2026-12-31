@@ -59,11 +59,18 @@ pub fn build_graph(resources: &[DeepParse], known_files: &[String]) -> Dependenc
         known.insert(base_name(&r.provenance.source));
     }
     // Archetype names defined by parsed YTYPs resolve entity refs.
+    // Binary YTYP/YMAP archetypes are hashes (Phase 18): resolve
+    // by hash equality against the supplied YTYPs, never by name
+    // similarity.
     let mut archetypes: HashSet<String> = HashSet::new();
+    let mut archetype_hashes: HashSet<u32> = HashSet::new();
     for r in resources {
         if let ParsedResource::MapTypes(mt) = &r.resource {
             for a in &mt.archetypes {
                 archetypes.insert(a.name.to_ascii_lowercase());
+                if let Some(h) = a.name_hash {
+                    archetype_hashes.insert(h);
+                }
             }
         }
     }
@@ -95,19 +102,38 @@ pub fn build_graph(resources: &[DeepParse], known_files: &[String]) -> Dependenc
                     }
                     edges.push(GraphEdge { from: map_id.clone(), to, relation: "map_parent".into(), resolved });
                 }
+                // Binary entities carry archetype hashes; group
+                // unresolved diagnostics by hash so a 400-entity
+                // map does not emit 400 identical lines.
+                let mut unresolved_hashes: Vec<(u32, usize)> = Vec::new();
                 for (i, e) in map.entities.iter().enumerate() {
-                    let Some(arch) = &e.archetype_name else {
+                    if let Some(arch) = &e.archetype_name {
+                        let to = add_node(&mut nodes, &mut seen_nodes, "archetype", arch, &src);
+                        let resolved = archetypes.contains(&arch.to_ascii_lowercase());
+                        if !resolved {
+                            diagnostics.push(Diagnostic::new("dependency_unresolved",
+                                format!("{map_name} entity {i} archetype {arch} not defined by any supplied YTYP")));
+                        }
+                        edges.push(GraphEdge { from: map_id.clone(), to, relation: "entity_archetype".into(), resolved });
+                    } else if let Some(hash) = e.archetype_hash {
+                        let label = format!("hash_{hash:08x}");
+                        let to = add_node(&mut nodes, &mut seen_nodes, "archetype", &label, &src);
+                        let resolved = archetype_hashes.contains(&hash);
+                        if !resolved {
+                            match unresolved_hashes.iter_mut().find(|(h, _)| *h == hash) {
+                                Some((_, count)) => *count += 1,
+                                None => unresolved_hashes.push((hash, 1)),
+                            }
+                        }
+                        edges.push(GraphEdge { from: map_id.clone(), to, relation: "entity_archetype".into(), resolved });
+                    } else {
                         diagnostics.push(Diagnostic::new("entity_no_archetype",
                             format!("{map_name} entity {i} ({}) has no archetypeName", e.entity_type)));
-                        continue;
-                    };
-                    let to = add_node(&mut nodes, &mut seen_nodes, "archetype", arch, &src);
-                    let resolved = archetypes.contains(&arch.to_ascii_lowercase());
-                    if !resolved {
-                        diagnostics.push(Diagnostic::new("dependency_unresolved",
-                            format!("{map_name} entity {i} archetype {arch} not defined by any supplied YTYP")));
                     }
-                    edges.push(GraphEdge { from: map_id.clone(), to, relation: "entity_archetype".into(), resolved });
+                }
+                for (hash, count) in unresolved_hashes {
+                    diagnostics.push(Diagnostic::new("dependency_unresolved",
+                        format!("{map_name}: {count} entities reference archetype hash 0x{hash:08x} not defined by any supplied YTYP")));
                 }
             }
             ParsedResource::MapTypes(mt) => {

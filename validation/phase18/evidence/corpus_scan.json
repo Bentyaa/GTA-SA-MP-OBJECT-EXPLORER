@@ -1,0 +1,2127 @@
+{
+  "corpora": {
+    "bengkel_free2": {
+      "decodedCount": 34,
+      "dir": "/home/hatch/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream",
+      "fileCount": 35,
+      "files": [
+        {
+          "bytes": 13593004,
+          "counts": {
+            "decodable": 271,
+            "textures": 271,
+            "version": 13
+          },
+          "decodeMs": 6134.766954,
+          "diagnosticCodes": {},
+          "file": "bengkelgratisnew.ytd",
+          "sha256": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+          "status": "decoded"
+        },
+        {
+          "bytes": 214194,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 1596,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 634
+          },
+          "decodeMs": 106.151295,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "bg_doormain.ydr",
+          "sha256": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+          "status": "decoded"
+        },
+        {
+          "bytes": 213107,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 1482,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 598
+          },
+          "decodeMs": 105.620758,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "bg_doorsecond.ydr",
+          "sha256": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+          "status": "decoded"
+        },
+        {
+          "bytes": 196471,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 258,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 140
+          },
+          "decodeMs": 99.290433,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "bg_doorthird.ydr",
+          "sha256": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+          "status": "decoded"
+        },
+        {
+          "bytes": 60695,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 1260,
+            "lights": 1,
+            "shaders": 4,
+            "version": 165,
+            "vertices": 426
+          },
+          "decodeMs": 26.165338,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "bg_lampfront.ydr",
+          "sha256": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+          "status": "decoded"
+        },
+        {
+          "bytes": 226249,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 7,
+            "indices": 972,
+            "lights": 0,
+            "shaders": 5,
+            "version": 165,
+            "vertices": 837
+          },
+          "decodeMs": 107.48169,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "carlift_ramp.ydr",
+          "sha256": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+          "status": "decoded"
+        },
+        {
+          "bytes": 71387,
+          "counts": {
+            "nodes": 3,
+            "polygons": 3102,
+            "version": 43,
+            "vertices": 3413
+          },
+          "decodeMs": 34.916765000000005,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1,
+            "ybn_geometry_aux_undecoded": 1
+          },
+          "file": "dt1_25_0.ybn",
+          "sha256": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+          "status": "decoded"
+        },
+        {
+          "bytes": 3438919,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 40,
+            "indices": 68964,
+            "lights": 28,
+            "shaders": 36,
+            "version": 165,
+            "vertices": 38658
+          },
+          "decodeMs": 1549.122605,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "dt1_25_build.ydr",
+          "sha256": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+          "status": "decoded"
+        },
+        {
+          "bytes": 39508,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 1,
+            "indices": 4080,
+            "lights": 0,
+            "shaders": 6,
+            "version": 165,
+            "vertices": 1635
+          },
+          "decodeMs": 20.40718,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "dt1_25_build_gluea.ydr",
+          "sha256": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1879998,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 15,
+            "indices": 10668,
+            "lights": 0,
+            "shaders": 13,
+            "version": 165,
+            "vertices": 3757
+          },
+          "decodeMs": 817.4490129999999,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "dt1_25_build_ns.ydr",
+          "sha256": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+          "status": "decoded"
+        },
+        {
+          "bytes": 405618,
+          "counts": {
+            "nodes": 10,
+            "polygons": 16987,
+            "version": 43,
+            "vertices": 14302
+          },
+          "decodeMs": 188.303671,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1,
+            "ybn_geometry_aux_undecoded": 1
+          },
+          "file": "dt1_rd1_8.ybn",
+          "sha256": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+          "status": "decoded"
+        },
+        {
+          "bytes": 102952,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 0,
+            "indices": 8079,
+            "lights": 0,
+            "shaders": 48,
+            "version": 165,
+            "vertices": 2780
+          },
+          "decodeMs": 48.613179,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "dt1_rd1_r1_03.ydr",
+          "sha256": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+          "status": "decoded"
+        },
+        {
+          "bytes": 92643,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 0,
+            "indices": 7266,
+            "lights": 0,
+            "shaders": 27,
+            "version": 165,
+            "vertices": 2524
+          },
+          "decodeMs": 43.304736000000005,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "dt1_rd1_r1_37.ydr",
+          "sha256": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+          "status": "decoded"
+        },
+        {
+          "bytes": 8628,
+          "counts": {
+            "entities": 199,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 7.061723,
+          "diagnosticCodes": {
+            "ymap_entity_duplicate_guid": 1
+          },
+          "file": "hei_dt1_25_strm_0.ymap",
+          "sha256": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+          "status": "decoded"
+        },
+        {
+          "bytes": 19208,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 8.575002,
+          "diagnosticCodes": {
+            "meta_structure_info_missing": 3
+          },
+          "file": "hei_dt1_occl_05.ymap",
+          "sha256": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+          "status": "decoded"
+        },
+        {
+          "bytes": 11384,
+          "counts": {
+            "entities": 276,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 9.201442,
+          "diagnosticCodes": {
+            "ymap_entity_parent_external": 1
+          },
+          "file": "hei_dt1_rd1_critical_1.ymap",
+          "sha256": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+          "status": "decoded"
+        },
+        {
+          "bytes": 14650,
+          "counts": {
+            "entities": 388,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 12.066129,
+          "diagnosticCodes": {
+            "ymap_entity_parent_external": 1
+          },
+          "file": "hei_dt1_rd1_strm_5.ymap",
+          "sha256": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+          "status": "decoded"
+        },
+        {
+          "bytes": 89161,
+          "counts": {
+            "nodes": 2,
+            "polygons": 3616,
+            "version": 43,
+            "vertices": 6348
+          },
+          "decodeMs": 43.588992,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1
+          },
+          "file": "hi@dt1_25_0.ybn",
+          "sha256": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+          "status": "decoded"
+        },
+        {
+          "bytes": 327466,
+          "counts": {
+            "nodes": 5,
+            "polygons": 13192,
+            "version": 43,
+            "vertices": 21653
+          },
+          "decodeMs": 153.16935,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1
+          },
+          "file": "hi@dt1_rd1_9.ybn",
+          "sha256": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2533,
+          "counts": {
+            "archetypes": 12,
+            "mloArchetypes": 1,
+            "mloEntities": 12,
+            "portals": 9,
+            "rooms": 6,
+            "version": 2
+          },
+          "decodeMs": 2.007051,
+          "diagnosticCodes": {},
+          "file": "int_noyagarage_main.ytyp",
+          "sha256": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2680656,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 2,
+            "indices": 209697,
+            "lights": 3,
+            "shaders": 61,
+            "version": 165,
+            "vertices": 109199
+          },
+          "decodeMs": 1253.658706,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "int_noyagarage_room1.ydr",
+          "sha256": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+          "status": "decoded"
+        },
+        {
+          "bytes": 777295,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 0,
+            "indices": 91398,
+            "lights": 1,
+            "shaders": 44,
+            "version": 165,
+            "vertices": 36422
+          },
+          "decodeMs": 349.589235,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "int_noyagarage_room2.ydr",
+          "sha256": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+          "status": "decoded"
+        },
+        {
+          "bytes": 930871,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 0,
+            "indices": 103044,
+            "lights": 3,
+            "shaders": 55,
+            "version": 165,
+            "vertices": 46644
+          },
+          "decodeMs": 424.557415,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1,
+            "ydr_shader_texture_param_unresolved": 1
+          },
+          "file": "int_noyagarage_room3.ydr",
+          "sha256": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+          "status": "decoded"
+        },
+        {
+          "bytes": 274390,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 0,
+            "indices": 7125,
+            "lights": 1,
+            "shaders": 6,
+            "version": 165,
+            "vertices": 7125
+          },
+          "decodeMs": 119.06426400000001,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "int_noyagarage_room4.ydr",
+          "sha256": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+          "status": "decoded"
+        },
+        {
+          "bytes": 335944,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 0,
+            "indices": 32343,
+            "lights": 1,
+            "shaders": 23,
+            "version": 165,
+            "vertices": 17792
+          },
+          "decodeMs": 152.814427,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "int_noyagarage_room5.ydr",
+          "sha256": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+          "status": "decoded"
+        },
+        {
+          "bytes": 16787,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 7.830866,
+          "diagnosticCodes": {},
+          "file": "m25_2_distlodlights_medium019.ymap",
+          "sha256": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+          "status": "decoded"
+        },
+        {
+          "bytes": 19094,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 8.840219999999999,
+          "diagnosticCodes": {},
+          "file": "m25_2_lodlights_medium019.ymap",
+          "sha256": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+          "status": "decoded"
+        },
+        {
+          "bytes": 9536,
+          "counts": {
+            "nodes": 2,
+            "polygons": 558,
+            "version": 43,
+            "vertices": 296
+          },
+          "decodeMs": 4.824667000000001,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1,
+            "ybn_geometry_aux_undecoded": 1
+          },
+          "file": "noyagarage.ybn",
+          "sha256": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1138,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 1,
+            "version": 2
+          },
+          "decodeMs": 0.8143119999999999,
+          "diagnosticCodes": {},
+          "file": "noyagarage.ymap",
+          "sha256": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1056,
+          "counts": {},
+          "decodeMs": 0.00033999999999999997,
+          "diagnosticCodes": {},
+          "file": "noyagarage.ymf",
+          "sha256": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+          "status": "unsupported_format"
+        },
+        {
+          "bytes": 1677,
+          "counts": {
+            "entities": 21,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.374572,
+          "diagnosticCodes": {},
+          "file": "noyagarage2.ymap",
+          "sha256": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+          "status": "decoded"
+        },
+        {
+          "bytes": 531426,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 0,
+            "indices": 28170,
+            "lights": 0,
+            "shaders": 17,
+            "version": 165,
+            "vertices": 24695
+          },
+          "decodeMs": 238.277931,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "noyagarage_shell.ydr",
+          "sha256": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+          "status": "decoded"
+        },
+        {
+          "bytes": 16820,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 7.845679,
+          "diagnosticCodes": {},
+          "file": "vw_distlodlights_medium019.ymap",
+          "sha256": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+          "status": "decoded"
+        },
+        {
+          "bytes": 19107,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 8.865769,
+          "diagnosticCodes": {},
+          "file": "vw_lodlights_medium019.ymap",
+          "sha256": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+          "status": "decoded"
+        },
+        {
+          "bytes": 780,
+          "counts": {
+            "entities": 0,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.5773360000000001,
+          "diagnosticCodes": {},
+          "file": "vw_lodlights_small029.ymap",
+          "sha256": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0",
+          "status": "decoded"
+        }
+      ],
+      "sha256After": {
+        "bengkelgratisnew.ytd": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+        "bg_doormain.ydr": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+        "bg_doorsecond.ydr": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+        "bg_doorthird.ydr": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+        "bg_lampfront.ydr": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+        "carlift_ramp.ydr": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+        "dt1_25_0.ybn": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+        "dt1_25_build.ydr": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+        "dt1_25_build_gluea.ydr": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+        "dt1_25_build_ns.ydr": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+        "dt1_rd1_8.ybn": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+        "dt1_rd1_r1_03.ydr": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+        "dt1_rd1_r1_37.ydr": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+        "hei_dt1_25_strm_0.ymap": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+        "hei_dt1_occl_05.ymap": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+        "hei_dt1_rd1_critical_1.ymap": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+        "hei_dt1_rd1_strm_5.ymap": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+        "hi@dt1_25_0.ybn": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+        "hi@dt1_rd1_9.ybn": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+        "int_noyagarage_main.ytyp": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+        "int_noyagarage_room1.ydr": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+        "int_noyagarage_room2.ydr": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+        "int_noyagarage_room3.ydr": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+        "int_noyagarage_room4.ydr": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+        "int_noyagarage_room5.ydr": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+        "m25_2_distlodlights_medium019.ymap": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+        "m25_2_lodlights_medium019.ymap": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+        "noyagarage.ybn": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+        "noyagarage.ymap": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+        "noyagarage.ymf": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+        "noyagarage2.ymap": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+        "noyagarage_shell.ydr": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+        "vw_distlodlights_medium019.ymap": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+        "vw_lodlights_medium019.ymap": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+        "vw_lodlights_small029.ymap": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0"
+      },
+      "sha256Before": {
+        "bengkelgratisnew.ytd": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+        "bg_doormain.ydr": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+        "bg_doorsecond.ydr": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+        "bg_doorthird.ydr": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+        "bg_lampfront.ydr": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+        "carlift_ramp.ydr": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+        "dt1_25_0.ybn": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+        "dt1_25_build.ydr": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+        "dt1_25_build_gluea.ydr": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+        "dt1_25_build_ns.ydr": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+        "dt1_rd1_8.ybn": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+        "dt1_rd1_r1_03.ydr": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+        "dt1_rd1_r1_37.ydr": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+        "hei_dt1_25_strm_0.ymap": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+        "hei_dt1_occl_05.ymap": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+        "hei_dt1_rd1_critical_1.ymap": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+        "hei_dt1_rd1_strm_5.ymap": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+        "hi@dt1_25_0.ybn": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+        "hi@dt1_rd1_9.ybn": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+        "int_noyagarage_main.ytyp": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+        "int_noyagarage_room1.ydr": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+        "int_noyagarage_room2.ydr": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+        "int_noyagarage_room3.ydr": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+        "int_noyagarage_room4.ydr": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+        "int_noyagarage_room5.ydr": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+        "m25_2_distlodlights_medium019.ymap": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+        "m25_2_lodlights_medium019.ymap": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+        "noyagarage.ybn": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+        "noyagarage.ymap": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+        "noyagarage.ymf": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+        "noyagarage2.ymap": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+        "noyagarage_shell.ydr": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+        "vw_distlodlights_medium019.ymap": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+        "vw_lodlights_medium019.ymap": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+        "vw_lodlights_small029.ymap": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0"
+      },
+      "sourceUnchanged": true,
+      "totalDecodeMs": 12108.872370000001
+    },
+    "ls_hills_house": {
+      "decodedCount": 50,
+      "dir": "/home/hatch/workspace/ls_hills_house/ls_hills_house/stream",
+      "fileCount": 51,
+      "files": [
+        {
+          "bytes": 1380,
+          "counts": {},
+          "decodeMs": 0.0022129999999999997,
+          "diagnosticCodes": {},
+          "file": "_manifest.ymf",
+          "sha256": "389d8cc41e09d1d5f6f7020e49c34db830233d08d82d25f2dfc956976d15664d",
+          "status": "unsupported_format"
+        },
+        {
+          "bytes": 1306055,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 18,
+            "indices": 23667,
+            "lights": 0,
+            "shaders": 15,
+            "version": 165,
+            "vertices": 23667
+          },
+          "decodeMs": 608.390029,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "bathroom1_lshh.ydr",
+          "sha256": "ab137bfda1a808501ea0353543318e6fda80acedf9bc2ae7968d452827f5529a",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1154,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.855804,
+          "diagnosticCodes": {},
+          "file": "bathroom1_lshh.ymap",
+          "sha256": "dcc685c80bfdbd1c3d171b3f2b9d6cd0b35e1aa47d84930416639918e209adbf",
+          "status": "decoded"
+        },
+        {
+          "bytes": 161623,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 4,
+            "indices": 132,
+            "lights": 0,
+            "shaders": 2,
+            "version": 165,
+            "vertices": 132
+          },
+          "decodeMs": 71.638856,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "door1_lshh.ydr",
+          "sha256": "00db982b5a2e30a1733c91afa97ff45e64f54a567e9326f1c9a1d5aa68af0e34",
+          "status": "decoded"
+        },
+        {
+          "bytes": 330140,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 4,
+            "indices": 360,
+            "lights": 0,
+            "shaders": 2,
+            "version": 165,
+            "vertices": 360
+          },
+          "decodeMs": 147.39517899999998,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "door2_lshh.ydr",
+          "sha256": "ee05281739c376f2f7db9b7729f4db8ac3535fa91341cda326e25e37fe9a7a1b",
+          "status": "decoded"
+        },
+        {
+          "bytes": 163018,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 4,
+            "indices": 204,
+            "lights": 0,
+            "shaders": 2,
+            "version": 165,
+            "vertices": 204
+          },
+          "decodeMs": 73.426968,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "door_coul1_lshh.ydr",
+          "sha256": "8e69dbec37dfcfcff5f04ecb0e95ae4078bafcd9bf904d7a0c0f42d299713bbc",
+          "status": "decoded"
+        },
+        {
+          "bytes": 494363,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 7,
+            "indices": 876,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 876
+          },
+          "decodeMs": 230.61791100000002,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "door_garage_lshh.ydr",
+          "sha256": "5841bf08d3232f591c3ed38ba80965fa4222df597da4c5f6a3b41b354c43d8f2",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1486,
+          "counts": {
+            "entities": 16,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.337326,
+          "diagnosticCodes": {},
+          "file": "door_lshh.ymap",
+          "sha256": "89be5a7ca2339a94f62f5a26fd7b0c3f3436531e01c7c2c5725444e5fdc0e7c9",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1192,
+          "counts": {
+            "entities": 3,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.795823,
+          "diagnosticCodes": {},
+          "file": "fire_lshh.ymap",
+          "sha256": "39bd50fb9f7f97ae700782c2f93355a260f8edbb78c942822e0194cb216d11c8",
+          "status": "decoded"
+        },
+        {
+          "bytes": 389383,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 6,
+            "indices": 708,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 708
+          },
+          "decodeMs": 195.389359,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "gate_lshh.ydr",
+          "sha256": "b2bb4af9068b24a8b21f06e09e2db4e5645384dbe2b2f136d094c4dcaa6cfefc",
+          "status": "decoded"
+        },
+        {
+          "bytes": 22833,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 2,
+            "indices": 12,
+            "lights": 0,
+            "shaders": 2,
+            "version": 165,
+            "vertices": 12
+          },
+          "decodeMs": 10.604647,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "interrupteur_lshh.ydr",
+          "sha256": "626aaf77a993fcc1ffda7b1e3defd3d3f345628f062e3c6ebe458bb5b21ef770",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1531,
+          "counts": {
+            "entities": 22,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.385378,
+          "diagnosticCodes": {},
+          "file": "interrupteur_lshh.ymap",
+          "sha256": "4ed028f04ea71519f2082892545250afe4d49159be5f35acf25e86fac3ed9fb4",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2012293,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 44,
+            "indices": 92994,
+            "lights": 7,
+            "shaders": 38,
+            "version": 165,
+            "vertices": 92994
+          },
+          "decodeMs": 958.957652,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "kitch_lshh.ydr",
+          "sha256": "ad2b5b5cd27c02b9e8dae32426c4bdea2946a0bffd5d84ab32201a5e1c1b2aa1",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1142,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.848012,
+          "diagnosticCodes": {},
+          "file": "kitch_lshh.ymap",
+          "sha256": "9bd1bb939b0886ad780ca470d6c925a2caac209fdd5183ac4b34b478b5f5da57",
+          "status": "decoded"
+        },
+        {
+          "bytes": 119817,
+          "counts": {
+            "decodable": 10,
+            "textures": 10,
+            "version": 13
+          },
+          "decodeMs": 57.394881000000005,
+          "diagnosticCodes": {},
+          "file": "kitch_lshh.ytd",
+          "sha256": "9304e88afd27747087348e105c79dc249957156bed4e060009665068ab63225a",
+          "status": "decoded"
+        },
+        {
+          "bytes": 127429,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 5,
+            "indices": 14940,
+            "lights": 20,
+            "shaders": 6,
+            "version": 165,
+            "vertices": 14940
+          },
+          "decodeMs": 73.508431,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "lights_lshh.ydr",
+          "sha256": "a01d8808b4f9b4cc3f8fc424902bf88525a462964c93d705bdc676d43a0ad380",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1151,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.042203,
+          "diagnosticCodes": {},
+          "file": "lights_lshh.ymap",
+          "sha256": "23a8cf7c26b759344ad34e1574e390117b47362cef04fafc1b56e448f62d474c",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2282,
+          "counts": {
+            "archetypes": 25,
+            "mloArchetypes": 0,
+            "mloEntities": 0,
+            "portals": 0,
+            "rooms": 0,
+            "version": 2
+          },
+          "decodeMs": 1.575974,
+          "diagnosticCodes": {},
+          "file": "ls_hills_house.ytyp",
+          "sha256": "f7ea08f130aa76eaf748550eb2d3cbf2e4151758bd1b3772efd31e45029370d2",
+          "status": "decoded"
+        },
+        {
+          "bytes": 9827,
+          "counts": {
+            "entities": 416,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 9.765177999999999,
+          "diagnosticCodes": {},
+          "file": "lshh_props1.ymap",
+          "sha256": "8c05b59dc605e153ae23b47edb5f45db0ef5238abaf7268803203ff09e243e15",
+          "status": "decoded"
+        },
+        {
+          "bytes": 6667,
+          "counts": {
+            "entities": 252,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 6.680962,
+          "diagnosticCodes": {},
+          "file": "lshh_props2.ymap",
+          "sha256": "d710800cd41f3f72534361aa50d53a938867af49cee8e8599b1c55eef37fc075",
+          "status": "decoded"
+        },
+        {
+          "bytes": 4699705,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 30,
+            "indices": 53226,
+            "lights": 0,
+            "shaders": 29,
+            "version": 165,
+            "vertices": 53226
+          },
+          "decodeMs": 2124.66995,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "lshh_structure.ydr",
+          "sha256": "97cde1ff0bedcfd655e7ecea8c257314abf43ea0ea578c70988a9bb80147a337",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1153,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.8653890000000001,
+          "diagnosticCodes": {},
+          "file": "lshh_structure.ymap",
+          "sha256": "7a292bc1d4a115561a394b110690b2de395ae2197aa46c93e4f8d0d6daeb3f14",
+          "status": "decoded"
+        },
+        {
+          "bytes": 253309,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 3,
+            "indices": 19908,
+            "lights": 6,
+            "shaders": 6,
+            "version": 165,
+            "vertices": 19908
+          },
+          "decodeMs": 125.79521900000002,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "lustre2_lshh.ydr",
+          "sha256": "cce54d4b7148e0b9a77ce8ec00d977e711b579e8e4ad3f7e621436898427a0ca",
+          "status": "decoded"
+        },
+        {
+          "bytes": 105979,
+          "counts": {
+            "decodable": 5,
+            "textures": 5,
+            "version": 13
+          },
+          "decodeMs": 48.517053999999995,
+          "diagnosticCodes": {},
+          "file": "lustre2_lshh.ytd",
+          "sha256": "f95c2a5deada6b1402d38261f47752486e224ac27a6d28071b437a8b3b006fe7",
+          "status": "decoded"
+        },
+        {
+          "bytes": 73391,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 1,
+            "indices": 8778,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 8778
+          },
+          "decodeMs": 38.756864,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "lustre_lshh.ydr",
+          "sha256": "f478fdca8285495adb7ea80d54b821441d5eba0717f5d6e8c4c97a0b22b008b2",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1176,
+          "counts": {
+            "entities": 2,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.8469099999999999,
+          "diagnosticCodes": {},
+          "file": "lustre_lshh.ymap",
+          "sha256": "2cce330dbf8455cb8d11fe18d3914c4055efb53bcc3d2ff32fe98c52bf89ef35",
+          "status": "decoded"
+        },
+        {
+          "bytes": 69060,
+          "counts": {
+            "decodable": 4,
+            "textures": 4,
+            "version": 13
+          },
+          "decodeMs": 44.546278,
+          "diagnosticCodes": {},
+          "file": "lustre_lshh.ytd",
+          "sha256": "f34b39b994ed16ffe38788f10452984acb82ac1388dd220e9ac37200003a2ec2",
+          "status": "decoded"
+        },
+        {
+          "bytes": 78913,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 2,
+            "indices": 486,
+            "lights": 0,
+            "shaders": 2,
+            "version": 165,
+            "vertices": 486
+          },
+          "decodeMs": 36.598366,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "meuble1_lshh.ydr",
+          "sha256": "c21ec9835f5f6070c24708aea81d131b08ad4374a2fcde6e1531a54e84e1fd19",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1189,
+          "counts": {
+            "entities": 3,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.8720279999999999,
+          "diagnosticCodes": {},
+          "file": "meuble1_lshh.ymap",
+          "sha256": "8abb87800c249b0b50fcf9a1c48dccbe2e41679a4719c954bda6638315192008",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1617431,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 19,
+            "indices": 27831,
+            "lights": 0,
+            "shaders": 15,
+            "version": 165,
+            "vertices": 27831
+          },
+          "decodeMs": 706.08529,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "meuble2_lshh.ydr",
+          "sha256": "83527eb26b1729718299cbb9817fa90d823272c6f5dae1d39dda58f25809be46",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1151,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.848503,
+          "diagnosticCodes": {},
+          "file": "meuble2_lshh.ymap",
+          "sha256": "80dccb62b8f08b1fa18b60e2a4bede1f100f027dc8e692a98cc64fe51567b819",
+          "status": "decoded"
+        },
+        {
+          "bytes": 558171,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 0,
+            "indices": 28602,
+            "lights": 0,
+            "shaders": 3,
+            "version": 165,
+            "vertices": 28602
+          },
+          "decodeMs": 282.636617,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "plante1_lshh.ydr",
+          "sha256": "a1e868b8ae3896fd6cc576e1fb15b88190e33838bdae2c8a1be3f1ffe102d61e",
+          "status": "decoded"
+        },
+        {
+          "bytes": 105687,
+          "counts": {
+            "decodable": 4,
+            "textures": 4,
+            "version": 13
+          },
+          "decodeMs": 60.046958999999994,
+          "diagnosticCodes": {},
+          "file": "plante1_lshh.ytd",
+          "sha256": "87ed96d7e77ffc0cc2add1994d0ef353fbc460e34551da94e78e76915019d390",
+          "status": "decoded"
+        },
+        {
+          "bytes": 270159,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 5328,
+            "lights": 0,
+            "shaders": 4,
+            "version": 165,
+            "vertices": 5328
+          },
+          "decodeMs": 130.709251,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "plante2_lshh.ydr",
+          "sha256": "cfcd047d86900def63d3425cbc661633807ffee6ec3158f3def1e7ce6fdd1881",
+          "status": "decoded"
+        },
+        {
+          "bytes": 33686,
+          "counts": {
+            "decodable": 2,
+            "textures": 2,
+            "version": 13
+          },
+          "decodeMs": 15.805277,
+          "diagnosticCodes": {},
+          "file": "plante2_lshh.ytd",
+          "sha256": "2884c89c97cedb53e3b04fed59210234450a8c0b6cfa59040c7c3ef6d157941a",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1422,
+          "counts": {
+            "entities": 13,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.294101,
+          "diagnosticCodes": {},
+          "file": "plante_lshh.ymap",
+          "sha256": "55a8ebb91369e1589dcc284904b929d0e6551d2be11908e063fbec38c5371f60",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2086,
+          "counts": {
+            "entities": 62,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 2.207041,
+          "diagnosticCodes": {},
+          "file": "plante_ramp1.ymap",
+          "sha256": "189ea7063cbea1f853739662c865f20b9257a192f0beb3a42c61c2c12c9d9eca",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2801337,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 39,
+            "indices": 76131,
+            "lights": 0,
+            "shaders": 38,
+            "version": 165,
+            "vertices": 76131
+          },
+          "decodeMs": 1265.957343,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "room1_lshh.ydr",
+          "sha256": "d030a98b9a5cf8bf1a852de113af89247453de6ba77eba0b92ceb25ca36e352e",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1078918,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 12,
+            "indices": 14475,
+            "lights": 0,
+            "shaders": 9,
+            "version": 165,
+            "vertices": 14475
+          },
+          "decodeMs": 479.863182,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "room2_lshh.ydr",
+          "sha256": "bb36bbb29d5f6fb764d23f782de7aced91572ef4b85bfbfb784f2dca6762b181",
+          "status": "decoded"
+        },
+        {
+          "bytes": 188387,
+          "counts": {
+            "decodable": 8,
+            "textures": 8,
+            "version": 13
+          },
+          "decodeMs": 81.200959,
+          "diagnosticCodes": {},
+          "file": "room2_lshh.ytd",
+          "sha256": "a9431c49c8b7522fc2f8cb1916ebdb8cb1dba053df90d7640450fe5705b4e578",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1814039,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 19,
+            "indices": 59943,
+            "lights": 0,
+            "shaders": 20,
+            "version": 165,
+            "vertices": 59943
+          },
+          "decodeMs": 882.606758,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "room3_lshh.ydr",
+          "sha256": "9e1cbe3460400b1666a1beacc75c7ef4b726dbe90d87b57136a79179f87a0336",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1184,
+          "counts": {
+            "entities": 3,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.899989,
+          "diagnosticCodes": {},
+          "file": "room_lsh.ymap",
+          "sha256": "c870c9f075d3fc4023bc5582b2d0fdb1b73fef96e7894cee2f307f24cdbb74c8",
+          "status": "decoded"
+        },
+        {
+          "bytes": 556811,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 4,
+            "indices": 7068,
+            "lights": 0,
+            "shaders": 4,
+            "version": 165,
+            "vertices": 7068
+          },
+          "decodeMs": 237.513804,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "sculpt_art_lshh.ydr",
+          "sha256": "75c1b396801583b3ccd8292859c37ce3787976f5a9dc5ac371c8b223bf206a9b",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1150,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 1.156605,
+          "diagnosticCodes": {},
+          "file": "sculpt_art_lshh.ymap",
+          "sha256": "e87543daa7b5e5364f707627dea7ed6c2d5efcf24a82584ef208a74b1d02893e",
+          "status": "decoded"
+        },
+        {
+          "bytes": 121598,
+          "counts": {
+            "boundsRef": 10,
+            "embeddedTextures": 5,
+            "indices": 9882,
+            "lights": 0,
+            "shaders": 6,
+            "version": 165,
+            "vertices": 9882
+          },
+          "decodeMs": 78.93251699999999,
+          "diagnosticCodes": {
+            "ydr_bounds_type_undecoded": 1,
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "store_lshh.ydr",
+          "sha256": "bae4ccf65719e1bf4d08231576d87bc334017341c9f38f3612f46b7e84e58604",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1144,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.865779,
+          "diagnosticCodes": {},
+          "file": "store_lshh.ymap",
+          "sha256": "a92f020ba31245048c76b4124736098527c4a68135953b359b03ff86f499849c",
+          "status": "decoded"
+        },
+        {
+          "bytes": 6571923,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 25,
+            "indices": 11298,
+            "lights": 0,
+            "shaders": 23,
+            "version": 165,
+            "vertices": 11298
+          },
+          "decodeMs": 3086.612019,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1,
+            "ydr_shader_texture_param_unresolved": 1
+          },
+          "file": "tableaux_lshh.ydr",
+          "sha256": "1dc96b3fc99ed6076e6f73cc5daf5f9a50ed43ef820ec0461bd5db340b4e3b83",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1152,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.908052,
+          "diagnosticCodes": {},
+          "file": "tableaux_lshh.ymap",
+          "sha256": "6edf771e5b85665e336d4597a831a499b19d9e5444c2b1be4d24948b910466e0",
+          "status": "decoded"
+        },
+        {
+          "bytes": 2011,
+          "counts": {
+            "nodes": 2,
+            "polygons": 80,
+            "version": 43,
+            "vertices": 92
+          },
+          "decodeMs": 1.14725,
+          "diagnosticCodes": {
+            "ybn_bvh_tree_undecoded": 1
+          },
+          "file": "water_col_lshh.ybn",
+          "sha256": "a0809884f73ed414e9efe54b1b8792392333dfa93d1d69ed8214be038e01f071",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1705,
+          "counts": {
+            "boundsRef": null,
+            "embeddedTextures": 0,
+            "indices": 240,
+            "lights": 0,
+            "shaders": 1,
+            "version": 165,
+            "vertices": 92
+          },
+          "decodeMs": 1.039809,
+          "diagnosticCodes": {
+            "ydr_shader_index_implicit": 1
+          },
+          "file": "water_lshh.ydr",
+          "sha256": "f0bc8e89e0124beaa54af95f85bf6472a5229ad443023adab97870f01421fc36",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1141,
+          "counts": {
+            "entities": 1,
+            "mloInstances": 0,
+            "version": 2
+          },
+          "decodeMs": 0.856765,
+          "diagnosticCodes": {},
+          "file": "water_lshh.ymap",
+          "sha256": "9b10d4b99462525259427a1466ee97c6a4b01aeaf000ff057bab5754024ee352",
+          "status": "decoded"
+        }
+      ],
+      "sha256After": {
+        "_manifest.ymf": "389d8cc41e09d1d5f6f7020e49c34db830233d08d82d25f2dfc956976d15664d",
+        "bathroom1_lshh.ydr": "ab137bfda1a808501ea0353543318e6fda80acedf9bc2ae7968d452827f5529a",
+        "bathroom1_lshh.ymap": "dcc685c80bfdbd1c3d171b3f2b9d6cd0b35e1aa47d84930416639918e209adbf",
+        "door1_lshh.ydr": "00db982b5a2e30a1733c91afa97ff45e64f54a567e9326f1c9a1d5aa68af0e34",
+        "door2_lshh.ydr": "ee05281739c376f2f7db9b7729f4db8ac3535fa91341cda326e25e37fe9a7a1b",
+        "door_coul1_lshh.ydr": "8e69dbec37dfcfcff5f04ecb0e95ae4078bafcd9bf904d7a0c0f42d299713bbc",
+        "door_garage_lshh.ydr": "5841bf08d3232f591c3ed38ba80965fa4222df597da4c5f6a3b41b354c43d8f2",
+        "door_lshh.ymap": "89be5a7ca2339a94f62f5a26fd7b0c3f3436531e01c7c2c5725444e5fdc0e7c9",
+        "fire_lshh.ymap": "39bd50fb9f7f97ae700782c2f93355a260f8edbb78c942822e0194cb216d11c8",
+        "gate_lshh.ydr": "b2bb4af9068b24a8b21f06e09e2db4e5645384dbe2b2f136d094c4dcaa6cfefc",
+        "interrupteur_lshh.ydr": "626aaf77a993fcc1ffda7b1e3defd3d3f345628f062e3c6ebe458bb5b21ef770",
+        "interrupteur_lshh.ymap": "4ed028f04ea71519f2082892545250afe4d49159be5f35acf25e86fac3ed9fb4",
+        "kitch_lshh.ydr": "ad2b5b5cd27c02b9e8dae32426c4bdea2946a0bffd5d84ab32201a5e1c1b2aa1",
+        "kitch_lshh.ymap": "9bd1bb939b0886ad780ca470d6c925a2caac209fdd5183ac4b34b478b5f5da57",
+        "kitch_lshh.ytd": "9304e88afd27747087348e105c79dc249957156bed4e060009665068ab63225a",
+        "lights_lshh.ydr": "a01d8808b4f9b4cc3f8fc424902bf88525a462964c93d705bdc676d43a0ad380",
+        "lights_lshh.ymap": "23a8cf7c26b759344ad34e1574e390117b47362cef04fafc1b56e448f62d474c",
+        "ls_hills_house.ytyp": "f7ea08f130aa76eaf748550eb2d3cbf2e4151758bd1b3772efd31e45029370d2",
+        "lshh_props1.ymap": "8c05b59dc605e153ae23b47edb5f45db0ef5238abaf7268803203ff09e243e15",
+        "lshh_props2.ymap": "d710800cd41f3f72534361aa50d53a938867af49cee8e8599b1c55eef37fc075",
+        "lshh_structure.ydr": "97cde1ff0bedcfd655e7ecea8c257314abf43ea0ea578c70988a9bb80147a337",
+        "lshh_structure.ymap": "7a292bc1d4a115561a394b110690b2de395ae2197aa46c93e4f8d0d6daeb3f14",
+        "lustre2_lshh.ydr": "cce54d4b7148e0b9a77ce8ec00d977e711b579e8e4ad3f7e621436898427a0ca",
+        "lustre2_lshh.ytd": "f95c2a5deada6b1402d38261f47752486e224ac27a6d28071b437a8b3b006fe7",
+        "lustre_lshh.ydr": "f478fdca8285495adb7ea80d54b821441d5eba0717f5d6e8c4c97a0b22b008b2",
+        "lustre_lshh.ymap": "2cce330dbf8455cb8d11fe18d3914c4055efb53bcc3d2ff32fe98c52bf89ef35",
+        "lustre_lshh.ytd": "f34b39b994ed16ffe38788f10452984acb82ac1388dd220e9ac37200003a2ec2",
+        "meuble1_lshh.ydr": "c21ec9835f5f6070c24708aea81d131b08ad4374a2fcde6e1531a54e84e1fd19",
+        "meuble1_lshh.ymap": "8abb87800c249b0b50fcf9a1c48dccbe2e41679a4719c954bda6638315192008",
+        "meuble2_lshh.ydr": "83527eb26b1729718299cbb9817fa90d823272c6f5dae1d39dda58f25809be46",
+        "meuble2_lshh.ymap": "80dccb62b8f08b1fa18b60e2a4bede1f100f027dc8e692a98cc64fe51567b819",
+        "plante1_lshh.ydr": "a1e868b8ae3896fd6cc576e1fb15b88190e33838bdae2c8a1be3f1ffe102d61e",
+        "plante1_lshh.ytd": "87ed96d7e77ffc0cc2add1994d0ef353fbc460e34551da94e78e76915019d390",
+        "plante2_lshh.ydr": "cfcd047d86900def63d3425cbc661633807ffee6ec3158f3def1e7ce6fdd1881",
+        "plante2_lshh.ytd": "2884c89c97cedb53e3b04fed59210234450a8c0b6cfa59040c7c3ef6d157941a",
+        "plante_lshh.ymap": "55a8ebb91369e1589dcc284904b929d0e6551d2be11908e063fbec38c5371f60",
+        "plante_ramp1.ymap": "189ea7063cbea1f853739662c865f20b9257a192f0beb3a42c61c2c12c9d9eca",
+        "room1_lshh.ydr": "d030a98b9a5cf8bf1a852de113af89247453de6ba77eba0b92ceb25ca36e352e",
+        "room2_lshh.ydr": "bb36bbb29d5f6fb764d23f782de7aced91572ef4b85bfbfb784f2dca6762b181",
+        "room2_lshh.ytd": "a9431c49c8b7522fc2f8cb1916ebdb8cb1dba053df90d7640450fe5705b4e578",
+        "room3_lshh.ydr": "9e1cbe3460400b1666a1beacc75c7ef4b726dbe90d87b57136a79179f87a0336",
+        "room_lsh.ymap": "c870c9f075d3fc4023bc5582b2d0fdb1b73fef96e7894cee2f307f24cdbb74c8",
+        "sculpt_art_lshh.ydr": "75c1b396801583b3ccd8292859c37ce3787976f5a9dc5ac371c8b223bf206a9b",
+        "sculpt_art_lshh.ymap": "e87543daa7b5e5364f707627dea7ed6c2d5efcf24a82584ef208a74b1d02893e",
+        "store_lshh.ydr": "bae4ccf65719e1bf4d08231576d87bc334017341c9f38f3612f46b7e84e58604",
+        "store_lshh.ymap": "a92f020ba31245048c76b4124736098527c4a68135953b359b03ff86f499849c",
+        "tableaux_lshh.ydr": "1dc96b3fc99ed6076e6f73cc5daf5f9a50ed43ef820ec0461bd5db340b4e3b83",
+        "tableaux_lshh.ymap": "6edf771e5b85665e336d4597a831a499b19d9e5444c2b1be4d24948b910466e0",
+        "water_col_lshh.ybn": "a0809884f73ed414e9efe54b1b8792392333dfa93d1d69ed8214be038e01f071",
+        "water_lshh.ydr": "f0bc8e89e0124beaa54af95f85bf6472a5229ad443023adab97870f01421fc36",
+        "water_lshh.ymap": "9b10d4b99462525259427a1466ee97c6a4b01aeaf000ff057bab5754024ee352"
+      },
+      "sha256Before": {
+        "_manifest.ymf": "389d8cc41e09d1d5f6f7020e49c34db830233d08d82d25f2dfc956976d15664d",
+        "bathroom1_lshh.ydr": "ab137bfda1a808501ea0353543318e6fda80acedf9bc2ae7968d452827f5529a",
+        "bathroom1_lshh.ymap": "dcc685c80bfdbd1c3d171b3f2b9d6cd0b35e1aa47d84930416639918e209adbf",
+        "door1_lshh.ydr": "00db982b5a2e30a1733c91afa97ff45e64f54a567e9326f1c9a1d5aa68af0e34",
+        "door2_lshh.ydr": "ee05281739c376f2f7db9b7729f4db8ac3535fa91341cda326e25e37fe9a7a1b",
+        "door_coul1_lshh.ydr": "8e69dbec37dfcfcff5f04ecb0e95ae4078bafcd9bf904d7a0c0f42d299713bbc",
+        "door_garage_lshh.ydr": "5841bf08d3232f591c3ed38ba80965fa4222df597da4c5f6a3b41b354c43d8f2",
+        "door_lshh.ymap": "89be5a7ca2339a94f62f5a26fd7b0c3f3436531e01c7c2c5725444e5fdc0e7c9",
+        "fire_lshh.ymap": "39bd50fb9f7f97ae700782c2f93355a260f8edbb78c942822e0194cb216d11c8",
+        "gate_lshh.ydr": "b2bb4af9068b24a8b21f06e09e2db4e5645384dbe2b2f136d094c4dcaa6cfefc",
+        "interrupteur_lshh.ydr": "626aaf77a993fcc1ffda7b1e3defd3d3f345628f062e3c6ebe458bb5b21ef770",
+        "interrupteur_lshh.ymap": "4ed028f04ea71519f2082892545250afe4d49159be5f35acf25e86fac3ed9fb4",
+        "kitch_lshh.ydr": "ad2b5b5cd27c02b9e8dae32426c4bdea2946a0bffd5d84ab32201a5e1c1b2aa1",
+        "kitch_lshh.ymap": "9bd1bb939b0886ad780ca470d6c925a2caac209fdd5183ac4b34b478b5f5da57",
+        "kitch_lshh.ytd": "9304e88afd27747087348e105c79dc249957156bed4e060009665068ab63225a",
+        "lights_lshh.ydr": "a01d8808b4f9b4cc3f8fc424902bf88525a462964c93d705bdc676d43a0ad380",
+        "lights_lshh.ymap": "23a8cf7c26b759344ad34e1574e390117b47362cef04fafc1b56e448f62d474c",
+        "ls_hills_house.ytyp": "f7ea08f130aa76eaf748550eb2d3cbf2e4151758bd1b3772efd31e45029370d2",
+        "lshh_props1.ymap": "8c05b59dc605e153ae23b47edb5f45db0ef5238abaf7268803203ff09e243e15",
+        "lshh_props2.ymap": "d710800cd41f3f72534361aa50d53a938867af49cee8e8599b1c55eef37fc075",
+        "lshh_structure.ydr": "97cde1ff0bedcfd655e7ecea8c257314abf43ea0ea578c70988a9bb80147a337",
+        "lshh_structure.ymap": "7a292bc1d4a115561a394b110690b2de395ae2197aa46c93e4f8d0d6daeb3f14",
+        "lustre2_lshh.ydr": "cce54d4b7148e0b9a77ce8ec00d977e711b579e8e4ad3f7e621436898427a0ca",
+        "lustre2_lshh.ytd": "f95c2a5deada6b1402d38261f47752486e224ac27a6d28071b437a8b3b006fe7",
+        "lustre_lshh.ydr": "f478fdca8285495adb7ea80d54b821441d5eba0717f5d6e8c4c97a0b22b008b2",
+        "lustre_lshh.ymap": "2cce330dbf8455cb8d11fe18d3914c4055efb53bcc3d2ff32fe98c52bf89ef35",
+        "lustre_lshh.ytd": "f34b39b994ed16ffe38788f10452984acb82ac1388dd220e9ac37200003a2ec2",
+        "meuble1_lshh.ydr": "c21ec9835f5f6070c24708aea81d131b08ad4374a2fcde6e1531a54e84e1fd19",
+        "meuble1_lshh.ymap": "8abb87800c249b0b50fcf9a1c48dccbe2e41679a4719c954bda6638315192008",
+        "meuble2_lshh.ydr": "83527eb26b1729718299cbb9817fa90d823272c6f5dae1d39dda58f25809be46",
+        "meuble2_lshh.ymap": "80dccb62b8f08b1fa18b60e2a4bede1f100f027dc8e692a98cc64fe51567b819",
+        "plante1_lshh.ydr": "a1e868b8ae3896fd6cc576e1fb15b88190e33838bdae2c8a1be3f1ffe102d61e",
+        "plante1_lshh.ytd": "87ed96d7e77ffc0cc2add1994d0ef353fbc460e34551da94e78e76915019d390",
+        "plante2_lshh.ydr": "cfcd047d86900def63d3425cbc661633807ffee6ec3158f3def1e7ce6fdd1881",
+        "plante2_lshh.ytd": "2884c89c97cedb53e3b04fed59210234450a8c0b6cfa59040c7c3ef6d157941a",
+        "plante_lshh.ymap": "55a8ebb91369e1589dcc284904b929d0e6551d2be11908e063fbec38c5371f60",
+        "plante_ramp1.ymap": "189ea7063cbea1f853739662c865f20b9257a192f0beb3a42c61c2c12c9d9eca",
+        "room1_lshh.ydr": "d030a98b9a5cf8bf1a852de113af89247453de6ba77eba0b92ceb25ca36e352e",
+        "room2_lshh.ydr": "bb36bbb29d5f6fb764d23f782de7aced91572ef4b85bfbfb784f2dca6762b181",
+        "room2_lshh.ytd": "a9431c49c8b7522fc2f8cb1916ebdb8cb1dba053df90d7640450fe5705b4e578",
+        "room3_lshh.ydr": "9e1cbe3460400b1666a1beacc75c7ef4b726dbe90d87b57136a79179f87a0336",
+        "room_lsh.ymap": "c870c9f075d3fc4023bc5582b2d0fdb1b73fef96e7894cee2f307f24cdbb74c8",
+        "sculpt_art_lshh.ydr": "75c1b396801583b3ccd8292859c37ce3787976f5a9dc5ac371c8b223bf206a9b",
+        "sculpt_art_lshh.ymap": "e87543daa7b5e5364f707627dea7ed6c2d5efcf24a82584ef208a74b1d02893e",
+        "store_lshh.ydr": "bae4ccf65719e1bf4d08231576d87bc334017341c9f38f3612f46b7e84e58604",
+        "store_lshh.ymap": "a92f020ba31245048c76b4124736098527c4a68135953b359b03ff86f499849c",
+        "tableaux_lshh.ydr": "1dc96b3fc99ed6076e6f73cc5daf5f9a50ed43ef820ec0461bd5db340b4e3b83",
+        "tableaux_lshh.ymap": "6edf771e5b85665e336d4597a831a499b19d9e5444c2b1be4d24948b910466e0",
+        "water_col_lshh.ybn": "a0809884f73ed414e9efe54b1b8792392333dfa93d1d69ed8214be038e01f071",
+        "water_lshh.ydr": "f0bc8e89e0124beaa54af95f85bf6472a5229ad443023adab97870f01421fc36",
+        "water_lshh.ymap": "9b10d4b99462525259427a1466ee97c6a4b01aeaf000ff057bab5754024ee352"
+      },
+      "sourceUnchanged": true,
+      "totalDecodeMs": 12201.936093
+    },
+    "manz01": {
+      "decodedCount": 15,
+      "dir": "/home/hatch/workspace/work/manz01-ped-conversion/input/NEW PED MALE GLOWINGS (MZSTORE)/MODS/manz01/stream",
+      "fileCount": 32,
+      "files": [
+        {
+          "bytes": 22764,
+          "counts": {},
+          "decodeMs": 0.002233,
+          "diagnosticCodes": {},
+          "file": "manz01.yft",
+          "sha256": "682f2bcca98d51d2c32133653f2a53893fb58e62dc4951eb361b8e76be5ac9c9",
+          "status": "unsupported_format"
+        },
+        {
+          "bytes": 1309,
+          "counts": {},
+          "decodeMs": 0.00011,
+          "diagnosticCodes": {},
+          "file": "manz01.ymt",
+          "sha256": "af8dd2502043b18e94b8a1039ae1cd60cf7c30a22ccd3fe974b658ad434d6595",
+          "status": "unsupported_format"
+        },
+        {
+          "bytes": 233100,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "accs_001_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 101.45961700000001,
+          "diagnosticCodes": {},
+          "file": "manz01^accs_001_u.ydd",
+          "sha256": "f34aa7559ac086b255f7cda19781f0a78c691c52618efef589c3c87e6c614b48",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 61730,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 28.333159,
+          "diagnosticCodes": {},
+          "file": "manz01^accs_diff_001_a_uni.ytd",
+          "sha256": "8549547bd9e3c1d728e66f993728d67481303b0695cc34a56dbf084f27105a85",
+          "status": "decoded"
+        },
+        {
+          "bytes": 570451,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "feet_000_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 258.688946,
+          "diagnosticCodes": {},
+          "file": "manz01^feet_000_r.ydd",
+          "sha256": "cb6a9f0c1543645c98c8a3aa3c65122ad13ff418e99011e2b617fd4108d6cb36",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 64592,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "feet_001_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 27.721671999999998,
+          "diagnosticCodes": {},
+          "file": "manz01^feet_001_r.ydd",
+          "sha256": "14872e73cf3512a6c3df328d22a9abaad470e608cbd25528673c9eb5d45be225",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 169510,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 82.752377,
+          "diagnosticCodes": {},
+          "file": "manz01^feet_diff_000_a_whi.ytd",
+          "sha256": "f6b1c01fff5be44514080e2ac441a350094b87faff446ca672a97038b0cd1387",
+          "status": "decoded"
+        },
+        {
+          "bytes": 28307,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 12.377536,
+          "diagnosticCodes": {},
+          "file": "manz01^feet_diff_001_a_whi.ytd",
+          "sha256": "84b7cbb1de8c9ff6ac80fc989aa9d8543f75055fbaa76a32a99f76f9e8152187",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1609629,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "hair_000_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 761.420722,
+          "diagnosticCodes": {},
+          "file": "manz01^hair_000_u.ydd",
+          "sha256": "8fec0c013acea131b682cb1bc50751ba4751a9dae347c5d609ac2374c65b4d75",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 1156354,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 856.078566,
+          "diagnosticCodes": {},
+          "file": "manz01^hair_diff_000_a_uni.ytd",
+          "sha256": "316337fd05009289606003817ff6247b76769a23f8b77310f39ab059b2f9a631",
+          "status": "decoded"
+        },
+        {
+          "bytes": 3617112,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "head_000_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 1606.497526,
+          "diagnosticCodes": {},
+          "file": "manz01^head_000_r.ydd",
+          "sha256": "6ba32ea33fd09124b781b7b8ea39d81f30baaa6ccadb0f29d01906e56d8a3153",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 373417,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 225.567726,
+          "diagnosticCodes": {},
+          "file": "manz01^head_diff_000_a_whi.ytd",
+          "sha256": "66486cd90a9556be2753c653b1fa6770956425f073f63a1e234ff8b0a3bb8ad0",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1281042,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "jbib_001_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 576.440566,
+          "diagnosticCodes": {},
+          "file": "manz01^jbib_001_u.ydd",
+          "sha256": "894685001829ae392f325352ec53c7c027d80cc98366543e61ea6eea4f7b88de",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 240668,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "jbib_002_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 103.98212099999999,
+          "diagnosticCodes": {},
+          "file": "manz01^jbib_002_u.ydd",
+          "sha256": "f5629b54b5fd7ee936980ae954b1f29101816391516c6f4dfbeddaf2156e50d2",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 290687,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 200.097361,
+          "diagnosticCodes": {},
+          "file": "manz01^jbib_diff_001_a_uni.ytd",
+          "sha256": "3fd132c9d960fc7fcf2f7de96c85f9f8c7b65cfbafedf077c8ef2ce9252effcc",
+          "status": "decoded"
+        },
+        {
+          "bytes": 78158,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 34.978758,
+          "diagnosticCodes": {},
+          "file": "manz01^jbib_diff_002_a_uni.ytd",
+          "sha256": "4faf9ecef439f6d2b2636a17ab731be1e647dbec0cebdcf3d2b4eb0691eb5a2b",
+          "status": "decoded"
+        },
+        {
+          "bytes": 203813,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "lowr_000_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 114.022241,
+          "diagnosticCodes": {},
+          "file": "manz01^lowr_000_r.ydd",
+          "sha256": "4ad3d4fd86c9a1621dbc0e54b4ebc76aa1a99cd2755767eb84518166d9a22771",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 178245,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "lowr_001_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 77.44860100000001,
+          "diagnosticCodes": {},
+          "file": "manz01^lowr_001_r.ydd",
+          "sha256": "b3231bca0303d9e3dc34d03b270f890626f485831ece9447fa4f59afd0440918",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 107618,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 58.255933000000006,
+          "diagnosticCodes": {},
+          "file": "manz01^lowr_diff_000_a_whi.ytd",
+          "sha256": "8574334731b81eb50a7b261eb192d4762b483feb1ec266ff5b2aeeb2689206b7",
+          "status": "decoded"
+        },
+        {
+          "bytes": 89747,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 39.417054,
+          "diagnosticCodes": {},
+          "file": "manz01^lowr_diff_001_a_whi.ytd",
+          "sha256": "71e51bf428754adec242178b8a3c6ba69122af6945fdd3afb62b090924b4a435",
+          "status": "decoded"
+        },
+        {
+          "bytes": 651677,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "task_001_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 296.76730299999997,
+          "diagnosticCodes": {},
+          "file": "manz01^task_001_u.ydd",
+          "sha256": "800b1eb5776c76b769cd1dd231fa0e81d23f6b1a34f9c6df3d6ab0fd83224f70",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 706,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 9.264396,
+          "diagnosticCodes": {},
+          "file": "manz01^task_diff_001_a_uni.ytd",
+          "sha256": "7732242ac21012d84f384784247a7877543f93be88f96083db6d2c91feda10d3",
+          "status": "decoded"
+        },
+        {
+          "bytes": 859400,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "teef_000_u"
+            ],
+            "version": 165
+          },
+          "decodeMs": 412.385168,
+          "diagnosticCodes": {},
+          "file": "manz01^teef_000_u.ydd",
+          "sha256": "b4b0afcfc2b616d3c80cd23cca3107ecbedf019ec23c9fcab6982a3612377469",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 55791,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 43.789893000000006,
+          "diagnosticCodes": {},
+          "file": "manz01^teef_diff_000_a_uni.ytd",
+          "sha256": "585b5fcc7b445604b0d589344d5e2990871ae607cac530c48f0140eedad2a2ee",
+          "status": "decoded"
+        },
+        {
+          "bytes": 1436563,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "uppr_000_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 642.155877,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_000_r.ydd",
+          "sha256": "f531d1491e68e02cd14cffce3650debb9de80530e7bebfc95101da60056f3002",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 934324,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "uppr_001_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 418.62073100000003,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_001_r.ydd",
+          "sha256": "c689e564fbd4283ab85b32498f3f63e10a4e2566247e00b36bf47b0d4fc9a581",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 719971,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "uppr_002_r"
+            ],
+            "version": 165
+          },
+          "decodeMs": 338.99243,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_002_r.ydd",
+          "sha256": "3af4b90009be4a052a97f2ddb167e48e9e8fb12fc5431c3e2340ded0eef6a3a8",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 42683,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 104.086096,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_diff_000_a_whi.ytd",
+          "sha256": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+          "status": "decoded"
+        },
+        {
+          "bytes": 42683,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 104.345465,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_diff_001_a_whi.ytd",
+          "sha256": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+          "status": "decoded"
+        },
+        {
+          "bytes": 42683,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 104.300438,
+          "diagnosticCodes": {},
+          "file": "manz01^uppr_diff_002_a_whi.ytd",
+          "sha256": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+          "status": "decoded"
+        },
+        {
+          "bytes": 714886,
+          "counts": {
+            "entries": 1,
+            "entryNames": [
+              "p_eyes_000"
+            ],
+            "version": 165
+          },
+          "decodeMs": 326.375525,
+          "diagnosticCodes": {},
+          "file": "manz01_p^p_eyes_000.ydd",
+          "sha256": "3471809b06f67c3d90922d9bd0da17ed44019fa8b138b86d00615d684e2600fa",
+          "status": "entries_only"
+        },
+        {
+          "bytes": 3397,
+          "counts": {
+            "decodable": 1,
+            "textures": 1,
+            "version": 13
+          },
+          "decodeMs": 12.662723000000002,
+          "diagnosticCodes": {},
+          "file": "manz01_p^p_eyes_diff_000_a.ytd",
+          "sha256": "8f87be5d4b362fd3655552d0de2fee6dfbbdaf7115b6045cd314ed9fdd202f44",
+          "status": "decoded"
+        }
+      ],
+      "sha256After": {
+        "manz01.yft": "682f2bcca98d51d2c32133653f2a53893fb58e62dc4951eb361b8e76be5ac9c9",
+        "manz01.ymt": "af8dd2502043b18e94b8a1039ae1cd60cf7c30a22ccd3fe974b658ad434d6595",
+        "manz01^accs_001_u.ydd": "f34aa7559ac086b255f7cda19781f0a78c691c52618efef589c3c87e6c614b48",
+        "manz01^accs_diff_001_a_uni.ytd": "8549547bd9e3c1d728e66f993728d67481303b0695cc34a56dbf084f27105a85",
+        "manz01^feet_000_r.ydd": "cb6a9f0c1543645c98c8a3aa3c65122ad13ff418e99011e2b617fd4108d6cb36",
+        "manz01^feet_001_r.ydd": "14872e73cf3512a6c3df328d22a9abaad470e608cbd25528673c9eb5d45be225",
+        "manz01^feet_diff_000_a_whi.ytd": "f6b1c01fff5be44514080e2ac441a350094b87faff446ca672a97038b0cd1387",
+        "manz01^feet_diff_001_a_whi.ytd": "84b7cbb1de8c9ff6ac80fc989aa9d8543f75055fbaa76a32a99f76f9e8152187",
+        "manz01^hair_000_u.ydd": "8fec0c013acea131b682cb1bc50751ba4751a9dae347c5d609ac2374c65b4d75",
+        "manz01^hair_diff_000_a_uni.ytd": "316337fd05009289606003817ff6247b76769a23f8b77310f39ab059b2f9a631",
+        "manz01^head_000_r.ydd": "6ba32ea33fd09124b781b7b8ea39d81f30baaa6ccadb0f29d01906e56d8a3153",
+        "manz01^head_diff_000_a_whi.ytd": "66486cd90a9556be2753c653b1fa6770956425f073f63a1e234ff8b0a3bb8ad0",
+        "manz01^jbib_001_u.ydd": "894685001829ae392f325352ec53c7c027d80cc98366543e61ea6eea4f7b88de",
+        "manz01^jbib_002_u.ydd": "f5629b54b5fd7ee936980ae954b1f29101816391516c6f4dfbeddaf2156e50d2",
+        "manz01^jbib_diff_001_a_uni.ytd": "3fd132c9d960fc7fcf2f7de96c85f9f8c7b65cfbafedf077c8ef2ce9252effcc",
+        "manz01^jbib_diff_002_a_uni.ytd": "4faf9ecef439f6d2b2636a17ab731be1e647dbec0cebdcf3d2b4eb0691eb5a2b",
+        "manz01^lowr_000_r.ydd": "4ad3d4fd86c9a1621dbc0e54b4ebc76aa1a99cd2755767eb84518166d9a22771",
+        "manz01^lowr_001_r.ydd": "b3231bca0303d9e3dc34d03b270f890626f485831ece9447fa4f59afd0440918",
+        "manz01^lowr_diff_000_a_whi.ytd": "8574334731b81eb50a7b261eb192d4762b483feb1ec266ff5b2aeeb2689206b7",
+        "manz01^lowr_diff_001_a_whi.ytd": "71e51bf428754adec242178b8a3c6ba69122af6945fdd3afb62b090924b4a435",
+        "manz01^task_001_u.ydd": "800b1eb5776c76b769cd1dd231fa0e81d23f6b1a34f9c6df3d6ab0fd83224f70",
+        "manz01^task_diff_001_a_uni.ytd": "7732242ac21012d84f384784247a7877543f93be88f96083db6d2c91feda10d3",
+        "manz01^teef_000_u.ydd": "b4b0afcfc2b616d3c80cd23cca3107ecbedf019ec23c9fcab6982a3612377469",
+        "manz01^teef_diff_000_a_uni.ytd": "585b5fcc7b445604b0d589344d5e2990871ae607cac530c48f0140eedad2a2ee",
+        "manz01^uppr_000_r.ydd": "f531d1491e68e02cd14cffce3650debb9de80530e7bebfc95101da60056f3002",
+        "manz01^uppr_001_r.ydd": "c689e564fbd4283ab85b32498f3f63e10a4e2566247e00b36bf47b0d4fc9a581",
+        "manz01^uppr_002_r.ydd": "3af4b90009be4a052a97f2ddb167e48e9e8fb12fc5431c3e2340ded0eef6a3a8",
+        "manz01^uppr_diff_000_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01^uppr_diff_001_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01^uppr_diff_002_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01_p^p_eyes_000.ydd": "3471809b06f67c3d90922d9bd0da17ed44019fa8b138b86d00615d684e2600fa",
+        "manz01_p^p_eyes_diff_000_a.ytd": "8f87be5d4b362fd3655552d0de2fee6dfbbdaf7115b6045cd314ed9fdd202f44"
+      },
+      "sha256Before": {
+        "manz01.yft": "682f2bcca98d51d2c32133653f2a53893fb58e62dc4951eb361b8e76be5ac9c9",
+        "manz01.ymt": "af8dd2502043b18e94b8a1039ae1cd60cf7c30a22ccd3fe974b658ad434d6595",
+        "manz01^accs_001_u.ydd": "f34aa7559ac086b255f7cda19781f0a78c691c52618efef589c3c87e6c614b48",
+        "manz01^accs_diff_001_a_uni.ytd": "8549547bd9e3c1d728e66f993728d67481303b0695cc34a56dbf084f27105a85",
+        "manz01^feet_000_r.ydd": "cb6a9f0c1543645c98c8a3aa3c65122ad13ff418e99011e2b617fd4108d6cb36",
+        "manz01^feet_001_r.ydd": "14872e73cf3512a6c3df328d22a9abaad470e608cbd25528673c9eb5d45be225",
+        "manz01^feet_diff_000_a_whi.ytd": "f6b1c01fff5be44514080e2ac441a350094b87faff446ca672a97038b0cd1387",
+        "manz01^feet_diff_001_a_whi.ytd": "84b7cbb1de8c9ff6ac80fc989aa9d8543f75055fbaa76a32a99f76f9e8152187",
+        "manz01^hair_000_u.ydd": "8fec0c013acea131b682cb1bc50751ba4751a9dae347c5d609ac2374c65b4d75",
+        "manz01^hair_diff_000_a_uni.ytd": "316337fd05009289606003817ff6247b76769a23f8b77310f39ab059b2f9a631",
+        "manz01^head_000_r.ydd": "6ba32ea33fd09124b781b7b8ea39d81f30baaa6ccadb0f29d01906e56d8a3153",
+        "manz01^head_diff_000_a_whi.ytd": "66486cd90a9556be2753c653b1fa6770956425f073f63a1e234ff8b0a3bb8ad0",
+        "manz01^jbib_001_u.ydd": "894685001829ae392f325352ec53c7c027d80cc98366543e61ea6eea4f7b88de",
+        "manz01^jbib_002_u.ydd": "f5629b54b5fd7ee936980ae954b1f29101816391516c6f4dfbeddaf2156e50d2",
+        "manz01^jbib_diff_001_a_uni.ytd": "3fd132c9d960fc7fcf2f7de96c85f9f8c7b65cfbafedf077c8ef2ce9252effcc",
+        "manz01^jbib_diff_002_a_uni.ytd": "4faf9ecef439f6d2b2636a17ab731be1e647dbec0cebdcf3d2b4eb0691eb5a2b",
+        "manz01^lowr_000_r.ydd": "4ad3d4fd86c9a1621dbc0e54b4ebc76aa1a99cd2755767eb84518166d9a22771",
+        "manz01^lowr_001_r.ydd": "b3231bca0303d9e3dc34d03b270f890626f485831ece9447fa4f59afd0440918",
+        "manz01^lowr_diff_000_a_whi.ytd": "8574334731b81eb50a7b261eb192d4762b483feb1ec266ff5b2aeeb2689206b7",
+        "manz01^lowr_diff_001_a_whi.ytd": "71e51bf428754adec242178b8a3c6ba69122af6945fdd3afb62b090924b4a435",
+        "manz01^task_001_u.ydd": "800b1eb5776c76b769cd1dd231fa0e81d23f6b1a34f9c6df3d6ab0fd83224f70",
+        "manz01^task_diff_001_a_uni.ytd": "7732242ac21012d84f384784247a7877543f93be88f96083db6d2c91feda10d3",
+        "manz01^teef_000_u.ydd": "b4b0afcfc2b616d3c80cd23cca3107ecbedf019ec23c9fcab6982a3612377469",
+        "manz01^teef_diff_000_a_uni.ytd": "585b5fcc7b445604b0d589344d5e2990871ae607cac530c48f0140eedad2a2ee",
+        "manz01^uppr_000_r.ydd": "f531d1491e68e02cd14cffce3650debb9de80530e7bebfc95101da60056f3002",
+        "manz01^uppr_001_r.ydd": "c689e564fbd4283ab85b32498f3f63e10a4e2566247e00b36bf47b0d4fc9a581",
+        "manz01^uppr_002_r.ydd": "3af4b90009be4a052a97f2ddb167e48e9e8fb12fc5431c3e2340ded0eef6a3a8",
+        "manz01^uppr_diff_000_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01^uppr_diff_001_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01^uppr_diff_002_a_whi.ytd": "5ffd581d1ce92021bc30b43eabf9fa6668525d498c7ea4005f892d3c756306d1",
+        "manz01_p^p_eyes_000.ydd": "3471809b06f67c3d90922d9bd0da17ed44019fa8b138b86d00615d684e2600fa",
+        "manz01_p^p_eyes_diff_000_a.ytd": "8f87be5d4b362fd3655552d0de2fee6dfbbdaf7115b6045cd314ed9fdd202f44"
+      },
+      "sourceUnchanged": true,
+      "totalDecodeMs": 7986.018605
+    }
+  },
+  "kind": "corpus_scan",
+  "phase": 18
+}

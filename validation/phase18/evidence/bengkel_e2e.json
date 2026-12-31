@@ -1,0 +1,1968 @@
+{
+  "budget": {
+    "collision_boxes": 0,
+    "collision_faces": 557,
+    "collision_spheres": 0,
+    "door_count": 0,
+    "entity_count": 12,
+    "object_count": 12,
+    "per_room_objects": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        5,
+        1
+      ]
+    ],
+    "portal_count": 9,
+    "room_count": 6,
+    "total_triangles": 159356,
+    "total_vertices": 245557,
+    "txd_group_count": 3,
+    "unique_textures": 144,
+    "unresolved_entities": 0,
+    "warnings": []
+  },
+  "compatibility": [
+    {
+      "property": "rooms",
+      "reason": "GTA SA/SA-MP has no MLO room system; rooms survive as Mapping Studio groups + metadata, not engine rooms",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "editor_only_logical_groups"
+    },
+    {
+      "property": "portals",
+      "reason": "no SA portal/visibility equivalent; portal quads and room links kept as editor metadata, no streaming claimed",
+      "status": "UNSUPPORTED",
+      "strategy": "editor_metadata"
+    },
+    {
+      "property": "entity:0 int_noyagarage_room1",
+      "reason": "109199 vertices, 69761 triangles, 61 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:1 noyagarage_shell",
+      "reason": "24695 vertices, 9381 triangles, 16 textures, collision embedded COL3 + flat COL, scale applied",
+      "status": "APPROXIMATED",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:2 int_noyagarage_room2",
+      "reason": "36422 vertices, 30466 triangles, 41 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:3 int_noyagarage_room4",
+      "reason": "7125 vertices, 2375 triangles, 6 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:4 int_noyagarage_room3",
+      "reason": "46644 vertices, 34332 triangles, 47 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:5 int_noyagarage_room5",
+      "reason": "17792 vertices, 10749 triangles, 22 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:6 carlift_ramp",
+      "reason": "837 vertices, 324 triangles, 7 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:7 carlift_ramp",
+      "reason": "837 vertices, 324 triangles, 7 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:8 bg_doormain",
+      "reason": "634 vertices, 532 triangles, 5 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:9 bg_doorsecond",
+      "reason": "598 vertices, 494 triangles, 5 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:10 bg_doorthird",
+      "reason": "140 vertices, 86 triangles, 5 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "entity:11 bg_doormain",
+      "reason": "634 vertices, 532 triangles, 5 textures, collision missing",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "sa_object_geometry_texture_collision"
+    },
+    {
+      "property": "textures",
+      "reason": "144 unique textures in 3 TXD group(s); 1 without pixels (metadata only, not written as fake TXD entries)",
+      "status": "CONVERTED_WITH_LOSS",
+      "strategy": "deduplicated_txd_grouping_plan"
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "interior_ytd_dictionary",
+      "message": "bengkelgratisnew.ytd: 271 binary YTD textures available for pixel attachment (provenance: binary RSC7)"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0xb110 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0xa6f0 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x2690 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x7760 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x9f50 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ybn_bvh_tree_undecoded",
+      "message": "GeometryBVH acceleration trees (+0xF0/+0x130) are present but not decoded; vertices/polygons/material indices are"
+    },
+    {
+      "code": "ybn_geometry_aux_undecoded",
+      "message": "geometry +0xB8 auxiliary array present on some nodes; not decoded"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_ground_dirt005im_ground_dirt005_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_13' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_09' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_11' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_05' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'rsn_dc_roofdetail_surround_001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'ja_rn_hw1_2_door_1' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_23' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_20' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'rsn_dc_ground_tiles_0001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_walloverlay01' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'sc1_rsn_ns_ground_0005' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadblends001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_ground_overlay0005im_ground_overlay0005_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'os_rnbj_bvwalloverlay_0002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadmarkings02im_roadmarkings02_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dt1_25_rsn_cmk_metal002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'os_rnbj_bvwalloverlay_0002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_rsn_dt1_18_building_23' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'sc1_rsn_ns_ground_0005' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'sc1_rsn_ns_ground_0007' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains02' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ybn_bvh_tree_undecoded",
+      "message": "GeometryBVH acceleration trees (+0xF0/+0x130) are present but not decoded; vertices/polygons/material indices are"
+    },
+    {
+      "code": "ybn_geometry_aux_undecoded",
+      "message": "geometry +0xB8 auxiliary array present on some nodes; not decoded"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_kerbs03' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadmarkings02im_roadmarkings02_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk010' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadblends001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'DC_Sidewalk001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains02' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_022' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_road_damage_dirt_001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_017' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_sidewalk004' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_damage_001im_road_damage_001_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadmarkings07im_roadmarkings07_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_019' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk011' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk003' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_edge_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk009' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_03' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_roadmarkings01dc_roadmarkings01_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk012' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_007' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_018' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_021' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains04' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains05' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'DC_Road_Crossing_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_012' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_05' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk015' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_concrete09' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Crossing_004' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_kerbs03' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk010' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'DC_Sidewalk001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_022' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadmarkings02im_roadmarkings02_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_roadblends001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains02' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_road_damage_dirt_001' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_017' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_sidewalk004' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk003' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_damage_001im_road_damage_001_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_03' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk011' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_edge_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk009' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'dc_roadmarkings01dc_roadmarkings01_a' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_sidewalk012' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'DC_Road_Crossing_002' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_007' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_road_021' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_drains05' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Damage_05' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Sidewalk015' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'im_concrete09' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'IM_Road_Crossing_004' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ybn_bvh_tree_undecoded",
+      "message": "GeometryBVH acceleration trees (+0xF0/+0x130) are present but not decoded; vertices/polygons/material indices are"
+    },
+    {
+      "code": "ybn_bvh_tree_undecoded",
+      "message": "GeometryBVH acceleration trees (+0xF0/+0x130) are present but not decoded; vertices/polygons/material indices are"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x618eb0 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x177f40 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_texture_param_unresolved",
+      "message": "shader default parameter DiffuseSampler: texture struct/name not readable"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x7ff40 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x6edb0 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "ydr_bounds_type_undecoded",
+      "message": "embedded bounds type 10 at system 0x7ff50 is referenced but its inner structure is not decoded yet (only Box type 3 is proven); collision not reconstructed"
+    },
+    {
+      "code": "interior_texture_pixels_missing",
+      "message": "texture 'nxg_im_branches_44b' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"
+    },
+    {
+      "code": "ybn_bvh_tree_undecoded",
+      "message": "GeometryBVH acceleration trees (+0xF0/+0x130) are present but not decoded; vertices/polygons/material indices are"
+    },
+    {
+      "code": "ybn_geometry_aux_undecoded",
+      "message": "geometry +0xB8 auxiliary array present on some nodes; not decoded"
+    },
+    {
+      "code": "ydr_shader_index_implicit",
+      "message": "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)"
+    },
+    {
+      "code": "interior_name_resolved_by_hash",
+      "message": "interior name 'noyagarage' resolved by joaat equality with scanned stem"
+    },
+    {
+      "code": "interior_entities_resolved_by_hash",
+      "message": "12 entity archetype names resolved by joaat equality with scanned YDR stems"
+    },
+    {
+      "code": "interior_collision_from_ybn",
+      "message": "MLO physics dictionary noyagarage.ybn attached to limbo-room shell entity 1 (noyagarage_shell); bounds are MLO-local, no per-room split exists in source"
+    },
+    {
+      "code": "ymap_entity_duplicate_guid",
+      "message": "8 entities duplicate an earlier nonzero guid (observed in real files; stored as-is)"
+    },
+    {
+      "code": "meta_structure_info_missing",
+      "message": "inline structure field instancedData type 0xf14a15be (unknown) has no structure info"
+    },
+    {
+      "code": "meta_structure_info_missing",
+      "message": "inline structure field LODLightsSOA type 0x87ac4538 (unknown) has no structure info"
+    },
+    {
+      "code": "meta_structure_info_missing",
+      "message": "inline structure field DistantLODLightsSOA type 0x793441f4 (unknown) has no structure info"
+    },
+    {
+      "code": "ymap_entity_parent_external",
+      "message": "59 entities have parentIndex beyond the local entity count (parent-map reference, target unproven; stored as-is)"
+    },
+    {
+      "code": "ymap_entity_parent_external",
+      "message": "50 entities have parentIndex beyond the local entity count (parent-map reference, target unproven; stored as-is)"
+    }
+  ],
+  "entities": [
+    {
+      "archetype": "int_noyagarage_room1",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 0,
+      "portal": null,
+      "room": 1,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 60,
+      "textures": [
+        "metal_h2_Albedo",
+        "metal_h2_Normal",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_air_compressor_01a_d",
+        "prop_fire_exting_1b",
+        "prop_chrome_dirty_02",
+        "gz_v_cs_metalbeams",
+        "tl_v_carshowroom_banners",
+        "prop_bench_02",
+        "mh_v_panellight_d",
+        "corner",
+        "gz_v_cs_jackramp",
+        "BG_metalramp_Albedo",
+        "BG_metalsheet_Albedo",
+        "BG_spraydoor_Albedo",
+        "diff",
+        "BG_cable",
+        "prop_wall_light_02a",
+        "gz_dlc_heistflourlamp",
+        "im_wall_overlay03im_wall_overlay03_a",
+        "BG_flag",
+        "prop_pliers_02_d",
+        "prop_tool_draw_01",
+        "prop_dirt_01",
+        "gz_v_cs_toolchest02",
+        "mh_v_csr_advertsign_d",
+        "prop_bench_02_meshprop_bench_02_mesh_a",
+        "tl_v_cashdepot_metal_duct",
+        "gz_v_cs_darkmetal",
+        "prop_pliers_03_d",
+        "prop_vw_plant_05prop_vw_plant_05_a",
+        "gz_v_cm_tyre04",
+        "gz_v_cs_haztape",
+        "gz_v_cf_linegz_v_cf_line_a",
+        "ah_met1",
+        "prop_rasp_01_d",
+        "ah_metal_venting",
+        "prop_mechbench_d",
+        "gz_v_cs_liftunit",
+        "ah_vent",
+        "prop_hammer_d",
+        "prop_tape_d",
+        "prop_screwdriver_01_d",
+        "prop_tool_draw_01_details",
+        "prop_lighttable_dprop_lighttable_a",
+        "prop_postlift_base_s",
+        "prop_mechbench_topwall_d",
+        "prop_mechbench_desk_d",
+        "prop_bench_lamp_d",
+        "prop_spray_d",
+        "prop_spanset_01_d",
+        "prop_storagebox_01_d",
+        "prop_clamp_01_d",
+        "prop_decals_mechbench_dprop_decals_mechbench_a",
+        "prop_screws_d",
+        "prop_screws_03_d",
+        "prop_socket_set_d",
+        "prop_cleaner_02",
+        "prop_cleaner_02a",
+        "prop_trailertools_d"
+      ],
+      "triangles": 69761,
+      "vertices": 109199
+    },
+    {
+      "archetype": "noyagarage_shell",
+      "collisionBoxes": 0,
+      "collisionFaces": 557,
+      "collisionSpheres": 0,
+      "index": 1,
+      "portal": null,
+      "room": 0,
+      "splitSubmeshes": 0,
+      "status": "Approximated",
+      "submeshes": 17,
+      "textures": [
+        "BG_roof3_Albedo",
+        "wall_white_Albedo",
+        "BG_wall3_Albedo",
+        "wall_black_Albedo",
+        "gz_v_cf_lino03",
+        "metal_h2_Albedo",
+        "BG_spraytile_Albedo",
+        "BG_spraywall_Albedo",
+        "diff",
+        "BG_metalsheet_Albedo",
+        "BG_metalramp_Albedo",
+        "BG_floor2_Diffuse",
+        "corner",
+        "BG_roof4_Albedo",
+        "gz_v_cm_flrscntlights",
+        "gz_v_cs_pipe"
+      ],
+      "triangles": 9381,
+      "vertices": 24695
+    },
+    {
+      "archetype": "int_noyagarage_room2",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 2,
+      "portal": null,
+      "room": 2,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 44,
+      "textures": [
+        "corner",
+        "metal_h2_Albedo",
+        "gz_dlc_heist3_locker_d",
+        "BG_cabinet",
+        "BG_flag",
+        "pb_pins",
+        "BG_blueprint",
+        "prop_bench_02",
+        "BG_cardbox",
+        "km_v_labgeneratr3",
+        "prop_chrome_dirty_02",
+        "tl_v_carshowroom_banners",
+        "prop_wall_light_02a",
+        "gz_dlc_heistflourlamp",
+        "BG_cable",
+        "prop_rack_decal_dprop_rack_decal_a",
+        "vehicle_generic_detail2",
+        "prop_chrome_clean",
+        "gz_dlc_heist3_locker_djd_locker_al",
+        "prop_metal_black_02",
+        "prop_bench_02_meshprop_bench_02_mesh_a",
+        "km_v_labpipes",
+        "prop_dirt_01",
+        "mh_v_csr_advertsign_d",
+        "prop_rack_grill_dprop_rack_grill_a",
+        "car_paint_tint",
+        "prop_smug_crate_antique",
+        "jd_locker_diffjd_locker_al",
+        "prop_vw_plant_05prop_vw_plant_05_a",
+        "prop_rack_d",
+        "khamelion_badges",
+        "jd_dlc_bkr_frnkstuff01",
+        "BG_blackboard",
+        "mh_v_fh_leatherbox_d",
+        "tl_v_bank2_chrome",
+        "tl_km_v_rockclub_fxstand",
+        "tl_v_rockclub_jacket1",
+        "jd_dlc_bkr_cap",
+        "gz_v_fa_shoeboxes",
+        "gz_v_gc_bootsx4",
+        "tl_v_rockclub_jacket2"
+      ],
+      "triangles": 30466,
+      "vertices": 36422
+    },
+    {
+      "archetype": "int_noyagarage_room4",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 3,
+      "portal": null,
+      "room": 4,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 6,
+      "textures": [
+        "BG_cable",
+        "gz_v_cm_cardpainted",
+        "gz_v_cs_bottles01",
+        "gz_v_cs_tank",
+        "gz_v_cs_pipe",
+        "gz_v_cm_spraygun"
+      ],
+      "triangles": 2375,
+      "vertices": 7125
+    },
+    {
+      "archetype": "int_noyagarage_room3",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 4,
+      "portal": null,
+      "room": 3,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 55,
+      "textures": [
+        "corner",
+        "metal_h2_Albedo",
+        "prop_blank_tv",
+        "diff",
+        "BG_pillow",
+        "BG_couch",
+        "BG_poster1",
+        "BG_metalramp_Albedo",
+        "BG_poster2",
+        "prop_off_fan_01",
+        "prop_water_cooler",
+        "km_v_fbideskstuff1",
+        "pb_pins",
+        "BG_blueprint",
+        "km_v_labgeneratr3",
+        "prop_chrome_dirty_02",
+        "p_h_acc_rugwoolm02_a_d",
+        "BG_cable",
+        "prop_elecbox_25",
+        "prop_wood_fine_01",
+        "km_v_coffchair",
+        "km_v_standlamp",
+        "BG_poster3",
+        "BG_cardbox",
+        "orange__black_Albedo",
+        "prop_chrome_clean",
+        "im_wall_overlay03im_wall_overlay03_a",
+        "gz_dlc_heistflourlamp",
+        "prop_wall_light_02a",
+        "prop_water_cooler_01prop_water_cooler_01_a",
+        "km_v_fbifilecabinet",
+        "prop_metal_black_02",
+        "km_v_labpipes",
+        "prop_dirt_01",
+        "km_v_offtable1",
+        "km_v_lampshade1",
+        "km_v_champagne",
+        "prop_vw_plant_05prop_vw_plant_05_a",
+        "km_v_barglass1km_v_barglass1_a",
+        "BG_blackboard",
+        "km_v_offtable",
+        "p_lighter",
+        "os_v_fbicomputer1",
+        "prop_fag_01",
+        "prop_black_rub_01",
+        "km_v_fbimonitor",
+        "km_v_fbicables"
+      ],
+      "triangles": 34332,
+      "vertices": 46644
+    },
+    {
+      "archetype": "int_noyagarage_room5",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 5,
+      "portal": null,
+      "room": 5,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 23,
+      "textures": [
+        "corner",
+        "pb_pins",
+        "BG_blueprint",
+        "gz_dlc_heistflourlamp",
+        "prop_wall_light_02a",
+        "prop_off_chair_05",
+        "orange__black_Albedo",
+        "prop_off_fan_01",
+        "tl_v_carshowroom_banners",
+        "BG_poster4",
+        "BG_poster1",
+        "BG_metalramp_Albedo",
+        "BG_metalsheet_Albedo",
+        "BG_toys",
+        "prop_rubble",
+        "prop_metal_black_02",
+        "prop_spider_01",
+        "prop_chrome_dirty_02",
+        "prop_pot_plant_06",
+        "BG_blackboard",
+        "BG_daun",
+        "nxg_im_branches_44b"
+      ],
+      "triangles": 10749,
+      "vertices": 17792
+    },
+    {
+      "archetype": "carlift_ramp",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 6,
+      "portal": null,
+      "room": 1,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 5,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "gz_v_cs_darkmetal",
+        "BG_metalramp_Albedo",
+        "BG_metalramp_Normal",
+        "gz_v_cs_jackramp",
+        "gz_v_cs_haztape",
+        "BG_metalsheet_Normal"
+      ],
+      "triangles": 324,
+      "vertices": 837
+    },
+    {
+      "archetype": "carlift_ramp",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 7,
+      "portal": null,
+      "room": 1,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 5,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "gz_v_cs_darkmetal",
+        "BG_metalramp_Albedo",
+        "BG_metalramp_Normal",
+        "gz_v_cs_jackramp",
+        "gz_v_cs_haztape",
+        "BG_metalsheet_Normal"
+      ],
+      "triangles": 324,
+      "vertices": 837
+    },
+    {
+      "archetype": "bg_doormain",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 8,
+      "portal": 4,
+      "room": null,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 3,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "spec",
+        "bump",
+        "wall_black_Albedo",
+        "diff"
+      ],
+      "triangles": 532,
+      "vertices": 634
+    },
+    {
+      "archetype": "bg_doorsecond",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 9,
+      "portal": 5,
+      "room": null,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 3,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "spec",
+        "bump",
+        "wall_black_Albedo",
+        "diff"
+      ],
+      "triangles": 494,
+      "vertices": 598
+    },
+    {
+      "archetype": "bg_doorthird",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 10,
+      "portal": 5,
+      "room": null,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 2,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "spec",
+        "bump",
+        "wall_black_Albedo",
+        "diff"
+      ],
+      "triangles": 86,
+      "vertices": 140
+    },
+    {
+      "archetype": "bg_doormain",
+      "collisionBoxes": null,
+      "collisionFaces": null,
+      "collisionSpheres": null,
+      "index": 11,
+      "portal": 8,
+      "room": null,
+      "splitSubmeshes": 0,
+      "status": "ConvertedWithLoss",
+      "submeshes": 3,
+      "textures": [
+        "BG_metalsheet_Albedo",
+        "spec",
+        "bump",
+        "wall_black_Albedo",
+        "diff"
+      ],
+      "triangles": 532,
+      "vertices": 634
+    }
+  ],
+  "export": {
+    "files": [
+      {
+        "bytes": 34986,
+        "name": "bg_doormain.dff",
+        "sha256": "7d6f91304c274ee8a9221388173a1984758aec0e274dc5606b29aec240f7473e",
+        "status": "written"
+      },
+      {
+        "bytes": 1352288,
+        "name": "bg_doormain.txd",
+        "sha256": "015a725f4ea78bc66709ee9cfdbf415646ac4e311f4da9e857b9eb3a52cadae6",
+        "status": "written"
+      },
+      {
+        "bytes": 32932,
+        "name": "bg_doorsecond.dff",
+        "sha256": "d745517c9e3e0a66c2b743fadae972ee7e17162257e91b5c1bcdecced4fb284e",
+        "status": "written"
+      },
+      {
+        "bytes": 1352288,
+        "name": "bg_doorsecond.txd",
+        "sha256": "015a725f4ea78bc66709ee9cfdbf415646ac4e311f4da9e857b9eb3a52cadae6",
+        "status": "written"
+      },
+      {
+        "bytes": 7850,
+        "name": "bg_doorthird.dff",
+        "sha256": "57d437dd35d6b8e0723f8bd30c341ba027e848c5049747f00c673ea8158bc545",
+        "status": "written"
+      },
+      {
+        "bytes": 1352288,
+        "name": "bg_doorthird.txd",
+        "sha256": "015a725f4ea78bc66709ee9cfdbf415646ac4e311f4da9e857b9eb3a52cadae6",
+        "status": "written"
+      },
+      {
+        "bytes": 39033,
+        "name": "carlift_ramp.dff",
+        "sha256": "524da402d95c93b44e098146620c3111ca50b8993356ebed93d711b799382610",
+        "status": "written"
+      },
+      {
+        "bytes": 381768,
+        "name": "carlift_ramp.txd",
+        "sha256": "aee2c3ebdede4bd52cce888e528eebc4bc479f2ed056b21595de8ce451f0dc16",
+        "status": "written"
+      },
+      {
+        "bytes": 5353390,
+        "name": "int_noyagarage_room1.dff",
+        "sha256": "ef5503f0dd307dd502fed20cc5015d5c956a255f7dbd29d38e3e58d483c44cb6",
+        "status": "written"
+      },
+      {
+        "bytes": 5291520,
+        "name": "int_noyagarage_room1.txd",
+        "sha256": "afd20e26327d6f94227ba28e2a058c27f45ff96ef38de9fe0b41a75b4d69023e",
+        "status": "written"
+      },
+      {
+        "bytes": 1940270,
+        "name": "int_noyagarage_room2.dff",
+        "sha256": "4ea29182102f2807437189ae74054307bef45d9b5b88b4059c27c404e5d6c0c4",
+        "status": "written"
+      },
+      {
+        "bytes": 10903520,
+        "name": "int_noyagarage_room2.txd",
+        "sha256": "5bce68a8755278a21f345055685f12e5e92806315d2fdf24dca8d535c4914c92",
+        "status": "written"
+      },
+      {
+        "bytes": 2390360,
+        "name": "int_noyagarage_room3.dff",
+        "sha256": "12ae30f494bdd04e07bd75278829bc88d55294c525cd7148befb2fd4d4028289",
+        "status": "written"
+      },
+      {
+        "bytes": 19405264,
+        "name": "int_noyagarage_room3.txd",
+        "sha256": "905bdc07a3b072da7b840966441515f159cc5b036f3c0de6e5ba44e8c59c8a5d",
+        "status": "written"
+      },
+      {
+        "bytes": 306858,
+        "name": "int_noyagarage_room4.dff",
+        "sha256": "ad01b145c569f2aef0f686778ecb0c1c827f2d0a03f069aefdc8f7aa1132f78b",
+        "status": "written"
+      },
+      {
+        "bytes": 334804,
+        "name": "int_noyagarage_room4.txd",
+        "sha256": "f888289fc4ea9f633db72a639f95397fd60f5cdb342260079d505a5c2d0f6857",
+        "status": "written"
+      },
+      {
+        "bytes": 841856,
+        "name": "int_noyagarage_room5.dff",
+        "sha256": "021c93dae4797397e4f25097a9c35250bb908ad80847dd113e78414b0b054b80",
+        "status": "written"
+      },
+      {
+        "bytes": 9723088,
+        "name": "int_noyagarage_room5.txd",
+        "sha256": "3004878bddd37181224edd6f356a1bef5a449460da807394ae7f9db0c43095c2",
+        "status": "written"
+      },
+      {
+        "bytes": 2475,
+        "name": "noyagarage_compatibility.md",
+        "sha256": "c85c3aae1fe21fa25fa0ab149962ab658e2d8f4a9fd851ba1c75d67795f2117e",
+        "status": "written"
+      },
+      {
+        "bytes": 3067,
+        "name": "noyagarage_interior.pwn",
+        "sha256": "48ea52b030e2f9a5c00374cb9c0021ae57ca8a260533039daab898b0c5046c81",
+        "status": "written"
+      },
+      {
+        "bytes": 49900,
+        "name": "noyagarage_manifest.json",
+        "sha256": "78a8805445366e060bc6fcf6c21a7f0052be4db77b58344b579f1396e8afde25",
+        "status": "written"
+      },
+      {
+        "bytes": 6384,
+        "name": "noyagarage_shell.col",
+        "sha256": "3c34c7c336e5dc6886bd9f1920493951ccaaa258eddd6276c124527c08c9bdbf",
+        "status": "written"
+      },
+      {
+        "bytes": 1090772,
+        "name": "noyagarage_shell.dff",
+        "sha256": "b7dd4d1bf30ffac56d33ff1891fcdacba799f7a38d6ed857b557a75970dbfd20",
+        "status": "written"
+      },
+      {
+        "bytes": 2934620,
+        "name": "noyagarage_shell.txd",
+        "sha256": "bb24b5534673b33123685f387f9bbdc5772bbff5744416235d7c762117b0ad7b",
+        "status": "written"
+      }
+    ],
+    "manifest": [
+      {
+        "archetypeName": "int_noyagarage_room1",
+        "col": null,
+        "dff": "int_noyagarage_room1.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 0,
+        "isDoor": false,
+        "modelBasename": "int_noyagarage_room1",
+        "newModelId": -2010,
+        "pawnHandle": "CreateObject(-2010, ...)",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "roomIndex": 1,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "int_noyagarage_room1.txd"
+      },
+      {
+        "archetypeName": "noyagarage_shell",
+        "col": "noyagarage_shell.col",
+        "dff": "noyagarage_shell.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 1,
+        "isDoor": false,
+        "modelBasename": "noyagarage_shell",
+        "newModelId": -2011,
+        "pawnHandle": "CreateObject(-2011, ...)",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "roomIndex": 0,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "Approximated",
+        "txd": "noyagarage_shell.txd"
+      },
+      {
+        "archetypeName": "int_noyagarage_room2",
+        "col": null,
+        "dff": "int_noyagarage_room2.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 2,
+        "isDoor": false,
+        "modelBasename": "int_noyagarage_room2",
+        "newModelId": -2012,
+        "pawnHandle": "CreateObject(-2012, ...)",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "roomIndex": 2,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "int_noyagarage_room2.txd"
+      },
+      {
+        "archetypeName": "int_noyagarage_room4",
+        "col": null,
+        "dff": "int_noyagarage_room4.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 3,
+        "isDoor": false,
+        "modelBasename": "int_noyagarage_room4",
+        "newModelId": -2013,
+        "pawnHandle": "CreateObject(-2013, ...)",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "roomIndex": 4,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "int_noyagarage_room4.txd"
+      },
+      {
+        "archetypeName": "int_noyagarage_room3",
+        "col": null,
+        "dff": "int_noyagarage_room3.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 4,
+        "isDoor": false,
+        "modelBasename": "int_noyagarage_room3",
+        "newModelId": -2014,
+        "pawnHandle": "CreateObject(-2014, ...)",
+        "position": [
+          0.0,
+          0.0,
+          2.9800221920013428
+        ],
+        "roomIndex": 3,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "int_noyagarage_room3.txd"
+      },
+      {
+        "archetypeName": "int_noyagarage_room5",
+        "col": null,
+        "dff": "int_noyagarage_room5.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 5,
+        "isDoor": false,
+        "modelBasename": "int_noyagarage_room5",
+        "newModelId": -2015,
+        "pawnHandle": "CreateObject(-2015, ...)",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "roomIndex": 5,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "int_noyagarage_room5.txd"
+      },
+      {
+        "archetypeName": "carlift_ramp",
+        "col": null,
+        "dff": "carlift_ramp.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 6,
+        "isDoor": false,
+        "modelBasename": "carlift_ramp",
+        "newModelId": -2016,
+        "pawnHandle": "CreateObject(-2016, ...)",
+        "position": [
+          -9.4512939453125,
+          6.8731689453125,
+          -0.07628440856933594
+        ],
+        "roomIndex": 1,
+        "rotationQuat": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "carlift_ramp.txd"
+      },
+      {
+        "archetypeName": "carlift_ramp",
+        "col": null,
+        "dff": "carlift_ramp.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 7,
+        "isDoor": false,
+        "modelBasename": "carlift_ramp",
+        "newModelId": -2016,
+        "pawnHandle": "CreateObject(-2016, ...)",
+        "position": [
+          5.390289306640625,
+          6.873779296875,
+          -0.06752967834472656
+        ],
+        "roomIndex": 1,
+        "rotationQuat": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "carlift_ramp.txd"
+      },
+      {
+        "archetypeName": "bg_doormain",
+        "col": null,
+        "dff": "bg_doormain.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 8,
+        "isDoor": false,
+        "modelBasename": "bg_doormain",
+        "newModelId": -2017,
+        "pawnHandle": "CreateObject(-2017, ...)",
+        "position": [
+          -16.567535400390625,
+          -1.002685546875,
+          1.2442626953125
+        ],
+        "roomIndex": null,
+        "rotationQuat": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "bg_doormain.txd"
+      },
+      {
+        "archetypeName": "bg_doorsecond",
+        "col": null,
+        "dff": "bg_doorsecond.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 9,
+        "isDoor": false,
+        "modelBasename": "bg_doorsecond",
+        "newModelId": -2018,
+        "pawnHandle": "CreateObject(-2018, ...)",
+        "position": [
+          -14.0250244140625,
+          6.734619140625,
+          1.610342025756836
+        ],
+        "roomIndex": null,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          0.7071067690849304,
+          0.7071068286895752
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "bg_doorsecond.txd"
+      },
+      {
+        "archetypeName": "bg_doorthird",
+        "col": null,
+        "dff": "bg_doorthird.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 10,
+        "isDoor": false,
+        "modelBasename": "bg_doorthird",
+        "newModelId": -2019,
+        "pawnHandle": "CreateObject(-2019, ...)",
+        "position": [
+          -14.0250244140625,
+          4.125732421875,
+          1.610342025756836
+        ],
+        "roomIndex": null,
+        "rotationQuat": [
+          -0.0,
+          -0.0,
+          -0.7071067690849304,
+          0.7071068286895752
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "bg_doorthird.txd"
+      },
+      {
+        "archetypeName": "bg_doormain",
+        "col": null,
+        "dff": "bg_doormain.dff",
+        "effectiveScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "entityIndex": 11,
+        "isDoor": false,
+        "modelBasename": "bg_doormain",
+        "newModelId": -2017,
+        "pawnHandle": "CreateObject(-2017, ...)",
+        "position": [
+          -16.55078125,
+          14.13916015625,
+          5.931039810180664
+        ],
+        "roomIndex": null,
+        "rotationQuat": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "status": "ConvertedWithLoss",
+        "txd": "bg_doormain.txd"
+      }
+    ],
+    "pawnFile": "noyagarage_interior.pwn",
+    "roundTrip": {
+      "col_body_status": [
+        "ok"
+      ],
+      "col_boxes": 0,
+      "col_faces": 557,
+      "col_models": 1,
+      "col_spheres": 0,
+      "col_vertices": 296,
+      "dff_geometries": 216,
+      "dff_materials": 216,
+      "dff_texture_names": [
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_air_compressor_01a_d",
+        "prop_fire_exting_1b",
+        "prop_chrome_dirty_02",
+        "gz_v_cs_metalbeams",
+        "tl_v_carshowroom_banners",
+        "prop_bench_02",
+        "mh_v_panellight_d",
+        "corner",
+        "metal_h2_Albedo",
+        "gz_v_cs_jackramp",
+        "BG_metalramp_Albedo",
+        "BG_metalsheet_Albedo",
+        "BG_spraydoor_Albedo",
+        "diff",
+        "BG_cable",
+        "prop_wall_light_02a",
+        "gz_dlc_heistflourlamp",
+        "im_wall_overlay03im_wall_overla",
+        "BG_flag",
+        "prop_pliers_02_d",
+        "prop_tool_draw_01",
+        "prop_dirt_01",
+        "gz_v_cs_toolchest02",
+        "mh_v_csr_advertsign_d",
+        "prop_bench_02_meshprop_bench_02",
+        "tl_v_cashdepot_metal_duct",
+        "gz_v_cs_darkmetal",
+        "prop_pliers_03_d",
+        "prop_vw_plant_05prop_vw_plant_0",
+        "gz_v_cm_tyre04",
+        "gz_v_cs_haztape",
+        "gz_v_cf_linegz_v_cf_line_a",
+        "ah_met1",
+        "prop_rasp_01_d",
+        "ah_metal_venting",
+        "prop_mechbench_d",
+        "gz_v_cs_liftunit",
+        "ah_vent",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_air_compressor_01a_d",
+        "prop_fire_exting_1b",
+        "prop_chrome_dirty_02",
+        "gz_v_cs_metalbeams",
+        "tl_v_carshowroom_banners",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "prop_air_compressor_01a_d",
+        "prop_fire_exting_1b",
+        "prop_chrome_dirty_02",
+        "gz_v_cs_metalbeams",
+        "prop_engine_hoist_02a",
+        "prop_engine_hoist_02a",
+        "prop_pliers_01_d",
+        "BG_roof3_Albedo",
+        "wall_white_Albedo",
+        "BG_wall3_Albedo",
+        "wall_black_Albedo",
+        "gz_v_cf_lino03",
+        "metal_h2_Albedo",
+        "BG_spraytile_Albedo",
+        "BG_spraywall_Albedo",
+        "diff",
+        "BG_metalsheet_Albedo",
+        "BG_metalramp_Albedo",
+        "BG_floor2_Diffuse",
+        "corner",
+        "BG_roof4_Albedo",
+        "gz_v_cm_flrscntlights",
+        "gz_v_cm_flrscntlights",
+        "gz_v_cs_pipe",
+        "corner",
+        "metal_h2_Albedo",
+        "gz_dlc_heist3_locker_d",
+        "BG_cabinet",
+        "BG_flag",
+        "pb_pins",
+        "BG_blueprint",
+        "prop_bench_02",
+        "BG_cardbox",
+        "km_v_labgeneratr3",
+        "prop_chrome_dirty_02",
+        "tl_v_carshowroom_banners",
+        "prop_wall_light_02a",
+        "gz_dlc_heistflourlamp",
+        "BG_cable",
+        "prop_rack_decal_dprop_rack_deca",
+        "vehicle_generic_detail2",
+        "prop_chrome_clean",
+        "vehicle_generic_detail2",
+        "gz_dlc_heist3_locker_djd_locker",
+        "prop_metal_black_02",
+        "prop_bench_02_meshprop_bench_02",
+        "km_v_labpipes",
+        "prop_dirt_01",
+        "mh_v_csr_advertsign_d",
+        "prop_rack_grill_dprop_rack_gril",
+        "car_paint_tint",
+        "prop_smug_crate_antique",
+        "car_paint_tint",
+        "jd_locker_diffjd_locker_al",
+        "prop_chrome_dirty_02",
+        "prop_vw_plant_05prop_vw_plant_0",
+        "prop_rack_d",
+        "corner",
+        "corner",
+        "metal_h2_Albedo",
+        "gz_dlc_heist3_locker_d",
+        "BG_cabinet",
+        "BG_flag",
+        "pb_pins",
+        "BG_blueprint",
+        "prop_bench_02",
+        "BG_cardbox",
+        "km_v_labgeneratr3",
+        "BG_cable",
+        "gz_v_cm_cardpainted",
+        "gz_v_cs_bottles01",
+        "gz_v_cs_tank",
+        "gz_v_cs_pipe",
+        "gz_v_cm_spraygun",
+        "corner",
+        "metal_h2_Albedo",
+        "prop_blank_tv",
+        "diff",
+        "BG_pillow",
+        "BG_couch",
+        "BG_poster1",
+        "BG_metalramp_Albedo",
+        "BG_poster2",
+        "prop_off_fan_01",
+        "prop_water_cooler",
+        "km_v_fbideskstuff1",
+        "pb_pins",
+        "BG_blueprint",
+        "km_v_labgeneratr3",
+        "prop_chrome_dirty_02",
+        "p_h_acc_rugwoolm02_a_d",
+        "BG_cable",
+        "prop_elecbox_25",
+        "prop_wood_fine_01",
+        "km_v_coffchair",
+        "km_v_standlamp",
+        "BG_poster3",
+        "BG_cardbox",
+        "orange__black_Albedo",
+        "prop_chrome_clean",
+        "im_wall_overlay03im_wall_overla",
+        "gz_dlc_heistflourlamp",
+        "prop_wall_light_02a",
+        "prop_chrome_clean",
+        "prop_water_cooler_01prop_water_",
+        "km_v_fbifilecabinet",
+        "prop_metal_black_02",
+        "km_v_labpipes",
+        "prop_dirt_01",
+        "prop_chrome_clean",
+        "km_v_offtable1",
+        "km_v_lampshade1",
+        "km_v_champagne",
+        "prop_water_cooler_01prop_water_",
+        "prop_chrome_dirty_02",
+        "prop_vw_plant_05prop_vw_plant_0",
+        "km_v_offtable1",
+        "km_v_barglass1km_v_barglass1_a",
+        "BG_blackboard",
+        "km_v_offtable",
+        "p_lighter",
+        "os_v_fbicomputer1",
+        "prop_fag_01",
+        "km_v_fbideskstuff1",
+        "prop_black_rub_01",
+        "km_v_fbimonitor",
+        "km_v_fbimonitor",
+        "km_v_fbicables",
+        "corner",
+        "pb_pins",
+        "BG_blueprint",
+        "gz_dlc_heistflourlamp",
+        "prop_wall_light_02a",
+        "prop_off_chair_05",
+        "orange__black_Albedo",
+        "prop_off_fan_01",
+        "tl_v_carshowroom_banners",
+        "BG_poster4",
+        "BG_poster1",
+        "BG_metalramp_Albedo",
+        "BG_metalsheet_Albedo",
+        "BG_toys",
+        "prop_rubble",
+        "prop_metal_black_02",
+        "prop_spider_01",
+        "corner",
+        "pb_pins",
+        "BG_blueprint",
+        "gz_dlc_heistflourlamp",
+        "gz_v_cs_jackramp",
+        "BG_metalramp_Albedo",
+        "BG_metalsheet_Albedo",
+        "gz_v_cs_darkmetal",
+        "gz_v_cs_haztape",
+        "wall_black_Albedo",
+        "BG_metalsheet_Albedo",
+        "diff",
+        "wall_black_Albedo",
+        "BG_metalsheet_Albedo",
+        "diff",
+        "wall_black_Albedo",
+        "BG_metalsheet_Albedo"
+      ],
+      "dff_triangles": 158298,
+      "dff_vertices": 243556,
+      "diagnostics": [
+        {
+          "code": "round_trip_dff_warning",
+          "message": "embedded collision (COL) extension (0x253F2FF, 6384 bytes) on clump recorded and skipped"
+        }
+      ],
+      "txd_decoded": 214,
+      "txd_textures": 214
+    },
+    "roundTripOk": true
+  },
+  "exportDir": "/home/hatch/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase18/export",
+  "interior": "noyagarage",
+  "kind": "bengkel_e2e_export",
+  "overallStatus": "Unsupported",
+  "phase": 18,
+  "portals": 9,
+  "rooms": [
+    {
+      "entities": [
+        1
+      ],
+      "index": 0,
+      "name": "limbo",
+      "portals": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "entities": [
+        0,
+        6,
+        7
+      ],
+      "index": 1,
+      "name": "Room1",
+      "portals": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    {
+      "entities": [
+        2
+      ],
+      "index": 2,
+      "name": "Room2",
+      "portals": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "entities": [
+        4
+      ],
+      "index": 3,
+      "name": "Room3",
+      "portals": [
+        6,
+        8
+      ]
+    },
+    {
+      "entities": [
+        3
+      ],
+      "index": 4,
+      "name": "Room4",
+      "portals": [
+        7
+      ]
+    },
+    {
+      "entities": [
+        5
+      ],
+      "index": 5,
+      "name": "Room5",
+      "portals": [
+        8
+      ]
+    }
+  ],
+  "source": "/home/hatch/workspace/GTA-SA-MP-OBJECT-EXPLORER/validation/phase17/bengkel_free2/source/bengkel_free2/stream",
+  "sourceSha256After": {
+    "bengkelgratisnew.ytd": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+    "bg_doormain.ydr": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+    "bg_doorsecond.ydr": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+    "bg_doorthird.ydr": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+    "bg_lampfront.ydr": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+    "carlift_ramp.ydr": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+    "dt1_25_0.ybn": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+    "dt1_25_build.ydr": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+    "dt1_25_build_gluea.ydr": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+    "dt1_25_build_ns.ydr": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+    "dt1_rd1_8.ybn": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+    "dt1_rd1_r1_03.ydr": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+    "dt1_rd1_r1_37.ydr": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+    "hei_dt1_25_strm_0.ymap": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+    "hei_dt1_occl_05.ymap": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+    "hei_dt1_rd1_critical_1.ymap": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+    "hei_dt1_rd1_strm_5.ymap": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+    "hi@dt1_25_0.ybn": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+    "hi@dt1_rd1_9.ybn": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+    "int_noyagarage_main.ytyp": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+    "int_noyagarage_room1.ydr": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+    "int_noyagarage_room2.ydr": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+    "int_noyagarage_room3.ydr": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+    "int_noyagarage_room4.ydr": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+    "int_noyagarage_room5.ydr": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+    "m25_2_distlodlights_medium019.ymap": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+    "m25_2_lodlights_medium019.ymap": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+    "noyagarage.ybn": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+    "noyagarage.ymap": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+    "noyagarage.ymf": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+    "noyagarage2.ymap": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+    "noyagarage_shell.ydr": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+    "vw_distlodlights_medium019.ymap": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+    "vw_lodlights_medium019.ymap": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+    "vw_lodlights_small029.ymap": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0"
+  },
+  "sourceSha256Before": {
+    "bengkelgratisnew.ytd": "5a11914800d5b1c485fa8e146aab10d3a3decd260772e451d329e6b107ae58d0",
+    "bg_doormain.ydr": "9a867a15ea7a00e4850792e4e252bd2151d6ba16a4aca92b6fa651c11c44f5f9",
+    "bg_doorsecond.ydr": "93855b009a8ff693870922bda957c688d34847b1cd113c157f37079c480e5789",
+    "bg_doorthird.ydr": "34322bde00798b09b318c3c9d81ae47ad83882d4c61d10cb15403ecdbce34703",
+    "bg_lampfront.ydr": "828c891ff2e6bf05de3e5eee67f690d08732036cb2caaf61199de7684966dbed",
+    "carlift_ramp.ydr": "c15e96bf5e3921043218bad453f1b94d0eb8ff9203680b7da51a40add2c8d9d6",
+    "dt1_25_0.ybn": "3716b5a3aaa980da871f504dbd82db21480948e4c8ec0185204905e43745b542",
+    "dt1_25_build.ydr": "d4505529081e5d58a883c8ebd1fe4b0b615fb533efbffe65f886400c9b7120d3",
+    "dt1_25_build_gluea.ydr": "d8d6dfa6ebda7b31f7396e5fad1da13a3460dcffccdee38befe41a9eb76ec55b",
+    "dt1_25_build_ns.ydr": "befcf32c17229f5caa7d1a8fffb3b988be632c95231df472c7458d6e88064ea4",
+    "dt1_rd1_8.ybn": "974b3ffd787403f77e50a7d5e5e4efa89118fdb7470cbd3779c441b613d8968b",
+    "dt1_rd1_r1_03.ydr": "ddd52c25d33bab40e05b24acb46a323465b94d9f615d505ea3d41ce26f637987",
+    "dt1_rd1_r1_37.ydr": "8bb1a085eac95c720f53c188421b5ec3760b635a19a258df34e02c92b42bcada",
+    "hei_dt1_25_strm_0.ymap": "f66895da8c6d72347072c360d9ac1ec1af5b8303327d20d44d0894d4e40fc0fd",
+    "hei_dt1_occl_05.ymap": "837f8aaa2dca3325a8ded58fe1f2bd76056c76846c4b23f2ed7211e97a741404",
+    "hei_dt1_rd1_critical_1.ymap": "fbe93cbc417461dbd26a6697df4d957b8595c14e5b069788bb1e389936a41ac3",
+    "hei_dt1_rd1_strm_5.ymap": "f36ee46752bc8dcf810de023dcc9f05419a4b3a5b7786f065a0ccd62776633ae",
+    "hi@dt1_25_0.ybn": "30da422c7376489dc80ac8b5fce6389f1d6dcd875ff2e1a75f80bb3986b50f02",
+    "hi@dt1_rd1_9.ybn": "093b97f0df3cba4e1b6f3c96198ace342ea7c3ab4e65cdc777c790aa5182355c",
+    "int_noyagarage_main.ytyp": "c2f1f87fdadca9f855bad48ad290e6c78bd3e9050f856a92e09f81a854650135",
+    "int_noyagarage_room1.ydr": "d973ce4d4f53714e9d30e73b246a721678a00f97c7b983f5384271cf3ce64933",
+    "int_noyagarage_room2.ydr": "bf1d52a438283869264da099a53ba97a610456e61bc57ec4bc238b3e888f00ea",
+    "int_noyagarage_room3.ydr": "31077688ffff9d61697439d8fc77c6c6a656db0aa4a41a39f9dec362fdbcd4e8",
+    "int_noyagarage_room4.ydr": "16b5d1252fe3aadd6e3f90ab1457a99cceb0174f3e41d69166f9a88d94e09fa4",
+    "int_noyagarage_room5.ydr": "3ec196f02915f7d703f1138f217a7c002416d1d7bf02b6caf00b006be75bfe63",
+    "m25_2_distlodlights_medium019.ymap": "46938ca39d4a0ab3b558b818c4b262148e44a873ecb680522a452cbb71741d29",
+    "m25_2_lodlights_medium019.ymap": "a23704424bc27ada30eb6b9de2925633254df6e5d158ef68c4b056817faaed96",
+    "noyagarage.ybn": "134cba7222e228deed82f9c43011fa951a343012ee4ea4a96de9875444fff5bc",
+    "noyagarage.ymap": "a96b77fa558e0961a75e3f8d05b711eb6eba610e351d0301d4b73771fe41ed06",
+    "noyagarage.ymf": "da901ffe805f5c34364b0bfce2d1e8d1d9840d324e5b5354edc8c86d54316f5e",
+    "noyagarage2.ymap": "7e859a71ba2131bd7b516b5a8f5d8d0f4d5a1a1f2f3313467bd2361bc257dceb",
+    "noyagarage_shell.ydr": "ad9f8dc77ab8b536fc1373824806c6dd2ec387a3da4fa29791e5967f97842f29",
+    "vw_distlodlights_medium019.ymap": "7ed6ad534c717b253ed7a26a2e8a80ec31f874bced1b3291f8a274d563f480ea",
+    "vw_lodlights_medium019.ymap": "8982068dbf8bb983129c775a66c092a9276e0a6c15091e104ff99b7f8d5aa048",
+    "vw_lodlights_small029.ymap": "013fb2b0086212d64d66dbeae67345130884012945b504d3ea4e6aebd2c877a0"
+  },
+  "sourceUnchanged": true,
+  "timingMs": {
+    "analyze": 15109.884562,
+    "export": 34333.687165
+  }
+}

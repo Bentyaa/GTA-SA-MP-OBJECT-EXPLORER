@@ -1,11 +1,11 @@
-//! Binary RSC7 segment introspection (P13-2). What is provable from
-//! real samples today: the 16-byte header, exact DEFLATE inflation,
-//! page-multiple inflated size, and embedded ASCII name strings
-//! (archetype/texture/drawable names are plainly visible in YTYP,
-//! YMAP and YTD payloads). The system/graphics page split and inner
-//! pointer structures are NOT yet proven, so no geometry is ever
-//! fabricated from binary data — status stays PARTIALLY_SUPPORTED
-//! with an explicit diagnostic.
+//! Binary RSC7 segment introspection (P13-2, split proven Phase 18).
+//! Provable from real samples: the 16-byte header, exact DEFLATE
+//! inflation, the flags -> system/graphics segment split
+//! (`rsc7bin::segment_size`, exact on 34/34 bengkel files), and
+//! embedded ASCII name strings. Inner geometry structures are
+//! decoded per format in their own modules (YTD: `ytdbin`); this
+//! introspection never fabricates geometry — status stays
+//! PARTIALLY_SUPPORTED with an explicit diagnostic.
 
 use super::resource::{decompress_rsc7, Rsc7Header};
 use super::{Diagnostic, Provenance, SupportStatus};
@@ -80,6 +80,8 @@ pub fn inspect_rsc7_segment(name: &str, data: &[u8]) -> SegmentInfo {
     match decompress_rsc7(data) {
         Ok((header, payload)) => {
             let name_strings = extract_name_strings(&payload);
+            let system_bytes = super::rsc7bin::segment_size(header.system_flags);
+            let graphics_bytes = super::rsc7bin::segment_size(header.graphics_flags);
             SegmentInfo {
                 status: SupportStatus::PartiallySupported,
                 page_multiple_8192: payload.len() % 8192 == 0,
@@ -88,8 +90,11 @@ pub fn inspect_rsc7_segment(name: &str, data: &[u8]) -> SegmentInfo {
                 name_strings,
                 provenance,
                 diagnostics: vec![Diagnostic::new(
-                    "segment_inner_unproven",
-                    "RSC7 inflated exactly and name strings extracted; system/graphics split and inner pointer/geometry structure not yet proven, no geometry fabricated",
+                    "segment_split_proven_inner_unproven",
+                    format!(
+                        "RSC7 inflated exactly; system {} + graphics {} bytes from flags (proven Phase 18); name strings extracted; inner geometry structure per format not yet decoded here, no geometry fabricated",
+                        system_bytes, graphics_bytes
+                    ),
                 )],
             }
         }

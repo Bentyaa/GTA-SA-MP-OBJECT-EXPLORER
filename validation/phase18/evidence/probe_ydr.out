@@ -1,0 +1,45 @@
+test_drawable.ydr: 8v/12i geoms=1 shaders=1 embedded=0 bounds=None normal_mismatches_vs_xml=4
+model_with_simple_bounds.ydr: 48v/72i geoms=2 shaders=1 embedded=0 bounds={'type': 3, 'radius': 1.7320507764816284, 'max': (1.0, 1.0, 1.0), 'margin': 0.03999999910593033, 'min': (-1.0, -1.0, -1.0), 'center': (0.0, 0.0, 5.0), 'material': 104, 'sphere': (0.0, 0.0, 5.0)} normal_mismatches_vs_xml=0
+model_with_embedded_textures.ydr: 24v/36i geoms=1 shaders=1 embedded=1 bounds=None normal_mismatches_vs_xml=0
+bengkel bg_doormain.ydr: v=634 i=1596 geoms=3 shaders=3 embedded=5 bounds_type=10
+bengkel bg_doorsecond.ydr: v=598 i=1482 geoms=3 shaders=3 embedded=5 bounds_type=10
+bengkel bg_doorthird.ydr: v=140 i=258 geoms=2 shaders=3 embedded=5 bounds_type=10
+bengkel bg_lampfront.ydr: v=426 i=1260 geoms=7 shaders=4 embedded=5 bounds_type=10
+bengkel carlift_ramp.ydr: v=837 i=972 geoms=5 shaders=5 embedded=7 bounds_type=10
+bengkel dt1_25_build.ydr: v=38658 i=68964 geoms=36 shaders=36 embedded=40 bounds_type=None
+bengkel dt1_25_build_gluea.ydr: v=1635 i=4080 geoms=6 shaders=6 embedded=1 bounds_type=None
+bengkel dt1_25_build_ns.ydr: v=3757 i=10668 geoms=12 shaders=13 embedded=15 bounds_type=None
+bengkel dt1_rd1_r1_03.ydr: v=2780 i=8079 geoms=24 shaders=48 embedded=0 bounds_type=None
+bengkel dt1_rd1_r1_37.ydr: v=2524 i=7266 geoms=27 shaders=27 embedded=0 bounds_type=None
+bengkel int_noyagarage_room1.ydr: v=109199 i=209697 geoms=60 shaders=61 embedded=2 bounds_type=10
+bengkel int_noyagarage_room2.ydr: v=36422 i=91398 geoms=44 shaders=44 embedded=0 bounds_type=10
+bengkel int_noyagarage_room3.ydr: v=46644 i=103044 geoms=55 shaders=55 embedded=0 bounds_type=10
+bengkel int_noyagarage_room4.ydr: v=7125 i=7125 geoms=6 shaders=6 embedded=0 bounds_type=10
+bengkel int_noyagarage_room5.ydr: v=17792 i=32343 geoms=23 shaders=23 embedded=0 bounds_type=10
+bengkel noyagarage_shell.ydr: v=24695 i=28170 geoms=17 shaders=17 embedded=0 bounds_type=None
+bengkel: 16 files, total vertices=293866, indices=576402
+ls_hills bathroom1_lshh.ydr: v=23667 i=23667 geoms=15 shaders=15 embedded=18 bounds_type=10
+ls_hills door1_lshh.ydr: v=132 i=132 geoms=2 shaders=2 embedded=4 bounds_type=10
+ls_hills door2_lshh.ydr: v=360 i=360 geoms=2 shaders=2 embedded=4 bounds_type=10
+ls_hills door_coul1_lshh.ydr: v=204 i=204 geoms=2 shaders=2 embedded=4 bounds_type=10
+ls_hills door_garage_lshh.ydr: v=876 i=876 geoms=3 shaders=3 embedded=7 bounds_type=10
+ls_hills gate_lshh.ydr: v=708 i=708 geoms=3 shaders=3 embedded=6 bounds_type=10
+ls_hills interrupteur_lshh.ydr: v=12 i=12 geoms=2 shaders=2 embedded=2 bounds_type=None
+ls_hills kitch_lshh.ydr: v=92994 i=92994 geoms=38 shaders=38 embedded=44 bounds_type=10
+ls_hills lights_lshh.ydr: v=14940 i=14940 geoms=6 shaders=6 embedded=5 bounds_type=None
+ls_hills lshh_structure.ydr: v=53226 i=53226 geoms=29 shaders=29 embedded=30 bounds_type=10
+ls_hills lustre2_lshh.ydr: v=19908 i=19908 geoms=6 shaders=6 embedded=3 bounds_type=None
+ls_hills lustre_lshh.ydr: v=8778 i=8778 geoms=3 shaders=3 embedded=1 bounds_type=None
+ls_hills meuble1_lshh.ydr: v=486 i=486 geoms=2 shaders=2 embedded=2 bounds_type=10
+ls_hills meuble2_lshh.ydr: v=27831 i=27831 geoms=15 shaders=15 embedded=19 bounds_type=10
+ls_hills plante1_lshh.ydr: v=28602 i=28602 geoms=3 shaders=3 embedded=0 bounds_type=10
+ls_hills plante2_lshh.ydr: v=5328 i=5328 geoms=4 shaders=4 embedded=5 bounds_type=10
+ls_hills room1_lshh.ydr: v=76131 i=76131 geoms=38 shaders=38 embedded=39 bounds_type=10
+ls_hills room2_lshh.ydr: v=14475 i=14475 geoms=9 shaders=9 embedded=12 bounds_type=10
+ls_hills room3_lshh.ydr: v=59943 i=59943 geoms=20 shaders=20 embedded=19 bounds_type=10
+ls_hills sculpt_art_lshh.ydr: v=7068 i=7068 geoms=4 shaders=4 embedded=4 bounds_type=10
+ls_hills store_lshh.ydr: v=9882 i=9882 geoms=6 shaders=6 embedded=5 bounds_type=10
+ls_hills tableaux_lshh.ydr: v=11298 i=11298 geoms=23 shaders=23 embedded=25 bounds_type=None
+ls_hills water_lshh.ydr: v=92 i=240 geoms=1 shaders=1 embedded=0 bounds_type=None
+ls_hills: 23 files, total vertices=456941, indices=457089
+ALL CHECKS PASSED

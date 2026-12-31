@@ -13,11 +13,19 @@ pub mod browser;
 pub mod cwxml;
 pub mod graph;
 pub mod inflate;
+pub mod metabin;
 pub mod mlo;
 pub mod model;
 pub mod resource;
 pub mod rpf;
+pub mod rsc7bin;
 pub mod segment;
+pub mod ybnbin;
+pub mod yddbin;
+pub mod ydrbin;
+pub mod ymapbin;
+pub mod ytypbin;
+pub mod ytdbin;
 
 #[cfg(test)]
 mod tests;
@@ -27,6 +35,12 @@ mod tests_deep;
 mod tests_mlo;
 #[cfg(test)]
 mod tests_phase17;
+#[cfg(test)]
+mod tests_phase18;
+#[cfg(test)]
+mod tests_phase18_ybn_ydd;
+#[cfg(test)]
+mod tests_phase18_ytyp_ymap;
 
 /// Honest support status for a format or structure. Derived from
 /// parser capability plus test/sample evidence, never assumed.

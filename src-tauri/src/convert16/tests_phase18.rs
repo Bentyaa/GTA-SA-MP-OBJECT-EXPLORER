@@ -1,0 +1,245 @@
+//! Phase 18 final stage harness (ignored, env-gated, read-only
+//! sources): bengkel MLO binary -> convert16 IR -> DFF/TXD/COL +
+//! manifest + Pawn export with round-trip, corpus decode scan with
+//! SHA-256 before/after, and decode benchmark. Evidence JSON is
+//! written only to PHASE18_EVIDENCE_DIR; export only to
+//! PHASE18_EXPORT_DIR. Nothing here runs in the default suite.
+
+use super::pipeline::{analyze_interior, export_interior, InteriorExportOptions};
+use crate::assets::convert::sha256_hex;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::Instant;
+
+fn env_dir(key: &str) -> Option<PathBuf> {
+    std::env::var(key).ok().filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+fn sorted_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            if e.path().is_file() { out.push(e.path()); }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn sha_map(dir: &Path) -> BTreeMap<String, String> {
+    sorted_files(dir).iter().map(|p| {
+        let name = p.file_name().unwrap().to_string_lossy().to_string();
+        let sha = std::fs::read(p).map(|b| sha256_hex(&b)).unwrap_or_default();
+        (name, sha)
+    }).collect()
+}
+
+/// E2E: PHASE18_BENGKEL_DIR=<stream dir> PHASE18_EXPORT_DIR=<out>
+/// PHASE18_EVIDENCE_DIR=<evidence>. Asserts the proven bengkel
+/// counts, exports, and re-reads written files (round-trip report
+/// comes from the export pipeline itself).
+#[test]
+#[ignore]
+fn phase18_bengkel_e2e_export() {
+    let (Some(src), Some(out), Some(evidence)) = (
+        env_dir("PHASE18_BENGKEL_DIR"),
+        env_dir("PHASE18_EXPORT_DIR"),
+        env_dir("PHASE18_EVIDENCE_DIR"),
+    ) else {
+        panic!("set PHASE18_BENGKEL_DIR, PHASE18_EXPORT_DIR, PHASE18_EVIDENCE_DIR");
+    };
+    let sha_before = sha_map(&src);
+    let opts = InteriorExportOptions {
+        first_new_id: -2010, // clear of p14test -2001 / p16test -2002
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let loaded = analyze_interior(&src.to_string_lossy(), &opts)
+        .unwrap_or_else(|d| panic!("analyze failed: {d:?}"));
+    let analyze_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let conv = &loaded.conversion;
+    println!("interior={} rooms={} portals={} entities={} assets={}",
+        conv.interior_name, conv.rooms.len(), conv.portals.len(),
+        conv.entities.len(), loaded.asset_count);
+    for e in &conv.entities {
+        println!("entity {} {:?} room={:?} portal={:?} v={} tri={} sub={} split={} tex={} collision={} status={:?}",
+            e.entity_index, e.archetype_name, e.room_index, e.portal_index,
+            e.vertex_count, e.triangle_count, e.submesh_count, e.split_submeshes,
+            e.texture_names.len(), e.collision.is_some(), e.status);
+    }
+    println!("budget={:?}", conv.budget);
+    for d in &conv.diagnostics { println!("diag {} {}", d.code, d.message); }
+    assert_eq!(conv.rooms.len(), 6);
+    assert_eq!(conv.portals.len(), 9);
+    assert_eq!(conv.entities.len(), 12);
+    assert_eq!(conv.budget.unresolved_entities, 0,
+        "all 12 bengkel entities must resolve from binary YDR");
+
+    let started = Instant::now();
+    let result = export_interior(
+        &src.to_string_lossy(), &out.to_string_lossy(), &opts, &AtomicBool::new(false))
+        .unwrap_or_else(|d| panic!("export failed: {d:?}"));
+    let export_ms = started.elapsed().as_secs_f64() * 1000.0;
+    for f in &result.files {
+        println!("file {} {} {}B", f.file_name, f.status, f.bytes);
+    }
+    println!("round_trip_ok={} rt={:?}", result.round_trip_ok, result.round_trip);
+    assert!(result.round_trip_ok, "round-trip re-read must pass");
+    assert!(result.pawn_file.is_some());
+    let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
+    assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
+    assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
+
+    let sha_after = sha_map(&src);
+    assert_eq!(sha_before, sha_after, "source corpus must be unchanged");
+
+    std::fs::create_dir_all(&evidence).unwrap();
+    let report = serde_json::json!({
+        "phase": 18, "kind": "bengkel_e2e_export",
+        "source": src.to_string_lossy(), "exportDir": out.to_string_lossy(),
+        "interior": conv.interior_name,
+        "rooms": conv.rooms.iter().map(|r| serde_json::json!({
+            "index": r.room_index, "name": r.name, "entities": r.entity_indices,
+            "portals": r.portal_indices })).collect::<Vec<_>>(),
+        "portals": conv.portals.len(),
+        "entities": conv.entities.iter().map(|e| serde_json::json!({
+            "index": e.entity_index, "archetype": e.archetype_name,
+            "room": e.room_index, "portal": e.portal_index,
+            "vertices": e.vertex_count, "triangles": e.triangle_count,
+            "submeshes": e.submesh_count, "splitSubmeshes": e.split_submeshes,
+            "textures": e.texture_names,
+            "collisionFaces": e.collision.as_ref().map(|c| c.faces.len()),
+            "collisionSpheres": e.collision.as_ref().map(|c| c.spheres.len()),
+            "collisionBoxes": e.collision.as_ref().map(|c| c.boxes.len()),
+            "status": format!("{:?}", e.status) })).collect::<Vec<_>>(),
+        "budget": serde_json::to_value(&conv.budget).unwrap(),
+        "overallStatus": format!("{:?}", conv.overall_status),
+        "compatibility": serde_json::to_value(&conv.compatibility).unwrap(),
+        "diagnostics": conv.diagnostics.iter()
+            .map(|d| serde_json::json!({"code": d.code, "message": d.message}))
+            .collect::<Vec<_>>(),
+        "export": {
+            "files": result.files.iter().map(|f| serde_json::json!({
+                "name": f.file_name, "status": f.status, "bytes": f.bytes,
+                "sha256": std::fs::read(out.join(&f.file_name))
+                    .map(|b| sha256_hex(&b)).ok() })).collect::<Vec<_>>(),
+            "manifest": serde_json::to_value(&result.manifest).unwrap(),
+            "roundTripOk": result.round_trip_ok,
+            "roundTrip": serde_json::to_value(&result.round_trip).unwrap(),
+            "pawnFile": result.pawn_file,
+        },
+        "timingMs": { "analyze": analyze_ms, "export": export_ms },
+        "sourceSha256Before": sha_before, "sourceSha256After": sha_after,
+        "sourceUnchanged": true,
+    });
+    std::fs::write(evidence.join("bengkel_e2e.json"),
+        serde_json::to_string_pretty(&report).unwrap()).unwrap();
+    println!("evidence written");
+}
+
+/// Corpus scan + benchmark: PHASE18_BENGKEL_DIR, PHASE18_LSHH_DIR,
+/// PHASE18_MANZ01_DIR, PHASE18_EVIDENCE_DIR. Per file: decode
+/// status/counts/diagnostic codes/timing + SHA-256 before/after.
+#[test]
+#[ignore]
+fn phase18_corpus_scan_benchmark() {
+    let evidence = env_dir("PHASE18_EVIDENCE_DIR").expect("PHASE18_EVIDENCE_DIR");
+    let corpora = [
+        ("bengkel_free2", env_dir("PHASE18_BENGKEL_DIR")),
+        ("ls_hills_house", env_dir("PHASE18_LSHH_DIR")),
+        ("manz01", env_dir("PHASE18_MANZ01_DIR")),
+    ];
+    let mut report = serde_json::json!({ "phase": 18, "kind": "corpus_scan", "corpora": {} });
+    for (label, dir) in corpora {
+        let Some(dir) = dir else { panic!("missing env dir for {label}") };
+        let sha_before = sha_map(&dir);
+        let mut rows = Vec::new();
+        let corpus_started = Instant::now();
+        for path in sorted_files(&dir) {
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let lower = name.to_ascii_lowercase();
+            let bytes = std::fs::read(&path).unwrap();
+            let started = Instant::now();
+            let (status, counts, diags): (&str, serde_json::Value, Vec<String>) =
+                if lower.ends_with(".ydr") {
+                    let d = crate::gta5::ydrbin::parse_ydr_binary_detailed(&name, &bytes);
+                    (if d.total_vertices > 0 { "decoded" } else { "undecoded" },
+                     serde_json::json!({ "version": d.version, "vertices": d.total_vertices,
+                        "indices": d.total_indices, "shaders": d.shaders.len(),
+                        "embeddedTextures": d.embedded_textures.len(),
+                        "boundsRef": d.bounds_ref.as_ref().map(|b| b.type_raw),
+                        "lights": d.lights_count }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else if lower.ends_with(".ydd") {
+                    let d = crate::gta5::yddbin::parse_ydd_binary_detailed(&name, &bytes);
+                    (if d.entries.is_empty() { "undecoded" } else { "entries_only" },
+                     serde_json::json!({ "version": d.version, "entries": d.entries.len(),
+                        "entryNames": d.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>() }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else if lower.ends_with(".ytd") {
+                    let d = crate::gta5::ytdbin::parse_ytd_binary_detailed(&name, &bytes);
+                    (if d.textures.is_empty() { "undecoded" } else { "decoded" },
+                     serde_json::json!({ "version": d.version, "textures": d.textures.len(),
+                        "decodable": d.textures.iter()
+                            .filter(|t| t.pixel_status == crate::gta5::ytdbin::PixelRefStatus::Decodable)
+                            .count() }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else if lower.ends_with(".ybn") {
+                    let d = crate::gta5::ybnbin::parse_ybn_binary_detailed(&name, &bytes);
+                    (if d.root.is_some() { "decoded" } else { "undecoded" },
+                     serde_json::json!({ "version": d.version,
+                        "nodes": d.root.as_ref().map(|r| r.count_nodes()),
+                        "vertices": d.root.as_ref().map(|r| r.count_vertices()),
+                        "polygons": d.root.as_ref().map(|r| r.count_polygons()) }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else if lower.ends_with(".ytyp") {
+                    let d = crate::gta5::ytypbin::parse_ytyp_binary_detailed(&name, &bytes);
+                    let mlo = d.archetypes.iter().filter(|a| a.mlo.is_some()).count();
+                    let rooms: usize = d.archetypes.iter()
+                        .filter_map(|a| a.mlo.as_ref()).map(|m| m.rooms.len()).sum();
+                    let portals: usize = d.archetypes.iter()
+                        .filter_map(|a| a.mlo.as_ref()).map(|m| m.portals.len()).sum();
+                    let entities: usize = d.archetypes.iter()
+                        .filter_map(|a| a.mlo.as_ref()).map(|m| m.entities.len()).sum();
+                    (if d.archetypes.is_empty() { "undecoded" } else { "decoded" },
+                     serde_json::json!({ "version": d.version,
+                        "archetypes": d.archetypes.len(), "mloArchetypes": mlo,
+                        "rooms": rooms, "portals": portals, "mloEntities": entities }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else if lower.ends_with(".ymap") {
+                    let d = crate::gta5::ymapbin::parse_ymap_binary_detailed(&name, &bytes);
+                    ("decoded",
+                     serde_json::json!({ "version": d.version,
+                        "entities": d.entities.len(),
+                        "mloInstances": d.mlo_instances.len() }),
+                     d.diagnostics.iter().map(|x| x.code.to_string()).collect())
+                } else {
+                    ("unsupported_format", serde_json::json!({}), Vec::new())
+                };
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            let mut diag_counts: BTreeMap<String, usize> = BTreeMap::new();
+            for c in diags { *diag_counts.entry(c).or_default() += 1; }
+            rows.push(serde_json::json!({
+                "file": name, "bytes": bytes.len(), "status": status,
+                "counts": counts, "diagnosticCodes": diag_counts,
+                "decodeMs": ms, "sha256": sha_before.get(&name),
+            }));
+        }
+        let corpus_ms = corpus_started.elapsed().as_secs_f64() * 1000.0;
+        let sha_after = sha_map(&dir);
+        assert_eq!(sha_before, sha_after, "{label} source changed during scan");
+        let decoded = rows.iter().filter(|r| r["status"] == "decoded").count();
+        println!("{label}: {} files, {decoded} decoded, {corpus_ms:.1} ms", rows.len());
+        report["corpora"][label] = serde_json::json!({
+            "dir": dir.to_string_lossy(), "files": rows,
+            "fileCount": rows.len(), "decodedCount": decoded,
+            "totalDecodeMs": corpus_ms, "sourceUnchanged": true,
+            "sha256Before": sha_before, "sha256After": sha_after,
+        });
+    }
+    std::fs::create_dir_all(&evidence).unwrap();
+    std::fs::write(evidence.join("corpus_scan.json"),
+        serde_json::to_string_pretty(&report).unwrap()).unwrap();
+    println!("corpus evidence written");
+}

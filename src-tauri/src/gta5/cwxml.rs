@@ -407,7 +407,8 @@ fn parse_drawable(node: &XmlNode, diagnostics: &mut Vec<Diagnostic>) -> Drawable
         }
     }
     for (tag, lod) in [("DrawableModelsHigh", "High"), ("DrawableModelsMed", "Med"),
-                       ("DrawableModelsLow", "Low"), ("DrawableModelsVlow", "Vlow")] {
+                       ("DrawableModelsMedium", "Med"), ("DrawableModelsLow", "Low"),
+                       ("DrawableModelsVlow", "Vlow")] {
         if let Some(models) = node.child_ci(tag) {
             for item in models.children_named("Item") {
                 let geometries = item.child_ci("Geometries")
@@ -482,6 +483,8 @@ fn parse_map_data(node: &XmlNode) -> MapData {
         .map(|list| list.children_named("Item").map(|e| MapEntity {
             entity_type: e.attr("type").unwrap_or("").to_string(),
             archetype_name: child_text(e, "archetypeName"),
+            archetype_hash: None,
+            flags: None,
             position: vec3_attr(e.child_ci("position")),
             rotation: e.child_ci("rotation").and_then(|r| {
                 Some([f32_attr(r, "x")?, f32_attr(r, "y")?, f32_attr(r, "z")?, f32_attr(r, "w")?])
@@ -497,7 +500,9 @@ fn parse_map_data(node: &XmlNode) -> MapData {
         .unwrap_or_default();
     MapData {
         name: child_text(node, "name"),
+        name_hash: None,
         parent: child_text(node, "parent"),
+        parent_hash: None,
         entities,
         entities_extents_min: vec3_attr(node.child_ci("entitiesExtentsMin")),
         entities_extents_max: vec3_attr(node.child_ci("entitiesExtentsMax")),
@@ -516,11 +521,19 @@ fn parse_map_types(node: &XmlNode, diagnostics: &mut Vec<Diagnostic>) -> MapType
             };
             archetypes.push(Archetype {
                 name,
+                name_hash: None,
                 archetype_type: item.attr("type").map(|s| s.to_string()),
                 texture_dictionary: child_text(item, "textureDictionary"),
+                texture_dictionary_hash: None,
                 drawable_dictionary: child_text(item, "drawableDictionary"),
+                drawable_dictionary_hash: None,
                 physics_dictionary: child_text(item, "physicsDictionary"),
+                physics_dictionary_hash: None,
                 asset_name: child_text(item, "assetName"),
+                asset_name_hash: None,
+                mlo_rooms: 0,
+                mlo_portals: 0,
+                mlo_entities: 0,
                 bounds: Bounds {
                     box_min: vec3_attr(item.child_ci("bbMin")),
                     box_max: vec3_attr(item.child_ci("bbMax")),
@@ -532,7 +545,7 @@ fn parse_map_types(node: &XmlNode, diagnostics: &mut Vec<Diagnostic>) -> MapType
     } else {
         diagnostics.push(Diagnostic::new("ytyp_no_archetypes", "CMapTypes without <archetypes> element"));
     }
-    MapTypes { name: child_text(node, "name"), archetypes }
+    MapTypes { name: child_text(node, "name"), name_hash: None, archetypes }
 }
 
 /// Deep-parse one CodeWalker/Sollumz XML payload.

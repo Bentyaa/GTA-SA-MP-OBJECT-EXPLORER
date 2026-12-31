@@ -13,8 +13,8 @@ use crate::convert14::export::{
     export_asset_to_folder, ExportedFile, FolderExportOptions, RoundTripReport,
 };
 use crate::convert14::geometry::GeometryOptions;
-use crate::convert14::ir::IrAsset;
-use crate::convert14::{convert_resource, texture};
+use crate::convert14::ir::{IrAsset, IrCollision};
+use crate::convert14::{convert_bounds, convert_resource, texture};
 use crate::gta5::cwxml::parse_cwxml;
 use crate::gta5::mlo::{load_mlo_path, MloArchetype, MloEntity, MloPortal, MloRoom};
 use crate::gta5::{Diagnostic, Provenance};
@@ -75,13 +75,30 @@ impl InteriorExportOptions {
 
 // ------------------------------------------------------------ loading
 
-/// Scan the MLO folder (or the file's parent) read-only for drawable
-/// XMLs and convert them to IR assets keyed by lowercase stem and
-/// asset name. DDS sidecars next to the XML attach pixels.
-fn scan_entity_assets(root: &Path) -> (BTreeMap<String, IrAsset>, Vec<Diagnostic>) {
+/// Result of scanning the MLO folder for entity assets (Phase 18:
+/// XML and binary RSC7 side by side; XML still supported).
+pub struct ScannedAssets {
+    pub assets: BTreeMap<String, IrAsset>,
+    /// Binary YBN collision by lowercase stem, for declared
+    /// association only (physics dictionary / name equality).
+    pub bounds: BTreeMap<String, IrCollision>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Scan the MLO folder (or the file's parent) read-only for entity
+/// assets and convert them to IR keyed by lowercase stem and asset
+/// name. Sources, in priority order per stem (first wins):
+/// CodeWalker XML (`.ydr.xml`/`.ydd.xml`, DDS sidecars) and binary
+/// RSC7 (`.ydr` geometry/material/embedded textures, `.ytd`
+/// dictionary pixels for referenced textures, `.ybn` collision).
+/// Binary `.ydd` carries proven entries only (geometry undecoded),
+/// so it never supplies an entity asset. Nothing is fabricated:
+/// missing pixels/collision stay missing with diagnostics.
+fn scan_entity_assets(root: &Path) -> ScannedAssets {
     let dir = if root.is_dir() { root.to_path_buf() }
         else { root.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
-    let mut assets = BTreeMap::new();
+    let mut assets: BTreeMap<String, IrAsset> = BTreeMap::new();
+    let mut bounds: BTreeMap<String, IrCollision> = BTreeMap::new();
     let mut diagnostics = Vec::new();
     let mut stack = vec![dir];
     let mut files = Vec::new();
@@ -95,39 +112,237 @@ fn scan_entity_assets(root: &Path) -> (BTreeMap<String, IrAsset>, Vec<Diagnostic
         }
     }
     files.sort();
-    for file in files {
+    // Pass 1: texture dictionaries (binary YTD) so referenced
+    // texture pixels can attach to entity assets in pass 2. Only
+    // metadata + graphics segment are kept; level-0 decode happens
+    // per referenced texture, never for the whole dictionary.
+    let mut dictionaries: Vec<crate::gta5::ytdbin::YtdBinary> = Vec::new();
+    for file in &files {
         let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let lower = name.to_ascii_lowercase();
-        if !(lower.ends_with(".ydr.xml") || lower.ends_with(".ydd.xml")) { continue; }
-        let Ok(bytes) = std::fs::read(&file) else { continue };
+        if !name.to_ascii_lowercase().ends_with(".ytd") { continue; }
+        let Ok(bytes) = std::fs::read(file) else { continue };
         if bytes.len() > crate::gta5::limits::MAX_INPUT_BYTES {
             diagnostics.push(Diagnostic::new("interior_asset_too_large",
                 format!("{name} exceeds input cap; skipped")));
             continue;
         }
-        let parsed = parse_cwxml(&name, &bytes);
-        let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
-        let provenance = Provenance::file(file.to_string_lossy().to_string(), bytes.len());
-        for mut asset in convert_resource(&parsed.resource, provenance, GeometryOptions::default()) {
-            if asset.submeshes.is_empty() { continue; }
-            if let Some(parent) = file.parent() {
-                for tex in asset.textures.iter_mut() {
-                    if tex.rgba8.is_some() { continue; }
-                    let cand = parent.join(format!("{}.dds", tex.name));
-                    if let Ok(dds) = std::fs::read(&cand) {
-                        let mut diags = Vec::new();
-                        let decoded = texture::decode_dds(&tex.name, &dds, &mut diags);
-                        if decoded.rgba8.is_some() { *tex = decoded; }
+        let detailed = crate::gta5::ytdbin::parse_ytd_binary_detailed(&name, &bytes);
+        diagnostics.extend(detailed.diagnostics.iter().cloned());
+        if !detailed.textures.is_empty() {
+            diagnostics.push(Diagnostic::new("interior_ytd_dictionary",
+                format!("{name}: {} binary YTD textures available for pixel attachment (provenance: binary RSC7)",
+                    detailed.textures.len())));
+            dictionaries.push(detailed);
+        }
+    }
+    let attach_ytd_pixels = |asset: &mut IrAsset, diagnostics: &mut Vec<Diagnostic>| {
+        // Referenced names: existing texture entries + material diffuse.
+        let mut wanted: Vec<String> = asset.textures.iter()
+            .filter(|t| t.rgba8.is_none()).map(|t| t.name.clone()).collect();
+        for m in &asset.materials {
+            if let Some(d) = &m.diffuse_texture {
+                if !asset.textures.iter().any(|t| t.name.eq_ignore_ascii_case(d))
+                    && !wanted.iter().any(|w| w.eq_ignore_ascii_case(d)) {
+                    wanted.push(d.clone());
+                }
+            }
+        }
+        for name in wanted {
+            let found = dictionaries.iter().find_map(|dict| {
+                dict.textures.iter()
+                    .find(|t| t.name.eq_ignore_ascii_case(&name))
+                    .map(|t| (t, &dict.graphics))
+            });
+            match found {
+                Some((tex, graphics)) => {
+                    let mut diags = Vec::new();
+                    let decoded = texture::decode_ytd_level0(tex, graphics, &mut diags);
+                    diagnostics.extend(diags);
+                    if decoded.rgba8.is_some() {
+                        if let Some(slot) = asset.textures.iter_mut()
+                            .find(|t| t.name.eq_ignore_ascii_case(&name)) {
+                            *slot = decoded;
+                        } else {
+                            asset.textures.push(decoded);
+                        }
+                    }
+                }
+                None => diagnostics.push(Diagnostic::new(
+                    "interior_texture_pixels_missing",
+                    format!("texture '{name}' referenced but absent from binary YTD dictionaries and DDS sidecars; pixels not invented"))),
+            }
+        }
+    };
+    // Pass 2: entity assets (XML first in sorted order is NOT
+    // guaranteed, so XML wins explicitly via a two-sweep loop).
+    for sweep in 0..2 {
+        for file in &files {
+            let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let lower = name.to_ascii_lowercase();
+            let is_xml = lower.ends_with(".ydr.xml") || lower.ends_with(".ydd.xml");
+            let is_ydr = lower.ends_with(".ydr");
+            let is_ybn = lower.ends_with(".ybn");
+            if sweep == 0 && !is_xml { continue; }
+            if sweep == 1 && !(is_ydr || is_ybn) { continue; }
+            let Ok(bytes) = std::fs::read(file) else { continue };
+            if bytes.len() > crate::gta5::limits::MAX_INPUT_BYTES {
+                diagnostics.push(Diagnostic::new("interior_asset_too_large",
+                    format!("{name} exceeds input cap; skipped")));
+                continue;
+            }
+            let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
+            let provenance = Provenance::file(file.to_string_lossy().to_string(), bytes.len());
+            if is_ybn {
+                let detailed = crate::gta5::ybnbin::parse_ybn_binary_detailed(&name, &bytes);
+                diagnostics.extend(detailed.diagnostics.iter().cloned());
+                if let Some(root_node) = &detailed.root {
+                    let ir = convert_bounds(&root_node.to_bounds_node(), provenance);
+                    if let Some(collision) = ir.collision {
+                        bounds.entry(stem).or_insert(collision);
+                    }
+                }
+                continue;
+            }
+            let mut converted: Vec<IrAsset> = if is_xml {
+                let parsed = parse_cwxml(&name, &bytes);
+                convert_resource(&parsed.resource, provenance, GeometryOptions::default())
+            } else {
+                let detailed = crate::gta5::ydrbin::parse_ydr_binary_detailed(&name, &bytes);
+                diagnostics.extend(detailed.diagnostics.iter().cloned());
+                match &detailed.drawable {
+                    Some(drawable) if detailed.total_vertices > 0 => {
+                        let mut asset = crate::convert14::convert_drawable(
+                            drawable, provenance, GeometryOptions::default());
+                        // Embedded texture pixels from the graphics segment.
+                        for tex in asset.textures.iter_mut() {
+                            if tex.rgba8.is_some() { continue; }
+                            if let Some(emb) = detailed.embedded_textures.iter()
+                                .find(|e| e.name.eq_ignore_ascii_case(&tex.name)) {
+                                let mut diags = Vec::new();
+                                let decoded = texture::decode_ytd_level0(
+                                    emb, &detailed.graphics, &mut diags);
+                                diagnostics.extend(diags);
+                                if decoded.rgba8.is_some() { *tex = decoded; }
+                            }
+                        }
+                        vec![asset]
+                    }
+                    _ => {
+                        diagnostics.push(Diagnostic::new("interior_ydr_undecoded",
+                            format!("{name}: binary YDR produced no geometry; entity asset not fabricated")));
+                        Vec::new()
+                    }
+                }
+            };
+            for mut asset in converted.drain(..) {
+                if asset.submeshes.is_empty() { continue; }
+                if let Some(parent) = file.parent() {
+                    for tex in asset.textures.iter_mut() {
+                        if tex.rgba8.is_some() { continue; }
+                        let cand = parent.join(format!("{}.dds", tex.name));
+                        if let Ok(dds) = std::fs::read(&cand) {
+                            let mut diags = Vec::new();
+                            let decoded = texture::decode_dds(&tex.name, &dds, &mut diags);
+                            if decoded.rgba8.is_some() { *tex = decoded; }
+                        }
+                    }
+                }
+                attach_ytd_pixels(&mut asset, &mut diagnostics);
+                if let Some(n) = &asset.name {
+                    assets.entry(n.to_ascii_lowercase()).or_insert_with(|| asset.clone());
+                }
+                assets.entry(stem.clone()).or_insert(asset);
+            }
+        }
+    }
+    ScannedAssets { assets, bounds, diagnostics }
+}
+
+/// Attach binary YBN collision by declared association only:
+/// (a) YBN stem == entity archetype name -> that entity's asset;
+/// (b) MLO physics dictionary (name, or hash == joaat(stem)) ->
+/// the unique identity-transform entity (the shell slot), because
+/// the bounds are stored in MLO-local space; if there is no unique
+/// identity entity the collision is reported BLOCKED, not guessed.
+/// Exterior YBNs with no declaration are never attached.
+fn associate_binary_collision(
+    arch: &crate::gta5::mlo::MloArchetype,
+    assets: &mut BTreeMap<String, IrAsset>,
+    bounds: &BTreeMap<String, IrCollision>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (stem, collision) in bounds {
+        let is_physics = arch.physics_dictionary.as_deref()
+            .map(|n| n.eq_ignore_ascii_case(stem)).unwrap_or(false)
+            || arch.physics_dictionary_hash
+                .map(|h| h == crate::gta5::rsc7bin::joaat(stem)).unwrap_or(false);
+        if let Some(asset) = assets.get_mut(stem) {
+            if asset.collision.is_none() {
+                asset.collision = Some(collision.clone());
+                diagnostics.push(Diagnostic::new("interior_collision_from_ybn",
+                    format!("collision for '{stem}' from binary {stem}.ybn (name-declared association)")));
+            }
+            continue;
+        }
+        if !is_physics { continue; }
+        // MLO convention proven on bengkel: the shell entity is the
+        // unique entity attached to the "limbo" room; the physics
+        // bounds are MLO-local and belong to that shell slot. Five
+        // bengkel entities share identity transforms (rooms+shell),
+        // so identity alone cannot select the carrier.
+        let limbo: Vec<&crate::gta5::mlo::MloEntity> = arch.entities.iter()
+            .filter(|e| e.room_index
+                .and_then(|r| arch.rooms.get(r))
+                .and_then(|room| room.name.as_deref())
+                .map(|n| n.eq_ignore_ascii_case("limbo")).unwrap_or(false))
+            .collect();
+        if limbo.len() == 1 {
+            let only = limbo[0];
+            if let Some(name) = &only.archetype_name {
+                if let Some(asset) = assets.get_mut(&name.to_ascii_lowercase()) {
+                    if asset.collision.is_none() {
+                        asset.collision = Some(collision.clone());
+                        diagnostics.push(Diagnostic::new("interior_collision_from_ybn",
+                            format!("MLO physics dictionary {stem}.ybn attached to limbo-room shell entity {} ({name}); bounds are MLO-local, no per-room split exists in source",
+                                only.index)));
+                        continue;
                     }
                 }
             }
-            if let Some(n) = &asset.name {
-                assets.entry(n.to_ascii_lowercase()).or_insert_with(|| asset.clone());
+            diagnostics.push(Diagnostic::new("interior_collision_unattached",
+                format!("physics dictionary {stem}.ybn: limbo shell asset missing or already has collision; not attached")));
+            continue;
+        }
+        let identity: Vec<&crate::gta5::mlo::MloEntity> = arch.entities.iter()
+            .filter(|e| {
+                let pos_ok = e.position.map(|p| p.iter().all(|v| v.abs() < 0.01)).unwrap_or(false);
+                let rot_ok = e.rotation.map(|q| {
+                    q[0].abs() < 0.01 && q[1].abs() < 0.01 && q[2].abs() < 0.01
+                        && (q[3].abs() - 1.0).abs() < 0.01
+                }).unwrap_or(false);
+                pos_ok && rot_ok
+            }).collect();
+        match identity.as_slice() {
+            [only] => {
+                if let Some(name) = &only.archetype_name {
+                    if let Some(asset) = assets.get_mut(&name.to_ascii_lowercase()) {
+                        if asset.collision.is_none() {
+                            asset.collision = Some(collision.clone());
+                            diagnostics.push(Diagnostic::new("interior_collision_from_ybn",
+                                format!("MLO physics dictionary {stem}.ybn attached to identity-transform entity {} ({name}); bounds are MLO-local, no per-room split exists in source",
+                                    only.index)));
+                            continue;
+                        }
+                    }
+                }
+                diagnostics.push(Diagnostic::new("interior_collision_unattached",
+                    format!("physics dictionary {stem}.ybn: identity entity asset missing or already has collision; not attached")));
             }
-            assets.entry(stem.clone()).or_insert(asset);
+            _ => diagnostics.push(Diagnostic::new("interior_collision_blocked",
+                format!("physics dictionary {stem}.ybn decoded but {} identity-transform entities (need exactly 1); per-entity collision BLOCKED, not guessed",
+                    identity.len()))),
         }
     }
-    (assets, diagnostics)
 }
 
 pub struct LoadedInterior {
@@ -143,9 +358,43 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
         return Err(Diagnostic::new("invalid_input", "MLO path is empty"));
     }
     let loaded = load_mlo_path(path)?;
-    let report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
+    let mut report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
         "mlo_none_found", "no MLO archetype in path; nothing to convert"))?;
-    let (assets, mut diags) = scan_entity_assets(Path::new(path));
+    let mut scanned = scan_entity_assets(Path::new(path));
+    let mut diags = std::mem::take(&mut scanned.diagnostics);
+    // Phase 18: binary YTYP entities carry archetype HASHES only.
+    // Resolve names by joaat equality against scanned asset/bounds
+    // stems (proven cross-check rule); unresolved stays hash/None.
+    {
+        let mut stems: Vec<String> = scanned.assets.keys().cloned().collect();
+        stems.extend(scanned.bounds.keys().cloned());
+        stems.sort(); stems.dedup();
+        let resolve = |hash: u32| stems.iter()
+            .find(|stem| crate::gta5::rsc7bin::joaat(stem) == hash).cloned();
+        if report.archetype.name.starts_with("hash_") {
+            if let Some(name) = report.archetype.name_hash.and_then(resolve) {
+                diags.push(Diagnostic::new("interior_name_resolved_by_hash",
+                    format!("interior name '{}' resolved by joaat equality with scanned stem", name)));
+                report.archetype.name = name;
+            }
+        }
+        let mut resolved = 0usize;
+        for entity in &mut report.archetype.entities {
+            if entity.archetype_name.is_none() {
+                if let Some(name) = entity.archetype_hash.and_then(resolve) {
+                    entity.archetype_name = Some(name);
+                    resolved += 1;
+                }
+            }
+        }
+        if resolved > 0 {
+            diags.push(Diagnostic::new("interior_entities_resolved_by_hash",
+                format!("{resolved} entity archetype names resolved by joaat equality with scanned YDR stems")));
+        }
+    }
+    associate_binary_collision(
+        &report.archetype, &mut scanned.assets, &scanned.bounds, &mut diags);
+    let assets = scanned.assets;
     let asset_count = assets.len();
     let mut conversion = convert_interior(
         &report.archetype, &report.reconstructed, &assets, &opts.interior());
@@ -629,9 +878,11 @@ fn synthetic_interior(rooms: usize, entities: usize)
     };
     let per_room = entities.div_ceil(rooms.max(1));
     let arch = MloArchetype {
-        name: format!("bench_interior_{rooms}r_{entities}e"),
-        texture_dictionary: None, drawable_dictionary: None,
-        physics_dictionary: None, asset_name: None,
+        name: format!("bench_interior_{rooms}r_{entities}e"), name_hash: None,
+        texture_dictionary: None, texture_dictionary_hash: None,
+        drawable_dictionary: None, drawable_dictionary_hash: None,
+        physics_dictionary: None, physics_dictionary_hash: None,
+        asset_name: None, asset_name_hash: None,
         bb_min: None, bb_max: None, bs_centre: None, bs_radius: None,
         mlo_flags: None,
         rooms: (0..rooms).map(|r| MloRoom {
@@ -651,7 +902,7 @@ fn synthetic_interior(rooms: usize, entities: usize)
         }).collect(),
         entities: (0..entities).map(|i| MloEntity {
             index: i, entity_type: "CEntityDef".into(),
-            archetype_name: Some("bench_prop".into()),
+            archetype_hash: None, archetype_name: Some("bench_prop".into()),
             position: Some([(i % 50) as f32, (i / 50) as f32, 0.0]),
             rotation: Some([0.0, 0.0, 0.0, 1.0]),
             scale_xy: Some(1.0), scale_z: Some(1.0),

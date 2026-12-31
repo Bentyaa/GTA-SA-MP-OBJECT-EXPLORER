@@ -208,7 +208,7 @@ fn segment_name_strings_filtered() {
     let info = inspect_rsc7_segment("x.ytyp", &data);
     assert_eq!(info.status, SupportStatus::PartiallySupported);
     assert_eq!(info.name_strings[0].text, "test_interior");
-    assert!(info.diagnostics.iter().any(|d| d.code == "segment_inner_unproven"));
+    assert!(info.diagnostics.iter().any(|d| d.code == "segment_split_proven_inner_unproven"));
 }
 
 /// Real-sample probe: GTA5_XML_DIR = folder tree with CodeWalker XML

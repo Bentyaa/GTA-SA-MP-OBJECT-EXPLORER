@@ -1,11 +1,11 @@
-// Konversi MLO nyata bengkel_free2 memakai aplikasi (Phase 17).
-// Alur jujur: precheck sumber READ-ONLY -> inventaris + penemuan XML
-// archetype (CMloArchetypeDef). Tanpa archetype XML: BLOCKED exit 2,
-// tanpa output palsu (geometri biner RSC7 belum ter-decode). Dengan
-// XML: jalankan validate-phase17-real-mlo.mjs mode penuh (butuh app
-// + CDP 9222), teruskan exit code-nya, cetak paket in-game + langkah
-// pasang ke server test 0.3.DL lokal. Produksi tidak pernah disentuh.
-// Exit: 0 sukses/structural · 1 validasi gagal · 2 prasyarat/BLOCKED.
+// Konversi MLO nyata bengkel_free2 (Phase 18: jalur BINER utama).
+// Decoder RSC7 biner YTYP/YMAP/YDR/YTD/YBN sudah terbukti pada
+// korpus bengkel, jadi XML archetype TIDAK lagi wajib: folder stream
+// biner (.ytyp + .ydr + .ytd + .ybn) langsung dikonversi via
+// convert16 (IR -> DFF/TXD/COL + manifest + Pawn) melalui harness
+// Rust ignored env-gated. Jalur XML lama (CodeWalker/Sollumz +
+// aplikasi CDP) tetap didukung dengan --xml.
+// Exit: 0 sukses/structural/rencana · 1 validasi gagal · 2 BLOCKED.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -16,18 +16,24 @@ import { assertNoForbiddenPathsOrExit } from "./lib-guard.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const INGAME_PACKAGE = join(REPO_ROOT, "validation", "phase17", "bengkel_free2", "ingame-package");
+const EXPORT_DIR = join(REPO_ROOT, "validation", "phase18", "export");
+const EVIDENCE_DIR = join(REPO_ROOT, "validation", "phase18", "evidence");
 
-const USAGE = `convert-bengkel-mlo.mjs — konversi MLO bengkel_free2 via aplikasi
-Usage: npm run convert:bengkel-mlo [-- --source <path>]
+const USAGE = `convert-bengkel-mlo.mjs — konversi MLO bengkel_free2 (biner RSC7, Phase 18)
+Usage: npm run convert:bengkel-mlo [-- --source <path>] [--run] [--xml]
 Flags:
-  --source <path>     Folder MLO (default D:\\New-Project\\bengkel_free2)
+  --source <path>     Folder MLO/stream (default D:\\New-Project\\bengkel_free2)
+  --run               Jalankan harness Rust E2E sekarang (export ke validation/phase18/export)
+  --xml               Paksa jalur XML lama via aplikasi CDP (butuh archetype XML)
   --structural-only   Cetak rencana lalu exit 0 tanpa menyentuh apa pun
-  --cdp-host/--cdp-port  Diteruskan ke validasi (default 127.0.0.1:9222)
-Hasil: validation/phase17/bengkel_free2/{export,ingame-package}/ bila XML ada.`;
+  --cdp-host/--cdp-port  Diteruskan ke validasi XML (default 127.0.0.1:9222)
+Jalur biner TIDAK butuh XML: .ytyp/.ydr/.ytd/.ybn biner cukup.`;
 
 const flags = parseFlags(process.argv.slice(2), {
   ...CDP_FLAG_SPEC,
   source: { type: "string", default: "D:\\New-Project\\bengkel_free2" },
+  run: { type: "boolean", default: false },
+  xml: { type: "boolean", default: false },
   "structural-only": { type: "boolean", default: false },
 }, USAGE);
 
@@ -35,9 +41,14 @@ assertNoForbiddenPathsOrExit("convert-bengkel-mlo", { source: flags.source });
 
 if (flags["structural-only"]) {
   console.log("structural-only: tidak ada sumber/CDP yang disentuh.");
-  console.log(`rencana: precheck ${flags.source} (read-only) -> inventaris + cari XML CMloArchetypeDef ->`);
-  console.log("  tanpa archetype XML: BLOCKED exit 2 + daftar ekspor CodeWalker/Sollumz, tanpa output palsu;");
-  console.log("  dengan XML: validate-phase17-real-mlo mode penuh (app CDP 9222) -> ekspor -> paket in-game -> langkah pasang DL.");
+  console.log(`rencana: precheck ${flags.source} (read-only) -> inventaris ->`);
+  console.log("  jalur BINER (default, Phase 18): .ytyp biner ada -> XML TIDAK wajib;");
+  console.log("    harness Rust phase18_bengkel_e2e_export (env PHASE18_BENGKEL_DIR/");
+  console.log("    PHASE18_EXPORT_DIR/PHASE18_EVIDENCE_DIR) -> DFF/TXD/COL+manifest+Pawn");
+  console.log("    ke validation/phase18/export + evidence JSON + round-trip re-read;");
+  console.log("  jalur XML (--xml): archetype XML CMloArchetypeDef wajib -> aplikasi CDP ->");
+  console.log("    validate-phase17-real-mlo mode penuh -> paket in-game -> langkah pasang DL;");
+  console.log("  tanpa .ytyp biner dan tanpa archetype XML: BLOCKED exit 2, tanpa output palsu.");
   process.exit(0);
 }
 
@@ -71,34 +82,68 @@ const archetypeXml = xmlFiles.filter((f) => {
   try { return readFileSync(join(flags.source, f), "utf8").includes("CMloArchetypeDef"); }
   catch { return false; }
 });
+const binaryYtyp = files.filter((f) => extname(f).toLowerCase() === ".ytyp");
+const binaryYdr = files.filter((f) => extname(f).toLowerCase() === ".ydr");
 console.log(`sumber (read-only): ${flags.source}`);
 console.log(`inventaris: ${files.length} file — ` +
   Object.entries(byExt).sort().map(([e, n]) => `${e} ${n}`).join(", "));
-console.log(`XML: ${xmlFiles.length}, archetype MLO (CMloArchetypeDef): ${archetypeXml.length}` +
-  (archetypeXml.length ? ` (${archetypeXml.join(", ")})` : ""));
+console.log(`biner: YTYP ${binaryYtyp.length}, YDR ${binaryYdr.length}; ` +
+  `XML: ${xmlFiles.length}, archetype MLO (CMloArchetypeDef): ${archetypeXml.length}`);
 
+// ---- Jalur BINER (default Phase 18): XML tidak wajib. ----
+if (!flags.xml && binaryYtyp.length > 0) {
+  console.log("");
+  console.log("Jalur BINER Phase 18: archetype dibaca dari .ytyp RSC7 biner,");
+  console.log("geometri .ydr, piksel .ytd, collision .ybn — XML tidak diperlukan.");
+  console.log(`Export tujuan: ${EXPORT_DIR}`);
+  console.log(`Evidence:      ${EVIDENCE_DIR}`);
+  if (!flags.run) {
+    console.log("");
+    console.log("Rencana saja (belum dijalankan). Jalankan dengan:");
+    console.log("  npm run convert:bengkel-mlo -- --source <folder-stream> --run");
+    console.log("atau manual (PowerShell, dari root repo):");
+    console.log(`  $env:PHASE18_BENGKEL_DIR='${flags.source}'`);
+    console.log(`  $env:PHASE18_EXPORT_DIR='${EXPORT_DIR}'`);
+    console.log(`  $env:PHASE18_EVIDENCE_DIR='${EVIDENCE_DIR}'`);
+    console.log("  cargo test --manifest-path src-tauri/Cargo.toml phase18_bengkel_e2e_export -- --ignored --nocapture");
+    process.exit(0);
+  }
+  const env = {
+    ...process.env,
+    PHASE18_BENGKEL_DIR: flags.source,
+    PHASE18_EXPORT_DIR: EXPORT_DIR,
+    PHASE18_EVIDENCE_DIR: EVIDENCE_DIR,
+  };
+  const child = spawnSync("cargo", [
+    "test", "--manifest-path", join(REPO_ROOT, "src-tauri", "Cargo.toml"),
+    "phase18_bengkel_e2e_export", "--", "--ignored", "--nocapture",
+  ], { cwd: REPO_ROOT, stdio: "inherit", env });
+  const code = child.status ?? 1;
+  if (code === 0) {
+    console.log("");
+    console.log(`Export biner selesai: ${EXPORT_DIR} (DFF/TXD/COL+manifest+Pawn, round-trip lulus).`);
+    console.log("Pasang ke server test 0.3.DL lokal — BUKAN produksi: salin .dff/.txd ke models\\,");
+    console.log(".pwn ke filterscripts\\ lalu compile DARI folder filterscripts\\, daftarkan di");
+    console.log("server.cfg, restart, connect, command teleport ada di filterscript (/p16).");
+  } else {
+    console.error(`Harness biner berhenti exit ${code} — lihat output di atas; tidak ada paket palsu.`);
+  }
+  process.exit(code);
+}
+
+// ---- Jalur XML lama (tetap didukung). ----
 if (archetypeXml.length === 0) {
   console.error("");
-  console.error("BLOCKED (exit 2): tidak ada XML archetype MLO (CMloArchetypeDef) di sumber.");
-  console.error("File .ytyp/.ydr/.ybn/.ymap/.ytd yang ada adalah biner RSC7; geometri di");
-  console.error("dalamnya belum ter-decode aplikasi, jadi konversi tidak bisa jalan dan");
-  console.error("tidak ada DFF/TXD/paket in-game yang dibuat (tidak dikarang).");
-  console.error("");
-  console.error("Ekspor dulu dari CodeWalker / Sollumz (Blender) di Windows, lalu letakkan");
-  console.error(`hasilnya berdampingan di folder sumber (${flags.source}):`);
-  console.error("  1. .ytyp  -> XML archetype MLO (wajib berisi CMloArchetypeDef, mis. int_noyagarage_main.ytyp.xml)");
-  console.error("  2. .ydr   -> XML per drawable/shell/room/prop (mis. noyagarage_shell.ydr.xml, int_noyagarage_room1.ydr.xml, ...)");
-  console.error("  3. .ybn   -> XML bounds/collision (mis. noyagarage.ybn.xml)");
-  console.error("  4. .ytd   -> tekstur sebagai DDS sidecar per tekstur (mis. bengkelgratisnew.ytd + folder .dds-nya)");
-  console.error("  5. .ymap  -> XML instance/penempatan MLO (mis. noyagarage.ymap.xml)");
-  console.error("");
-  console.error("Setelah XML+DDS ada di folder sumber, jalankan lagi:");
-  console.error("  npm run convert:bengkel-mlo");
+  console.error("BLOCKED (exit 2): tidak ada .ytyp biner dan tidak ada XML archetype MLO");
+  console.error("(CMloArchetypeDef) di sumber, jadi konversi tidak bisa jalan dan tidak ada");
+  console.error("DFF/TXD/paket in-game yang dibuat (tidak dikarang). Sediakan folder stream");
+  console.error("biner (.ytyp/.ydr/.ytd/.ybn) untuk jalur Phase 18, atau ekspor XML");
+  console.error("CodeWalker/Sollumz untuk jalur --xml.");
   process.exit(2);
 }
 
 console.log("");
-console.log("Archetype XML ditemukan — konversi via aplikasi (CDP). Pastikan app jalan dulu");
+console.log("Jalur XML: archetype XML ditemukan — konversi via aplikasi (CDP). Pastikan app jalan dulu");
 console.log("di terminal lain (biarkan terbuka):");
 console.log("  cd D:\\New-Project\\GTA-SA-MP-OBJECT-EXPLORER");
 console.log("  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9222'");

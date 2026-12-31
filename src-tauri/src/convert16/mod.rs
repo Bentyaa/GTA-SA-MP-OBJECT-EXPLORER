@@ -34,6 +34,8 @@ pub mod pipeline;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_phase18;
 
 /// DFF triangle indices are u16 (proven Phase 14).
 pub const DFF_MAX_VERTICES: usize = 65_536;

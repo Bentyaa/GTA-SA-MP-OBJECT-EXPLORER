@@ -14,6 +14,12 @@ use super::model::{DeepParse, ParsedResource};
 use super::resource::{inspect_resource, ResourceKind};
 use super::rpf::{extract_file_entry, parse_rpf, RpfArchive, RpfEntryKind};
 use super::segment::{inspect_rsc7_segment, SegmentInfo};
+use super::ybnbin::parse_ybn_binary;
+use super::yddbin::parse_ydd_binary;
+use super::ydrbin::parse_ydr_binary;
+use super::ymapbin::parse_ymap_binary;
+use super::ytdbin::parse_ytd_binary;
+use super::ytypbin::parse_ytyp_binary;
 use super::{Diagnostic, SupportStatus};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -48,6 +54,8 @@ pub struct ResourceCounts {
     pub archetypes: usize,
     pub bounds_nodes: usize,
     pub drawables: usize,
+    pub rooms: usize,
+    pub portals: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -216,7 +224,12 @@ fn counts_of(deep: &DeepParse) -> ResourceCounts {
         ParsedResource::TextureDictionary { textures } => counts.textures = textures.len(),
         ParsedResource::Bounds { root } => count_bounds(root, &mut counts),
         ParsedResource::MapData(m) => counts.entities = m.entities.len(),
-        ParsedResource::MapTypes(m) => counts.archetypes = m.archetypes.len(),
+        ParsedResource::MapTypes(m) => {
+            counts.archetypes = m.archetypes.len();
+            counts.rooms = m.archetypes.iter().map(|a| a.mlo_rooms).sum();
+            counts.portals = m.archetypes.iter().map(|a| a.mlo_portals).sum();
+            counts.entities = m.archetypes.iter().map(|a| a.mlo_entities).sum();
+        }
         ParsedResource::Undecoded { .. } => {}
     }
     counts
@@ -307,6 +320,32 @@ fn parse_payload(
             .unwrap_or(false)
     {
         let mut parsed = parse_cwxml(name, bytes);
+        counts = counts_of(&parsed);
+        status = parsed.status;
+        diagnostics.extend(parsed.diagnostics.iter().cloned());
+        cap_preview(&mut parsed, &mut diagnostics);
+        deep = Some(parsed);
+    } else if matches!(
+        kind,
+        ResourceKind::Drawable
+            | ResourceKind::TextureDictionary
+            | ResourceKind::Bounds
+            | ResourceKind::DrawableDictionary
+            | ResourceKind::MapData
+            | ResourceKind::MapTypes
+    ) && bytes.len() >= 4
+        && &bytes[0..4] == super::resource::RSC7_MAGIC
+    {
+        // Phase 18: binary deep decode (YDR v165, YTD v13,
+        // YBN v43, YDD v165, YMAP/YTYP v2 meta).
+        let mut parsed = match kind {
+            ResourceKind::Drawable => parse_ydr_binary(name, bytes),
+            ResourceKind::TextureDictionary => parse_ytd_binary(name, bytes),
+            ResourceKind::Bounds => parse_ybn_binary(name, bytes),
+            ResourceKind::DrawableDictionary => parse_ydd_binary(name, bytes),
+            ResourceKind::MapData => parse_ymap_binary(name, bytes),
+            _ => parse_ytyp_binary(name, bytes),
+        };
         counts = counts_of(&parsed);
         status = parsed.status;
         diagnostics.extend(parsed.diagnostics.iter().cloned());
@@ -862,7 +901,7 @@ mod tests {
     }
 
     #[test]
-    fn binary_rsc7_inspect_is_metadata_only() {
+    fn binary_rsc7_malformed_ydr_is_undecoded_not_fake_geometry() {
         let dir = temp_dir("rsc7");
         // RSC7 header + stored (uncompressed) DEFLATE block of zeros.
         let payload = vec![0u8; 8192];
@@ -880,11 +919,21 @@ mod tests {
         let file = dir.join("house.ydr");
         std::fs::write(&file, &data).unwrap();
         let detail = inspect_path(file.to_str().unwrap()).unwrap();
-        assert!(detail.deep.is_none(), "no fake geometry from binary");
-        let segment = detail.segment.expect("segment info");
-        assert_eq!(segment.inflated_bytes, Some(8192));
-        assert!(segment.page_multiple_8192);
-        assert_eq!(detail.summary.status, SupportStatus::PartiallySupported);
+        // Phase 18: binary YDR is deep-parsed, but this payload's
+        // flags encode 0+0 segment bytes for an 8192-byte inflate,
+        // so it must stay Undecoded with a diagnostic — no fake
+        // geometry from malformed binary.
+        let deep = detail.deep.expect("deep parse attempt");
+        assert!(
+            matches!(deep.resource, ParsedResource::Undecoded { .. }),
+            "no fake geometry from malformed binary"
+        );
+        assert_eq!(detail.summary.status, SupportStatus::HeaderOnly);
+        assert!(
+            detail.summary.diagnostics.iter().any(|d| d.code == "rsc7_segment_size_mismatch"),
+            "{:?}",
+            detail.summary.diagnostics
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

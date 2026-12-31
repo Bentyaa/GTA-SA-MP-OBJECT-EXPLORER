@@ -65,6 +65,8 @@ pub struct MloEntity {
     pub index: usize,
     pub entity_type: String,
     pub archetype_name: Option<String>,
+    /// Binary YTYP archetypeName hash when the name is unproven.
+    pub archetype_hash: Option<u32>,
     pub position: Option<Vec3>,
     pub rotation: Option<Quat>,
     pub scale_xy: Option<f32>,
@@ -82,6 +84,7 @@ pub struct MloEntity {
 #[derive(Debug, Clone, Serialize)]
 pub struct MloEntitySet {
     pub name: Option<String>,
+    pub name_hash: Option<u32>,
     pub locations: Vec<i64>,
     pub entity_count: usize,
 }
@@ -98,11 +101,17 @@ pub struct MloTimecycleModifier {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MloArchetype {
+    /// Proven name, or `hash_xxxxxxxx` for binary YTYP archetypes.
     pub name: String,
+    pub name_hash: Option<u32>,
     pub texture_dictionary: Option<String>,
+    pub texture_dictionary_hash: Option<u32>,
     pub drawable_dictionary: Option<String>,
+    pub drawable_dictionary_hash: Option<u32>,
     pub physics_dictionary: Option<String>,
+    pub physics_dictionary_hash: Option<u32>,
     pub asset_name: Option<String>,
+    pub asset_name_hash: Option<u32>,
     pub bb_min: Option<Vec3>,
     pub bb_max: Option<Vec3>,
     pub bs_centre: Option<Vec3>,
@@ -122,6 +131,7 @@ pub struct MloArchetype {
 #[derive(Debug, Clone, Serialize)]
 pub struct MloInstance {
     pub archetype_name: Option<String>,
+    pub archetype_hash: Option<u32>,
     pub position: Option<Vec3>,
     pub rotation: Option<Quat>,
     pub scale_xy: Option<f32>,
@@ -130,6 +140,7 @@ pub struct MloInstance {
     pub group_id: Option<i64>,
     pub floor_id: Option<i64>,
     pub default_entity_sets: Vec<String>,
+    pub default_entity_set_hashes: Vec<u32>,
     pub num_exit_portals: Option<i64>,
     pub mlo_inst_flags: Option<i64>,
     pub provenance: Provenance,
@@ -226,6 +237,7 @@ fn parse_entity(index: usize, e: &XmlNode) -> MloEntity {
         index,
         entity_type: e.attr("type").unwrap_or("").to_string(),
         archetype_name: text_of(e, "archetypeName"),
+        archetype_hash: None,
         position: vec3(e.child_ci("position")),
         rotation: quat(e.child_ci("rotation")),
         scale_xy: value_f32(e.child_ci("scaleXY")),
@@ -311,6 +323,7 @@ pub fn parse_mlo_archetypes(name: &str, data: &[u8]) -> (SupportStatus, Vec<MloA
         }
         let entity_sets = items(item, "entitySets").iter().map(|s| MloEntitySet {
             name: text_of(s, "name"),
+            name_hash: None,
             locations: int_buffer(s.child_ci("locations")),
             entity_count: items(s, "entities").len(),
         }).collect();
@@ -324,10 +337,15 @@ pub fn parse_mlo_archetypes(name: &str, data: &[u8]) -> (SupportStatus, Vec<MloA
         }).collect();
         let mut arch = MloArchetype {
             name: arch_name,
+            name_hash: None,
             texture_dictionary: text_of(item, "textureDictionary"),
+            texture_dictionary_hash: None,
             drawable_dictionary: text_of(item, "drawableDictionary"),
+            drawable_dictionary_hash: None,
             physics_dictionary: text_of(item, "physicsDictionary"),
+            physics_dictionary_hash: None,
             asset_name: text_of(item, "assetName"),
+            asset_name_hash: None,
             bb_min: vec3(item.child_ci("bbMin")),
             bb_max: vec3(item.child_ci("bbMax")),
             bs_centre: vec3(item.child_ci("bsCentre").or_else(|| item.child_ci("bsCenter"))),
@@ -361,6 +379,7 @@ pub fn parse_mlo_instances(name: &str, data: &[u8]) -> (SupportStatus, Vec<MloIn
         .filter(|e| e.attr("type") == Some("CMloInstanceDef"))
         .map(|e| MloInstance {
             archetype_name: text_of(e, "archetypeName"),
+            archetype_hash: None,
             position: vec3(e.child_ci("position")),
             rotation: quat(e.child_ci("rotation")),
             scale_xy: value_f32(e.child_ci("scaleXY")),
@@ -369,6 +388,7 @@ pub fn parse_mlo_instances(name: &str, data: &[u8]) -> (SupportStatus, Vec<MloIn
                 .and_then(|v| v.trim().parse().ok()),
             group_id: value_i64(e.child_ci("groupId")),
             floor_id: value_i64(e.child_ci("floorId")),
+            default_entity_set_hashes: Vec::new(),
             default_entity_sets: e.child_ci("defaultEntitySets")
                 .map(|l| l.children_named("Item")
                     .map(|i| i.text_trimmed().to_string())
@@ -456,7 +476,7 @@ pub fn validate_archetype(arch: &MloArchetype) -> Vec<Diagnostic> {
     }
     let mut guids: Vec<u64> = Vec::new();
     for e in &arch.entities {
-        if e.archetype_name.is_none() {
+        if e.archetype_name.is_none() && e.archetype_hash.is_none() {
             d.push(Diagnostic::new("mlo_entity_no_archetype",
                 format!("entity {} has no archetypeName", e.index)));
         }
@@ -695,8 +715,9 @@ pub struct MloLoadResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Read-only load of a .ytyp.xml/.ymap.xml file or a folder of them
-/// (plus .ybn.xml/.ydr.xml bounds for collision association).
+/// Read-only load of a .ytyp/.ymap file or a folder of them, in
+/// CodeWalker XML or binary RSC7 v2 meta form (Phase 18), plus
+/// .ybn/.ydr bounds (XML or binary YBN) for collision association.
 pub fn load_mlo_path(path: &str) -> Result<MloLoadResult, Diagnostic> {
     let root = std::path::Path::new(path);
     let mut files: Vec<std::path::PathBuf> = Vec::new();
@@ -727,7 +748,10 @@ pub fn load_mlo_path(path: &str) -> Result<MloLoadResult, Diagnostic> {
         let name = file.file_name().map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let lower = name.to_ascii_lowercase();
-        if !lower.ends_with(".xml") { continue; }
+        let is_xml = lower.ends_with(".xml");
+        let is_binary = [".ytyp", ".ymap", ".ybn"]
+            .iter().any(|ext| lower.ends_with(ext));
+        if !is_xml && !is_binary { continue; }
         let data = match std::fs::read(file) {
             Ok(d) => d,
             Err(e) => {
@@ -736,6 +760,29 @@ pub fn load_mlo_path(path: &str) -> Result<MloLoadResult, Diagnostic> {
                 continue;
             }
         };
+        if is_binary && data.len() >= 4 && &data[0..4] == super::resource::RSC7_MAGIC {
+            // Binary RSC7 (Phase 18): YTYP/YMAP v2 meta, YBN v43.
+            let provenance = Provenance::file(&name, data.len());
+            if lower.ends_with(".ytyp") {
+                let detailed = super::ytypbin::parse_ytyp_binary_detailed(&name, &data);
+                diagnostics.extend(detailed.diagnostics.iter().cloned());
+                archetypes.extend(
+                    super::ytypbin::ytyp_to_mlo_archetypes(&detailed, &provenance));
+            } else if lower.ends_with(".ymap") {
+                let detailed = super::ymapbin::parse_ymap_binary_detailed(&name, &data);
+                diagnostics.extend(detailed.diagnostics.iter().cloned());
+                instances.extend(
+                    super::ymapbin::ymap_to_mlo_instances(&detailed, &provenance));
+            } else if lower.ends_with(".ybn") {
+                let deep = super::ybnbin::parse_ybn_binary(&name, &data);
+                let stem = name.split('.').next().unwrap_or(&name).to_string();
+                if let ParsedResource::Bounds { root } = deep.resource {
+                    bounds_nodes.push((stem, root));
+                }
+            }
+            continue;
+        }
+        if !is_xml { continue; }
         if lower.contains(".ytyp.") {
             let (status, archs, diags) = parse_mlo_archetypes(&name, &data);
             if status == SupportStatus::Malformed { worst = status; }
