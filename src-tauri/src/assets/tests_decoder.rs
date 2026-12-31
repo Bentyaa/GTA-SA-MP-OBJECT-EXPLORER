@@ -291,6 +291,7 @@ fn txd_decodes_dxt1_block_with_alpha() {
         data_size: 8,
         pixels_offset: 0,
         pixels_len: 8,
+        mip_levels: Vec::new(),
     };
     // c0 = 0xF800 (red), c1 = 0x001F (blue), bits = all index 3 (alpha)
     let mut block = Vec::new();

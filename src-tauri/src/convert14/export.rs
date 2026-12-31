@@ -555,16 +555,21 @@ fn expand565(v: u16) -> [u8; 3] {
 
 /// DXT1 (BC1) encoder: per-4x4 min/max endpoints, nearest of the 4
 /// interpolated colours. Lossy by design; proven by decoding the
-/// result with the Phase 11 decoder in round-trip tests.
+/// result with the Phase 11 decoder in round-trip tests. Dimensions
+/// that are not a multiple of 4 (small mip levels, NPOT sources) are
+/// padded to whole blocks by edge clamping, matching the block
+/// layout the TXD reader expects (`ceil(dim/4)` blocks per axis).
 pub fn encode_dxt1(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
     let (w, h) = (width as usize, height as usize);
-    let mut out = Vec::with_capacity((w / 4) * (h / 4) * 8);
+    let mut out = Vec::with_capacity(((w + 3) / 4) * ((h + 3) / 4) * 8);
     for by in (0..h).step_by(4) {
         for bx in (0..w).step_by(4) {
             let mut pixels = [[0u8; 3]; 16];
             for y in 0..4 {
                 for x in 0..4 {
-                    let i = ((by + y) * w + (bx + x)) * 4;
+                    let sx = (bx + x).min(w - 1);
+                    let sy = (by + y).min(h - 1);
+                    let i = (sy * w + sx) * 4;
                     pixels[y * 4 + x] = [rgba[i], rgba[i + 1], rgba[i + 2]];
                 }
             }
@@ -628,6 +633,57 @@ pub fn encode_dxt1(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
     out
 }
 
+/// One box-filter downsample step in premultiplied-alpha space, so
+/// fully transparent texels (whose RGB is usually black) do not bleed
+/// a dark halo into semi-transparent edge texels. The next level is
+/// `ceil(dim/2)` per axis (min 1); odd edges average only the texels
+/// that exist. A texel whose source alpha sums to zero stays
+/// transparent black.
+pub fn downsample_rgba(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (width as usize, height as usize);
+    let (w2, h2) = (((width + 1) / 2).max(1), ((height + 1) / 2).max(1));
+    let mut out = vec![0u8; (w2 * h2 * 4) as usize];
+    for y in 0..h2 as usize {
+        for x in 0..w2 as usize {
+            let mut sum_a: u32 = 0;
+            let mut sum_c = [0u32; 3];
+            let mut count: u32 = 0;
+            for sy in (2 * y)..(2 * y + 2).min(h) {
+                for sx in (2 * x)..(2 * x + 2).min(w) {
+                    let i = (sy * w + sx) * 4;
+                    let a = rgba[i + 3] as u32;
+                    sum_a += a;
+                    for c in 0..3 {
+                        sum_c[c] += rgba[i + c] as u32 * a;
+                    }
+                    count += 1;
+                }
+            }
+            let o = (y * w2 as usize + x) * 4;
+            out[o + 3] = ((sum_a + count / 2) / count) as u8;
+            if sum_a > 0 {
+                for c in 0..3 {
+                    out[o + c] = ((sum_c[c] + sum_a / 2) / sum_a).min(255) as u8;
+                }
+            }
+        }
+    }
+    (out, w2, h2)
+}
+
+/// Full mip chain regenerated from level 0 down to 1x1, level 0 first.
+/// Source mip levels are never copied (only level-0 RGBA survives the
+/// IR), so distant sampling gets a regenerated chain instead of the
+/// shimmer a single level produces under trilinear filtering.
+pub fn mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<(Vec<u8>, u32, u32)> {
+    let mut chain = vec![(rgba.to_vec(), width, height)];
+    while chain.last().map(|(_, w, h)| (*w, *h)) != Some((1, 1)) {
+        let (prev, w, h) = chain.last().unwrap();
+        chain.push(downsample_rgba(prev, *w, *h));
+    }
+    chain
+}
+
 fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<u8>, Diagnostic> {
     let (w, h) = match (tex.width, tex.height) {
         (Some(w), Some(h)) if w > 0 && h > 0 && w <= 8192 && h <= 8192 => (w, h),
@@ -659,25 +715,41 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
         TxdFormat::Uncompressed => false,
         TxdFormat::Auto => !alpha_used && w % 4 == 0 && h % 4 == 0,
     };
-    let (pixels, d3d_format, depth, raster_format, compression) = if use_dxt1 {
+    // Regenerate the full mip chain from level 0 (premultiplied box
+    // filter) and encode every level; fidelity over size, including
+    // for large uncompressed rasters (~+1/3 bytes).
+    let chain = mip_chain(rgba, w, h);
+    let levels = chain.len() as u8;
+    let (level_blocks, d3d_format, depth, mut raster_format, compression) = if use_dxt1 {
         diagnostics.push(Diagnostic::new(
             "export_txd_dxt1_lossy",
-            format!("texture '{}' written as DXT1 (lossy); level 0 only, no mipmaps generated", tex.name),
+            format!("texture '{}' written as DXT1 (lossy); {levels} mip levels regenerated from level 0", tex.name),
         ));
         // raster_format/compression values observed on a real SA DXT1
         // raster in Bent's corpus (coach.txd: 0x200 / 8).
-        (encode_dxt1(rgba, w, h), D3DFMT_DXT1, 16u8, 0x200u32, 8u8)
+        let blocks: Vec<Vec<u8>> = chain.iter().map(|(px, lw, lh)| encode_dxt1(px, *lw, *lh)).collect();
+        (blocks, D3DFMT_DXT1, 16u8, 0x200u32, 8u8)
     } else {
-        let mut bgra = Vec::with_capacity(rgba.len());
-        for p in rgba.chunks_exact(4) {
-            bgra.extend([p[2], p[1], p[0], p[3]]);
-        }
+        let blocks: Vec<Vec<u8>> = chain
+            .iter()
+            .map(|(px, _, _)| {
+                let mut bgra = Vec::with_capacity(px.len());
+                for p in px.chunks_exact(4) {
+                    bgra.extend([p[2], p[1], p[0], p[3]]);
+                }
+                bgra
+            })
+            .collect();
         // raster_format/compression 0: not corpus-verified for
         // uncompressed rasters; the proven reader keys on d3d_format.
-        (bgra, D3DFMT_A8R8G8B8, 32u8, 0u32, 0u8)
+        (blocks, D3DFMT_A8R8G8B8, 32u8, 0u32, 0u8)
     };
+    if levels > 1 {
+        raster_format |= 0x8000; // FORMAT_EXT_MIPMAP: mipmaps included
+    }
+    let payload_len: usize = level_blocks.iter().map(|b| 4 + b.len()).sum();
     let name = trunc_name(&tex.name, 31, "texture", diagnostics);
-    let mut st = Vec::with_capacity(92 + pixels.len());
+    let mut st = Vec::with_capacity(88 + payload_len);
     st.extend(9u32.to_le_bytes()); // platform id (D3D9, as in SA TXDs)
     st.extend(0u32.to_le_bytes()); // flags
     let mut name_field = [0u8; 32];
@@ -689,11 +761,16 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
     st.extend((w as u16).to_le_bytes());
     st.extend((h as u16).to_le_bytes());
     st.push(depth);
-    st.push(1); // levels
+    st.push(levels);
     st.push(4); // raster type (texture)
     st.push(compression);
-    st.extend((pixels.len() as u32).to_le_bytes());
-    st.extend(pixels);
+    // One [u32 size][pixels] block per mip level, level 0 first; the
+    // first size u32 sits at header offset 88 exactly as before, so
+    // single-level output is byte-identical to the old writer.
+    for block in &level_blocks {
+        st.extend((block.len() as u32).to_le_bytes());
+        st.extend(block);
+    }
     Ok(chunk(0x15, &chunk(0x01, &st)))
 }
 

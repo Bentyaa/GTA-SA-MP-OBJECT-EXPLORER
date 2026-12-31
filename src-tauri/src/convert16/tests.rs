@@ -362,6 +362,9 @@ fn export_pipeline_manifest_pawn_roundtrip_conflict() {
     assert_eq!(manifest["entries"][0]["newModelId"], -2001);
     assert_eq!(manifest["entries"][0]["parts"][0]["modelBasename"], "shell");
     assert_eq!(manifest["entries"][0]["parts"].as_array().unwrap().len(), 1);
+    // Default model_version None: plain names, modelVersion null.
+    assert_eq!(r.model_version, None);
+    assert!(manifest["modelVersion"].is_null());
     // Re-export without confirmation: conflicts, bytes untouched.
     let before = std::fs::read(out.join("shell.dff")).unwrap();
     let again = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
@@ -489,6 +492,10 @@ fn oversized_model_splits_into_single_geometry_parts() {
         .map(|(_, a)| a.submeshes.iter().map(|s| s.indices.len() / 3).sum::<usize>())
         .sum();
     assert_eq!(total_tris, 30_000);
+    // Cache-versioned base: parts are {archetype}_v{version}_part{n}.
+    let versioned = split_asset_into_dff_parts(&asset, "big_room_v2");
+    assert_eq!(versioned.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>(),
+        vec!["big_room_v2_part1", "big_room_v2_part2"]);
 
     // Single oversized submesh (90k vertices) split by triangles.
     asset.submeshes = vec![big_submesh(0, 30_000, 0.0)];
@@ -532,4 +539,152 @@ fn oversized_model_splits_into_single_geometry_parts() {
         "part2 at same transform: {pawn}");
     assert!(pawn.contains("\"/bengkel\""), "{pawn}");
     assert!(!pawn.contains("/p16"), "{pawn}");
+}
+
+/// Cache versioning: model_version "2" suffixes the model base
+/// once (`shell_v2.*`), duplicate entities keep sharing that
+/// basename/newid (dedup), manifest JSON carries modelVersion,
+/// and generated Pawn registers the versioned files. Sanitisation
+/// keeps only `[a-z0-9_]`.
+#[test]
+fn model_version_suffix_dedup_manifest_pawn() {
+    let dir = temp_dir("version");
+    write_fixture(&dir);
+    let out = dir.join("out");
+    let opts = InteriorExportOptions {
+        model_version: Some("2".into()), ..Default::default()
+    };
+    let r = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
+        &opts, &AtomicBool::new(false)).unwrap();
+    assert_eq!(r.model_version.as_deref(), Some("2"));
+    assert!(out.join("shell_v2.dff").is_file());
+    assert!(out.join("shell_v2.txd").is_file());
+    assert!(out.join("shell_v2.col").is_file());
+    assert!(!out.join("shell.dff").exists(), "unversioned model must not be written");
+    // Dedup: both shell entities share basename + newid.
+    assert_eq!(r.manifest[0].model_basename.as_deref(), Some("shell_v2"));
+    assert_eq!(r.manifest[1].model_basename.as_deref(), Some("shell_v2"));
+    assert_eq!(r.manifest[0].new_model_id, Some(-2001));
+    assert_eq!(r.manifest[1].new_model_id, Some(-2001));
+    assert_eq!(r.manifest[0].dff.as_deref(), Some("shell_v2.dff"));
+    assert_eq!(r.manifest[0].parts[0].model_basename, "shell_v2");
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("test_interior_manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["modelVersion"], "2");
+    assert_eq!(manifest["entries"][0]["dff"], "shell_v2.dff");
+    assert_eq!(manifest["entries"][1]["modelBasename"], "shell_v2");
+    let pawn = std::fs::read_to_string(out.join("test_interior_interior.pwn")).unwrap();
+    assert!(pawn.contains(
+        "AddSimpleModel(-1, 19379, -2001, \"shell_v2.dff\", \"shell_v2.txd\")"), "{pawn}");
+    assert_eq!(pawn.matches("    AddSimpleModel(-1").count(), 1,
+        "dedup registers once: {pawn}");
+    assert_eq!(pawn.matches("CreateObject(-2001").count(), 2);
+    assert!(r.round_trip_ok, "{:?}", r.round_trip.diagnostics);
+    // Sanitisation to [a-z0-9_]; empty/invalid = no suffix.
+    let sanitised = |v: Option<&str>| InteriorExportOptions {
+        model_version: v.map(|s| s.to_string()), ..Default::default()
+    }.sanitized_model_version();
+    assert_eq!(sanitised(Some("2")).as_deref(), Some("2"));
+    assert_eq!(sanitised(Some(" 2 Beta! ")).as_deref(), Some("2_beta"));
+    assert_eq!(sanitised(Some("2.0")).as_deref(), Some("2_0"));
+    assert_eq!(sanitised(Some("!!")), None);
+    assert_eq!(sanitised(Some("")), None);
+    assert_eq!(sanitised(None), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Clean missing diagnostics: an exterior (non-entity) asset in
+/// the same folder, an embedded bump map and an unused material's
+/// diffuse must produce no missing-pixel diagnostic and no TXD
+/// group entry, while the used diffuse without pixels (no DDS
+/// sidecar here) is still reported exactly once.
+#[test]
+fn missing_diagnostics_only_used_entity_diffuse() {
+    let dir = temp_dir("missing-clean");
+    std::fs::write(dir.join("test.ytyp.xml"), YTYP_XML).unwrap();
+    let shell_xml = SHELL_XML
+        .replace(
+            "<Item><Name>wall</Name><Width value=\"4\"/><Height value=\"4\"/><MipLevels value=\"1\"/><Format>D3DFMT_DXT1</Format></Item>",
+            "<Item><Name>wall</Name><Width value=\"4\"/><Height value=\"4\"/><MipLevels value=\"1\"/><Format>D3DFMT_DXT1</Format></Item>\
+             <Item><Name>bump_tex</Name><Width value=\"4\"/><Height value=\"4\"/><MipLevels value=\"1\"/><Format>D3DFMT_DXT1</Format></Item>\
+             <Item><Name>unused_tex</Name><Width value=\"4\"/><Height value=\"4\"/><MipLevels value=\"1\"/><Format>D3DFMT_DXT1</Format></Item>")
+        .replace(
+            "<Item name=\"DiffuseSampler\" type=\"Texture\"><Name>wall</Name></Item>",
+            "<Item name=\"DiffuseSampler\" type=\"Texture\"><Name>wall</Name></Item>\
+             <Item name=\"BumpSampler\" type=\"Texture\"><Name>bump_tex</Name></Item>")
+        .replace(
+            "</Parameters></Item>\n</Shaders>",
+            "</Parameters></Item>\
+             <Item><Name>unused_mat</Name><FileName>default.sps</FileName><Parameters>\
+             <Item name=\"DiffuseSampler\" type=\"Texture\"><Name>unused_tex</Name></Item>\
+             </Parameters></Item>\n</Shaders>");
+    assert!(shell_xml.contains("bump_tex") && shell_xml.contains("unused_mat"),
+        "fixture variant must apply");
+    std::fs::write(dir.join("shell.ydr.xml"), shell_xml).unwrap();
+    // Exterior city asset sharing the stream folder: not an entity.
+    let city_xml = SHELL_XML
+        .replace("<Name>shell</Name>", "<Name>city_block</Name>")
+        .replace(">wall<", ">city_tex<")
+        .replace("wall_mat", "city_mat");
+    std::fs::write(dir.join("city_block.ydr.xml"), city_xml).unwrap();
+    // No wall.dds: used diffuse pixels genuinely missing.
+    let loaded = analyze_interior(&dir.to_string_lossy(),
+        &InteriorExportOptions::default()).unwrap();
+    let conv = &loaded.conversion;
+    let missing: Vec<_> = conv.diagnostics.iter()
+        .filter(|d| d.code == "interior_texture_pixels_missing").collect();
+    assert_eq!(missing.len(), 1, "only used diffuse reported: {missing:?}");
+    assert!(missing[0].message.contains("'wall'"), "{}", missing[0].message);
+    for noise in ["city_tex", "bump_tex", "unused_tex"] {
+        assert!(!conv.diagnostics.iter().any(|d| d.message.contains(noise)),
+            "diagnostic noise for {noise}: {:?}", conv.diagnostics);
+    }
+    assert_eq!(conv.entities[0].texture_names, vec!["wall".to_string()]);
+    assert_eq!(conv.budget.unique_textures, 1);
+    assert_eq!(conv.txd_groups.len(), 1);
+    assert_eq!(conv.txd_groups[0].texture_names, vec!["wall".to_string()]);
+    assert_eq!(conv.txd_groups[0].missing_pixels, vec!["wall".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// texture_names / TXD groups at conversion level: only diffuse
+/// of used (High) submeshes — embedded bump entry, unused
+/// material and unselected Med LOD diffuse are excluded, and a
+/// diffuse with attached pixels is not listed missing.
+#[test]
+fn texture_names_only_used_high_diffuse() {
+    let mut shell = cube_asset("shell", "wall_tex", true);
+    let mut bump = shell.textures[0].clone();
+    bump.name = "bump_tex".into();
+    bump.rgba8 = None;
+    bump.pixel_status = PropStatus::Missing;
+    shell.textures.push(bump);
+    let mut unused = shell.materials[0].clone();
+    unused.name = "unused_mat".into();
+    unused.diffuse_texture = Some("unused_tex".into());
+    shell.materials.push(unused);
+    let mut med_mat = shell.materials[0].clone();
+    med_mat.name = "med_mat".into();
+    med_mat.diffuse_texture = Some("med_tex".into());
+    shell.materials.push(med_mat);
+    let mut med_sub = shell.submeshes[0].clone();
+    med_sub.lod = "Med".into();
+    med_sub.material_index = Some(2);
+    shell.submeshes.push(med_sub);
+    let mut map = assets();
+    map.insert("shell".into(), shell);
+    let arch = interior();
+    let rec = reconstruct(&arch);
+    let out = convert_interior(&arch, &rec, &map, &InteriorOptions::default());
+    assert_eq!(out.entities[0].texture_names, vec!["wall_tex".to_string()]);
+    let grouped: Vec<&str> = out.txd_groups.iter()
+        .flat_map(|g| g.texture_names.iter().map(|s| s.as_str())).collect();
+    for noise in ["bump_tex", "unused_tex", "med_tex"] {
+        assert!(!grouped.contains(&noise), "{noise} in TXD groups: {grouped:?}");
+    }
+    // wall_tex has pixels (not missing); door_tex still missing.
+    let missing: Vec<&str> = out.txd_groups.iter()
+        .flat_map(|g| g.missing_pixels.iter().map(|s| s.as_str())).collect();
+    assert_eq!(missing, vec!["door_tex"]);
+    assert_eq!(out.budget.unique_textures, 2);
 }

@@ -128,6 +128,7 @@ pub fn decode_dds(name: &str, bytes: &[u8], diagnostics: &mut Vec<Diagnostic>) -
         data_size: 0,
         pixels_offset: 128,
         pixels_len: bytes.len() - 128,
+        mip_levels: Vec::new(),
     };
     match decode_rgba8(&raster, &bytes[128..]) {
         Ok(Some(rgba)) => {
@@ -257,6 +258,7 @@ pub fn decode_ytd_level0(
         data_size: 0,
         pixels_offset: 0,
         pixels_len: raw.len(),
+        mip_levels: Vec::new(),
     };
     match decode_rgba8(&raster, raw) {
         Ok(Some(rgba)) => {

@@ -401,11 +401,14 @@ fn synthetic_ydr_sys() -> Vec<u8> {
     put_u32(&mut sys, 0x280, 36); // stride
     put_ptr(&mut sys, 0x288, 0xD0);
     // Model 0x290: geometries array header +0x08 -> 0x2E0,
-    // bbox ptr +0x18 -> 0x2C0, tail mask/count +0x2C.
+    // bbox ptr +0x18 -> 0x2C0, shader-index array ptr +0x20 ->
+    // 0x2E8 ([0], like the ground-truth pairs), tail +0x2C.
     put_ptr(&mut sys, 0x298, 0x2E0);
     sys[0x2A0..0x2A2].copy_from_slice(&1u16.to_le_bytes());
     sys[0x2A2..0x2A4].copy_from_slice(&1u16.to_le_bytes());
     put_ptr(&mut sys, 0x2A8, 0x2C0);
+    put_ptr(&mut sys, 0x2B0, 0x2E8);
+    sys[0x2E8..0x2EA].copy_from_slice(&0u16.to_le_bytes());
     put_u32(&mut sys, 0x2BC, 0x0001_00FF);
     for (i, v) in [-1.0f32, -1.0, 0.0, -1.0].iter().enumerate() {
         put_f32(&mut sys, 0x2C0 + i * 4, *v);
@@ -617,6 +620,145 @@ fn ydr_binary_malformed_inputs() {
     assert!(d.diagnostics.iter().any(|x| x.code == "rsc7_pointer_bad_tag"));
 }
 
+/// Shader-index regression: the model's +0x20 u16 array is the
+/// association, not geometry order. Two models, three shaders,
+/// indices [2,0] and [1] — order-based guessing would give
+/// [0,1] and [0].
+#[test]
+fn ydr_shader_index_from_model_array() {
+    let mut sys = synthetic_ydr_sys();
+    // Three shaders: array at 0x700 -> [0x340 default, 0x720
+    // normal, 0x750 glass] (param-less structs).
+    put_ptr(&mut sys, 0x320, 0x700);
+    sys[0x328..0x32A].copy_from_slice(&3u16.to_le_bytes());
+    sys[0x32A..0x32C].copy_from_slice(&3u16.to_le_bytes());
+    put_ptr(&mut sys, 0x700, 0x340);
+    put_ptr(&mut sys, 0x708, 0x720);
+    put_ptr(&mut sys, 0x710, 0x750);
+    put_u32(&mut sys, 0x728, joaat("normal"));
+    put_u32(&mut sys, 0x738, joaat("normal.sps"));
+    put_u32(&mut sys, 0x758, joaat("glass"));
+    put_u32(&mut sys, 0x768, joaat("glass.sps"));
+    // Two High models: pointer array 0x780 -> [0x290, 0x790].
+    put_ptr(&mut sys, 0x2F0, 0x780);
+    sys[0x2F8..0x2FA].copy_from_slice(&2u16.to_le_bytes());
+    sys[0x2FA..0x2FC].copy_from_slice(&2u16.to_le_bytes());
+    put_ptr(&mut sys, 0x780, 0x290);
+    put_ptr(&mut sys, 0x788, 0x790);
+    // Model 0: two geometries [0x210, clone at 0x7C0], indices [2,0].
+    let geo_clone: Vec<u8> = sys[0x210..0x290].to_vec();
+    sys[0x7C0..0x840].copy_from_slice(&geo_clone);
+    put_ptr(&mut sys, 0x298, 0x850);
+    sys[0x2A0..0x2A2].copy_from_slice(&2u16.to_le_bytes());
+    sys[0x2A2..0x2A4].copy_from_slice(&2u16.to_le_bytes());
+    put_ptr(&mut sys, 0x850, 0x210);
+    put_ptr(&mut sys, 0x858, 0x7C0);
+    put_ptr(&mut sys, 0x2B0, 0x860);
+    sys[0x860..0x862].copy_from_slice(&2u16.to_le_bytes());
+    sys[0x862..0x864].copy_from_slice(&0u16.to_le_bytes());
+    put_u32(&mut sys, 0x2BC, 0x0002_00FF);
+    // Model 1 at 0x790: one geometry (reuse 0x210), index [1].
+    put_ptr(&mut sys, 0x798, 0x868);
+    sys[0x7A0..0x7A2].copy_from_slice(&1u16.to_le_bytes());
+    sys[0x7A2..0x7A4].copy_from_slice(&1u16.to_le_bytes());
+    put_ptr(&mut sys, 0x868, 0x210);
+    put_ptr(&mut sys, 0x7A8, 0x2C0); // bbox
+    put_ptr(&mut sys, 0x7B0, 0x870); // shader indices
+    sys[0x870..0x872].copy_from_slice(&1u16.to_le_bytes());
+    put_u32(&mut sys, 0x7BC, 0x0001_00FF);
+
+    let d = parse_ydr_binary_detailed("synthetic.ydr", &wrap_ydr(&sys, 165));
+    let drawable = d.drawable.as_ref().expect("drawable");
+    let names: Vec<&str> = drawable.materials.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, vec!["default", "normal", "glass"], "{:?}", d.diagnostics);
+    assert_eq!(drawable.models.len(), 2);
+    let idx = |mi: usize| -> Vec<Option<u32>> {
+        drawable.models[mi].geometries.iter().map(|g| g.shader_index).collect()
+    };
+    assert_eq!(idx(0), vec![Some(2), Some(0)]);
+    assert_eq!(idx(1), vec![Some(1)]);
+    assert!(
+        !d.diagnostics.iter().any(|x| x.code.contains("shader_index")),
+        "{:?}",
+        d.diagnostics
+    );
+}
+
+/// Null / unreadable / out-of-range shader-index array: diagnostic
+/// + None, geometry still decoded, order never guessed.
+#[test]
+fn ydr_shader_index_array_invalid() {
+    // Null array pointer.
+    let mut sys = synthetic_ydr_sys();
+    put_u32(&mut sys, 0x2B0, 0);
+    let d = parse_ydr_binary_detailed("x.ydr", &wrap_ydr(&sys, 165));
+    assert_eq!(d.total_vertices, 4, "{:?}", d.diagnostics);
+    assert_eq!(d.drawable.as_ref().unwrap().models[0].geometries[0].shader_index, None);
+    assert!(d.diagnostics.iter().any(|x| x.code == "ydr_model_shader_index_array_missing"));
+    // Stored index beyond the shader list (1 shader, index 7).
+    let mut sys = synthetic_ydr_sys();
+    sys[0x2E8..0x2EA].copy_from_slice(&7u16.to_le_bytes());
+    let d = parse_ydr_binary_detailed("x.ydr", &wrap_ydr(&sys, 165));
+    assert_eq!(d.drawable.as_ref().unwrap().models[0].geometries[0].shader_index, None);
+    assert!(d.diagnostics.iter().any(|x| x.code == "ydr_geometry_shader_index_out_of_range"));
+    // Array pointer with a bad tag.
+    let mut sys = synthetic_ydr_sys();
+    put_u32(&mut sys, 0x2B0, 0x7000_02E8);
+    let d = parse_ydr_binary_detailed("x.ydr", &wrap_ydr(&sys, 165));
+    assert_eq!(d.drawable.as_ref().unwrap().models[0].geometries[0].shader_index, None);
+    assert!(d.diagnostics.iter().any(|x| x.code == "ydr_model_shader_index_array_unreadable"));
+    // Array running past the system segment end.
+    let mut sys = synthetic_ydr_sys();
+    put_ptr(&mut sys, 0x2B0, 8191);
+    let d = parse_ydr_binary_detailed("x.ydr", &wrap_ydr(&sys, 165));
+    assert_eq!(d.drawable.as_ref().unwrap().models[0].geometries[0].shader_index, None);
+    assert!(d.diagnostics.iter().any(|x| x.code == "ydr_model_shader_index_array_unreadable"));
+}
+
+/// Every added known-hash name is pinned to the exact hash seen in
+/// the bengkel_free2 corpus (shader name / preset file / parameter
+/// name). `diffuseSampler` shares the `DiffuseSampler` hash
+/// (joaat lowercases); bare `cutout`/`alpha` do not occur in
+/// bengkel, only their `.sps` preset files do.
+#[test]
+fn ydr_known_hash_names_match_bengkel_corpus() {
+    use super::ydrbin::known_hash_name;
+    let cases: &[(&str, u32)] = &[
+        ("diffuseSampler", 0xf1fe_2b71),
+        ("bumpSampler", 0x46b7_c64f),
+        ("specSampler", 0x6087_99c6),
+        ("environmentSampler", 0xc5bb_ae28),
+        ("tintPaletteSampler", 0xf648_a067),
+        ("normal", 0x4f48_5502),
+        ("normal.sps", 0xafbd_2c9d),
+        ("normal_spec", 0x38dd_00df),
+        ("normal_spec.sps", 0x14a7_80fd),
+        ("spec", 0x7204_a391),
+        ("spec.sps", 0x85f5_0be9),
+        ("default_spec", 0x2f4b_79d0),
+        ("default_spec.sps", 0x70c1_d1b6),
+        ("glass", 0xd9f8_c9bf),
+        ("glass.sps", 0xea2c_1235),
+        ("glass_env", 0x85ab_a20b),
+        ("glass_env.sps", 0x4b48_c1e2),
+        ("cutout.sps", 0x5b38_0b60),
+        ("decal", 0xf087_29d4),
+        ("decal.sps", 0xbb29_3696),
+        ("alpha.sps", 0x11c7_0430),
+        ("spec_reflect", 0xed86_862a),
+        ("spec_reflect.sps", 0x340d_48a7),
+        ("reflect", 0x98bc_393e),
+        ("reflect.sps", 0xd8a6_1719),
+    ];
+    for (name, hash) in cases {
+        assert_eq!(joaat(name), *hash, "{name}");
+        let resolved = known_hash_name(*hash).unwrap_or_else(|| panic!("{name} unresolved"));
+        assert_eq!(joaat(resolved), *hash, "{name} resolved as {resolved}");
+    }
+    // Unknown hashes stay unknown.
+    assert_eq!(known_hash_name(0x1c1c_2570), None);
+}
+
 /// Ground-truth pairs (ignored): PHASE18_GT_ROOT=<~/workspace>.
 /// Binary decode must match the XML counts/positions/indices/UVs;
 /// test_drawable normals differ in the binary itself (documented).
@@ -650,6 +792,7 @@ fn phase18_ydr_ground_truth_probe() {
         let xml_geos: Vec<_> = xml_drawable.models.iter().flat_map(|m| &m.geometries).collect();
         assert_eq!(bin_geos.len(), xml_geos.len(), "{name} geometry count");
         for (bg, xg) in bin_geos.iter().zip(&xml_geos) {
+            assert_eq!(bg.shader_index, Some(0), "{name} shader index");
             assert_eq!(bg.positions, xg.positions, "{name} positions");
             assert_eq!(bg.indices, xg.indices, "{name} indices");
             assert_eq!(bg.texcoords0, xg.texcoords0, "{name} uvs");
@@ -702,4 +845,86 @@ fn phase18_ydr_corpus_probe() {
         assert_eq!((tv, ti), (want_v, want_i), "{env} totals");
         println!("{env}: {want_files} files, {tv} vertices, {ti} indices");
     }
+}
+
+/// Real-corpus shader-index probe (ignored):
+/// PHASE18_SRC=<bengkel stream>. Every geometry's stored index
+/// (model+0x20 array) must resolve inside the shader list, with
+/// the audit-proven arrays for room1/room2/room5/bg_doorthird.
+#[test]
+#[ignore]
+fn phase18_ydr_shader_index_corpus_probe() {
+    let src = std::env::var("PHASE18_SRC").expect("PHASE18_SRC");
+    let expected: &[(&str, &[&[u32]])] = &[
+        ("bg_doorthird.ydr", &[&[0, 2]]),
+        (
+            "int_noyagarage_room1.ydr",
+            &[
+                &[0, 1, 2, 3, 4, 5, 6, 7, 21, 22, 23, 24, 25, 26, 29, 30, 31, 35, 37, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60],
+                &[8, 27],
+                &[10, 12, 14, 15, 28, 33, 38],
+                &[9, 16],
+                &[9, 17, 18, 34, 36, 39],
+                &[19],
+                &[10, 20],
+            ],
+        ),
+        (
+            "int_noyagarage_room2.ydr",
+            &[
+                &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 19, 20, 21, 22, 23, 24, 29, 30, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43],
+                &[14],
+                &[15, 16, 17, 18, 25, 26, 27, 28, 32, 33],
+            ],
+        ),
+        (
+            "int_noyagarage_room5.ydr",
+            &[
+                &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 19],
+                &[14, 16, 18, 20],
+                &[21, 22],
+            ],
+        ),
+    ];
+    let mut names: Vec<_> = std::fs::read_dir(&src)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ydr"))
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 16);
+    let mut seen = 0usize;
+    for path in &names {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let data = std::fs::read(path).unwrap();
+        let detailed = parse_ydr_binary_detailed(&name, &data);
+        assert!(
+            !detailed.diagnostics.iter().any(|d| d.code.contains("shader_index")),
+            "{name}: {:?}",
+            detailed.diagnostics
+        );
+        let drawable = detailed.drawable.as_ref().unwrap();
+        let models: Vec<Vec<u32>> = drawable
+            .models
+            .iter()
+            .map(|m| {
+                m.geometries
+                    .iter()
+                    .map(|g| {
+                        let idx = g.shader_index.unwrap_or_else(|| panic!("{name}: geometry without shader index"));
+                        assert!((idx as usize) < drawable.materials.len(), "{name}: index {idx} out of range");
+                        idx
+                    })
+                    .collect()
+            })
+            .collect();
+        println!("{name}: shader_indices={models:?}");
+        if let Some((_, want)) = expected.iter().find(|(n, _)| *n == name) {
+            seen += 1;
+            let want: Vec<Vec<u32>> = want.iter().map(|m| m.to_vec()).collect();
+            assert_eq!(models, want, "{name}");
+        }
+    }
+    assert_eq!(seen, expected.len());
 }

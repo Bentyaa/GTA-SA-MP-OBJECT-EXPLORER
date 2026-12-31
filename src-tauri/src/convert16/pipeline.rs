@@ -20,7 +20,7 @@ use crate::gta5::cwxml::parse_cwxml;
 use crate::gta5::mlo::{load_mlo_path, MloArchetype, MloEntity, MloPortal, MloRoom};
 use crate::gta5::{Diagnostic, Provenance};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -40,6 +40,14 @@ pub struct InteriorExportOptions {
     pub first_new_id: i32,
     pub base_model_id: i32,
     pub overwrite: Vec<OverwriteConfirm>,
+    /// Cache-busting model name version for the SA-MP 0.3.DL
+    /// client, which caches downloaded models by file name: when
+    /// set, exported model basenames become `{archetype}_v{version}`
+    /// (parts `{archetype}_v{version}_part{n}`) so a re-export is
+    /// not served the stale cached DFF/TXD. Sanitised to
+    /// `[a-z0-9_]`; empty/invalid = None. Default None keeps the
+    /// plain archetype basename (previous behaviour).
+    pub model_version: Option<String>,
 }
 
 impl Default for InteriorExportOptions {
@@ -48,6 +56,7 @@ impl Default for InteriorExportOptions {
             scale: 1.0, selected_rooms: None, include_unassigned: true,
             write_pawn: true, origin: [1500.0, -2593.0, 13.5],
             first_new_id: -2001, base_model_id: 19379, overwrite: Vec::new(),
+            model_version: None,
         }
     }
 }
@@ -61,6 +70,18 @@ pub struct OverwriteConfirm {
 }
 
 impl InteriorExportOptions {
+    /// Model version sanitised to `[a-z0-9_]`: lowercased, every
+    /// other character becomes `_`, edge underscores trimmed.
+    /// `None`/empty/all-invalid sanitises to `None` (no suffix).
+    pub(crate) fn sanitized_model_version(&self) -> Option<String> {
+        let raw = self.model_version.as_deref()?.trim();
+        let clean: String = raw.chars().map(|c| {
+            let c = c.to_ascii_lowercase();
+            if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }
+        }).collect();
+        let clean = clean.trim_matches('_');
+        if clean.is_empty() { None } else { Some(clean.to_string()) }
+    }
     fn interior(&self) -> InteriorOptions {
         InteriorOptions { scale: self.scale, ..Default::default() }
     }
@@ -83,7 +104,33 @@ pub struct ScannedAssets {
     /// Binary YBN collision by lowercase stem, for declared
     /// association only (physics dictionary / name equality).
     pub bounds: BTreeMap<String, IrCollision>,
+    /// Every asset/bounds file stem seen (entity or not), for
+    /// joaat hash -> name resolution of binary entities. Exterior
+    /// stems are listed here but their files are never converted,
+    /// attached or diagnosed.
+    pub stems: Vec<String>,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Diffuse texture names actually referenced by the submeshes the
+/// DFF exporter selects (usable High bucket when several LODs
+/// exist, else all usable). Embedded bump/spec/normal maps and
+/// diffuse of unused materials / unselected LODs are excluded:
+/// SA materials reference diffuse only, so those names must not
+/// produce missing-pixel diagnostics or TXD entries.
+pub(crate) fn used_diffuse_names(asset: &IrAsset) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for sub in select_submeshes(asset, &DffOptions::default()) {
+        if let Some(tex) = sub.material_index
+            .and_then(|i| asset.materials.get(i))
+            .and_then(|m| m.diffuse_texture.as_ref())
+        {
+            if !names.iter().any(|n| n.eq_ignore_ascii_case(tex)) {
+                names.push(tex.clone());
+            }
+        }
+    }
+    names
 }
 
 /// Scan the MLO folder (or the file's parent) read-only for entity
@@ -95,7 +142,42 @@ pub struct ScannedAssets {
 /// Binary `.ydd` carries proven entries only (geometry undecoded),
 /// so it never supplies an entity asset. Nothing is fabricated:
 /// missing pixels/collision stay missing with diagnostics.
-fn scan_entity_assets(root: &Path) -> ScannedAssets {
+///
+/// Only archetypes the interior's entities declare are converted,
+/// pixel-attached or diagnosed: a stream folder also carries
+/// exterior city assets (e.g. bengkel `dt1_25_*`) whose textures
+/// are not the interior's problem and must not flood the manifest
+/// with missing-pixel diagnostics. Entity identity is the declared
+/// archetype name (XML) or archetype hash == joaat(file stem)
+/// (binary YTYP entities carry hashes only). YBN bounds are kept
+/// for entity stems plus the declared physics dictionary. XML
+/// assets are additionally kept when their internal drawable name
+/// is a declared entity archetype (stem may differ); non-entity
+/// XML is parsed for that name check only, never attached or
+/// diagnosed.
+fn scan_entity_assets(root: &Path, arch: &MloArchetype) -> ScannedAssets {
+    let entity_names: BTreeSet<String> = arch.entities.iter()
+        .filter_map(|e| e.archetype_name.as_ref().map(|n| n.to_ascii_lowercase()))
+        .collect();
+    let entity_hashes: BTreeSet<u32> = arch.entities.iter()
+        .filter_map(|e| e.archetype_hash).collect();
+    let is_entity_name = |name: &str| {
+        entity_names.contains(&name.to_ascii_lowercase())
+            || entity_hashes.contains(&crate::gta5::rsc7bin::joaat(name))
+    };
+    let mut bounds_names = entity_names.clone();
+    for n in [&arch.physics_dictionary, &arch.asset_name] {
+        if let Some(n) = n { bounds_names.insert(n.to_ascii_lowercase()); }
+    }
+    bounds_names.insert(arch.name.to_ascii_lowercase());
+    let mut bounds_hashes = entity_hashes.clone();
+    for h in [arch.physics_dictionary_hash, arch.asset_name_hash, arch.name_hash] {
+        if let Some(h) = h { bounds_hashes.insert(h); }
+    }
+    let is_bounds_stem = |stem: &str| {
+        bounds_names.contains(stem)
+            || bounds_hashes.contains(&crate::gta5::rsc7bin::joaat(stem))
+    };
     let dir = if root.is_dir() { root.to_path_buf() }
         else { root.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
     let mut assets: BTreeMap<String, IrAsset> = BTreeMap::new();
@@ -113,6 +195,14 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
         }
     }
     files.sort();
+    let mut stems: Vec<String> = files.iter().filter_map(|f| {
+        let name = f.file_name()?.to_string_lossy().to_ascii_lowercase();
+        (name.ends_with(".ydr") || name.ends_with(".ybn")
+            || name.ends_with(".ydr.xml") || name.ends_with(".ydd.xml"))
+            .then(|| name.split('.').next().unwrap_or(&name).to_string())
+    }).collect();
+    stems.sort();
+    stems.dedup();
     // Pass 1: texture dictionaries (binary YTD) so referenced
     // texture pixels can attach to entity assets in pass 2. Only
     // metadata + graphics segment are kept; level-0 decode happens
@@ -137,17 +227,15 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
         }
     }
     let attach_ytd_pixels = |asset: &mut IrAsset, diagnostics: &mut Vec<Diagnostic>| {
-        // Referenced names: existing texture entries + material diffuse.
-        let mut wanted: Vec<String> = asset.textures.iter()
-            .filter(|t| t.rgba8.is_none()).map(|t| t.name.clone()).collect();
-        for m in &asset.materials {
-            if let Some(d) = &m.diffuse_texture {
-                if !asset.textures.iter().any(|t| t.name.eq_ignore_ascii_case(d))
-                    && !wanted.iter().any(|w| w.eq_ignore_ascii_case(d)) {
-                    wanted.push(d.clone());
-                }
-            }
-        }
+        // Only diffuse textures of the exported (used High)
+        // submeshes that still lack pixels: embedded bump/spec/
+        // normal entries and unused-material diffuse are never
+        // attached and never reported missing. A used diffuse
+        // already carrying embedded/DDS pixels is left untouched.
+        let wanted: Vec<String> = used_diffuse_names(asset).into_iter()
+            .filter(|name| !asset.textures.iter().any(|t|
+                t.name.eq_ignore_ascii_case(name) && t.rgba8.is_some()))
+            .collect();
         for name in wanted {
             let found = dictionaries.iter().find_map(|dict| {
                 dict.textures.iter()
@@ -185,13 +273,20 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
             let is_ybn = lower.ends_with(".ybn");
             if sweep == 0 && !is_xml { continue; }
             if sweep == 1 && !(is_ydr || is_ybn) { continue; }
+            let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
+            // Exterior stream assets are not interior entities:
+            // never read, converted or diagnosed. (XML is gated
+            // after parsing, on its internal drawable name.)
+            if is_ydr && !is_entity_name(&stem) { continue; }
+            if is_ybn && !is_bounds_stem(&stem) { continue; }
             let Ok(bytes) = std::fs::read(file) else { continue };
             if bytes.len() > crate::gta5::limits::MAX_INPUT_BYTES {
-                diagnostics.push(Diagnostic::new("interior_asset_too_large",
-                    format!("{name} exceeds input cap; skipped")));
+                if is_entity_name(&stem) || is_bounds_stem(&stem) {
+                    diagnostics.push(Diagnostic::new("interior_asset_too_large",
+                        format!("{name} exceeds input cap; skipped")));
+                }
                 continue;
             }
-            let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
             let provenance = Provenance::file(file.to_string_lossy().to_string(), bytes.len());
             if is_ybn {
                 let detailed = crate::gta5::ybnbin::parse_ybn_binary_detailed(&name, &bytes);
@@ -214,9 +309,15 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
                     Some(drawable) if detailed.total_vertices > 0 => {
                         let mut asset = crate::convert14::convert_drawable(
                             drawable, provenance, GeometryOptions::default());
-                        // Embedded texture pixels from the graphics segment.
+                        // Embedded texture pixels from the graphics
+                        // segment, used diffuse only (bump/spec/normal
+                        // embedded maps are not SA material textures).
+                        let diffuse = used_diffuse_names(&asset);
                         for tex in asset.textures.iter_mut() {
-                            if tex.rgba8.is_some() { continue; }
+                            if tex.rgba8.is_some()
+                                || !diffuse.iter().any(|d| d.eq_ignore_ascii_case(&tex.name)) {
+                                continue;
+                            }
                             if let Some(emb) = detailed.embedded_textures.iter()
                                 .find(|e| e.name.eq_ignore_ascii_case(&tex.name)) {
                                 let mut diags = Vec::new();
@@ -237,9 +338,20 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
             };
             for mut asset in converted.drain(..) {
                 if asset.submeshes.is_empty() { continue; }
+                // XML gate: keep only declared entity archetypes
+                // (stem or internal drawable name). Non-entity XML
+                // gets no DDS/YTD attach and no diagnostics.
+                if is_xml && !is_entity_name(&stem)
+                    && !asset.name.as_deref().map(|n| is_entity_name(n)).unwrap_or(false) {
+                    continue;
+                }
+                let diffuse = used_diffuse_names(&asset);
                 if let Some(parent) = file.parent() {
                     for tex in asset.textures.iter_mut() {
-                        if tex.rgba8.is_some() { continue; }
+                        if tex.rgba8.is_some()
+                            || !diffuse.iter().any(|d| d.eq_ignore_ascii_case(&tex.name)) {
+                            continue;
+                        }
                         let cand = parent.join(format!("{}.dds", tex.name));
                         if let Ok(dds) = std::fs::read(&cand) {
                             let mut diags = Vec::new();
@@ -256,7 +368,7 @@ fn scan_entity_assets(root: &Path) -> ScannedAssets {
             }
         }
     }
-    ScannedAssets { assets, bounds, diagnostics }
+    ScannedAssets { assets, bounds, stems, diagnostics }
 }
 
 /// Attach binary YBN collision by declared association only:
@@ -361,13 +473,16 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
     let loaded = load_mlo_path(path)?;
     let mut report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
         "mlo_none_found", "no MLO archetype in path; nothing to convert"))?;
-    let mut scanned = scan_entity_assets(Path::new(path));
+    let mut scanned = scan_entity_assets(Path::new(path), &report.archetype);
     let mut diags = std::mem::take(&mut scanned.diagnostics);
     // Phase 18: binary YTYP entities carry archetype HASHES only.
     // Resolve names by joaat equality against scanned asset/bounds
     // stems (proven cross-check rule); unresolved stays hash/None.
     {
-        let mut stems: Vec<String> = scanned.assets.keys().cloned().collect();
+        // File stems (entity + exterior, names only) plus scanned
+        // asset keys (internal XML drawable names).
+        let mut stems: Vec<String> = scanned.stems.clone();
+        stems.extend(scanned.assets.keys().cloned());
         stems.extend(scanned.bounds.keys().cloned());
         stems.sort(); stems.dedup();
         let resolve = |hash: u32| stems.iter()
@@ -541,6 +656,9 @@ pub struct InteriorExportResult {
     pub folder: String,
     pub interior_name: String,
     pub overall_status: String,
+    /// Sanitised model name version actually applied to exported
+    /// basenames (`{archetype}_v{version}`), None = plain names.
+    pub model_version: Option<String>,
     pub files: Vec<ExportedFile>,
     pub manifest: Vec<ManifestEntry>,
     pub round_trip: RoundTripReport,
@@ -684,6 +802,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
     let dir = guard_folder(folder)?;
     let loaded = analyze_interior(path, opts)?;
     let conv = &loaded.conversion;
+    let model_version = opts.sanitized_model_version();
     let overwrite_of = |name: &str| opts.overwrite.iter()
         .find(|o| o.file_name == name)
         .map(|o| (o.existing_size, o.existing_modified_ms));
@@ -739,8 +858,17 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         let parts = match model_keys.get(&key) {
             Some(v) => v.clone(),
             None => {
+                // Version suffix applied exactly once, here where
+                // the model base is formed: parts then become
+                // `{archetype}_v{version}_part{n}` via
+                // split_asset_into_dff_parts, and deduped duplicate
+                // entities share this basename through model_keys.
                 let base = super::sanitize(
                     entity.archetype_name.as_deref().unwrap_or("interior_entity"));
+                let base = match &model_version {
+                    Some(version) => format!("{base}_v{version}"),
+                    None => base,
+                };
                 let taken = |name: &str, keys: &BTreeMap<String, Vec<ManifestPart>>| {
                     keys.values().flatten().any(|part| part.model_basename == name)
                 };
@@ -823,6 +951,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
     let manifest_json = serde_json::json!({
         "phase": 16, "interior": conv.interior_name, "source": path,
         "overallStatus": format!("{:?}", conv.overall_status),
+        "modelVersion": model_version,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,
@@ -856,6 +985,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         source: path.to_string(), folder: dir.to_string_lossy().to_string(),
         interior_name: conv.interior_name.clone(),
         overall_status: format!("{:?}", conv.overall_status),
+        model_version,
         files, manifest, round_trip, round_trip_ok, pawn_file, cancelled,
         diagnostics: result_diagnostics,
     })

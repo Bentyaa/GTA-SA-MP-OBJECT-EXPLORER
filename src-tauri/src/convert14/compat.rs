@@ -246,7 +246,7 @@ pub fn assess(asset: &IrAsset) -> CompatibilityReport {
             approximated = true;
             checks.push(check(&format!("texture '{}' mipmaps", t.name),
                 "all levels".into(), format!("{:?} levels", t.mip_levels), "approximated",
-                "TXD written with level 0 only; mip regeneration is not implemented".into()));
+                "TXD mip chain regenerated from level 0 (premultiplied box filter), not copied from source levels".into()));
         }
     }
 

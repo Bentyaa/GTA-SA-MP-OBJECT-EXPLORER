@@ -46,8 +46,10 @@ if (flags["structural-only"]) {
   console.log("    harness Rust phase18_bengkel_e2e_export (env PHASE18_BENGKEL_DIR/");
   console.log("    PHASE18_EXPORT_DIR/PHASE18_EVIDENCE_DIR) -> DFF/TXD/COL+manifest+Pawn");
   console.log("    ke validation/phase18/export + evidence JSON + round-trip re-read;");
-  console.log("    sebelum harness, file generate lama (.dff/.txd/.col/.pwn/.json/.md)");
-  console.log("    di folder export persis itu dihapus agar re-export tidak conflict;");
+  console.log("    sebelum harness, file generate lama dikenal (model .dff/.txd/.col");
+  console.log("    termasuk *_v2/*_v2_part{n} dan nama lama tanpa versi, *_manifest.json,");
+  console.log("    *_compatibility.md, *_interior.pwn) di folder export persis itu");
+  console.log("    dihapus agar re-export tidak conflict; file lain tidak disentuh;");
   console.log("  jalur XML (--xml): archetype XML CMloArchetypeDef wajib -> aplikasi CDP ->");
   console.log("    validate-phase17-real-mlo mode penuh -> paket in-game -> langkah pasang DL;");
   console.log("  tanpa .ytyp biner dan tanpa archetype XML: BLOCKED exit 2, tanpa output palsu.");
@@ -56,10 +58,20 @@ if (flags["structural-only"]) {
 
 // Re-export: file hasil run sebelumnya di EXPORT_DIR membuat pipeline
 // melaporkan "conflict" dan Pawn tidak tertulis. Bersihkan HANYA file
-// generate (ekstensi hasil ekspor, level atas saja, tanpa rekursi) di
-// folder export persis ini sebelum harness jalan. Tolak bila path
-// resolve ke tempat lain / symlink / terlarang.
-const GENERATED_EXTS = new Set([".dff", ".txd", ".col", ".pwn", ".json", ".md"]);
+// generate dikenal (level atas saja, tanpa rekursi) di folder export
+// persis ini sebelum harness jalan: model .dff/.txd/.col apa pun
+// basenamenya — nama lama tanpa versi, *_v2.* cache-versioning DL,
+// dan *_v2_part{n}.* hasil split — plus *_manifest.json,
+// *_compatibility.md, *_interior.pwn. File lain (mis. catatan .md
+// pengguna) tidak disentuh. Tolak bila path resolve ke tempat lain /
+// symlink / terlarang.
+const GENERATED_MODEL_EXTS = new Set([".dff", ".txd", ".col"]);
+const GENERATED_SUFFIXES = ["_manifest.json", "_compatibility.md", "_interior.pwn"];
+function isGeneratedExportFile(name) {
+  const lower = name.toLowerCase();
+  return GENERATED_MODEL_EXTS.has(extname(lower))
+    || GENERATED_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+}
 function cleanGeneratedExportDir() {
   const expected = resolve(REPO_ROOT, "validation", "phase18", "export");
   if (resolve(EXPORT_DIR) !== expected) {
@@ -80,7 +92,7 @@ function cleanGeneratedExportDir() {
   }
   let removed = 0;
   for (const name of readdirSync(EXPORT_DIR)) {
-    if (!GENERATED_EXTS.has(extname(name).toLowerCase())) continue;
+    if (!isGeneratedExportFile(name)) continue;
     const path = join(EXPORT_DIR, name);
     if (!lstatSync(path).isFile()) continue;
     unlinkSync(path);

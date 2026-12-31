@@ -18,6 +18,7 @@ fn raster(fmt: u32, w: u32, h: u32) -> txd::Raster {
         data_size: 0,
         pixels_offset: 0,
         pixels_len: 0,
+        mip_levels: Vec::new(),
     }
 }
 

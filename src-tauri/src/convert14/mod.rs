@@ -23,6 +23,8 @@ mod tests_stage2;
 mod tests_stage3;
 #[cfg(test)]
 mod tests_ingame;
+#[cfg(test)]
+mod tests_mipmap;
 
 use crate::gta5::model::{BoundsNode, Drawable, MapData, ParsedResource};
 use crate::gta5::{Diagnostic, Provenance};

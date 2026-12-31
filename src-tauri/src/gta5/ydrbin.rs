@@ -29,16 +29,21 @@
 //!   the few names proven by the ground-truth XML are resolved,
 //!   everything else is reported as `hash_xxxxxxxx`, never guessed.
 //! - Model (0x30 bytes): geometry pointer array +0x08, bounding-box
-//!   min vec4 ptr +0x18 (max vec4 immediately after), render mask
-//!   u8 +0x2C, geometry-count u8 +0x2E (duplicates the array count
-//!   on 60/60 corpus models).
+//!   min vec4 ptr +0x18 (max vec4 immediately after), shader-index
+//!   array ptr +0x20 (one u16 per geometry, in geometry order,
+//!   indexing the drawable's shader list), render mask u8 +0x2C,
+//!   geometry-count u8 +0x2E (duplicates the array count on 60/60
+//!   corpus models). The shader-index array is present and every
+//!   index is in range on all 39 corpus files and the ground-truth
+//!   pairs; it is NOT the geometry order in general (bengkel
+//!   room2 model2 = [15,16,17,18,25,26,27,28,32,33], bg_doorthird
+//!   = [0,2]). A null/unreadable array or an out-of-range index is
+//!   a diagnostic + `None`, never a guessed order.
 //! - Geometry (0x80 bytes): vertex-buffer ptr +0x18, index-buffer
 //!   ptr +0x38, index count u32 +0x58, triangle count u32 +0x5C,
 //!   vertex count u16 +0x60, stride u32 +0x70, vertex data ptr
-//!   +0x78. No stored shader-index field exists in the proven
-//!   struct (every other word is zero on all fixtures and all 566
-//!   corpus geometries): the shader association is the geometry's
-//!   order inside its model, reported with a diagnostic.
+//!   +0x78. The geometry struct itself stores no shader index;
+//!   the association lives in the model's +0x20 array (above).
 //! - Vertex buffer: stride u32 +0x08, vertex count u32 +0x18, data
 //!   ptr +0x20 (== geometry+0x78 on 566/566 corpus geometries; the
 //!   duplicate ptr at +0x10 is sometimes null), declaration ptr
@@ -113,9 +118,16 @@ fn type_size(code: u32) -> Option<usize> {
     }
 }
 
-/// Names whose joaat hash is proven by the ground-truth XML pairs.
-/// Anything else stays a hash label — names are never invented.
-fn known_hash_name(hash: u32) -> Option<&'static str> {
+/// Names whose joaat hash is proven by the ground-truth XML pairs
+/// or by a hash actually present in the bengkel_free2 corpus
+/// (shader name, preset-file, or parameter-name hash; pinned by
+/// `ydr_known_hash_names_match_bengkel_corpus`). Anything else
+/// stays a hash label — names are never invented. Note joaat is
+/// case-insensitive, so `DiffuseSampler` also covers the corpus
+/// spelling `diffuseSampler`; `cutout`/`alpha` occur in bengkel
+/// only as preset files (`cutout.sps`/`alpha.sps` on `default`
+/// shaders), so only the `.sps` forms are listed for those two.
+pub(crate) fn known_hash_name(hash: u32) -> Option<&'static str> {
     const KNOWN: &[&str] = &[
         "default",
         "default.sps",
@@ -129,6 +141,32 @@ fn known_hash_name(hash: u32) -> Option<&'static str> {
         "globalAnimUV1",
         "globalAnimUV0",
         "emissiveMultiplier",
+        // Sampler parameters proven in the bengkel corpus.
+        "bumpSampler",
+        "specSampler",
+        "environmentSampler",
+        "tintPaletteSampler",
+        // Shader names + preset files proven in the bengkel corpus.
+        "normal",
+        "normal.sps",
+        "normal_spec",
+        "normal_spec.sps",
+        "spec",
+        "spec.sps",
+        "default_spec",
+        "default_spec.sps",
+        "glass",
+        "glass.sps",
+        "glass_env",
+        "glass_env.sps",
+        "cutout.sps",
+        "decal",
+        "decal.sps",
+        "alpha.sps",
+        "spec_reflect",
+        "spec_reflect.sps",
+        "reflect",
+        "reflect.sps",
     ];
     KNOWN.iter().copied().find(|name| joaat(name) == hash)
 }
@@ -727,6 +765,56 @@ fn parse_model(
             ),
         );
     }
+    // Shader-index array at +0x20: one u16 per geometry, indexing
+    // the drawable's shader list. Null/unreadable -> diagnostic and
+    // every geometry's index is None; order is never guessed.
+    let shader_indices: Option<Vec<u16>> = match opt_sys_ptr(&reader, base + 0x20, "ydr.model.shader_indices") {
+        Ok(Some(off)) => match reader.bytes(
+            Segment::System,
+            off,
+            geometries.count as usize * 2,
+            "ydr.model.shader_indices",
+        ) {
+            Ok(raw) => Some(
+                raw.chunks_exact(2)
+                    .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                    .collect(),
+            ),
+            Err(e) => {
+                ctx.diagnostics.push(e.to_diagnostic());
+                ctx.diag(
+                    "ydr_model_shader_index_array_unreadable",
+                    format!(
+                        "model @0x{base:x} lod={lod}: shader-index array ({} geometries) is not readable; material association unknown",
+                        geometries.count
+                    ),
+                );
+                None
+            }
+        },
+        Ok(None) => {
+            if geometries.count > 0 {
+                ctx.diag(
+                    "ydr_model_shader_index_array_missing",
+                    format!(
+                        "model @0x{base:x} lod={lod}: shader-index array pointer at +0x20 is null for {} geometries; material association unknown",
+                        geometries.count
+                    ),
+                );
+            }
+            None
+        }
+        Err(e) => {
+            ctx.diagnostics.push(e.to_diagnostic());
+            ctx.diag(
+                "ydr_model_shader_index_array_unreadable",
+                format!(
+                    "model @0x{base:x} lod={lod}: shader-index array pointer at +0x20 is invalid; material association unknown"
+                ),
+            );
+            None
+        }
+    };
     let mut geos = Vec::new();
     for gi in 0..geometries.count as usize {
         let geo_ptr = match reader.ptr(Segment::System, geo_base + gi * 8, Segment::System, "ydr.model.geometries[i]") {
@@ -736,15 +824,21 @@ fn parse_model(
                 continue;
             }
         };
-        // No stored shader index: association is geometry order.
-        let shader_index = if gi < shader_count {
-            Some(gi as u32)
-        } else {
-            ctx.diag(
-                "ydr_geometry_shader_index_out_of_range",
-                format!("model @0x{base:x} lod={lod} geometry {gi}: only {shader_count} shaders; material association unknown"),
-            );
-            None
+        let shader_index = match &shader_indices {
+            Some(indices) => {
+                let stored = indices[gi] as usize;
+                if stored < shader_count {
+                    Some(stored as u32)
+                } else {
+                    ctx.diag(
+                        "ydr_geometry_shader_index_out_of_range",
+                        format!("model @0x{base:x} lod={lod} geometry {gi}: stored shader index {stored} but only {shader_count} shaders; material association unknown"),
+                    );
+                    None
+                }
+            }
+            // Model-level diagnostic already emitted above.
+            None => None,
         };
         if let Some(geo) = parse_geometry(ctx, geo_ptr, shader_index, model_bounds.clone()) {
             geos.push(geo);
@@ -918,13 +1012,6 @@ pub fn parse_ydr_binary_detailed(name: &str, data: &[u8]) -> YdrBinary {
             }
         }
     }
-    if models.iter().any(|m| !m.geometries.is_empty()) {
-        ctx.diag(
-            "ydr_shader_index_implicit",
-            "geometry->shader association is geometry order inside the model (no stored shader-index field in the proven geometry struct)".into(),
-        );
-    }
-
     // Embedded bounds reference.
     let mut bounds_ref = None;
     let mut bounds_node = None;

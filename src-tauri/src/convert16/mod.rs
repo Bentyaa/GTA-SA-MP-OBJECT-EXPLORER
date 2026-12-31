@@ -23,7 +23,7 @@
 //!   Collision above COL caps stays BLOCKED (no decimation fake).
 
 use crate::convert14::collision::{convert_collision, CollisionMetrics, CollisionOptions, SaCollision};
-use crate::convert14::export::{write_col, write_dff, ColVersion, DffOptions};
+use crate::convert14::export::{select_submeshes, write_col, write_dff, ColVersion, DffOptions};
 use crate::convert14::ir::{IrAsset, IrBounds, IrCollision, IrSubmesh, PropStatus};
 use crate::gta5::mlo::{MloArchetype, ReconstructedInterior};
 use crate::gta5::{Diagnostic, Provenance};
@@ -505,22 +505,32 @@ pub fn convert_interior(
         };
         let mut texture_names: Vec<String> = Vec::new();
         if let Some(asset) = &export_asset {
-            for t in &asset.textures {
-                let key = t.name.to_ascii_lowercase();
-                if !texture_names.iter().any(|n| n.eq_ignore_ascii_case(&t.name)) {
-                    texture_names.push(t.name.clone());
+            // Only diffuse textures of the submeshes the DFF
+            // exporter selects (usable High bucket when several
+            // LODs exist): embedded bump/spec/normal entries,
+            // unused-material diffuse and unselected-LOD diffuse
+            // are not SA material textures, so they stay out of
+            // texture_names / TXD groups / missing-pixel lists.
+            // Pixel presence is read from the asset texture entry
+            // of that diffuse name (embedded, DDS sidecar or YTD
+            // attachment), so a correctly attached diffuse is
+            // never reported missing.
+            for sub in select_submeshes(asset, &DffOptions::default()) {
+                let Some(tex) = sub.material_index
+                    .and_then(|i| asset.materials.get(i))
+                    .and_then(|m| m.diffuse_texture.as_ref()) else { continue };
+                if !texture_names.iter().any(|n| n.eq_ignore_ascii_case(tex)) {
+                    texture_names.push(tex.clone());
                 }
-                let has_pixels = t.rgba8.is_some() || t.pixel_status == PropStatus::Converted;
-                let entry = texture_pixels.entry(key).or_insert(false);
+                let has_pixels = asset.textures.iter()
+                    .filter(|t| t.name.eq_ignore_ascii_case(tex))
+                    .any(|t| t.rgba8.is_some()
+                        || t.pixel_status == PropStatus::Converted);
+                let entry = texture_pixels.entry(tex.to_ascii_lowercase())
+                    .or_insert(false);
                 *entry = *entry || has_pixels;
             }
             for m in &asset.materials {
-                if let Some(tex) = &m.diffuse_texture {
-                    if !texture_names.iter().any(|n| n.eq_ignore_ascii_case(tex)) {
-                        texture_names.push(tex.clone());
-                    }
-                    texture_pixels.entry(tex.to_ascii_lowercase()).or_insert(false);
-                }
                 if !m.unsupported_props.is_empty() || m.blend != "opaque" {
                     status = status.worst(CompatStatus::Approximated);
                 }

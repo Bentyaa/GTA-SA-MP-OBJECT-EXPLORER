@@ -6,7 +6,12 @@
 //!   chunk, raster in a 0x15 chunk containing 0x01 struct + pixel data
 //! - raster struct: name[32] @8, mask[32] @40, rasterFormat @72, d3dFormat @76,
 //!   width u16 @80, height u16 @82, depth @84, levels @85, rasterType @86,
-//!   compression @87, dataSize @88, pixels @92
+//!   compression @87; the 88-byte header is followed by one
+//!   `[u32 dataSize][pixels]` block per mip level (level 0 first, each
+//!   next level ceil(dim/2) per axis, min 1), so the u32 @88 is the
+//!   level-0 size and level-0 pixels start @92. Layout per GTAMods
+//!   "Texture Native Struct" (raster data repeated per mipmap) and
+//!   consistent with the single-level files this reader already read.
 
 use crate::assets::chunk::{read_children, Chunk, ChunkMode, Cursor};
 use crate::error::{AppError, AppResult};
@@ -34,6 +39,17 @@ const MAX_TEXTURES: usize = 8192;
 const MAX_DIMENSION: u32 = 8192;
 const MAX_PIXEL_BYTES: usize = 64 * 1024 * 1024;
 
+/// One mip level's pixel block inside the TXD buffer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MipLevel {
+    pub width: u32,
+    pub height: u32,
+    /// Absolute offset of this level's pixels in the TXD buffer.
+    pub offset: usize,
+    /// Declared (and bounds-verified) pixel byte count for this level.
+    pub len: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Raster {
     pub name: String,
@@ -47,8 +63,13 @@ pub struct Raster {
     pub raster_type: u8,
     pub compression: u8,
     pub data_size: u32,
+    /// Level-0 pixel offset/length (kept for existing callers).
     pub pixels_offset: usize,
     pub pixels_len: usize,
+    /// Every mip level, level 0 first. Empty only for synthetic
+    /// rasters built by hand for `decode_rgba8`; `parse` always
+    /// fills it (palette rasters keep the legacy single entry).
+    pub mip_levels: Vec<MipLevel>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -101,21 +122,70 @@ fn parse_raster(buf: &[u8], chunk: &Chunk) -> AppResult<Raster> {
         )));
     }
 
-    // Pixel data follows the 92-byte header inside the same struct chunk.
-    let header_len = 92usize;
-    let pixels_offset = struct_chunk.data_start + header_len;
-    let available = struct_chunk.data_end.saturating_sub(pixels_offset);
-    let pixels_len = (data_size as usize).min(available);
-    if pixels_len == 0 {
+    // Pixel blocks follow the 88-byte header inside the same struct
+    // chunk: [u32 size][pixels] repeated `levels` times. The u32 at
+    // @88 (already read as `data_size`) is the level-0 block size.
+    if levels > 16 {
         return Err(AppError::Format(format!(
-            "raster '{name}' has no pixel data (declared {data_size}, available {available})"
+            "raster '{name}' declares {levels} mip levels, expected at most 16"
         )));
     }
-    if pixels_len > MAX_PIXEL_BYTES {
-        return Err(AppError::Format(format!(
-            "raster '{name}' pixel block of {pixels_len} bytes exceeds limit"
-        )));
+    let palette = raster_format & 0x6000 != 0; // FORMAT_EXT_PAL8/PAL4
+    let mut mip_levels: Vec<MipLevel> = Vec::new();
+    if palette {
+        // Legacy path: a palette precedes the level blocks and this
+        // reader has never decoded palette rasters; keep the old
+        // single-block interpretation instead of inventing offsets.
+        let pixels_offset = struct_chunk.data_start + 92;
+        let available = struct_chunk.data_end.saturating_sub(pixels_offset);
+        let pixels_len = (data_size as usize).min(available);
+        if pixels_len == 0 {
+            return Err(AppError::Format(format!(
+                "raster '{name}' has no pixel data (declared {data_size}, available {available})"
+            )));
+        }
+        mip_levels.push(MipLevel { width, height, offset: pixels_offset, len: pixels_len });
+    } else {
+        // levels == 0 is treated as 1 for tolerance with old writers.
+        let count = (levels.max(1)) as usize;
+        let mut pos = struct_chunk.data_start + 88;
+        let (mut lw, mut lh) = (width, height);
+        let mut total = 0usize;
+        for level in 0..count {
+            if pos + 4 > struct_chunk.data_end {
+                return Err(AppError::Format(format!(
+                    "raster '{name}' mip level {level} size field runs past struct chunk"
+                )));
+            }
+            let declared = u32::from_le_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]]) as usize;
+            let offset = pos + 4;
+            if declared == 0 || offset + declared > struct_chunk.data_end {
+                return Err(AppError::Format(format!(
+                    "raster '{name}' mip level {level} declares {declared} bytes, {} available in struct chunk",
+                    struct_chunk.data_end.saturating_sub(offset)
+                )));
+            }
+            if let Some(expected) = level_bytes(d3d_format, lw, lh) {
+                if declared != expected {
+                    return Err(AppError::Format(format!(
+                        "raster '{name}' mip level {level} ({lw}x{lh}) declares {declared} bytes, expected {expected} for its format"
+                    )));
+                }
+            }
+            total += declared;
+            if total > MAX_PIXEL_BYTES {
+                return Err(AppError::Format(format!(
+                    "raster '{name}' mip chain of {total} bytes exceeds limit"
+                )));
+            }
+            mip_levels.push(MipLevel { width: lw, height: lh, offset, len: declared });
+            pos = offset + declared;
+            lw = ((lw + 1) / 2).max(1);
+            lh = ((lh + 1) / 2).max(1);
+        }
     }
+    let pixels_offset = mip_levels[0].offset;
+    let pixels_len = mip_levels[0].len;
 
     Ok(Raster {
         name,
@@ -131,6 +201,7 @@ fn parse_raster(buf: &[u8], chunk: &Chunk) -> AppResult<Raster> {
         data_size,
         pixels_offset,
         pixels_len,
+        mip_levels,
     })
 }
 
@@ -507,12 +578,11 @@ fn decode_16bit(raster: &Raster, raw: &[u8], w: usize, h: usize) -> AppResult<Ve
     Ok(out)
 }
 
-/// Bytes the base mip level (level 0) occupies, when the format is known.
-/// Mip levels beyond 0 are reported via `Raster.levels` but not decoded:
-/// the preview samples level 0 and lets the GPU build its own chain.
-pub fn level0_bytes(raster: &Raster) -> Option<usize> {
-    let (w, h) = (raster.width as usize, raster.height as usize);
-    match raster.d3d_format {
+/// Bytes one mip level of `width`x`height` occupies, when the format
+/// is known. Compressed levels pad each axis up to whole 4x4 blocks.
+pub fn level_bytes(d3d_format: u32, width: u32, height: u32) -> Option<usize> {
+    let (w, h) = (width as usize, height as usize);
+    match d3d_format {
         D3DFMT_A8R8G8B8 | D3DFMT_X8R8G8B8 => Some(w * h * 4),
         D3DFMT_R5G6B5 | D3DFMT_X1R5G5B5 | D3DFMT_A1R5G5B5 | D3DFMT_A4R4G4B4 => Some(w * h * 2),
         D3DFMT_A8 => Some(w * h),
@@ -520,6 +590,30 @@ pub fn level0_bytes(raster: &Raster) -> Option<usize> {
         D3DFMT_DXT3 | D3DFMT_DXT5 => Some(((w + 3) / 4) * ((h + 3) / 4) * 16),
         _ => None,
     }
+}
+
+/// Bytes the base mip level (level 0) occupies, when the format is known.
+pub fn level0_bytes(raster: &Raster) -> Option<usize> {
+    level_bytes(raster.d3d_format, raster.width, raster.height)
+}
+
+/// Decodes one mip level of a parsed raster to RGBA8. `buf` is the
+/// whole TXD buffer the raster was parsed from.
+pub fn decode_mip_rgba8(raster: &Raster, buf: &[u8], level: usize) -> AppResult<Option<Vec<u8>>> {
+    let mip = raster.mip_levels.get(level).ok_or_else(|| {
+        AppError::Format(format!(
+            "raster '{}' has {} mip levels, level {level} requested",
+            raster.name,
+            raster.mip_levels.len()
+        ))
+    })?;
+    let raw = buf.get(mip.offset..mip.offset + mip.len).ok_or_else(|| {
+        AppError::Format(format!("raster '{}' mip level {level} outside buffer", raster.name))
+    })?;
+    let mut view = raster.clone();
+    view.width = mip.width;
+    view.height = mip.height;
+    decode_rgba8(&view, raw)
 }
 
 /// Whether the format can carry per-pixel alpha (hint only; decoded
