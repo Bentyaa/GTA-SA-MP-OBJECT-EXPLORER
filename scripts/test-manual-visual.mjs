@@ -40,4 +40,20 @@ ok(viewer.includes("uFadeStart: { value: 132 }"), "viewer fadeStart 0.55*240");
 ok(viewer.includes("uStep: { value: 1 }"), "viewer grid step 1");
 ok(viewer.includes("PlaneGeometry(480, 480)"), "viewer grid plane 480");
 
+// 4. Inspector GTA V tidak bisa scroll; host saudara sama (convert/
+// queue/history/MLO/interior) + panel tidak menyusut di .view flex.
+for (const host of ["inspectorHost", "convertHost", "queueHost",
+  "historyHost", "mloHost", "interiorHost"]) {
+  ok(gta5.includes(`const ${host} = el("div", { class: "gta5-panel-scroll" })`),
+    `${host} scroll wrapper`);
+}
+const panelScroll = css.match(/\.gta5-panel-scroll \{([^}]*)\}/)?.[1] ?? "";
+ok(/overflow-y:\s*auto/.test(panelScroll), ".gta5-panel-scroll overflow-y auto");
+ok(/max-height:/.test(panelScroll), ".gta5-panel-scroll max-height");
+ok(/min-height:\s*0/.test(panelScroll), ".gta5-panel-scroll min-height:0");
+const noShrink = css.match(/\.gta5-no-shrink \{([^}]*)\}/)?.[1] ?? "";
+ok(/flex-shrink:\s*0/.test(noShrink), ".gta5-no-shrink flex-shrink:0");
+ok((gta5.match(/gta5-no-shrink/g) ?? []).length >= 4,
+  "grid + panel convert/MLO/interior no-shrink");
+
 console.log(`manual-visual: ${n} checks LULUS`);

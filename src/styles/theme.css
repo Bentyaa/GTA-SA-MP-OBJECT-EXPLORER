@@ -1118,6 +1118,18 @@ svg {
   min-height: 240px;
   overflow: auto;
 }
+/* Inspector + sibling hosts (convert/MLO/interior): bounded own scroll,
+   same bound as resource table; panels must not shrink inside .view
+   flex column or long content is clipped instead of page-scrolling. */
+.gta5-panel-scroll {
+  max-height: calc(100vh - 372px);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.gta5-no-shrink {
+  flex-shrink: 0;
+}
 
 .viewer-search {
   display: flex;

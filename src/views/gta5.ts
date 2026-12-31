@@ -86,7 +86,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
   ) as HTMLSelectElement;
   const statusLine = el("div", { class: "notice-text", role: "status", "aria-live": "polite" });
   const listHost = el("div", {});
-  const inspectorHost = el("div", {});
+  const inspectorHost = el("div", { class: "gta5-panel-scroll" });
   const previewHost = el("div", {
     style: "height:420px;background:#232323;border:1px solid #3a3a3a;border-radius:6px;overflow:hidden",
     "aria-label": "Preview drawable GTA V",
@@ -135,9 +135,9 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     el("option", { value: "col3", text: "COL3" }),
     el("option", { value: "col2", text: "COL2" }),
   ) as HTMLSelectElement;
-  const convertHost = el("div", {});
-  const queueHost = el("div", {});
-  const historyHost = el("div", {});
+  const convertHost = el("div", { class: "gta5-panel-scroll" });
+  const queueHost = el("div", { class: "gta5-panel-scroll" });
+  const historyHost = el("div", { class: "gta5-panel-scroll" });
   const convertPreviewHost = el("div", {
     style: "height:320px;background:#232323;border:1px solid #3a3a3a;border-radius:6px;overflow:hidden;margin-top:10px",
     "aria-label": "Preview hasil konversi IR",
@@ -298,7 +298,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     return lastBatch;
   }
 
-  const convertPanel = el("div", { class: "panel", style: "margin-top:14px" },
+  const convertPanel = el("div", { class: "panel gta5-no-shrink", style: "margin-top:14px" },
     el("div", { class: "panel-head" },
       el("div", { class: "panel-title", text: "Konversi GTA V → GTA SA (Phase 14)" })),
     el("div", { class: "panel-body" },
@@ -363,7 +363,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     placeholder: "Path .ytyp.xml / folder MLO (read-only)",
     "aria-label": "Path MLO", style: "flex:1;min-width:280px",
   }) as HTMLInputElement;
-  const mloHost = el("div", {});
+  const mloHost = el("div", { class: "gta5-panel-scroll" });
   const mloPreviewHost = el("div", {
     style: "height:360px;background:#232323;border:1px solid #3a3a3a;border-radius:6px;overflow:hidden;margin-top:10px",
     "aria-label": "Preview interior MLO",
@@ -459,7 +459,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     return mloResult;
   }
 
-  const mloPanel = el("div", { class: "panel", style: "margin-top:14px" },
+  const mloPanel = el("div", { class: "panel gta5-no-shrink", style: "margin-top:14px" },
     el("div", { class: "panel-head" },
       el("div", { class: "panel-title", text: "Interior MLO (Phase 15)" })),
     el("div", { class: "panel-body" },
@@ -505,7 +505,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     class: "input", type: "number", value: "1", step: "0.1", min: "0.01",
     "aria-label": "Skala ekspor interior", style: "width:80px",
   }) as HTMLInputElement;
-  const interiorHost = el("div", {});
+  const interiorHost = el("div", { class: "gta5-panel-scroll" });
 
   function interiorOptions(overwrite: InteriorExportOptions["overwrite"] = []): InteriorExportOptions {
     const scale = Number(interiorScaleInput.value);
@@ -628,7 +628,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     return r;
   }
 
-  const interiorPanel = el("div", { class: "panel", style: "margin-top:14px" },
+  const interiorPanel = el("div", { class: "panel gta5-no-shrink", style: "margin-top:14px" },
     el("div", { class: "panel-head" },
       el("div", { class: "panel-title", text: "Konversi Interior (Phase 16)" })),
     el("div", { class: "panel-body" },
@@ -676,13 +676,13 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" },
       filterInput, kindSelect),
     statusLine,
-    el("div", { style: "display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start" },
+    el("div", { class: "gta5-no-shrink", style: "display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start" },
       el("div", { class: "panel" },
         el("div", { class: "panel-head" }, el("div", { class: "panel-title", text: "Resource" })),
         el("div", { class: "panel-body" }, listHost)),
       el("div", {},
         previewHost,
-        el("div", { class: "panel", style: "margin-top:14px" },
+        el("div", { class: "panel gta5-no-shrink", style: "margin-top:14px" },
           el("div", { class: "panel-head" }, el("div", { class: "panel-title", text: "Inspector" })),
           el("div", { class: "panel-body" }, inspectorHost))),
     ),
