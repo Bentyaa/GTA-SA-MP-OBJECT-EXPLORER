@@ -12,6 +12,8 @@ ok(src.includes("XML TIDAK wajib") || src.includes("XML tidak diperlukan"),
   "jalur biner menyatakan XML tidak wajib");
 ok(src.includes("phase18_bengkel_e2e_export"), "harness E2E dirujuk");
 ok(src.includes("--xml"), "jalur XML lama tetap didukung");
+ok(src.includes("(/bengkel)"), "instruksi teleport /bengkel");
+ok(!src.includes("/p16"), "command lama /p16 sudah diganti");
 ok(!src.includes("geometri di\ndalamnya belum ter-decode"),
   "pesan BLOCKED lama (biner belum ter-decode) sudah dihapus");
 

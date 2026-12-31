@@ -121,7 +121,10 @@ fn pipeline_export_round_trip_conflict_and_format_selection() {
     let txd = a.files.iter().find(|f| f.file_name == "house.txd").unwrap();
     assert!(txd.status == "written" || txd.status == "blocked", "{}", txd.status);
     // Round-trip proof over produced bytes.
-    assert_eq!(a.round_trip.dff_geometries, 2);
+    // DL single-geometry: 2 submeshes merge into 1 geometry,
+    // both materials preserved in its material list.
+    assert_eq!(a.round_trip.dff_geometries, 1);
+    assert_eq!(a.round_trip.dff_materials, 2);
     assert_eq!(a.round_trip.dff_vertices, 8);
     assert_eq!(a.round_trip.dff_triangles, 4);
     assert_eq!(a.round_trip.col_models, 1);

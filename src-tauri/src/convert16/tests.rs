@@ -345,7 +345,8 @@ fn export_pipeline_manifest_pawn_roundtrip_conflict() {
     let pawn = std::fs::read_to_string(out.join("test_interior_interior.pwn")).unwrap();
     assert!(pawn.contains("AddSimpleModel(-1, 19379, -2001, \"shell.dff\", \"shell.txd\")"), "{pawn}");
     assert_eq!(pawn.matches("CreateObject(-2001").count(), 2);
-    assert!(pawn.contains("\"/p16\""));
+    assert!(pawn.contains("\"/bengkel\""), "{pawn}");
+    assert!(!pawn.contains("/p16"), "old /p16 command must be gone: {pawn}");
     assert!(pawn.contains("OnFilterScriptInit"));
     // Embedded COL3 in exported DFF (DL-proven path preserved).
     let dff = std::fs::read(out.join("shell.dff")).unwrap();
@@ -359,6 +360,8 @@ fn export_pipeline_manifest_pawn_roundtrip_conflict() {
         &std::fs::read_to_string(out.join("test_interior_manifest.json")).unwrap()).unwrap();
     assert_eq!(manifest["entries"][0]["dff"], "shell.dff");
     assert_eq!(manifest["entries"][0]["newModelId"], -2001);
+    assert_eq!(manifest["entries"][0]["parts"][0]["modelBasename"], "shell");
+    assert_eq!(manifest["entries"][0]["parts"].as_array().unwrap().len(), 1);
     // Re-export without confirmation: conflicts, bytes untouched.
     let before = std::fs::read(out.join("shell.dff")).unwrap();
     let again = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
@@ -421,4 +424,112 @@ fn generate_p16_ingame_package() {
     println!("EXPORT {}", serde_json::to_string_pretty(&r).unwrap());
     assert!(r.round_trip_ok);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+
+/// DL vertex-cap regression: a model whose merged geometry
+/// exceeds 65_536 vertices splits into part DFFs (packed by
+/// material groups; a single oversized submesh split by
+/// triangles), each part single-geometry/single-atomic with
+/// embedded COL3, and the generated Pawn registers + places every
+/// part at the same transform with the /bengkel teleport.
+#[test]
+fn oversized_model_splits_into_single_geometry_parts() {
+    use crate::convert14::export::{write_dff, DffOptions};
+    let big_submesh = |mat: usize, tris: usize, x0: f32| {
+        let mut positions = Vec::with_capacity(tris * 3);
+        let mut indices = Vec::with_capacity(tris * 3);
+        for i in 0..tris {
+            let x = x0 + i as f32 * 0.01;
+            positions.extend([[x, 0.0, 0.0], [x + 0.005, 0.0, 0.0], [x, 0.005, 1.0]]);
+            let b = (i * 3) as u32;
+            indices.extend([b, b + 1, b + 2]);
+        }
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+            colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+            positions, indices, status: BTreeMap::new(),
+        }
+    };
+    let check_part = |part_asset: &IrAsset| {
+        let (dff, report) = write_dff(part_asset, &DffOptions::default()).unwrap();
+        let parsed = crate::assets::dff::parse(&dff).unwrap();
+        assert_eq!(parsed.geometries.len(), 1, "part must be single-geometry");
+        assert_eq!(parsed.atomics.len(), 1);
+        assert_eq!(parsed.frames.len(), 2);
+        assert!(parsed.geometries[0].positions.len() <= DFF_MAX_VERTICES,
+            "part vertices {} over cap", parsed.geometries[0].positions.len());
+        assert!(dff.windows(4).any(|w| w == b"COL3"), "part embedded COL3 missing");
+        assert!(report.diagnostics.iter().any(|d| d.code == "collision_derived_aabb_box"),
+            "no source collision -> derived AABB diagnostic: {:?}", report.diagnostics);
+        parsed.geometries[0].positions.len()
+    };
+
+    // 3 x 30k vertices, materials 0/1/0 -> grouped packing puts
+    // both material-0 submeshes in part1 (60k), material-1 in part2.
+    let mut asset = cube_asset("big_room", "wall_tex", true);
+    asset.collision = None;
+    asset.materials.push(asset.materials[0].clone());
+    asset.submeshes = vec![
+        big_submesh(0, 10_000, 0.0),
+        big_submesh(1, 10_000, 200.0),
+        big_submesh(0, 10_000, 400.0),
+    ];
+    let parts = split_asset_into_dff_parts(&asset, "big_room");
+    assert_eq!(parts.len(), 2, "90k vertices must split: {:?}",
+        parts.iter().map(|(b, _)| b).collect::<Vec<_>>());
+    assert_eq!(parts[0].0, "big_room_part1");
+    assert_eq!(parts[1].0, "big_room_part2");
+    assert_eq!(check_part(&parts[0].1), 60_000);
+    assert_eq!(check_part(&parts[1].1), 30_000);
+    // No triangles lost across parts.
+    let total_tris: usize = parts.iter()
+        .map(|(_, a)| a.submeshes.iter().map(|s| s.indices.len() / 3).sum::<usize>())
+        .sum();
+    assert_eq!(total_tris, 30_000);
+
+    // Single oversized submesh (90k vertices) split by triangles.
+    asset.submeshes = vec![big_submesh(0, 30_000, 0.0)];
+    let parts = split_asset_into_dff_parts(&asset, "big_room");
+    assert!(parts.len() >= 2);
+    for (_, part_asset) in &parts {
+        check_part(part_asset);
+    }
+
+    // Within cap: one part, plain basename, asset unchanged.
+    let small = cube_asset("small", "wall_tex", true);
+    let parts = split_asset_into_dff_parts(&small, "small");
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].0, "small");
+
+    // Pawn: every part registered + placed at the same transform,
+    // teleport is /bengkel (not /p16).
+    let arch = interior();
+    let rec = reconstruct(&arch);
+    let conv = convert_interior(&arch, &rec, &assets(), &InteriorOptions::default());
+    let part = |i: usize, id: i32| ManifestPart {
+        part_index: i, model_basename: format!("big_room_part{}", i + 1),
+        new_model_id: id, dff: format!("big_room_part{}.dff", i + 1),
+        txd: format!("big_room_part{}.txd", i + 1), col: None, vertices: 60_000,
+    };
+    let manifest = vec![ManifestEntry {
+        entity_index: 0, archetype_name: Some("big_room".into()),
+        room_index: Some(0), is_door: false, status: "Exact".into(),
+        model_basename: Some("big_room_part1".into()), new_model_id: Some(-2010),
+        dff: Some("big_room_part1.dff".into()), txd: Some("big_room_part1.txd".into()),
+        col: None, pawn_handle: None,
+        parts: vec![part(0, -2010), part(1, -2011)],
+        position: Some([1.0, 2.0, 3.0]), rotation_quat: Some([0.0, 0.0, 0.0, 1.0]),
+        effective_scale: [1.0, 1.0, 1.0],
+    }];
+    let pawn = pawn_source(&conv, &manifest, &InteriorExportOptions::default());
+    assert!(pawn.contains("AddSimpleModel(-1, 19379, -2010, \"big_room_part1.dff\", \"big_room_part1.txd\")"), "{pawn}");
+    assert!(pawn.contains("AddSimpleModel(-1, 19379, -2011, \"big_room_part2.dff\", \"big_room_part2.txd\")"), "{pawn}");
+    assert_eq!(pawn.matches("CreateObject(-2010, 1501.0000, -2591.0000, 16.5000").count(), 1, "{pawn}");
+    assert_eq!(pawn.matches("CreateObject(-2011, 1501.0000, -2591.0000, 16.5000").count(), 1,
+        "part2 at same transform: {pawn}");
+    assert!(pawn.contains("\"/bengkel\""), "{pawn}");
+    assert!(!pawn.contains("/p16"), "{pawn}");
 }

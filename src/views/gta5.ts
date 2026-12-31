@@ -583,7 +583,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
       ...r.files.map((f) => el("div", { class: "notice-text mono",
         text: `${f.file_name}: ${f.status}${f.bytes ? ` ${f.bytes} B` : ""}${f.diagnostics.length ? ` — ${f.diagnostics.map((d) => d.message).join("; ")}` : ""}` })),
       ...r.manifest.map((m) => el("div", { class: "notice-text mono",
-        text: `entity ${m.entityIndex} ${m.archetypeName ?? "?"} room ${m.roomIndex ?? "-"}: ${m.status} model ${m.modelBasename ?? "-"} newid ${m.newModelId ?? "-"}` })),
+        text: `entity ${m.entityIndex} ${m.archetypeName ?? "?"} room ${m.roomIndex ?? "-"}: ${m.status} model ${m.modelBasename ?? "-"} newid ${m.newModelId ?? "-"}${m.parts && m.parts.length > 1 ? ` (${m.parts.length} part: ${m.parts.map((part) => `${part.modelBasename}/${part.newModelId}`).join(", ")})` : ""}` })),
     ];
     if (conflicts.length) {
       children.push(el("button", { class: "btn", type: "button",
@@ -634,7 +634,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
       el("div", { class: "panel-title", text: "Konversi Interior (Phase 16)" })),
     el("div", { class: "panel-body" },
       el("div", { class: "notice-text",
-        text: "Analisis compatibility/budget/door, pilih room, ekspor DFF/TXD/COL per model (collision COL3 tertanam) + manifest JSON + laporan compatibility + filterscript Pawn terpisah (AddSimpleModel newid negatif, /p16). Ekspor Pawn Mapping Studio tidak diubah." }),
+        text: "Analisis compatibility/budget/door, pilih room, ekspor DFF/TXD/COL per model (collision COL3 tertanam) + manifest JSON + laporan compatibility + filterscript Pawn terpisah (AddSimpleModel newid negatif, /bengkel). Ekspor Pawn Mapping Studio tidak diubah." }),
       el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" },
         interiorFolderInput, interiorScaleInput,
         el("button", { class: "btn btn--accent", type: "button", text: "Analisis Konversi",

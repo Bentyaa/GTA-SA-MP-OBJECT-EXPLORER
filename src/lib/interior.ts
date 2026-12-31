@@ -210,7 +210,9 @@ export interface InteriorExportResult {
   manifest: { entityIndex: number; archetypeName: string | null;
     roomIndex: number | null; status: string;
     modelBasename: string | null; newModelId: number | null;
-    dff: string | null; txd: string | null; col: string | null }[];
+    dff: string | null; txd: string | null; col: string | null;
+    parts: { partIndex: number; modelBasename: string; newModelId: number;
+      dff: string; txd: string; col: string | null; vertices: number }[] }[];
   roundTrip: { dff_triangles: number; dff_vertices: number;
     txd_textures: number; txd_decoded: number; col_faces: number;
     diagnostics: { code: string; message: string }[] };

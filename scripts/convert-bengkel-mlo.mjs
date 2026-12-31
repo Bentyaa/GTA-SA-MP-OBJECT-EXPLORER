@@ -124,7 +124,7 @@ if (!flags.xml && binaryYtyp.length > 0) {
     console.log(`Export biner selesai: ${EXPORT_DIR} (DFF/TXD/COL+manifest+Pawn, round-trip lulus).`);
     console.log("Pasang ke server test 0.3.DL lokal — BUKAN produksi: salin .dff/.txd ke models\\,");
     console.log(".pwn ke filterscripts\\ lalu compile DARI folder filterscripts\\, daftarkan di");
-    console.log("server.cfg, restart, connect, command teleport ada di filterscript (/p16).");
+    console.log("server.cfg, restart, connect, command teleport ada di filterscript (/bengkel).");
   } else {
     console.error(`Harness biner berhenti exit ${code} — lihat output di atas; tidak ada paket palsu.`);
   }

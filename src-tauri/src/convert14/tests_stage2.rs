@@ -9,7 +9,10 @@ use super::export::{
     DffOptions, FolderExportOptions, TxdFormat,
 };
 use super::geometry::GeometryOptions;
-use super::ir::{IrAsset, IrBounds, IrCollision, IrCollisionPrimitive, IrTexture, PropStatus};
+use super::ir::{
+    InteriorExtension, IrAsset, IrBounds, IrCollision, IrCollisionPrimitive, IrMaterial,
+    IrSubmesh, IrTexture, PropStatus,
+};
 use super::{convert_resource, texture};
 use crate::gta5::cwxml::parse_cwxml;
 use crate::gta5::Provenance;
@@ -357,4 +360,98 @@ fn dff_structure_matches_known_good_dl_reference() {
         "{:?}", rt.diagnostics
     );
     assert_eq!(rt.dff_texture_names.len(), 1);
+}
+
+
+/// DL single-geometry regression: multiple submeshes (mixed
+/// materials, mixed attribute presence, no source collision) must
+/// merge into ONE geometry / ONE atomic / TWO frames with a
+/// deduplicated material list, BinMesh split per material,
+/// in-range per-triangle material indices, filled attribute
+/// defaults, and an embedded derived-AABB COL3.
+#[test]
+fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
+    let material = |name: &str, tex: &str| IrMaterial {
+        name: name.into(), shader_file: None, base_color: None,
+        diffuse_texture: Some(tex.into()), texture_slots: Default::default(),
+        alpha: None, blend: "opaque".into(), flags: Vec::new(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    let quad = |mat: usize, x: f32, uv: bool, normals: bool, colors: bool| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 2.0], [x, 1.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(),
+            normals: if normals { vec![[0.0, 1.0, 0.0]; 4] } else { Vec::new() },
+            tangents: Vec::new(),
+            uvs: if uv { vec![[0.25, 0.75]; 4] } else { Vec::new() },
+            colors: if colors { vec![[10, 20, 30, 255]; 4] } else { Vec::new() },
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    let asset = IrAsset {
+        name: Some("merged".into()),
+        // Material 0 repeats (dedup), attribute presence differs.
+        submeshes: vec![
+            quad(0, 0.0, true, true, true),
+            quad(1, 2.0, true, false, false),
+            quad(0, 4.0, false, true, true),
+        ],
+        materials: vec![material("a", "tex_a"), material("b", "tex_b")],
+        textures: Vec::new(),
+        collision: None, // -> derived AABB COL3, honestly reported
+        entities: Vec::new(), interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
+    for code in ["export_dff_merged_single_geometry", "collision_derived_aabb_box",
+                 "export_dff_attribute_filled"] {
+        assert!(report.diagnostics.iter().any(|d| d.code == code),
+            "missing {code}: {:?}", report.diagnostics);
+    }
+    let parsed = crate::assets::dff::parse(&bytes).unwrap();
+    assert_eq!(parsed.geometries.len(), 1, "DL single-geometry");
+    assert_eq!(parsed.atomics.len(), 1);
+    assert_eq!(parsed.frames.len(), 2);
+    let g = &parsed.geometries[0];
+    assert_eq!(g.flags, 0x3E, "positions|textured|prelit|normals|light");
+    assert_eq!(g.positions.len(), 12);
+    assert_eq!(g.triangles.len(), 6);
+    assert_eq!(g.materials.len(), 2, "material list deduplicated by identity");
+    assert_eq!(g.materials[0].texture_name.as_deref(), Some("tex_a"));
+    assert_eq!(g.materials[1].texture_name.as_deref(), Some("tex_b"));
+    assert_eq!(g.triangle_materials, vec![0, 0, 1, 1, 0, 0]);
+    assert!(g.triangle_materials.iter().all(|m| (*m as usize) < g.materials.len()));
+    // Vertex offsets applied; filled defaults for missing attributes.
+    assert_eq!(g.triangles[2], [4, 5, 6]);
+    assert_eq!(g.triangles[4], [8, 9, 10]);
+    assert_eq!(g.prelit.len(), 12);
+    assert_eq!(g.prelit[4], [255, 255, 255, 255], "submesh 1 colours filled white");
+    assert_eq!(g.normals[4], [0.0, 0.0, 1.0], "submesh 1 normals filled +Z");
+    assert_eq!(g.uvs[0][8], [0.0, 0.0], "submesh 2 UVs filled 0,0");
+    // BinMesh PLG: one split per material, indices grouped.
+    let binmesh_at = bytes.windows(4)
+        .position(|w| u32::from_le_bytes(w.try_into().unwrap()) == 0x050E)
+        .expect("BinMesh PLG chunk");
+    let rd = |off: usize| u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+    let payload = binmesh_at + 12; // type + size + version
+    assert_eq!(rd(payload), 0, "BinMesh triangle-list flags");
+    assert_eq!(rd(payload + 4), 2, "BinMesh splits = materials");
+    assert_eq!(rd(payload + 8), 18, "BinMesh total indices");
+    assert_eq!(rd(payload + 12), 12, "split 0 index count (two mat-0 quads)");
+    assert_eq!(rd(payload + 16), 0, "split 0 material");
+    let split1 = payload + 20 + 12 * 4;
+    assert_eq!(rd(split1), 6, "split 1 index count");
+    assert_eq!(rd(split1 + 4), 1, "split 1 material");
+    // Embedded COL3 present and parses as the merged AABB box.
+    assert!(bytes.windows(4).any(|w| w == 0x253F_2FFu32.to_le_bytes()),
+        "embedded collision chunk 0x253F2FF");
+    let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
+    let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
+    let body = col.models[0].body.as_ref().expect("COL3 body");
+    assert_eq!(body.boxes.len(), 1, "derived collision is a single AABB box");
+    assert_eq!(body.boxes[0].min, [0.0, 0.0, 0.0]);
+    assert_eq!(body.boxes[0].max, [5.0, 1.0, 2.0]);
+    assert!(body.faces.is_empty(), "no detailed collision fabricated");
 }

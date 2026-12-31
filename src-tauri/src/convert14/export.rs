@@ -17,8 +17,8 @@
 //! A writer that cannot prove its output returns a BLOCKED
 //! diagnostic instead of a fake file.
 
-use super::collision::{convert_collision, CollisionOptions, SaCollision, COL_COORD_LIMIT};
-use super::ir::{IrAsset, IrTexture};
+use super::collision::{convert_collision, CollisionOptions, SaBox, SaCollision, COL_COORD_LIMIT};
+use super::ir::{IrAsset, IrBounds, IrTexture};
 use crate::assets::txd::{D3DFMT_A8R8G8B8, D3DFMT_DXT1};
 use crate::gta5::Diagnostic;
 use serde::Serialize;
@@ -77,7 +77,7 @@ impl Default for DffOptions {
 
 /// Select submeshes for export: explicit LOD, else "High" when the
 /// asset carries several LOD buckets, else everything.
-fn select_submeshes<'a>(asset: &'a IrAsset, opts: &DffOptions) -> Vec<&'a super::ir::IrSubmesh> {
+pub(crate) fn select_submeshes<'a>(asset: &'a IrAsset, opts: &DffOptions) -> Vec<&'a super::ir::IrSubmesh> {
     let usable: Vec<_> = asset
         .submeshes
         .iter()
@@ -146,9 +146,73 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
     chunk(0x07, &payload)
 }
 
-/// IR asset -> DFF bytes. One geometry per selected submesh, one
-/// material per geometry (the submesh's material), atomics binding
-/// frame i+1 to geometry i under a root frame.
+/// DFF triangle indices are u16: one RW geometry holds at most
+/// this many vertices.
+pub const DFF_MAX_VERTICES: usize = 65_536;
+
+/// Honest fallback collision when the source carries none (or its
+/// real collision cannot be written): a single COL box equal to the
+/// merged geometry AABB. This is NOT detailed collision and is
+/// always reported with `collision_derived_aabb_box`; SA-MP DL
+/// requires collision embedded in the DFF, so an empty extension
+/// (the old behaviour) is rejected by the DL validator.
+fn derived_aabb_collision(positions: &[[f32; 3]]) -> SaCollision {
+    let bounds = IrBounds::from_positions(positions);
+    let min = bounds.min.unwrap_or([0.0; 3]);
+    let max = bounds.max.unwrap_or([0.0; 3]);
+    SaCollision {
+        boxes: vec![SaBox { min, max, surface: [0; 4] }],
+        bounds,
+        ..Default::default()
+    }
+}
+
+/// Clump extension carrying embedded COL3 (`0x253F2FF`, the layout
+/// in wallzzz.dff / the proven p14test+shell DFFs). Real source
+/// collision is used when present and writable; otherwise the
+/// derived AABB box above is embedded so every exported DFF has
+/// collision. Only if even the derived box cannot be written does
+/// the extension stay empty, with a diagnostic.
+fn embedded_col3_ext(asset: &IrAsset, positions: &[[f32; 3]], diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
+    let name = asset.name.as_deref().unwrap_or("converted");
+    if let Some(collision) = &asset.collision {
+        let (sa, _metrics) = convert_collision(collision, CollisionOptions::default());
+        match write_col(&sa, name, 0, ColVersion::Col3) {
+            Ok((col_bytes, _)) => return chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
+            Err(d) => diagnostics.push(Diagnostic::new(
+                "export_dff_embedded_col_failed",
+                format!("real embedded collision not written ({}); derived AABB box used instead", d.message),
+            )),
+        }
+    }
+    diagnostics.push(Diagnostic::new(
+        "collision_derived_aabb_box",
+        "no writable source collision; embedded COL3 is a single box derived from the merged geometry AABB, not detailed collision",
+    ));
+    match write_col(&derived_aabb_collision(positions), name, 0, ColVersion::Col3) {
+        Ok((col_bytes, _)) => chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
+        Err(d) => {
+            diagnostics.push(Diagnostic::new(
+                "export_dff_embedded_col_failed",
+                format!("derived AABB collision not written: {}", d.message),
+            ));
+            chunk(0x03, &[])
+        }
+    }
+}
+
+/// IR asset -> DFF bytes. SA-MP DL supports **single-geometry**
+/// DFFs only (Kalcor forum statement; every known-good DL DFF —
+/// wallzzz, p14test, shell — has exactly 1 geometry / 1 atomic /
+/// 2 frames), so all selected submeshes are merged into ONE RW
+/// geometry: concatenated vertices, per-triangle material indices
+/// into a deduplicated material list, and a BinMesh PLG with one
+/// split per material. A single-submesh asset produces byte-
+/// identical output to the previous one-geometry-per-submesh
+/// writer (except the new derived-COL3 fallback when the asset
+/// has no collision). Merged totals above [`DFF_MAX_VERTICES`]
+/// are BLOCKED here; the interior pipeline splits such models
+/// into multiple part DFFs instead.
 pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
     let mut diagnostics = Vec::new();
     let submeshes = select_submeshes(asset, opts);
@@ -161,122 +225,225 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             format!("exporting {} of {} submeshes (LOD selection); other LODs not written", submeshes.len(), asset.submeshes.len()),
         ));
     }
+    let total_vertices: usize = submeshes.iter().map(|s| s.positions.len()).sum();
+    if total_vertices > DFF_MAX_VERTICES {
+        return Err(blocked(
+            "export_dff_blocked",
+            format!("merged geometry has {total_vertices} vertices; a single-geometry DFF holds at most {DFF_MAX_VERTICES} (u16 indices) — split the model into part DFFs (interior pipeline does this)"),
+        ));
+    }
+    if submeshes.len() > 1 {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_merged_single_geometry",
+            format!("{} submeshes merged into one RW geometry ({total_vertices} vertices); SA-MP DL supports single-geometry DFF only", submeshes.len()),
+        ));
+    }
 
-    let mut geometries: Vec<Vec<u8>> = Vec::new();
+    // Per-submesh attribute validity; a merged attribute is written
+    // when any submesh carries it, with defaults filled for the
+    // submeshes that lack it (uv 0,0 / colour white / normal +Z).
+    let valid = |len: usize, nv: usize| len == nv && nv > 0;
+    let mut has_uv = false;
+    let mut has_normals = false;
+    let mut has_colors = false;
     for (gi, s) in submeshes.iter().enumerate() {
-        if s.positions.len() > 65_536 {
-            return Err(blocked(
-                "export_dff_blocked",
-                format!("submesh[{gi}] has {} vertices; DFF triangle indices are u16 (max 65536) and splitting is not implemented", s.positions.len()),
-            ));
-        }
+        let nv = s.positions.len();
         if s.positions.iter().any(|p| !p.iter().all(|c| c.is_finite())) {
             return Err(blocked("export_dff_blocked", format!("submesh[{gi}] has non-finite positions")));
         }
-        let nv = s.positions.len();
-        let has_uv = s.uvs.len() == nv && nv > 0;
-        let has_normals = s.normals.len() == nv && nv > 0;
-        let has_colors = s.colors.len() == nv && nv > 0;
-        if !s.uvs.is_empty() && !has_uv {
+        if s.indices.iter().any(|i| *i as usize >= nv) {
+            return Err(blocked("export_dff_blocked", format!("submesh[{gi}] has triangle indices out of range ({nv} vertices)")));
+        }
+        if !s.uvs.is_empty() && !valid(s.uvs.len(), nv) {
             diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} UVs vs {nv} vertices; UVs dropped", s.uvs.len())));
         }
-        if !s.normals.is_empty() && !has_normals {
+        if !s.normals.is_empty() && !valid(s.normals.len(), nv) {
             diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} normals vs {nv} vertices; normals dropped", s.normals.len())));
         }
-        if !s.colors.is_empty() && !has_colors {
+        if !s.colors.is_empty() && !valid(s.colors.len(), nv) {
             diagnostics.push(Diagnostic::new("export_dff_attribute_dropped", format!("submesh[{gi}]: {} colours vs {nv} vertices; colours dropped", s.colors.len())));
         }
-        // flags: positions 0x02 | textured 0x04 | prelit 0x08 | normals 0x10
-        let mut flags: u16 = 0x02;
-        if has_uv {
-            flags |= 0x04;
-        }
-        if has_colors {
-            flags |= 0x08;
-        }
-        if has_normals {
-            flags |= 0x10 | 0x20; // normals + light (wallzzz: 0x36)
-        }
-        let triangles = s.indices.len() / 3;
-        let mut st = Vec::new();
-        st.extend(flags.to_le_bytes());
-        st.extend((has_uv as u16).to_le_bytes()); // num texture coord sets
-        st.extend((triangles as u32).to_le_bytes());
-        st.extend((nv as u32).to_le_bytes());
-        st.extend(1u32.to_le_bytes()); // morph targets
-        if has_colors {
-            for c in &s.colors {
-                st.extend(c);
+        has_uv |= valid(s.uvs.len(), nv);
+        has_normals |= valid(s.normals.len(), nv);
+        has_colors |= valid(s.colors.len(), nv);
+    }
+    for (gi, s) in submeshes.iter().enumerate() {
+        let nv = s.positions.len();
+        for (present, merged, what, fill) in [
+            (valid(s.uvs.len(), nv), has_uv, "UVs", "0,0"),
+            (valid(s.normals.len(), nv), has_normals, "normals", "+Z"),
+            (valid(s.colors.len(), nv), has_colors, "colours", "white"),
+        ] {
+            if merged && !present && submeshes.len() > 1 {
+                diagnostics.push(Diagnostic::new(
+                    "export_dff_attribute_filled",
+                    format!("submesh[{gi}] has no usable {what}; filled with {fill} so the merged geometry keeps consistent flags"),
+                ));
             }
         }
-        if has_uv {
-            for uv in &s.uvs {
-                st.extend(uv[0].to_le_bytes());
-                st.extend(uv[1].to_le_bytes());
+    }
+
+    // Material list: deduplicated by material identity (index into
+    // asset.materials; None/out-of-range share the default slot),
+    // in first-occurrence order.
+    let mut material_slots: Vec<Option<usize>> = Vec::new();
+    let mut slot_of: Vec<usize> = Vec::with_capacity(submeshes.len());
+    for s in &submeshes {
+        let key = s.material_index.filter(|i| *i < asset.materials.len());
+        let slot = match material_slots.iter().position(|m| *m == key) {
+            Some(slot) => slot,
+            None => {
+                material_slots.push(key);
+                material_slots.len() - 1
             }
-        }
-        for tri in s.indices.chunks_exact(3) {
-            // Record layout proven by reader: v1, v2, material, v3 (u16s).
-            st.extend((tri[0] as u16).to_le_bytes());
-            st.extend((tri[1] as u16).to_le_bytes());
-            st.extend(0u16.to_le_bytes()); // material slot 0 of this geometry
-            st.extend((tri[2] as u16).to_le_bytes());
-        }
-        // Morph target 0: bounding sphere + hasPositions + hasNormals.
-        let b = &s.bounds;
-        let center = b.sphere_center.unwrap_or([0.0; 3]);
-        let radius = b.sphere_radius.unwrap_or(0.0);
-        for c in center {
-            st.extend(c.to_le_bytes());
-        }
-        st.extend(radius.to_le_bytes());
-        st.extend(1u32.to_le_bytes());
-        st.extend((has_normals as u32).to_le_bytes());
-        for p in &s.positions {
-            for c in p {
-                st.extend(c.to_le_bytes());
-            }
-        }
-        if has_normals {
-            for n in &s.normals {
-                for c in n {
-                    st.extend(c.to_le_bytes());
+        };
+        slot_of.push(slot);
+    }
+
+    // Concatenated vertex data + vertex offset per submesh.
+    let mut positions: Vec<[f32; 3]> = Vec::with_capacity(total_vertices);
+    let mut offsets: Vec<u32> = Vec::with_capacity(submeshes.len());
+    for s in &submeshes {
+        offsets.push(positions.len() as u32);
+        positions.extend_from_slice(&s.positions);
+    }
+    let triangles: usize = submeshes.iter().map(|s| s.indices.len() / 3).sum();
+
+    // flags: positions 0x02 | textured 0x04 | prelit 0x08 | normals 0x10
+    let mut flags: u16 = 0x02;
+    if has_uv {
+        flags |= 0x04;
+    }
+    if has_colors {
+        flags |= 0x08;
+    }
+    if has_normals {
+        flags |= 0x10 | 0x20; // normals + light (wallzzz: 0x36)
+    }
+    let mut st = Vec::new();
+    st.extend(flags.to_le_bytes());
+    st.extend((has_uv as u16).to_le_bytes()); // num texture coord sets
+    st.extend((triangles as u32).to_le_bytes());
+    st.extend((total_vertices as u32).to_le_bytes());
+    st.extend(1u32.to_le_bytes()); // morph targets
+    if has_colors {
+        for s in &submeshes {
+            if valid(s.colors.len(), s.positions.len()) {
+                for c in &s.colors {
+                    st.extend(c);
+                }
+            } else {
+                for _ in 0..s.positions.len() {
+                    st.extend([255u8, 255, 255, 255]);
                 }
             }
         }
-        // Material list: struct (count + -1 per own material) + material.
-        let mut ml_struct = Vec::new();
-        ml_struct.extend(1u32.to_le_bytes());
+    }
+    if has_uv {
+        for s in &submeshes {
+            if valid(s.uvs.len(), s.positions.len()) {
+                for uv in &s.uvs {
+                    st.extend(uv[0].to_le_bytes());
+                    st.extend(uv[1].to_le_bytes());
+                }
+            } else {
+                for _ in 0..s.positions.len() {
+                    st.extend(0.0f32.to_le_bytes());
+                    st.extend(0.0f32.to_le_bytes());
+                }
+            }
+        }
+    }
+    for (gi, s) in submeshes.iter().enumerate() {
+        for tri in s.indices.chunks_exact(3) {
+            // Record layout proven by reader: v1, v2, material, v3 (u16s).
+            st.extend(((tri[0] + offsets[gi]) as u16).to_le_bytes());
+            st.extend(((tri[1] + offsets[gi]) as u16).to_le_bytes());
+            st.extend((slot_of[gi] as u16).to_le_bytes());
+            st.extend(((tri[2] + offsets[gi]) as u16).to_le_bytes());
+        }
+    }
+    // Morph target 0: bounding sphere + hasPositions + hasNormals.
+    // Single submesh keeps its source bounds (byte-identical to the
+    // previous writer); merged geometry recomputes from positions.
+    let bounds = if submeshes.len() == 1 {
+        submeshes[0].bounds.clone()
+    } else {
+        IrBounds::from_positions(&positions)
+    };
+    let center = bounds.sphere_center.unwrap_or([0.0; 3]);
+    let radius = bounds.sphere_radius.unwrap_or(0.0);
+    for c in center {
+        st.extend(c.to_le_bytes());
+    }
+    st.extend(radius.to_le_bytes());
+    st.extend(1u32.to_le_bytes());
+    st.extend((has_normals as u32).to_le_bytes());
+    for p in &positions {
+        for c in p {
+            st.extend(c.to_le_bytes());
+        }
+    }
+    if has_normals {
+        for s in &submeshes {
+            if valid(s.normals.len(), s.positions.len()) {
+                for n in &s.normals {
+                    for c in n {
+                        st.extend(c.to_le_bytes());
+                    }
+                }
+            } else {
+                for _ in 0..s.positions.len() {
+                    for c in [0.0f32, 0.0, 1.0] {
+                        st.extend(c.to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+    // Material list: struct (count + -1 per own material) + materials.
+    let mut ml_struct = Vec::new();
+    ml_struct.extend((material_slots.len() as u32).to_le_bytes());
+    for _ in &material_slots {
         ml_struct.extend((-1i32).to_le_bytes());
-        let material_list = chunk(
-            0x08,
-            &[chunk(0x01, &ml_struct), write_material(asset, s.material_index, &mut diagnostics)].concat(),
-        );
-        // Geometry extension matching known-good SA/DL DFFs: BinMesh
-        // PLG (0x50E, triangle list, one mesh per material) plus the
-        // 0x253F2FD chunk (4 zero bytes) present in wallzzz/lapdpd2.
-        // Our previous empty extension is a structural difference
-        // from every reference DFF diffed.
-        let mut binmesh = Vec::new();
-        binmesh.extend(0u32.to_le_bytes()); // flags: triangle list
-        binmesh.extend(1u32.to_le_bytes()); // num meshes
-        binmesh.extend((s.indices.len() as u32).to_le_bytes());
-        binmesh.extend((s.indices.len() as u32).to_le_bytes()); // mesh index count
-        binmesh.extend(0u32.to_le_bytes()); // material index
-        for idx in &s.indices {
+    }
+    let mut ml_payload = chunk(0x01, &ml_struct);
+    for slot in &material_slots {
+        ml_payload.extend(write_material(asset, *slot, &mut diagnostics));
+    }
+    let material_list = chunk(0x08, &ml_payload);
+    // Geometry extension matching known-good SA/DL DFFs: BinMesh
+    // PLG (0x50E, triangle list, one mesh split per material with
+    // indices grouped by material) plus the 0x253F2FD chunk
+    // (4 zero bytes) present in wallzzz/lapdpd2.
+    let total_indices: usize = submeshes.iter().map(|s| s.indices.len()).sum();
+    let mut binmesh = Vec::new();
+    binmesh.extend(0u32.to_le_bytes()); // flags: triangle list
+    binmesh.extend((material_slots.len() as u32).to_le_bytes()); // num meshes
+    binmesh.extend((total_indices as u32).to_le_bytes());
+    for (slot, _) in material_slots.iter().enumerate() {
+        let grouped: Vec<u32> = submeshes
+            .iter()
+            .enumerate()
+            .filter(|(gi, _)| slot_of[*gi] == slot)
+            .flat_map(|(gi, s)| { let off = offsets[gi]; s.indices.iter().map(move |i| i + off) })
+            .collect();
+        binmesh.extend((grouped.len() as u32).to_le_bytes()); // mesh index count
+        binmesh.extend((slot as u32).to_le_bytes()); // material index
+        for idx in grouped {
             binmesh.extend(idx.to_le_bytes());
         }
-        let geom_ext = chunk(
-            0x03,
-            &[chunk(0x050E, &binmesh), chunk(0x253F_2FD, &[0u8; 4])].concat(),
-        );
-        let geometry = chunk(0x0F, &[chunk(0x01, &st), material_list, geom_ext].concat());
-        geometries.push(geometry);
     }
+    let geom_ext = chunk(
+        0x03,
+        &[chunk(0x050E, &binmesh), chunk(0x253F_2FD, &[0u8; 4])].concat(),
+    );
+    let geometry = chunk(0x0F, &[chunk(0x01, &st), material_list, geom_ext].concat());
 
-    // Frame list: root + one frame per geometry, identity transforms
-    // (IR geometry is already in asset space).
-    let frame_count = geometries.len() + 1;
+    // Frame list: root + one geometry frame, identity transforms
+    // (IR geometry is already in asset space) — the 2-frame layout
+    // of every known-good DL DFF.
+    let frame_count = 2usize;
     let mut fl_struct = Vec::new();
     fl_struct.extend((frame_count as u32).to_le_bytes());
     for i in 0..frame_count {
@@ -290,58 +457,36 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         fl_struct.extend(0u32.to_le_bytes()); // flags
     }
     // One extension chunk per frame, each holding a Node Name chunk
-    // (0x253F2FE) — the layout in wallzzz/lapdpd2. The previous
-    // writer put raw concatenated name strings in a single
-    // extension, which no reference DFF does.
+    // (0x253F2FE) — the layout in wallzzz/lapdpd2.
     let root_name = trunc_name(asset.name.as_deref().unwrap_or("converted"), 31, "frame", &mut diagnostics);
     let mut frame_exts = Vec::new();
     for i in 0..frame_count {
-        let name = if i == 0 { root_name.clone() } else { format!("geom{}", i - 1) };
+        let name = if i == 0 { root_name.clone() } else { "geom0".to_string() };
         frame_exts.extend(chunk(0x03, &chunk(0x253F_2FE, name.as_bytes())));
     }
     let frame_list = chunk(0x0E, &[chunk(0x01, &fl_struct), frame_exts].concat());
 
     let mut gl_struct = Vec::new();
-    gl_struct.extend((geometries.len() as u32).to_le_bytes());
-    let geometry_list = chunk(0x1A, &[chunk(0x01, &gl_struct), geometries.concat()].concat());
+    gl_struct.extend(1u32.to_le_bytes());
+    let geometry_list = chunk(0x1A, &[chunk(0x01, &gl_struct), geometry].concat());
 
-    let mut atomics = Vec::new();
-    for i in 0..submeshes.len() {
-        let mut st = Vec::new();
-        st.extend(((i + 1) as u32).to_le_bytes()); // frame index
-        st.extend((i as u32).to_le_bytes()); // geometry index
-        st.extend(5u32.to_le_bytes()); // flags: collision + render (wallzzz)
-        st.extend(0u32.to_le_bytes()); // unused
-        atomics.extend(chunk(0x14, &[chunk(0x01, &st), chunk(0x03, &[])].concat()));
-    }
+    // One atomic: frame 1 -> geometry 0, flags 5 (collision +
+    // render, as in wallzzz).
+    let mut atomic_struct = Vec::new();
+    atomic_struct.extend(1u32.to_le_bytes()); // frame index
+    atomic_struct.extend(0u32.to_le_bytes()); // geometry index
+    atomic_struct.extend(5u32.to_le_bytes()); // flags
+    atomic_struct.extend(0u32.to_le_bytes()); // unused
+    let atomics = chunk(0x14, &[chunk(0x01, &atomic_struct), chunk(0x03, &[])].concat());
 
     // Clump struct: numAtomics, numLights, numCameras.
     let mut clump_struct = Vec::new();
-    clump_struct.extend((submeshes.len() as u32).to_le_bytes());
+    clump_struct.extend(1u32.to_le_bytes());
     clump_struct.extend(0u32.to_le_bytes());
     clump_struct.extend(0u32.to_le_bytes());
-    // Clump extension: embed COL3 collision in a 0x253F2FF chunk
-    // when the asset carries collision — exactly how wallzzz.dff
-    // (official DL package) carries its collision, and how SA
-    // object DFFs normally embed it. Without collision the
-    // extension stays empty (lapdpd2 skin DFF does the same).
-    let clump_ext = match &asset.collision {
-        Some(collision) => {
-            let (sa, _metrics) = convert_collision(collision, CollisionOptions::default());
-            let name = asset.name.as_deref().unwrap_or("converted");
-            match write_col(&sa, name, 0, ColVersion::Col3) {
-                Ok((col_bytes, _)) => chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
-                Err(d) => {
-                    diagnostics.push(Diagnostic::new(
-                        "export_dff_embedded_col_failed",
-                        format!("embedded collision not written: {}", d.message),
-                    ));
-                    chunk(0x03, &[])
-                }
-            }
-        }
-        None => chunk(0x03, &[]),
-    };
+    // Clump extension: embedded COL3 for every DFF (real collision
+    // when present, derived AABB box otherwise) — DL requires it.
+    let clump_ext = embedded_col3_ext(asset, &positions, &mut diagnostics);
     let payload = [chunk(0x01, &clump_struct), frame_list, geometry_list, atomics, clump_ext].concat();
     let bytes = chunk(0x10, &payload);
     let report = ExportReport { format: "dff".into(), bytes: bytes.len(), diagnostics };

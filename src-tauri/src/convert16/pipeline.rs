@@ -8,12 +8,13 @@
 //! NEGATIVE newids, `CreateObject`, `OnFilterScriptInit`). It does
 //! not touch or alter the Mapping Studio Pawn exporter format.
 
-use super::{convert_interior, InteriorConversion, InteriorOptions};
+use super::{convert_interior, split_submesh, InteriorConversion, InteriorOptions, DFF_MAX_VERTICES};
 use crate::convert14::export::{
-    export_asset_to_folder, ExportedFile, FolderExportOptions, RoundTripReport,
+    export_asset_to_folder, select_submeshes, DffOptions, ExportedFile, FolderExportOptions,
+    RoundTripReport,
 };
 use crate::convert14::geometry::GeometryOptions;
-use crate::convert14::ir::{IrAsset, IrCollision};
+use crate::convert14::ir::{IrAsset, IrCollision, IrSubmesh};
 use crate::convert14::{convert_bounds, convert_resource, texture};
 use crate::gta5::cwxml::parse_cwxml;
 use crate::gta5::mlo::{load_mlo_path, MloArchetype, MloEntity, MloPortal, MloRoom};
@@ -494,6 +495,23 @@ fn guard_folder(folder: &str) -> Result<PathBuf, Diagnostic> {
 
 // ------------------------------------------------------------ export
 
+/// One exported DFF/TXD model part of an entity. A model whose
+/// merged geometry exceeds the single-geometry DFF vertex cap
+/// (65_536) is split into several parts (`<base>_part1`, ...),
+/// each with its own negative newid and CreateObject at the same
+/// entity transform. Single-part models keep the plain basename.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestPart {
+    pub part_index: usize,
+    pub model_basename: String,
+    pub new_model_id: i32,
+    pub dff: String,
+    pub txd: String,
+    pub col: Option<String>,
+    pub vertices: usize,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestEntry {
@@ -508,6 +526,9 @@ pub struct ManifestEntry {
     pub txd: Option<String>,
     pub col: Option<String>,
     pub pawn_handle: Option<String>,
+    /// All model parts for this entity (legacy fields above mirror
+    /// part 0). Empty when the entity was not exported.
+    pub parts: Vec<ManifestPart>,
     pub position: Option<[f32; 3]>,
     pub rotation_quat: Option<[f32; 4]>,
     pub effective_scale: [f32; 3],
@@ -541,13 +562,81 @@ pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
     [roll.to_degrees(), pitch.to_degrees(), yaw.to_degrees()]
 }
 
-fn pawn_source(conv: &InteriorConversion, manifest: &[ManifestEntry],
+
+/// Split an entity asset into DFF-sized part assets. SA-MP DL
+/// accepts single-geometry DFFs only and one geometry holds at
+/// most [`DFF_MAX_VERTICES`] vertices (u16 indices), so a model
+/// whose selected submeshes total more than that becomes several
+/// part models. Pieces are grouped by material (first-occurrence
+/// order) and first-fit packed; a single oversized submesh is
+/// split by triangles via [`split_submesh`]. Each part asset
+/// carries the full material/texture set (TXD written per part)
+/// and the source collision, so embedded COL3 stays correct at
+/// the shared entity transform. Models within the cap return one
+/// part with the plain basename and the asset unchanged.
+pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(String, IrAsset)> {
+    let selected = select_submeshes(asset, &DffOptions::default());
+    let total: usize = selected.iter().map(|s| s.positions.len()).sum();
+    if total <= DFF_MAX_VERTICES {
+        return vec![(base.to_string(), asset.clone())];
+    }
+    let mut pieces: Vec<IrSubmesh> = Vec::new();
+    for sub in &selected {
+        if sub.positions.len() > DFF_MAX_VERTICES {
+            pieces.extend(split_submesh(sub, DFF_MAX_VERTICES));
+        } else {
+            pieces.push((*sub).clone());
+        }
+    }
+    // Group by material identity, first-occurrence order, stable
+    // within a material.
+    let mut material_order: Vec<Option<usize>> = Vec::new();
+    for piece in &pieces {
+        if !material_order.contains(&piece.material_index) {
+            material_order.push(piece.material_index);
+        }
+    }
+    pieces.sort_by_key(|piece| {
+        material_order.iter().position(|m| *m == piece.material_index).unwrap_or(usize::MAX)
+    });
+    // First-fit packing into <= cap bins.
+    let mut bins: Vec<(usize, Vec<IrSubmesh>)> = Vec::new();
+    for piece in pieces {
+        let verts = piece.positions.len();
+        match bins.iter_mut().find(|(used, _)| *used + verts <= DFF_MAX_VERTICES) {
+            Some((used, bin)) => {
+                *used += verts;
+                bin.push(piece);
+            }
+            None => bins.push((verts, vec![piece])),
+        }
+    }
+    bins.into_iter()
+        .enumerate()
+        .map(|(i, (_, mut submeshes))| {
+            let basename = format!("{base}_part{}", i + 1);
+            // Normalise LOD so write_dff exports every packed piece
+            // instead of re-selecting a single LOD bucket.
+            let lod = submeshes.first().map(|s| s.lod.clone()).unwrap_or_else(|| "High".into());
+            for sub in &mut submeshes {
+                sub.lod = lod.clone();
+            }
+            let mut part = asset.clone();
+            part.name = Some(basename.clone());
+            part.submeshes = submeshes;
+            (basename, part)
+        })
+        .collect()
+}
+
+pub(crate) fn pawn_source(conv: &InteriorConversion, manifest: &[ManifestEntry],
                opts: &InteriorExportOptions) -> String {
-    let mut models: Vec<&ManifestEntry> = Vec::new();
+    let mut models: Vec<&ManifestPart> = Vec::new();
     for m in manifest {
-        if m.new_model_id.is_some()
-            && !models.iter().any(|x| x.model_basename == m.model_basename) {
-            models.push(m);
+        for part in &m.parts {
+            if !models.iter().any(|x| x.model_basename == part.model_basename) {
+                models.push(part);
+            }
         }
     }
     let mut s = String::new();
@@ -560,26 +649,31 @@ fn pawn_source(conv: &InteriorConversion, manifest: &[ManifestEntry],
 // punya padanan engine SA: objek statis + metadata editor saja.\n\
 #include <a_samp>\n\n\
 public OnFilterScriptInit()\n{{\n", conv.interior_name));
-    for m in &models {
-        let base = m.model_basename.as_deref().unwrap_or("interior");
+    for part in &models {
+        let base = &part.model_basename;
         s.push_str(&format!(
             "    AddSimpleModel(-1, {}, {}, \"{base}.dff\", \"{base}.txd\");\n",
-            opts.base_model_id, m.new_model_id.unwrap()));
+            opts.base_model_id, part.new_model_id));
     }
-    for m in manifest.iter().filter(|m| m.new_model_id.is_some()) {
+    // One CreateObject per model part, all at the entity transform
+    // (parts of an oversized model share the placement).
+    for m in manifest.iter().filter(|m| !m.parts.is_empty()) {
         let p = m.position.unwrap_or([0.0; 3]);
         let e = quat_to_euler_deg(m.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]));
-        s.push_str(&format!(
-            "    CreateObject({}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, 300.0); // entity {} room {:?}{}\n",
-            m.new_model_id.unwrap(),
-            opts.origin[0] + p[0], opts.origin[1] + p[1], opts.origin[2] + p[2],
-            e[0], e[1], e[2], m.entity_index, m.room_index,
-            if m.is_door { " door(metadata)" } else { "" }));
+        for part in &m.parts {
+            s.push_str(&format!(
+                "    CreateObject({}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, {:.4}, 300.0); // entity {} room {:?}{} part {}\n",
+                part.new_model_id,
+                opts.origin[0] + p[0], opts.origin[1] + p[1], opts.origin[2] + p[2],
+                e[0], e[1], e[2], m.entity_index, m.room_index,
+                if m.is_door { " door(metadata)" } else { "" },
+                part.part_index + 1));
+        }
     }
     s.push_str(&format!(
-        "    return 1;\n}}\n\npublic OnPlayerCommandText(playerid, cmdtext[])\n{{\n    if (!strcmp(cmdtext, \"/p16\", true))\n    {{\n        SetPlayerPos(playerid, {:.4}, {:.4}, {:.4});\n        SetPlayerFacingAngle(playerid, 0.0);\n        SetCameraBehindPlayer(playerid);\n        SendClientMessage(playerid, 0xFFFFFFFF, \"Phase16 interior {}: {} objek.\");\n        return 1;\n    }}\n    return 0;\n}}\n",
+        "    return 1;\n}}\n\npublic OnPlayerCommandText(playerid, cmdtext[])\n{{\n    if (!strcmp(cmdtext, \"/bengkel\", true))\n    {{\n        SetPlayerPos(playerid, {:.4}, {:.4}, {:.4});\n        SetPlayerFacingAngle(playerid, 0.0);\n        SetCameraBehindPlayer(playerid);\n        SendClientMessage(playerid, 0xFFFFFFFF, \"Bengkel interior {}: {} objek.\");\n        return 1;\n    }}\n    return 0;\n}}\n",
         opts.origin[0], opts.origin[1] - 8.0, opts.origin[2] + 1.5,
-        conv.interior_name, manifest.iter().filter(|m| m.new_model_id.is_some()).count()));
+        conv.interior_name, manifest.iter().map(|m| m.parts.len()).sum::<usize>()));
     s
 }
 
@@ -594,13 +688,17 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         .find(|o| o.file_name == name)
         .map(|o| (o.existing_size, o.existing_modified_ms));
 
-    // Dedup models by archetype + effective scale.
-    let mut model_keys: BTreeMap<String, (String, i32)> = BTreeMap::new();
+    // Dedup models by archetype + effective scale. Each model is
+    // one or more DFF parts (oversized merged geometry splits at
+    // the single-geometry vertex cap), each part with its own
+    // basename + negative newid.
+    let mut model_keys: BTreeMap<String, Vec<ManifestPart>> = BTreeMap::new();
     let mut next_id = if opts.first_new_id < 0 { opts.first_new_id } else { -2001 };
     let mut files: Vec<ExportedFile> = Vec::new();
     let mut manifest: Vec<ManifestEntry> = Vec::new();
     let mut round_trip = RoundTripReport::default();
     let mut cancelled = false;
+    let mut result_diagnostics = conv.diagnostics.clone();
 
     for entity in &conv.entities {
         let selected = opts.room_selected(entity.room_index);
@@ -611,6 +709,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
             status: format!("{:?}", entity.status),
             model_basename: None, new_model_id: None,
             dff: None, txd: None, col: None, pawn_handle: None,
+            parts: Vec::new(),
             position: entity.position, rotation_quat: entity.rotation_quat,
             effective_scale: entity.effective_scale,
         };
@@ -637,50 +736,85 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         let key = format!("{}|{:?}",
             entity.archetype_name.as_deref().unwrap_or("entity").to_ascii_lowercase(),
             entity.effective_scale);
-        let (basename, new_id) = match model_keys.get(&key) {
+        let parts = match model_keys.get(&key) {
             Some(v) => v.clone(),
             None => {
                 let base = super::sanitize(
                     entity.archetype_name.as_deref().unwrap_or("interior_entity"));
-                let base = if model_keys.values().any(|(b, _)| *b == base) {
+                let taken = |name: &str, keys: &BTreeMap<String, Vec<ManifestPart>>| {
+                    keys.values().flatten().any(|part| part.model_basename == name)
+                };
+                let base = if taken(&base, &model_keys) {
                     format!("{base}_{}", entity.entity_index)
                 } else { base };
-                let v = (base, next_id);
-                next_id -= 1;
-                model_keys.insert(key, v.clone());
-                // Write this model's files once.
+                let part_assets = split_asset_into_dff_parts(asset, &base);
+                if part_assets.len() > 1 {
+                    result_diagnostics.push(Diagnostic::new(
+                        "interior_model_split_parts",
+                        format!("model {base}: merged geometry {} vertices exceeds single-geometry DFF cap {DFF_MAX_VERTICES}; split into {} part models ({}), each single-geometry with its own newid, CreateObject at the same transform",
+                            entity.vertex_count, part_assets.len(),
+                            part_assets.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>().join(", "))));
+                }
                 let folder_opts = FolderExportOptions {
                     overwrite: opts.overwrite.iter()
                         .map(|o| (o.file_name.clone(), o.existing_size, o.existing_modified_ms))
                         .collect(),
                     ..Default::default()
                 };
-                let (mut written, proof) =
-                    export_asset_to_folder(asset, &dir, &v.0, &folder_opts)?;
-                files.append(&mut written);
-                round_trip.dff_geometries += proof.dff_geometries;
-                round_trip.dff_vertices += proof.dff_vertices;
-                round_trip.dff_triangles += proof.dff_triangles;
-                round_trip.dff_materials += proof.dff_materials;
-                round_trip.dff_texture_names.extend(proof.dff_texture_names);
-                round_trip.txd_textures += proof.txd_textures;
-                round_trip.txd_decoded += proof.txd_decoded;
-                round_trip.col_models += proof.col_models;
-                round_trip.col_body_status.extend(proof.col_body_status);
-                round_trip.col_vertices += proof.col_vertices;
-                round_trip.col_faces += proof.col_faces;
-                round_trip.col_spheres += proof.col_spheres;
-                round_trip.col_boxes += proof.col_boxes;
-                round_trip.diagnostics.extend(proof.diagnostics);
-                v
+                let mut parts: Vec<ManifestPart> = Vec::new();
+                for (part_index, (part_base, part_asset)) in part_assets.iter().enumerate() {
+                    // Guard against a part basename colliding with an
+                    // already-exported model (e.g. a real archetype
+                    // literally named "<base>_part1").
+                    let part_base = if taken(part_base, &model_keys)
+                        || parts.iter().any(|part| &part.model_basename == part_base) {
+                        format!("{part_base}_{}", entity.entity_index)
+                    } else { part_base.clone() };
+                    let vertices = select_submeshes(part_asset, &DffOptions::default())
+                        .iter().map(|s| s.positions.len()).sum();
+                    let (mut written, proof) =
+                        export_asset_to_folder(part_asset, &dir, &part_base, &folder_opts)?;
+                    files.append(&mut written);
+                    round_trip.dff_geometries += proof.dff_geometries;
+                    round_trip.dff_vertices += proof.dff_vertices;
+                    round_trip.dff_triangles += proof.dff_triangles;
+                    round_trip.dff_materials += proof.dff_materials;
+                    round_trip.dff_texture_names.extend(proof.dff_texture_names);
+                    round_trip.txd_textures += proof.txd_textures;
+                    round_trip.txd_decoded += proof.txd_decoded;
+                    round_trip.col_models += proof.col_models;
+                    round_trip.col_body_status.extend(proof.col_body_status);
+                    round_trip.col_vertices += proof.col_vertices;
+                    round_trip.col_faces += proof.col_faces;
+                    round_trip.col_spheres += proof.col_spheres;
+                    round_trip.col_boxes += proof.col_boxes;
+                    round_trip.diagnostics.extend(proof.diagnostics);
+                    parts.push(ManifestPart {
+                        part_index,
+                        dff: format!("{part_base}.dff"),
+                        txd: format!("{part_base}.txd"),
+                        col: entity.collision.as_ref().map(|_| format!("{part_base}.col")),
+                        model_basename: part_base,
+                        new_model_id: next_id,
+                        vertices,
+                    });
+                    next_id -= 1;
+                }
+                model_keys.insert(key, parts.clone());
+                parts
             }
         };
-        entry.model_basename = Some(basename.clone());
-        entry.new_model_id = Some(new_id);
-        entry.dff = Some(format!("{basename}.dff"));
-        entry.txd = Some(format!("{basename}.txd"));
-        entry.col = entity.collision.as_ref().map(|_| format!("{basename}.col"));
-        entry.pawn_handle = Some(format!("CreateObject({new_id}, ...)"));
+        if let Some(first) = parts.first() {
+            entry.model_basename = Some(first.model_basename.clone());
+            entry.new_model_id = Some(first.new_model_id);
+            entry.dff = Some(first.dff.clone());
+            entry.txd = Some(first.txd.clone());
+            entry.col = first.col.clone();
+            entry.pawn_handle = Some(parts.iter()
+                .map(|part| format!("CreateObject({}, ...)", part.new_model_id))
+                .collect::<Vec<_>>().join("; "));
+        }
+        entry.parts = parts;
         manifest.push(entry);
     }
 
@@ -692,7 +826,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,
-        "diagnostics": conv.diagnostics,
+        "diagnostics": result_diagnostics,
         "note": "rooms=editor groups, portals=editor metadata; SA has no MLO system",
     });
     files.push(write_text_file(&dir, &format!("{stem}_manifest.json"),
@@ -723,7 +857,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         interior_name: conv.interior_name.clone(),
         overall_status: format!("{:?}", conv.overall_status),
         files, manifest, round_trip, round_trip_ok, pawn_file, cancelled,
-        diagnostics: conv.diagnostics.clone(),
+        diagnostics: result_diagnostics,
     })
 }
 
