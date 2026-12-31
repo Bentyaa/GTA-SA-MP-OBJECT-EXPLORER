@@ -56,4 +56,28 @@ ok(/flex-shrink:\s*0/.test(noShrink), ".gta5-no-shrink flex-shrink:0");
 ok((gta5.match(/gta5-no-shrink/g) ?? []).length >= 4,
   "grid + panel convert/MLO/interior no-shrink");
 
+// 5. Halaman GTA V tidak bisa scroll: root tanpa .view, panel Konversi
+// Phase 14 di bawah terpotong shell. Root wajib .view.gta5-view,
+// anak langsung natural height, .view sendiri overflow auto.
+ok(gta5.includes('replace(container, el("div", { class: "view gta5-view" }'),
+  "gta5 root .view.gta5-view");
+const viewCss = css.match(/^\.view \{([^}]*)\}/m)?.[1] ?? "";
+ok(/overflow:\s*auto/.test(viewCss), ".view overflow auto");
+ok(/min-height:\s*0/.test(viewCss), ".view min-height:0");
+ok(/flex:\s*1/.test(viewCss), ".view flex:1 dalam route-host");
+const routeHost = css.match(/\.route-host \{([^}]*)\}/)?.[1] ?? "";
+ok(/min-height:\s*0/.test(routeHost), ".route-host min-height:0");
+const gta5View = css.match(/\.gta5-view \{([^}]*)\}/)?.[1] ?? "";
+ok(/overflow-y:\s*auto/.test(gta5View), ".gta5-view overflow-y auto");
+const gta5Children = css.match(/\.gta5-view > \* \{([^}]*)\}/)?.[1] ?? "";
+ok(/flex:\s*none/.test(gta5Children), ".gta5-view anak natural height");
+// Audit shell sama: view lain sudah punya root .view/viewer-shell.
+for (const f of ["dashboard", "objects", "textures", "collision",
+  "favorites", "assets", "ide", "settings"]) {
+  const src = readFileSync(`src/views/${f}.ts`, "utf8");
+  ok(src.includes('class: "view'), `${f} root .view`);
+}
+ok(readFileSync("src/views/viewer.ts", "utf8").includes('class: "viewer-shell"'),
+  "viewer root .viewer-shell");
+
 console.log(`manual-visual: ${n} checks LULUS`);

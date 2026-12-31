@@ -663,7 +663,10 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
   renderInteriorAnalysis();
 
 
-  replace(container,
+  // Root .view (overflow auto) like every other view: without it the
+  // children sit directly in .route-host flex and panels below the
+  // fold (Konversi Phase 14) are clipped by the shell, unreachable.
+  replace(container, el("div", { class: "view gta5-view" },
     el("div", { class: "notice notice--info", style: "margin-bottom:14px" },
       el("div", {},
         el("div", { class: "notice-title", text: "GTA V Asset Browser — terpisah dari GTA SA" }),
@@ -689,7 +692,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
     convertPanel,
     mloPanel,
     interiorPanel,
-  );
+  ));
 
   preview = new Gta5Preview(previewHost);
   preview.show([], null, null);

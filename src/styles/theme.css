@@ -1130,6 +1130,16 @@ svg {
 .gta5-no-shrink {
   flex-shrink: 0;
 }
+/* Whole-page scroll: .view is the scroller; direct children keep
+   natural height (no flex shrink/clip), inner resource/inspector
+   scrolls stay bounded by their max-height above. */
+.gta5-view {
+  overflow-y: auto;
+  min-height: 0;
+}
+.gta5-view > * {
+  flex: none;
+}
 
 .viewer-search {
   display: flex;
