@@ -1332,6 +1332,7 @@ export interface Gta5Counts {
   geometries: number; vertices: number; triangles: number;
   materials: number; textures: number; entities: number;
   archetypes: number; boundsNodes: number; drawables: number;
+  rooms: number; portals: number;
 }
 export interface Gta5ResourceSummary {
   id: string; name: string; relativePath: string; kind: string;

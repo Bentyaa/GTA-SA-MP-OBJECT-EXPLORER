@@ -169,3 +169,108 @@ pub fn find_duplicates(textures: &[IrTexture]) -> Vec<Vec<usize>> {
     }
     groups
 }
+
+/// Decode level-0 pixels of one binary-YTD texture (Phase 18) from
+/// the graphics segment, reusing the proven BC1/BC2/BC3 + A8R8G8B8
+/// decoder. The pixel reference (offset + length) was proven and
+/// bounds-checked by `gta5::ytdbin`; BC7/unknown formats and invalid
+/// references stay Unsupported with a diagnostic, never invented.
+pub fn decode_ytd_level0(
+    tex: &crate::gta5::ytdbin::YtdTexture,
+    graphics: &[u8],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> IrTexture {
+    use crate::gta5::ytdbin::{PixelRefStatus, FORMAT_A8R8G8B8, FORMAT_DXT1, FORMAT_DXT3, FORMAT_DXT5};
+    let mut out = IrTexture {
+        name: tex.name.clone(),
+        width: Some(tex.width),
+        height: Some(tex.height),
+        source_format: Some(tex.format_label.clone()),
+        mip_levels: Some(tex.mip_levels),
+        has_alpha: format_has_alpha(Some(&tex.format_label)),
+        rgba8: None,
+        pixel_status: PropStatus::Unsupported,
+        provenance: format!("ytd-binary:{} hash=0x{:08x}", tex.name, tex.hash),
+    };
+    if tex.pixel_status != PixelRefStatus::Decodable {
+        diagnostics.push(Diagnostic::new(
+            "texture_format_unsupported",
+            format!(
+                "{}: format {} pixel reference is {:?}; pixels not invented",
+                tex.name, tex.format_label, tex.pixel_status
+            ),
+        ));
+        return out;
+    }
+    let d3d_format = match tex.format_raw {
+        FORMAT_DXT1 => D3DFMT_DXT1,
+        FORMAT_DXT3 => D3DFMT_DXT3,
+        FORMAT_DXT5 => D3DFMT_DXT5,
+        FORMAT_A8R8G8B8 => D3DFMT_A8R8G8B8,
+        _ => {
+            diagnostics.push(Diagnostic::new(
+                "texture_format_unsupported",
+                format!("{}: format {} has no proven decoder", tex.name, tex.format_label),
+            ));
+            return out;
+        }
+    };
+    // Cap decoded RGBA so one hostile texture cannot exhaust memory.
+    const MAX_RGBA_BYTES: u64 = 64 * 1024 * 1024;
+    if tex.width as u64 * tex.height as u64 * 4 > MAX_RGBA_BYTES {
+        diagnostics.push(Diagnostic::new(
+            "texture_too_large",
+            format!("{}: {}x{} RGBA exceeds cap {MAX_RGBA_BYTES}", tex.name, tex.width, tex.height),
+        ));
+        return out;
+    }
+    let Some(offset) = tex.data_offset else {
+        diagnostics.push(Diagnostic::new(
+            "texture_pixel_ref_missing",
+            format!("{}: decodable status without a data offset", tex.name),
+        ));
+        return out;
+    };
+    let Some(raw) = graphics.get(offset..offset.saturating_add(tex.level0_bytes)) else {
+        diagnostics.push(Diagnostic::new(
+            "texture_pixel_ref_out_of_bounds",
+            format!(
+                "{}: level0 [{offset}..{}) outside graphics segment ({} bytes)",
+                tex.name,
+                offset.saturating_add(tex.level0_bytes),
+                graphics.len()
+            ),
+        ));
+        return out;
+    };
+    let raster = Raster {
+        name: tex.name.clone(),
+        mask_name: String::new(),
+        raster_format: 0,
+        d3d_format,
+        width: tex.width,
+        height: tex.height,
+        depth: 32,
+        levels: tex.mip_levels.min(255) as u8,
+        raster_type: 0,
+        compression: 0,
+        data_size: 0,
+        pixels_offset: 0,
+        pixels_len: raw.len(),
+    };
+    match decode_rgba8(&raster, raw) {
+        Ok(Some(rgba)) => {
+            out.rgba8 = Some(rgba);
+            out.pixel_status = PropStatus::Converted;
+        }
+        Ok(None) => diagnostics.push(Diagnostic::new(
+            "texture_format_unsupported",
+            format!("{}: decoder returned unsupported", tex.name),
+        )),
+        Err(e) => diagnostics.push(Diagnostic::new(
+            "texture_decode_failed",
+            format!("{}: {e}", tex.name),
+        )),
+    }
+    out
+}

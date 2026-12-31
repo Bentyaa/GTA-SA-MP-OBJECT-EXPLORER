@@ -1574,7 +1574,7 @@ pub fn gta5_open_path(path: String) -> AppResult<crate::gta5::browser::Gta5OpenR
 }
 
 /// Inspect one GTA V resource (`path` or `archive.rpf#entry`):
-/// deep CW-XML parse for preview, or binary RSC7 metadata only.
+/// deep CW-XML parse for preview, binary YDR/YTD deep decode (Phase 18), or RSC7 metadata for other formats.
 #[tauri::command]
 pub fn gta5_inspect_path(path: String) -> AppResult<crate::gta5::browser::Gta5InspectResult> {
     crate::gta5::browser::inspect_path(&path)

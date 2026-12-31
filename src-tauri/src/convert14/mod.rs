@@ -186,7 +186,7 @@ pub fn convert_resource(resource: &ParsedResource, provenance: Provenance, opts:
             provenance,
             diagnostics: vec![Diagnostic::new(
                 "texture_pixels_missing",
-                "texture dictionary XML carries metadata only; pixels require the .dds sidecars",
+                "texture dictionary IR carries metadata; pixels require .dds sidecars (XML) or binary level-0 decode (YTD, convert14::texture::decode_ytd_level0)",
             )],
         }],
         ParsedResource::MapTypes(_) | ParsedResource::Undecoded { .. } => vec![IrAsset {

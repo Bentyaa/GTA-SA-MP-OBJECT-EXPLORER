@@ -63,7 +63,7 @@ fn entity(index: usize, arch: &str, room: Option<usize>, portal: Option<usize>,
           door: bool, scale_xy: f32, scale_z: f32) -> MloEntity {
     MloEntity {
         index, entity_type: "CEntityDef".into(),
-        archetype_name: Some(arch.into()),
+        archetype_hash: None, archetype_name: Some(arch.into()),
         position: Some([index as f32, 0.0, 0.0]),
         rotation: Some([0.0, 0.0, 0.0, 1.0]),
         scale_xy: Some(scale_xy), scale_z: Some(scale_z),
@@ -86,10 +86,11 @@ fn interior() -> MloArchetype {
         exterior_visibility_depth: None, attached_objects: attached,
     };
     MloArchetype {
-        name: "synthetic_interior".into(),
-        texture_dictionary: Some("synthetic_txd".into()),
-        drawable_dictionary: None, physics_dictionary: Some("synthetic".into()),
-        asset_name: None,
+        name: "synthetic_interior".into(), name_hash: None,
+        texture_dictionary: Some("synthetic_txd".into()), texture_dictionary_hash: None,
+        drawable_dictionary: None, drawable_dictionary_hash: None,
+        physics_dictionary: Some("synthetic".into()), physics_dictionary_hash: None,
+        asset_name: None, asset_name_hash: None,
         bb_min: Some([-5.0, -5.0, 0.0]), bb_max: Some([15.0, 5.0, 3.0]),
         bs_centre: None, bs_radius: None, mlo_flags: None,
         rooms: vec![room(0, "living", vec![0, 1]), room(1, "kitchen", vec![2])],
