@@ -124,7 +124,7 @@ export class Viewer3D {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
-  private grid: THREE.GridHelper;
+  private grid: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private axes: THREE.AxesHelper;
   private bboxHelper: THREE.Box3Helper | null = null;
   private lights: { ambient: THREE.AmbientLight; key: THREE.DirectionalLight; fill: THREE.DirectionalLight; hemi: THREE.HemisphereLight };
@@ -232,15 +232,13 @@ export class Viewer3D {
 
     this.setLighting("studio");
 
-    // Helpers
-    this.grid = new THREE.GridHelper(20, 40, 0x35e0d6, 0x2a3446);
-    const gridMat = this.grid.material as THREE.Material;
-    gridMat.transparent = true;
-    gridMat.opacity = 0.5;
-    this.grid.position.y = 0;
+    // Helpers — grid/axes seluas Mapping Studio: bidang shader
+    // endless step 1, fade 132..240 (GRID_FADE_END_MIN studio,
+    // fadeStart 0.55x), axes 4.
+    this.grid = createViewerGrid();
     this.scene.add(this.grid);
 
-    this.axes = new THREE.AxesHelper(2);
+    this.axes = new THREE.AxesHelper(4);
     this.scene.add(this.axes);
 
     this.collisionRoot.name = "collisionRoot";
@@ -1155,13 +1153,72 @@ export class Viewer3D {
     this.clearCache();
     this.controls.dispose();
     this.grid.geometry.dispose();
-    (this.grid.material as THREE.Material).dispose();
+    this.grid.material.dispose();
     this.axes.geometry.dispose();
     (this.axes.material as THREE.Material).dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
+}
+
+function createViewerGrid(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uStep: { value: 1 },
+      uFadeCenter: { value: new THREE.Vector2(0, 0) },
+      uFadeStart: { value: 132 },
+      uFadeEnd: { value: 240 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vWorld;
+      uniform float uStep;
+      uniform vec2 uFadeCenter;
+      uniform float uFadeStart;
+      uniform float uFadeEnd;
+      float gridLine(vec2 coord, float step) {
+        vec2 scaled = coord / step;
+        vec2 grid = abs(fract(scaled - 0.5) - 0.5) / fwidth(scaled);
+        return 1.0 - min(min(grid.x, grid.y), 1.0);
+      }
+      void main() {
+        vec2 coord = vWorld.xz;
+        float minor = gridLine(coord, uStep);
+        float major = gridLine(coord, uStep * 10.0);
+        vec2 axisDist = abs(coord) / fwidth(coord);
+        float axis = 1.0 - min(min(axisDist.x, axisDist.y), 1.0);
+        vec3 color = vec3(0.165, 0.204, 0.275);
+        float alpha = minor * 0.55;
+        color = mix(color, vec3(0.23, 0.32, 0.42), major);
+        alpha = max(alpha, major * 0.8);
+        color = mix(color, vec3(0.208, 0.878, 0.839), axis);
+        alpha = max(alpha, axis * 0.85);
+        float dist = distance(coord, uFadeCenter);
+        alpha *= 1.0 - smoothstep(uFadeStart, uFadeEnd, dist);
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(color, alpha);
+      }
+    `,
+  });
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), material);
+  grid.name = "viewer-endless-grid";
+  grid.rotation.x = -Math.PI / 2;
+  grid.position.y = 0;
+  grid.frustumCulled = false;
+  grid.renderOrder = -1;
+  grid.raycast = () => {};
+  return grid;
 }
 
 function stripExtension(name: string): string {

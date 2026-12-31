@@ -724,6 +724,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     replace(listHost,
+      el("div", { class: "gta5-resource-scroll" },
       el("table", { class: "data-table" },
         el("thead", {}, el("tr", {},
           el("th", { text: "Nama" }), el("th", { text: "Tipe" }),
@@ -738,7 +739,7 @@ export function renderGta5(container: HTMLElement, ctx: ViewContext): void {
           el("td", { text: r.status }),
           el("td", { text: countsText(r) }),
         ))),
-      ),
+      )),
       graphSummary(),
     );
   }

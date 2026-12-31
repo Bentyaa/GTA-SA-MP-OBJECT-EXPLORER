@@ -1106,6 +1106,19 @@ svg {
   border-bottom: 1px solid var(--line-subtle);
 }
 
+.viewer-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gta5-resource-scroll {
+  max-height: calc(100vh - 372px);
+  min-height: 240px;
+  overflow: auto;
+}
+
 .viewer-search {
   display: flex;
   flex-direction: column;

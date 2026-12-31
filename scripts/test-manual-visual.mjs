@@ -1,0 +1,43 @@
+// Regression: temuan manual visual Bent 2027-01-01.
+// 1. Resource GTA V Browser tidak bisa scroll.
+// 2. Models 3D Explorer tidak bisa scroll (.viewer-list tanpa CSS).
+// 3. Grid/Axes 3D Explorer lebih sempit dari Mapping Studio.
+import { readFileSync } from "node:fs";
+import assert from "node:assert";
+
+const css = readFileSync("src/styles/theme.css", "utf8");
+const gta5 = readFileSync("src/views/gta5.ts", "utf8");
+const viewer = readFileSync("src/three/viewer.ts", "utf8");
+const studio = readFileSync("src/three/studio.ts", "utf8");
+const viewport = readFileSync("src/studio/viewport.ts", "utf8");
+
+let n = 0;
+const ok = (cond, msg) => { assert(cond, msg); n++; };
+
+// 2. .viewer-list flex column min-height 0, .model-list scroll.
+const viewerList = css.match(/\.viewer-list \{([^}]*)\}/)?.[1] ?? "";
+ok(/flex:\s*1/.test(viewerList), ".viewer-list flex:1");
+ok(/min-height:\s*0/.test(viewerList), ".viewer-list min-height:0");
+ok(/flex-direction:\s*column/.test(viewerList), ".viewer-list column");
+const modelList = css.match(/\.model-list \{([^}]*)\}/)?.[1] ?? "";
+ok(/overflow-y:\s*auto/.test(modelList), ".model-list overflow-y auto");
+ok(/min-height:\s*0/.test(modelList), ".model-list min-height:0");
+
+// 1. Tabel resource dibungkus kontainer scroll.
+ok(gta5.includes('class: "gta5-resource-scroll"'), "gta5 scroll wrapper dipakai");
+const scroll = css.match(/\.gta5-resource-scroll \{([^}]*)\}/)?.[1] ?? "";
+ok(/overflow:\s*auto/.test(scroll), ".gta5-resource-scroll overflow auto");
+ok(/max-height:/.test(scroll), ".gta5-resource-scroll max-height");
+
+// 3. Grid viewer = studio: step 1, fadeEnd GRID_FADE_END_MIN (240),
+// fadeStart 0.55x, axes 4 (sama studio), bukan GridHelper 20/axes 2.
+ok(viewport.includes("GRID_FADE_END_MIN = 240"), "studio fadeEnd min 240");
+ok(studio.includes("new THREE.AxesHelper(4)"), "studio axes 4");
+ok(viewer.includes("new THREE.AxesHelper(4)"), "viewer axes 4");
+ok(!viewer.includes("GridHelper(20"), "viewer bukan GridHelper sempit");
+ok(viewer.includes("uFadeEnd: { value: 240 }"), "viewer fadeEnd 240");
+ok(viewer.includes("uFadeStart: { value: 132 }"), "viewer fadeStart 0.55*240");
+ok(viewer.includes("uStep: { value: 1 }"), "viewer grid step 1");
+ok(viewer.includes("PlaneGeometry(480, 480)"), "viewer grid plane 480");
+
+console.log(`manual-visual: ${n} checks LULUS`);
