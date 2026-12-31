@@ -25,6 +25,8 @@ mod tests;
 mod tests_deep;
 #[cfg(test)]
 mod tests_mlo;
+#[cfg(test)]
+mod tests_phase17;
 
 /// Honest support status for a format or structure. Derived from
 /// parser capability plus test/sample evidence, never assumed.
