@@ -205,7 +205,7 @@ fn xml_drawable_end_to_end_dff_txd_col_round_trip() {
     assert_eq!(g.positions[1], [1.0, -1.0, 0.0]);
     assert_eq!(g.triangles, vec![[0, 1, 2], [0, 2, 3]]);
     assert_eq!(g.uvs[0][0], [0.0, 1.0]);
-    assert_eq!(g.prelit[1], [255, 0, 0, 128]);
+    assert_eq!(g.prelit[1], [104, 104, 104, 255], "_v10: saturated tint neutralised to grey");
     assert_eq!(g.normals[0], [0.0, 0.0, 1.0]);
     assert_eq!(g.materials[0].color, [255, 128, 64, 204], "tint approximated to bytes");
     assert_eq!(parsed_dff.frames.len(), 2);
@@ -405,7 +405,7 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
         bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
     };
     let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
-    for code in ["export_dff_merged_single_geometry", "collision_derived_geometry",
+    for code in ["export_dff_merged_single_geometry", "collision_derived_minimal",
                  "export_dff_attribute_filled"] {
         assert!(report.diagnostics.iter().any(|d| d.code == code),
             "missing {code}: {:?}", report.diagnostics);
@@ -427,7 +427,7 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     assert_eq!(g.triangles[2], [4, 5, 6]);
     assert_eq!(g.triangles[4], [8, 9, 10]);
     assert_eq!(g.prelit.len(), 12);
-    assert_eq!(g.prelit[4], [255, 255, 255, 255], "submesh 1 colours filled white");
+    assert_eq!(g.prelit[4], [104, 104, 104, 255], "submesh 1 colours filled neutral 104");
     assert_eq!(g.normals[4], [0.0, 0.0, 1.0], "submesh 1 normals filled +Z");
     assert_eq!(g.uvs[0][8], [0.0, 0.0], "submesh 2 UVs filled 0,0");
     // BinMesh PLG: one split per material, indices grouped.
@@ -450,9 +450,10 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
     let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
     let body = col.models[0].body.as_ref().expect("COL3 body");
-    assert!(body.boxes.is_empty(), "no AABB box when geometry collision fits");
-    assert_eq!(body.faces.len(), 6, "derived collision = part geometry faces");
-    assert_eq!(body.vertices.len(), 12);
+    // _v10 floor-only: these quads are vertical, so derived
+    // collision is the minimal base box, never wall faces.
+    assert_eq!(body.boxes.len(), 1, "minimal base box");
+    assert_eq!(body.faces.len(), 0, "no vertical derived collision");
 }
 
 /// Phase 18 in-game regression (bengkel, 2027-01-01): room1
@@ -570,14 +571,28 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     assert!(g.prelit.iter().all(|c| c[0] == c[1] && c[1] == c[2] && c[3] == 255),
         "grayscale, opaque: {:?}", g.prelit);
 
-    // Plausible RGB (saturated minority) is kept exactly.
+    // _v10: no verbatim tint survives (Bent _v9: green hoist,
+    // blue, red road, white pillars). White/mild scale by
+    // luminance (255 -> 140 cap, never clip), saturated
+    // red/blue become neutral 104, alpha forced 255.
     let rgb = vec![[255, 255, 255, 255], [200, 200, 210, 255], [255, 0, 0, 128], [0, 0, 255, 255]];
     let (bytes, report) = write_dff(&asset_with(rgb.clone()), &DffOptions::default()).unwrap();
     assert!(!report.diagnostics.iter()
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_ne!(g.flags & 0x08, 0, "prelit flag kept for RGB colours");
-    assert_eq!(g.prelit, rgb);
+    assert_ne!(g.flags & 0x08, 0, "prelit flag kept");
+    assert_eq!(g.prelit, vec![[140, 140, 140, 255], [132, 132, 132, 255],
+        [104, 104, 104, 255], [104, 104, 104, 255]]);
+
+    // _v10 bengkel leak patterns: green-only AO, neutral
+    // channel among masks, dark-red mask, near-white posts.
+    let leaks = vec![[0, 235, 0, 255], [50, 0, 0, 255], [255, 50, 0, 255], [216, 216, 255, 255]];
+    let (bytes, _) = write_dff(&asset_with(leaks), &DffOptions::default()).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert!(g.prelit.iter().all(|c| c[0] == c[1] && c[1] == c[2] && c[0] <= 168),
+        "all grayscale capped: {:?}", g.prelit);
+    assert_eq!(g.prelit[1], [103, 103, 103, 255], "(50,0,0) neutral channel curve");
+    assert_eq!(g.prelit[2], [103, 103, 103, 255], "(255,50,0) neutral channel curve");
 
     // Exactly 50% packed is not a submesh majority, but the
     // per-vertex guard still curves packed vertices (never green
@@ -586,7 +601,7 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     let (bytes, _) = write_dff(&asset_with(half), &DffOptions::default()).unwrap();
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
     assert_eq!(g.prelit, vec![[144, 144, 144, 255], [104, 104, 104, 255],
-        [10, 20, 30, 255], [255, 255, 255, 255]]);
+        [36, 36, 36, 255], [140, 140, 140, 255]]);
 
     // Majority packed mixed with genuine colours (bengkel
     // room1_part1 74.7%): curve applies to every vertex.
@@ -595,7 +610,7 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     assert!(report.diagnostics.iter()
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.prelit[3], [168, 168, 168, 255], "G=255 caps at 168");
+    assert_eq!(g.prelit[3], [140, 140, 140, 255], "_v10 white scales to 140, never clip");
 }
 
 /// _v9 exterior regression (Bent _v8 video: neon orange/pink/
@@ -704,9 +719,11 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_ne!(g.flags & 0x08, 0, "prelit flag");
     let m = &g.materials;
     assert_eq!(m.len(), 6);
-    for i in [0, 1, 2, 5] {
+    for i in [1, 2, 5] {
         assert_eq!(m[i].color[3], 254, "alpha class material {i} alpha 254");
     }
+    assert_eq!(m[0].color, [210, 220, 225, 128],
+        "_v10 glass neutral transparent, not opaque pink");
     assert_eq!(m[3].color[3], 255, "emissive opaque alpha");
     assert_eq!(m[4].color, [255, 255, 255, 255], "opaque untouched");
     assert_eq!(m[3].ambient, 1.0);
@@ -717,13 +734,14 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     // Prelit: emissive quad 200, others neutral curve 104.
     assert_eq!(g.prelit[12], [200, 200, 200, 255], "emissive prelit 200");
     assert_eq!(g.prelit[0], [104, 104, 104, 255], "packed neutral curve");
-    // Derived collision _v9 structural-only: only the opaque
-    // wall quad collides (2 faces); glass/emissive/decal/
-    // cutout/branches excluded (invisible-wall fix).
+    // Derived collision _v10 floor-only: every quad here is
+    // vertical, so no derived faces at all — only the minimal
+    // base box (invisible-wall fix).
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
     let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
     let body = col.models[0].body.as_ref().expect("COL3 body");
-    assert_eq!(body.faces.len(), 2, "only structural opaque collides");
+    assert_eq!(body.faces.len(), 0, "no vertical derived collision");
+    assert_eq!(body.boxes.len(), 1, "minimal base box only");
 }
 
 /// DL validator regression (bengkel _v2, 2027-01-01): room1

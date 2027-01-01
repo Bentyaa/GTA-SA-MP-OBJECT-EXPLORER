@@ -72,13 +72,23 @@ fn phase18_bengkel_e2e_export() {
         // 104*sqrt(G/51) floor 40 cap 168; saturated blend
         // mask -> neutral 104), missing-diffuse materials
         // always grey 128 + modulate, emissive prelit 200.
+        // _v10 (2027-01-02, Bent _v9 screenshots: white
+        // pillars/booth/racks, green hoist, pink door glass,
+        // red-orange road, invisible walls at lift/booth/
+        // stairs): prelit ALWAYS grayscale calibrated (no
+        // verbatim tint: white 255 -> 140, saturated -> 104,
+        // neutral ~51 channel -> curve), glass neutral
+        // alpha 128, derived collision FLOOR ONLY (nz > 0.5;
+        // zero vertical derived triangles; perimeter from
+        // shell YBN; no-floor parts get a minimal base box,
+        // never an AABB block).
         // Placement is data-correct (city building surrounds
         // the MLO, road in front — bounds overlap the interior
         // footprint as in FiveM), so the whole package moves
         // to empty ocean south of LS instead of the LSIA apron
         // it visually swallowed; interior/exterior relation
         // and /bengkel teleport offset unchanged.
-        model_version: Some("9".into()),
+        model_version: Some("10".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
@@ -195,7 +205,7 @@ fn phase18_bengkel_e2e_export() {
             let Some(asset) = &e.export_asset else { continue };
             let pos = e.position.unwrap_or([0.0; 3]);
             let rot = e.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]);
-            let mut counts = [0usize; 6];
+            let mut counts = [0usize; 7];
             for sub in &asset.submeshes {
                 for tri in sub.indices.chunks_exact(3) {
                     let verdict = collision_triangle_verdict(
@@ -209,9 +219,9 @@ fn phase18_bengkel_e2e_export() {
                     tris.push((e.entity_index, cen, verdict));
                 }
             }
-            println!("colstat entity {} {:?} kept={} alpha={} glass={} emissive={} ceiling={} smallprop={}",
+            println!("colstat entity {} {:?} kept_floor={} alpha={} glass={} emissive={} ceiling={} smallprop={} vertical={}",
                 e.entity_index, e.archetype_name, counts[0], counts[1],
-                counts[2], counts[3], counts[4], counts[5]);
+                counts[2], counts[3], counts[4], counts[5], counts[6]);
         }
         for portal in &conv.portals {
             if portal.corners.is_empty() { continue; }
@@ -341,8 +351,8 @@ fn phase18_bengkel_e2e_export() {
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
     // Cache versioning _v9 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v9_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("9"));
+    // every model basename <= 24 chars and carries _v10_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("10"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -351,12 +361,12 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v9_s"),
+        assert!(stem.contains("_v10_s"),
             "model file not a _v9 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v9_s"),
+            assert!(part.model_basename.contains("_v10_s"),
                 "manifest basename not a _v9 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
@@ -368,13 +378,13 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "9");
+    assert_eq!(manifest_json["modelVersion"], "10");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v9_s"), "AddSimpleModel not a _v9 small part: {line}");
+        assert!(line.contains("_v10_s"), "AddSimpleModel not a _v9 small part: {line}");
     }
     assert!(pawn.contains("SetPlayerPos(playerid, 0.0000, -2708.0000, 15.0000)"),
         "teleport must land at shifted origin, clear of LSIA: {pawn}");
@@ -384,7 +394,7 @@ fn phase18_bengkel_e2e_export() {
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v9_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v10_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -450,6 +460,30 @@ fn phase18_bengkel_e2e_export() {
     }
     println!("dff texture references all present in paired TXD: {dff_refs}");
     assert!(dff_refs > 0);
+    // _v10 prelit proof: every exported vertex prelit is
+    // grayscale, none white-255, none saturated, max is the
+    // emissive 200 — no clip-white / neon tint can render.
+    let (mut pv, mut pmax, mut p200) = (0usize, 0u8, 0usize);
+    let mut hist = [0usize; 5]; // <=40, 41-104, 105-140, 141-168, 169-200
+    for f in written.iter().filter(|f| f.file_name.ends_with(".dff")) {
+        let dff = crate::assets::dff::parse(
+            &std::fs::read(out.join(&f.file_name)).unwrap()).unwrap();
+        for g in &dff.geometries {
+            for c in &g.prelit {
+                pv += 1;
+                assert!(c[0] == c[1] && c[1] == c[2],
+                    "{}: non-grey prelit {c:?}", f.file_name);
+                assert!(c[0] <= 200, "{}: prelit over emissive cap {c:?}", f.file_name);
+                pmax = pmax.max(c[0]);
+                if c[0] == 200 { p200 += 1; }
+                hist[match c[0] { 0..=40 => 0, 41..=104 => 1,
+                    105..=140 => 2, 141..=168 => 3, _ => 4 }] += 1;
+            }
+        }
+    }
+    println!("prelitstat verts={pv} max={pmax} emissive200={p200} hist_le40={} 41_104={} 105_140={} 141_168={} 169_200={}",
+        hist[0], hist[1], hist[2], hist[3], hist[4]);
+    assert!(pv > 0 && pmax <= 200);
 
     let sha_after = sha_map(&src);
     assert_eq!(sha_before, sha_after, "source corpus must be unchanged");

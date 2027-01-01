@@ -467,7 +467,7 @@ fn oversized_model_splits_into_single_geometry_parts() {
             "part vertices {} over DL part cap", parsed.geometries[0].positions.len());
         assert!(dff.windows(4).any(|w| w == b"COL3"), "part embedded COL3 missing");
         assert!(report.diagnostics.iter().any(|d|
-                d.code == "collision_derived_geometry" || d.code == "collision_derived_aabb_box"),
+                d.code == "collision_derived_geometry" || d.code == "collision_derived_minimal"),
             "no source collision -> derived collision diagnostic: {:?}", report.diagnostics);
         parsed.geometries[0].positions.len()
     };

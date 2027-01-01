@@ -235,3 +235,89 @@ harness E2E 1 passed, test:convert-bengkel 26 checks
 LULUS. In-game BELUM diuji — menunggu Bent: eksterior abu/
 bertekstur bukan neon, interior tidak washed-out, jalan
 antar-room tanpa tembok tak terlihat, 69 model diterima.
+
+## _v10 (2027-01-02): prelit grayscale total, kaca netral, collision lantai saja
+
+Bukti _v9 Bent: chatlog bersih 69 model; screenshot area
+lift/booth/tangga-kardus = tembok tak terlihat di
+depan/bawah/sekitar; tiang lift/rangka X/booth/rak putih
+menyala, hoist hijau neon, kaca pintu pink, jalan eksterior
+merah-oranye, interior krem washed-out.
+
+### Diagnosis terbukti dari file _v9
+
+Material bukan penyebab: 338 material hanya putih (bertekstur)
+atau abu 128 (tanpa diffuse). Penyebabnya prelit **verbatim**
+yang lolos guard _v9 — dari 295.692 vertex: 12.385 saturated,
+2.107 putih 255, 475 near-white. Nilai persisnya: hoist
+(0,235,0), biru (0,0,255) 1.715 vertex, jalan (255,50,0),
+bangunan (50,0,0), tiang lift (216,216,255), putih 255 di
+room2/room3/shell. Colour0 GTA V adalah data packed
+per-shader, bukan tint SA yang terbukti.
+
+### Perbaikan warna/tekstur (semirip MLO, bukan abu semua)
+
+Warna asli dibawa **diffuse tekstur kualitas penuh** (tidak
+di-downscale/dikompresi lossy, tidak di-abu-kan); prelit
+hanya AO/shading grayscale terkalibrasi. _v10 per-vertex:
+packed AO (G dominan) kurva `104*sqrt(G/51)` lantai 40 cap
+168; channel netral ~51 di antara mask ((50,0,0),
+(255,50,0)) kurva pada channel itu (~103); saturated/blend
+mask -> netral 104; mild/putih/abu -> luminance
+`104*lum/160` lantai 36 cap 140 (putih 255 -> 140, tidak
+clip). Fill tanpa warna 104. Emissive asli tetap 200.
+Kaca: material netral [210,220,225] alpha **128** (bukan
+254) — transparan netral walau alpha raster diabaikan
+client; decal/cutout tetap 254. Bukti ekspor _v10
+(`prelitstat` harness, assert per-vertex): 295.692 vertex
+semua grayscale, max 200 (emissive saja, 6.393 vertex),
+histogram <=40: 13.503; 41-104: 163.249; 105-140: 63.029;
+141-168: 49.518; 169-200: 6.393. Nol putih-255, nol
+saturated.
+
+### Collision lantai saja (tembok tak terlihat)
+
+_v9 masih mempertahankan segitiga vertikal struktural besar
+(lift/booth/rak) yang menutup jalan. _v10
+`collision_triangle_verdict`: collision turunan hanya
+segitiga **menghadap atas** (normal z > 0,5: lantai, ramp,
+anak tangga; area >= 0,02 m2), opaque bukan
+kaca/decal/cutout/emissive/plafon. **Nol segitiga vertikal
+turunan di interior** — room1: 1.320 lantai dipertahankan,
+41.494 vertikal dibuang; total interior 3.022 lantai.
+Dinding perimeter dari YBN shell asli. Part tanpa lantai
+(pintu/dinding/prop) mendapat box minimal 2 cm di dasar
+part, bukan AABB block. Portal: segitiga dipertahankan di
+bukaan turun dari 5-25 menjadi 1-6 per portal (lantai/
+lintel horizontal), bukan dinding.
+
+### Audit kelengkapan (penegasan Bent 2027-01-02)
+
+16/16 YDR masuk (12 entity interior dari 10 archetype +
+eksterior dt1_25_build/build_ns/build_gluea, jalan
+dt1_rd1_r1_37, bg_lampfront x3; dt1_rd1_r1_03 diekspor
+tanpa CreateObject karena tidak ada YMAP yang
+menempatkannya). 69 model, 72 objek, part <=6.000 vertex,
+nama <=24. Tekstur: 312/312 referensi DFF ada raster di
+TXD pasangan; diffuse terpakai masuk kualitas penuh.
+Yang masih beda dari FiveM, jujur: 877 penempatan YMAP
+archetype-nya tidak ada file-nya di resource (prop/bangunan
+kota base-game, 412 di antaranya <100 m dari MLO) — tidak
+bisa dimasukkan tanpa file modelnya, tidak dikarang; 47
+nama diffuse pikselnya absen dari resource (tekstur kota
+jalan/trotoar/bangunan) -> abu netral 128; normal/spec/
+environment map dan lighting/reflection GTA V tidak ada
+padanannya di SA (permukaan polos tetap lebih flat dari
+FiveM); 131 dari 271 tekstur YTD tidak terpakai sebagai
+diffuse (~70 normal/bump + ~40 spec + albedo LOD/material
+tak terpilih).
+
+### Regenerasi _v10
+
+69 model _v10, 147 file, 86 MB, round-trip OK, 312/312
+referensi tekstur, missing-pixel 69 diagnostics (47 nama
+absen-sumber). Harness E2E 1 passed (Linux stub),
+test:convert-bengkel 26 checks LULUS. In-game BELUM diuji
+— menunggu Bent: tidak ada putih menyala/neon/pink,
+kaca transparan, jalan antar-room/lift/booth/tangga tanpa
+tembok tak terlihat, 69 model diterima.
