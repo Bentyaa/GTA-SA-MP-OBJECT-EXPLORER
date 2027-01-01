@@ -729,8 +729,19 @@ pub fn downsample_rgba(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u
 /// Source mip levels are never copied (only level-0 RGBA survives the
 /// IR), so distant sampling gets a regenerated chain instead of the
 /// shimmer a single level produces under trilinear filtering.
+///
+/// NPOT rasters get a single level: the _v3 in-game crash
+/// (2027-01-01, exception in TXD load with "BG_blueprint" 492x328
+/// DXT1 on the stack) came from a ceil-halved NPOT mip chain whose
+/// level sizes/dimensions do not match what the SA engine derives
+/// (floor halving, D3D9 NPOT mipmaps unsupported on many GPUs).
+/// Level 0 stays byte-identical full quality; only distant
+/// sampling of NPOT textures loses mip filtering.
 pub fn mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<(Vec<u8>, u32, u32)> {
     let mut chain = vec![(rgba.to_vec(), width, height)];
+    if !width.is_power_of_two() || !height.is_power_of_two() {
+        return chain;
+    }
     while chain.last().map(|(_, w, h)| (*w, *h)) != Some((1, 1)) {
         let (prev, w, h) = chain.last().unwrap();
         chain.push(downsample_rgba(prev, *w, *h));

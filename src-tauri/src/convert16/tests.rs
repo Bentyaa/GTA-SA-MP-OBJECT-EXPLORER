@@ -482,14 +482,22 @@ fn oversized_model_splits_into_single_geometry_parts() {
         big_submesh(0, 10_000, 400.0),
     ];
     let parts = split_asset_into_dff_parts(&asset, "big_room");
-    assert_eq!(parts.len(), 3, "90k vertices must split under the DL part cap: {:?}",
+    assert!(parts.len() >= 3, "90k vertices must split under the DL part cap: {:?}",
         parts.iter().map(|(b, _)| b).collect::<Vec<_>>());
     assert_eq!(parts[0].0, "big_room_part1");
-    assert_eq!(parts[1].0, "big_room_part2");
-    assert_eq!(parts[2].0, "big_room_part3");
-    assert_eq!(check_part(&parts[0].1), 30_000);
-    assert_eq!(check_part(&parts[1].1), 30_000);
-    assert_eq!(check_part(&parts[2].1), 30_000);
+    // Per-material triangle cap (6_826, largest accepted): no part
+    // may recombine same-material pieces past it (room1 _v3
+    // Error(44014) regression: one material at 8_206/16_364 tris).
+    for (_, part_asset) in &parts {
+        check_part(part_asset);
+        for mat in [Some(0usize), Some(1usize)] {
+            let tris: usize = part_asset.submeshes.iter()
+                .filter(|s| s.material_index == mat)
+                .map(|s| s.indices.len() / 3).sum();
+            assert!(tris <= DL_MATERIAL_MAX_TRIANGLES,
+                "part material {mat:?} {tris} tris over cap {DL_MATERIAL_MAX_TRIANGLES}");
+        }
+    }
     // No triangles lost across parts.
     let total_tris: usize = parts.iter()
         .map(|(_, a)| a.submeshes.iter().map(|s| s.indices.len() / 3).sum::<usize>())
@@ -497,8 +505,9 @@ fn oversized_model_splits_into_single_geometry_parts() {
     assert_eq!(total_tris, 30_000);
     // Cache-versioned base: parts are {archetype}_v{version}_part{n}.
     let versioned = split_asset_into_dff_parts(&asset, "big_room_v2");
-    assert_eq!(versioned.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>(),
-        vec!["big_room_v2_part1", "big_room_v2_part2", "big_room_v2_part3"]);
+    assert_eq!(versioned.len(), parts.len());
+    assert!(versioned.iter().enumerate().all(|(i, (b, _))|
+        *b == format!("big_room_v2_part{}", i + 1)));
 
     // Single oversized submesh (90k vertices) split by triangles.
     asset.submeshes = vec![big_submesh(0, 30_000, 0.0)];

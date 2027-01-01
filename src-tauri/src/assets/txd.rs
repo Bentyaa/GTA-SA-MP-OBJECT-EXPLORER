@@ -180,8 +180,11 @@ fn parse_raster(buf: &[u8], chunk: &Chunk) -> AppResult<Raster> {
             }
             mip_levels.push(MipLevel { width: lw, height: lh, offset, len: declared });
             pos = offset + declared;
-            lw = ((lw + 1) / 2).max(1);
-            lh = ((lh + 1) / 2).max(1);
+            // Engine derives mip dims by floor halving; ceil
+            // halving (our old NPOT writer) mismatched level sizes
+            // and crashed the SA client loading the TXD.
+            lw = (lw / 2).max(1);
+            lh = (lh / 2).max(1);
         }
     }
     let pixels_offset = mip_levels[0].offset;

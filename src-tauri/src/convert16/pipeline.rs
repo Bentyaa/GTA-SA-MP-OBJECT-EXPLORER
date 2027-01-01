@@ -8,7 +8,7 @@
 //! NEGATIVE newids, `CreateObject`, `OnFilterScriptInit`). It does
 //! not touch or alter the Mapping Studio Pawn exporter format.
 
-use super::{convert_interior, split_submesh, InteriorConversion, InteriorOptions};
+use super::{convert_interior, split_submesh_capped, InteriorConversion, InteriorOptions};
 use crate::convert14::export::{
     export_asset_to_folder, select_submeshes, DffOptions, ExportedFile, FolderExportOptions,
     RoundTripReport,
@@ -691,6 +691,14 @@ pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
 /// largest accepted model until in-game evidence raises it.
 pub(crate) const DL_PART_MAX_VERTICES: usize = 46_644;
 
+/// Per-material triangle cap per part: exactly the largest
+/// per-material triangle count the DL validator has accepted
+/// (room3's biggest material, 6_826). Room1 part1/part2 were
+/// rejected Error(44014) with one material at 16_364 / 8_206
+/// triangles despite BinMesh split chunking and part sizes below
+/// room3 on every other metric (2027-01-01 _v3 evidence).
+pub(crate) const DL_MATERIAL_MAX_TRIANGLES: usize = 6_826;
+
 /// Split an entity asset into DFF-sized part assets. SA-MP DL
 /// accepts single-geometry DFFs only and one geometry holds at
 /// most DFF_MAX_VERTICES vertices (u16 indices); interior
@@ -707,16 +715,26 @@ pub(crate) const DL_PART_MAX_VERTICES: usize = 46_644;
 pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(String, IrAsset)> {
     let selected = select_submeshes(asset, &DffOptions::default());
     let total: usize = selected.iter().map(|s| s.positions.len()).sum();
-    if total <= DL_PART_MAX_VERTICES {
+    let mut material_tris: Vec<(Option<usize>, usize)> = Vec::new();
+    for sub in &selected {
+        let tris = sub.indices.len() / 3;
+        match material_tris.iter_mut().find(|(m, _)| *m == sub.material_index) {
+            Some((_, t)) => *t += tris,
+            None => material_tris.push((sub.material_index, tris)),
+        }
+    }
+    if total <= DL_PART_MAX_VERTICES
+        && material_tris.iter().all(|(_, t)| *t <= DL_MATERIAL_MAX_TRIANGLES)
+    {
         return vec![(base.to_string(), asset.clone())];
     }
     let mut pieces: Vec<IrSubmesh> = Vec::new();
     for sub in &selected {
-        if sub.positions.len() > DL_PART_MAX_VERTICES {
-            pieces.extend(split_submesh(sub, DL_PART_MAX_VERTICES));
-        } else {
-            pieces.push((*sub).clone());
-        }
+        pieces.extend(split_submesh_capped(
+            sub,
+            DL_PART_MAX_VERTICES,
+            DL_MATERIAL_MAX_TRIANGLES,
+        ));
     }
     // Group by material identity, first-occurrence order, stable
     // within a material.
@@ -729,21 +747,36 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
     pieces.sort_by_key(|piece| {
         material_order.iter().position(|m| *m == piece.material_index).unwrap_or(usize::MAX)
     });
-    // First-fit packing into <= cap bins.
-    let mut bins: Vec<(usize, Vec<IrSubmesh>)> = Vec::new();
+    // First-fit packing into bins under both caps: part vertices
+    // and per-material triangles (same-material pieces must not
+    // recombine past DL_MATERIAL_MAX_TRIANGLES in one part).
+    let mut bins: Vec<(usize, Vec<(Option<usize>, usize)>, Vec<IrSubmesh>)> = Vec::new();
     for piece in pieces {
         let verts = piece.positions.len();
-        match bins.iter_mut().find(|(used, _)| *used + verts <= DL_PART_MAX_VERTICES) {
-            Some((used, bin)) => {
+        let tris = piece.indices.len() / 3;
+        let fits = |used: &usize, mats: &Vec<(Option<usize>, usize)>| {
+            *used + verts <= DL_PART_MAX_VERTICES
+                && mats
+                    .iter()
+                    .find(|(m, _)| *m == piece.material_index)
+                    .map(|(_, t)| *t + tris <= DL_MATERIAL_MAX_TRIANGLES)
+                    .unwrap_or(true)
+        };
+        match bins.iter_mut().find(|(used, mats, _)| fits(used, mats)) {
+            Some((used, mats, bin)) => {
                 *used += verts;
+                match mats.iter_mut().find(|(m, _)| *m == piece.material_index) {
+                    Some((_, t)) => *t += tris,
+                    None => mats.push((piece.material_index, tris)),
+                }
                 bin.push(piece);
             }
-            None => bins.push((verts, vec![piece])),
+            None => bins.push((verts, vec![(piece.material_index, tris)], vec![piece])),
         }
     }
     bins.into_iter()
         .enumerate()
-        .map(|(i, (_, mut submeshes))| {
+        .map(|(i, (_, _, mut submeshes))| {
             let basename = format!("{base}_part{}", i + 1);
             // Normalise LOD so write_dff exports every packed piece
             // instead of re-selecting a single LOD bucket.

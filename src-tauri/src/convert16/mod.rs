@@ -238,8 +238,20 @@ pub struct InteriorConversion {
 /// triangles, remapping vertices and carrying every per-vertex
 /// attribute whose length matches the source. Lossless.
 pub fn split_submesh(src: &IrSubmesh, max_vertices: usize) -> Vec<IrSubmesh> {
+    split_submesh_capped(src, max_vertices, usize::MAX)
+}
+
+/// Like [`split_submesh`], additionally capping triangles per chunk.
+/// The DL validator rejected room1 parts whose single material held
+/// 16_364 / 8_206 triangles even after BinMesh split chunking,
+/// while every accepted model stays at or below 6_826 triangles
+/// per material (room3, 2027-01-01); 8_206 sits just over 8_192,
+/// so a per-material triangle limit near 8_192 is the leading
+/// hypothesis and chunks stay at the proven 6_826.
+pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles: usize) -> Vec<IrSubmesh> {
     let max_vertices = max_vertices.max(3);
-    if src.positions.len() <= max_vertices {
+    let max_triangles = max_triangles.max(1);
+    if src.positions.len() <= max_vertices && src.indices.len() / 3 <= max_triangles {
         return vec![src.clone()];
     }
     let mut chunks: Vec<IrSubmesh> = Vec::new();
@@ -258,7 +270,7 @@ pub fn split_submesh(src: &IrSubmesh, max_vertices: usize) -> Vec<IrSubmesh> {
             continue; // invalid index: dropped, counted by caller diag
         }
         let new_verts = tri.iter().filter(|i| !remap.contains_key(i)).count();
-        if cur.positions.len() + new_verts > max_vertices && !cur.indices.is_empty() {
+        if (cur.positions.len() + new_verts > max_vertices || cur.indices.len() / 3 >= max_triangles) && !cur.indices.is_empty() {
             cur.bounds = IrBounds::from_positions(&cur.positions);
             chunks.push(std::mem::replace(&mut cur, empty_like(src)));
             remap.clear();
