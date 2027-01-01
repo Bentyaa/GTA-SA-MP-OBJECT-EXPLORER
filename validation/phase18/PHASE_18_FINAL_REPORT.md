@@ -98,3 +98,52 @@ nama <=24 dipertahankan dari _v6, kualitas tekstur penuh.
   test:convert-bengkel 26 checks LULUS. In-game BELUM diuji —
   menunggu uji akhir Bent (chatlog + kaca/decal/lampu/jalan
   antar-room).
+
+## Update _v8 (2027-01-02, semua model/tekstur resource masuk)
+
+Bent setelah uji _v7: "masih banyak yang belum masuk texture dan
+models nya, masukkan semuanya". Audit sumber bengkel_free2
+(test `phase18_bengkel_ymap_audit`) + opsi baru
+`include_exterior_ymap` di pipeline interior. `model_version
+"8"`, part kecil <=6.000 vertex, nama <=24, kualitas penuh,
+kelas material _v7 dipertahankan.
+
+### Tabel kelengkapan
+
+| Sumber | Masuk | Belum / alasan |
+|---|---|---|
+| 16 YDR | 16/16: 10 archetype interior (12 entity) + 6 eksterior | — |
+| Eksterior terpasang YMAP | 7 penempatan: `dt1_25_build` (9 part), `dt1_25_build_ns`, `dt1_25_build_gluea`, `dt1_rd1_r1_37` (jalan, 72 m), `bg_lampfront` x3 | — |
+| YDR tanpa penempatan | `dt1_rd1_r1_03`: model diekspor + AddSimpleModel, tanpa CreateObject | tidak ada YMAP di resource yang menempatkannya; penempatan tidak dikarang |
+| 11 YMAP, 885 entity | 7 di atas + 1 instance MLO | 877 penempatan archetype-nya tidak ada file-nya di resource (prop/bangunan kota base-game GTA V; 412 di antaranya <100 m dari MLO, termasuk 18 prop `noyagarage2` di sekitar bengkel) — tidak bisa masuk tanpa file modelnya, tidak dikarang. 5 YMAP lodlights + 1 occluder: 0 entity |
+| YTD 271 tekstur | 140 diffuse terpakai masuk TXD | 131 tidak terpakai sebagai diffuse: ~70 normal/bump + ~40 spec (SA tidak punya padanannya), sisanya albedo material/LOD tak terpilih |
+| Diffuse dirujuk model | 210 nama unik (138 interior + 72 eksterior saja); 312 referensi DFF semuanya ada raster di TXD pasangan | 47 nama unik pikselnya absen dari resource (tekstur kota base-game: jalan/trotoar/bangunan dt1) -> material abu netral / raster placeholder abu 4x4, bukan dikarang. Termasuk `nxg_im_branches_44b` dari _v7 |
+| 5 YBN | `noyagarage.ybn` -> shell (asli) | 4 YBN kota (`dt1_25_0`, `dt1_rd1_8`, `hi@*`): asosiasi ke archetype eksterior tidak terbukti (YTYP vanilla tidak disertakan) -> collision eksterior diturunkan dari geometri part, seperti _v7 |
+| YMF | — | header saja, tidak ada model/tekstur |
+
+Penempatan eksterior relatif terhadap transform instance MLO
+(364.091, -1105.720, 28.464), frame yang sama dengan entity
+interior, origin Pawn tetap (1500,-2593,13.5): eksterior +
+interior menyatu satu bangunan. Collision eksterior dari
+geometri part (decal/cutout/alpha dikecualikan).
+
+- **Kalibrasi prelit** (bukti video _v7 Bent: interior
+  overbright/washed-out, sebagian siluet gelap): kurva
+  `180*sqrt(G/51)` cap 255 -> `128*sqrt(G/51)` lantai 48 cap
+  200; emissive prelit 255 -> 230. Alasan: lighting siang SA
+  (ambient+diffuse) mengalikan prelit di atas albedo terang
+  (wall_white mean 194) sehingga netral 180 clip ke putih;
+  netral 128 memberi headroom, lantai 48 mengangkat AO
+  tergelap dari hitam siluet, cap 200 menahan G terang.
+- **TXD placeholder**: part yang semua diffuse-nya absen dari
+  sumber tetap menulis TXD (raster abu 4x4 per nama yang
+  dirujuk DFF) agar pasangan model DL lengkap.
+- **Regenerasi**: 69 model _v8 (55 interior + 14 eksterior),
+  147 file written, ~92 MB, 72 objek terpasang di Pawn
+  (newid -2010..-2078), round-trip OK (69 geometri, 191.606
+  tri, 338 material, 257 raster). Missing-pixel diagnostics
+  69 (47 nama unik absen-sumber di atas). Test: convert14+16
+  46 passed (Linux stub), harness E2E 1 passed, audit YMAP
+  1 passed, test:convert-bengkel 26 checks LULUS. In-game
+  BELUM diuji — menunggu Bent (validator menerima 69 model
+  termasuk eksterior besar, bangunan utuh, tidak washed-out).

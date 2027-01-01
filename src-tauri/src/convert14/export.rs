@@ -432,9 +432,15 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // signature (max(R,B) <= 48, G in 8..=160, G > max(R,B)), the
     // G channel — the AO-like term, neutral 51 on bengkel (room4
     // is 100% exactly 51) — becomes grayscale prelit through the
-    // soft curve 180*sqrt(G/51) capped at 255: neutral G=51 ->
-    // 180 (full interior brightness under SA lighting), darker
-    // below, brighter above, alpha forced 255 (packed alpha is
+    // soft curve 128*sqrt(G/51) floored at 48, capped at 200:
+    // neutral G=51 -> 128. _v7 used neutral 180 and Bent's
+    // in-game video (2027-01-02) showed washed-out white walls:
+    // SA daylight ambient+diffuse multiplies prelit on top of a
+    // bright albedo (wall_white mean 194), so 180/255 clipped.
+    // Neutral 128 keeps headroom under SA lighting, the 48
+    // floor lifts the darkest AO vertices off silhouette-black,
+    // and the 200 cap stops bright G values blowing out. Alpha
+    // forced 255 (packed alpha is
     // often 0 and would hide the surface). Plausible RGB colours
     // — white, red, saturated green/blue — score ~0% and are
     // kept verbatim.
@@ -464,7 +470,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             diagnostics.push(Diagnostic::new(
                 "export_dff_vertex_colours_packed_curve",
                 format!(
-                    "packed GTA V Colour0 ({packed}/{total} vertices, G min {g_min} mean {:.1} max {g_max}, {g_neutral} at neutral 51) written as grayscale prelit via 180*sqrt(G/51) capped 255, alpha 255",
+                    "packed GTA V Colour0 ({packed}/{total} vertices, G min {g_min} mean {:.1} max {g_max}, {g_neutral} at neutral 51) written as grayscale prelit via 128*sqrt(G/51) floored 48 capped 200, alpha 255",
                     g_sum as f64 / total as f64
                 ),
             ));
@@ -473,7 +479,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // Emissive submeshes get white prelit (self-lit) when prelit
     // is written at all; if the asset has emissive materials but
     // no vertex colours, prelit is created for them (white) with
-    // neutral 180 elsewhere so the lamps do not take the curve.
+    // neutral 128 elsewhere so the lamps do not take the curve.
     let is_emissive = |s: &super::ir::IrSubmesh| {
         s.material_index
             .and_then(|i| asset.materials.get(i))
@@ -482,10 +488,10 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     };
     if !has_colors && submeshes.iter().any(|s| is_emissive(s)) {
         has_colors = true;
-        packed_curve = true; // fill = neutral 180, emissive = 255
+        packed_curve = true; // fill = neutral 128, emissive = 230
         diagnostics.push(Diagnostic::new(
             "export_dff_emissive_prelit",
-            "emissive material present without vertex colours; prelit written (emissive white 255, other submeshes neutral 180)",
+            "emissive material present without vertex colours; prelit written (emissive 230, other submeshes neutral 128)",
         ));
     }
     for (gi, s) in submeshes.iter().enumerate() {
@@ -566,16 +572,17 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     if has_colors {
         for s in &submeshes {
             if is_emissive(s) {
-                // Self-lit: full white prelit regardless of source.
+                // Self-lit prelit regardless of source; 230 not
+                // 255: _v7 lamps clipped to flat white in-game.
                 for _ in 0..s.positions.len() {
-                    st.extend([255u8, 255, 255, 255]);
+                    st.extend([230u8, 230, 230, 255]);
                 }
             } else if valid(s.colors.len(), s.positions.len()) {
                 for c in &s.colors {
                     if packed_curve {
-                        let v = (180.0 * (c[1] as f32 / 51.0).sqrt())
+                        let v = (128.0 * (c[1] as f32 / 51.0).sqrt())
                             .round()
-                            .clamp(0.0, 255.0) as u8;
+                            .clamp(48.0, 200.0) as u8;
                         st.extend([v, v, v, 255]);
                     } else {
                         st.extend(c);
@@ -583,8 +590,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                 }
             } else {
                 // Fill matches the active colour mode: neutral
-                // 180 under the packed curve, white for RGB.
-                let fill = if packed_curve { 180u8 } else { 255u8 };
+                // 128 under the packed curve, white for RGB.
+                let fill = if packed_curve { 128u8 } else { 255u8 };
                 for _ in 0..s.positions.len() {
                     st.extend([fill, fill, fill, 255]);
                 }
@@ -1606,17 +1613,63 @@ pub fn export_asset_to_folder(
             produced.push((format!("{base}.txd"), bytes, diagnostics));
         }
         Err(d) if want_txd => {
-            let mut diagnostics = txd_prune_diags;
-            diagnostics.push(d);
-            results.push(ExportedFile {
-                file_name: format!("{base}.txd"),
-                status: "blocked".into(),
-                path: None,
-                bytes: 0,
-                existing_size: None,
-                existing_modified_ms: None,
-                diagnostics,
-            });
+            // DL AddSimpleModel names a .txd for every model: a
+            // part whose diffuse textures are ALL absent from the
+            // source (exterior city pieces, _v8) still needs the
+            // file to exist or the client download fails. Write a
+            // 4x4 neutral-grey placeholder dictionary; the DFF
+            // materials are already untextured grey, so nothing
+            // references the placeholder raster.
+            // One grey raster per diffuse name the DFF references
+            // (metadata-only assets keep their references), so
+            // every DFF texture name exists in the paired TXD.
+            let mut ref_names: Vec<String> = Vec::new();
+            for sub in select_submeshes(asset, &opts.dff) {
+                if let Some(name) = sub.material_index
+                    .and_then(|i| asset.materials.get(i))
+                    .and_then(|m| m.diffuse_texture.as_ref())
+                {
+                    let trunc: String = name.chars().take(31).collect();
+                    if !ref_names.iter().any(|n| n.eq_ignore_ascii_case(&trunc)) {
+                        ref_names.push(trunc);
+                    }
+                }
+            }
+            if ref_names.is_empty() { ref_names.push("placeholder".into()); }
+            let placeholders: Vec<super::ir::IrTexture> = ref_names.iter()
+                .map(|name| super::ir::IrTexture {
+                    name: name.clone(),
+                    width: Some(4), height: Some(4),
+                    source_format: None, mip_levels: Some(1),
+                    has_alpha: Some(false),
+                    rgba8: Some(vec![160u8, 160, 160, 255].repeat(16)),
+                    pixel_status: super::ir::PropStatus::Approximated,
+                    provenance: "placeholder: no source texture pixels".into(),
+                }).collect();
+            match write_txd_refs(&placeholders.iter().collect::<Vec<_>>(),
+                    opts.txd_format.unwrap_or(TxdFormat::Auto)) {
+                Ok((bytes, report)) => {
+                    let mut diagnostics = txd_prune_diags;
+                    diagnostics.push(Diagnostic::new(
+                        "export_txd_placeholder",
+                        format!("no source texture could be written ({}) ; placeholder TXD written so the DL model pair is complete, DFF materials untextured grey", d.message)));
+                    diagnostics.extend(report.diagnostics);
+                    produced.push((format!("{base}.txd"), bytes, diagnostics));
+                }
+                Err(_) => {
+                    let mut diagnostics = txd_prune_diags;
+                    diagnostics.push(d);
+                    results.push(ExportedFile {
+                        file_name: format!("{base}.txd"),
+                        status: "blocked".into(),
+                        path: None,
+                        bytes: 0,
+                        existing_size: None,
+                        existing_modified_ms: None,
+                        diagnostics,
+                    });
+                }
+            }
         }
         Err(_) => {}
     }

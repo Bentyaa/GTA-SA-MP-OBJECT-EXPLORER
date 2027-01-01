@@ -65,6 +65,18 @@ pub struct InteriorExportOptions {
     /// (default) keeps the previous DL-cap packing. A matching
     /// `diagnostic_bisect_*` archetype takes precedence.
     pub part_max_vertices: Option<usize>,
+    /// Exterior inclusion (bengkel _v8, Bent 2027-01-02: "masukkan
+    /// semuanya"): also export every YMAP placement in the folder
+    /// whose archetype resolves to a YDR in the same resource but
+    /// is not an interior entity (exterior building, lamps, road
+    /// pieces), placed relative to the MLO instance transform so
+    /// exterior + interior form one building at `origin`. YDR
+    /// models with no placement anywhere are exported as models
+    /// only (AddSimpleModel, no CreateObject — placement is never
+    /// invented). Placements whose archetype file is absent from
+    /// the resource (base-game city props) stay unexported and are
+    /// counted in diagnostics. Default false = interior only.
+    pub include_exterior_ymap: bool,
 }
 
 impl Default for InteriorExportOptions {
@@ -77,6 +89,7 @@ impl Default for InteriorExportOptions {
             diagnostic_bisect_archetype: None,
             diagnostic_bisect_max_vertices: None,
             part_max_vertices: None,
+            include_exterior_ymap: false,
         }
     }
 }
@@ -175,7 +188,9 @@ pub(crate) fn used_diffuse_names(asset: &IrAsset) -> Vec<String> {
 /// is a declared entity archetype (stem may differ); non-entity
 /// XML is parsed for that name check only, never attached or
 /// diagnosed.
-fn scan_entity_assets(root: &Path, arch: &MloArchetype) -> ScannedAssets {
+fn scan_entity_assets(
+    root: &Path, arch: &MloArchetype, extra_names: &BTreeSet<String>,
+) -> ScannedAssets {
     let entity_names: BTreeSet<String> = arch.entities.iter()
         .filter_map(|e| e.archetype_name.as_ref().map(|n| n.to_ascii_lowercase()))
         .collect();
@@ -184,6 +199,7 @@ fn scan_entity_assets(root: &Path, arch: &MloArchetype) -> ScannedAssets {
     let is_entity_name = |name: &str| {
         entity_names.contains(&name.to_ascii_lowercase())
             || entity_hashes.contains(&crate::gta5::rsc7bin::joaat(name))
+            || extra_names.contains(&name.to_ascii_lowercase())
     };
     let mut bounds_names = entity_names.clone();
     for n in [&arch.physics_dictionary, &arch.asset_name] {
@@ -478,10 +494,170 @@ fn associate_binary_collision(
     }
 }
 
+
+// ------------------------------------------------------------ exterior
+
+/// One exterior YMAP placement (or unplaced model) exported
+/// alongside the interior when `include_exterior_ymap` is set.
+/// Position/rotation are MLO-local (relative to the MLO instance
+/// transform), the same frame interior entity positions use, so
+/// the generated Pawn adds the same `origin`.
+pub struct ExteriorPlacement {
+    pub archetype_name: String,
+    /// Source YMAP file; None = model exported without placement
+    /// (no YMAP in the resource places this YDR).
+    pub ymap_file: Option<String>,
+    pub position: Option<[f32; 3]>,
+    pub rotation_quat: Option<[f32; 4]>,
+    pub effective_scale: [f32; 3],
+    pub texture_names: Vec<String>,
+    pub vertex_count: usize,
+    pub triangle_count: usize,
+    pub export_asset: Option<IrAsset>,
+}
+
+struct ExteriorScan {
+    /// (archetype stem, ymap file, world position, rotation,
+    /// scale_xy, scale_z)
+    placements: Vec<(String, String, [f32; 3], [f32; 4], f32, f32)>,
+    unplaced_stems: Vec<String>,
+    mlo_position: [f32; 3],
+    mlo_rotation: [f32; 4],
+    diagnostics: Vec<Diagnostic>,
+}
+
+fn quat_conj(q: [f32; 4]) -> [f32; 4] { [-q[0], -q[1], -q[2], q[3]] }
+
+fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let [ax, ay, az, aw] = a;
+    let [bx, by, bz, bw] = b;
+    [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+}
+
+fn quat_rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+    let len = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if !len.is_finite() || len < 1e-6 { return v; }
+    let q = [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+    let r = quat_mul(quat_mul(q, [v[0], v[1], v[2], 0.0]), quat_conj(q));
+    [r[0], r[1], r[2]]
+}
+
+/// World placement -> MLO-local frame (inverse MLO transform).
+pub(crate) fn relative_transform(
+    mlo_pos: [f32; 3], mlo_rot: [f32; 4],
+    pos: [f32; 3], rot: [f32; 4],
+) -> ([f32; 3], [f32; 4]) {
+    let inv = quat_conj(mlo_rot);
+    let rel = quat_rotate(inv, [
+        pos[0] - mlo_pos[0], pos[1] - mlo_pos[1], pos[2] - mlo_pos[2],
+    ]);
+    (rel, quat_mul(inv, rot))
+}
+
+/// Scan the folder's YMAPs for placements of resource YDRs that
+/// are not interior entities. Interior archetype identity is the
+/// declared entity name/hash set; the MLO instance itself is
+/// never a placement. Unresolved placements (archetype file
+/// absent — base-game city props) are counted, not exported.
+fn scan_exterior_placements(root: &Path, arch: &MloArchetype) -> ExteriorScan {
+    let dir = if root.is_dir() { root.to_path_buf() }
+        else { root.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
+    let mut files = Vec::new();
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        if let Ok(entries) = std::fs::read_dir(&d) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() { stack.push(p); }
+                else if files.len() < 2000 { files.push(p); }
+            }
+        }
+    }
+    files.sort();
+    let ydr_stems: Vec<String> = files.iter().filter_map(|f| {
+        let n = f.file_name()?.to_string_lossy().to_ascii_lowercase();
+        n.ends_with(".ydr").then(|| n.trim_end_matches(".ydr").to_string())
+    }).collect();
+    let interior_hashes: BTreeSet<u32> = arch.entities.iter()
+        .filter_map(|e| e.archetype_hash).collect();
+    let interior_names: BTreeSet<String> = arch.entities.iter()
+        .filter_map(|e| e.archetype_name.as_ref().map(|n| n.to_ascii_lowercase()))
+        .collect();
+    let is_interior = |stem: &str| {
+        interior_names.contains(stem)
+            || interior_hashes.contains(&crate::gta5::rsc7bin::joaat(stem))
+    };
+    let mut diagnostics = Vec::new();
+    let mut maps = Vec::new();
+    let mut mlo: Option<([f32; 3], [f32; 4])> = None;
+    for f in &files {
+        let name = f.file_name().map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if !name.to_ascii_lowercase().ends_with(".ymap") { continue; }
+        let Ok(bytes) = std::fs::read(f) else { continue };
+        let d = crate::gta5::ymapbin::parse_ymap_binary_detailed(&name, &bytes);
+        for inst in &d.mlo_instances {
+            if mlo.is_none() {
+                mlo = Some((inst.entity.position, inst.entity.rotation));
+            }
+        }
+        maps.push((name, d));
+    }
+    let (mlo_position, mlo_rotation) = mlo.unwrap_or(([0.0; 3], [0.0, 0.0, 0.0, 1.0]));
+    if mlo.is_none() {
+        diagnostics.push(Diagnostic::new("exterior_no_mlo_instance",
+            "no CMloInstanceDef in folder YMAPs; exterior placements use world coordinates as-is"));
+    }
+    let mut placements = Vec::new();
+    let mut placed_stems: BTreeSet<String> = BTreeSet::new();
+    let (mut unresolved_total, mut unresolved_near) = (0usize, 0usize);
+    for (name, d) in &maps {
+        for e in &d.entities {
+            if e.entity_type == "CMloInstanceDef" { continue; }
+            let stem = ydr_stems.iter()
+                .find(|s| crate::gta5::rsc7bin::joaat(s) == e.archetype_hash);
+            match stem {
+                Some(stem) if !is_interior(stem) => {
+                    placed_stems.insert(stem.clone());
+                    placements.push((stem.clone(), name.clone(),
+                        e.position, e.rotation, e.scale_xy, e.scale_z));
+                }
+                Some(_) => {} // interior entity placed in YMAP: already exported
+                None => {
+                    unresolved_total += 1;
+                    let dx = e.position[0] - mlo_position[0];
+                    let dy = e.position[1] - mlo_position[1];
+                    if (dx * dx + dy * dy).sqrt() < 100.0 { unresolved_near += 1; }
+                }
+            }
+        }
+    }
+    let unplaced_stems: Vec<String> = ydr_stems.iter()
+        .filter(|s| !is_interior(s) && !placed_stems.contains(*s))
+        .cloned().collect();
+    diagnostics.push(Diagnostic::new("exterior_ymap_scan",
+        format!("exterior YMAP scan: {} placements of resource models ({}), {} unplaced resource models ({}), {} placements unresolved (archetype file absent from resource; {} within 100 m of the MLO) — unresolved are base-game city props, not exported, not invented",
+            placements.len(),
+            placements.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "),
+            unplaced_stems.len(), unplaced_stems.join(", "),
+            unresolved_total, unresolved_near)));
+    ExteriorScan {
+        placements, unplaced_stems, mlo_position, mlo_rotation, diagnostics,
+    }
+}
+
 pub struct LoadedInterior {
     pub conversion: InteriorConversion,
     pub source_path: String,
     pub asset_count: usize,
+    /// Exterior YMAP placements + unplaced models; empty unless
+    /// `include_exterior_ymap`.
+    pub exterior: Vec<ExteriorPlacement>,
 }
 
 pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
@@ -493,7 +669,15 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
     let loaded = load_mlo_path(path)?;
     let mut report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
         "mlo_none_found", "no MLO archetype in path; nothing to convert"))?;
-    let mut scanned = scan_entity_assets(Path::new(path), &report.archetype);
+    let exterior_scan = if opts.include_exterior_ymap {
+        Some(scan_exterior_placements(Path::new(path), &report.archetype))
+    } else { None };
+    let extra_names: BTreeSet<String> = exterior_scan.as_ref().map(|scan| {
+        scan.placements.iter().map(|p| p.0.clone())
+            .chain(scan.unplaced_stems.iter().cloned()).collect()
+    }).unwrap_or_default();
+    let mut scanned = scan_entity_assets(
+        Path::new(path), &report.archetype, &extra_names);
     let mut diags = std::mem::take(&mut scanned.diagnostics);
     // Phase 18: binary YTYP entities carry archetype HASHES only.
     // Resolve names by joaat equality against scanned asset/bounds
@@ -532,11 +716,52 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
         &report.archetype, &mut scanned.assets, &scanned.bounds, &mut diags);
     let assets = scanned.assets;
     let asset_count = assets.len();
+    // Exterior placements with scaled export assets, in the
+    // MLO-local frame. Collision: name-declared YBN if the scan
+    // attached one, else the exporter's derived-geometry COL3.
+    let mut exterior: Vec<ExteriorPlacement> = Vec::new();
+    if let Some(scan) = &exterior_scan {
+        diags.extend(scan.diagnostics.iter().cloned());
+        let build = |stem: &str, ymap: Option<String>,
+                     pos: Option<[f32; 3]>, rot: Option<[f32; 4]>,
+                     sxy: f32, sz: f32| {
+            let sxy = if sxy.is_finite() && sxy > 0.0 { sxy } else { 1.0 };
+            let sz = if sz.is_finite() && sz > 0.0 { sz } else { 1.0 };
+            let effective = [opts.scale * sxy, opts.scale * sxy, opts.scale * sz];
+            let export_asset = assets.get(stem)
+                .map(|a| super::scaled_split_asset(a, effective).0);
+            let (vertex_count, triangle_count) = export_asset.as_ref()
+                .map(|a| {
+                    let sel = select_submeshes(a, &DffOptions::default());
+                    (sel.iter().map(|s| s.positions.len()).sum(),
+                     sel.iter().map(|s| s.indices.len() / 3).sum())
+                }).unwrap_or((0, 0));
+            ExteriorPlacement {
+                archetype_name: stem.to_string(),
+                ymap_file: ymap,
+                position: pos.map(|p| [p[0] * opts.scale, p[1] * opts.scale, p[2] * opts.scale]),
+                rotation_quat: rot,
+                effective_scale: effective,
+                texture_names: export_asset.as_ref()
+                    .map(|a| used_diffuse_names(a)).unwrap_or_default(),
+                vertex_count, triangle_count, export_asset,
+            }
+        };
+        for (stem, ymap, pos, rot, sxy, sz) in &scan.placements {
+            let (rel, rel_rot) = relative_transform(
+                scan.mlo_position, scan.mlo_rotation, *pos, *rot);
+            exterior.push(build(stem, Some(ymap.clone()),
+                Some(rel), Some(rel_rot), *sxy, *sz));
+        }
+        for stem in &scan.unplaced_stems {
+            exterior.push(build(stem, None, None, None, 1.0, 1.0));
+        }
+    }
     let mut conversion = convert_interior(
         &report.archetype, &report.reconstructed, &assets, &opts.interior());
     conversion.diagnostics.append(&mut diags);
     conversion.diagnostics.extend(loaded.diagnostics);
-    Ok(LoadedInterior { conversion, source_path: path.to_string(), asset_count })
+    Ok(LoadedInterior { conversion, source_path: path.to_string(), asset_count, exterior })
 }
 
 // ------------------------------------------------------------ writing
@@ -667,6 +892,11 @@ pub struct ManifestEntry {
     pub position: Option<[f32; 3]>,
     pub rotation_quat: Option<[f32; 4]>,
     pub effective_scale: [f32; 3],
+    /// False = model exported without placement (resource YDR no
+    /// YMAP places); Pawn registers it but creates no object.
+    pub placed: bool,
+    /// "interior" or the source YMAP file / "unplaced_model".
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -941,7 +1171,12 @@ public OnFilterScriptInit()\n{{\n", conv.interior_name));
     }
     // One CreateObject per model part, all at the entity transform
     // (parts of an oversized model share the placement).
-    for m in manifest.iter().filter(|m| !m.parts.is_empty()) {
+    for m in manifest.iter().filter(|m| !m.parts.is_empty() && !m.placed) {
+        s.push_str(&format!(
+            "    // {}: model terdaftar, tanpa penempatan (tidak ada YMAP yang menempatkannya)\n",
+            m.archetype_name.as_deref().unwrap_or("model")));
+    }
+    for m in manifest.iter().filter(|m| !m.parts.is_empty() && m.placed) {
         let p = m.position.unwrap_or([0.0; 3]);
         let e = quat_to_euler_deg(m.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]));
         for part in &m.parts {
@@ -957,7 +1192,7 @@ public OnFilterScriptInit()\n{{\n", conv.interior_name));
     s.push_str(&format!(
         "    return 1;\n}}\n\npublic OnPlayerCommandText(playerid, cmdtext[])\n{{\n    if (!strcmp(cmdtext, \"/bengkel\", true))\n    {{\n        SetPlayerPos(playerid, {:.4}, {:.4}, {:.4});\n        SetPlayerFacingAngle(playerid, 0.0);\n        SetCameraBehindPlayer(playerid);\n        SendClientMessage(playerid, 0xFFFFFFFF, \"Bengkel interior {}: {} objek.\");\n        return 1;\n    }}\n    return 0;\n}}\n",
         opts.origin[0], opts.origin[1] - 8.0, opts.origin[2] + 1.5,
-        conv.interior_name, manifest.iter().map(|m| m.parts.len()).sum::<usize>()));
+        conv.interior_name, manifest.iter().filter(|m| m.placed).map(|m| m.parts.len()).sum::<usize>()));
     s
 }
 
@@ -985,25 +1220,90 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
     let mut cancelled = false;
     let mut result_diagnostics = conv.diagnostics.clone();
 
-    for entity in &conv.entities {
-        let selected = opts.room_selected(entity.room_index);
+    // Unified work list: interior entities first (unchanged
+    // order/newids), then exterior YMAP placements + unplaced
+    // models when include_exterior_ymap is set.
+    struct WorkItem {
+        entity_index: usize,
+        archetype_name: Option<String>,
+        room_index: Option<usize>,
+        is_door: bool,
+        status: String,
+        asset: Option<IrAsset>,
+        triangle_count: usize,
+        vertex_count: usize,
+        has_collision: bool,
+        position: Option<[f32; 3]>,
+        rotation_quat: Option<[f32; 4]>,
+        effective_scale: [f32; 3],
+        placed: bool,
+        source: String,
+        skip_status: Option<String>,
+    }
+    let mut work: Vec<WorkItem> = conv.entities.iter().map(|entity| WorkItem {
+        entity_index: entity.entity_index,
+        archetype_name: entity.archetype_name.clone(),
+        room_index: entity.room_index,
+        is_door: entity.is_door,
+        status: format!("{:?}", entity.status),
+        asset: entity.export_asset.clone(),
+        triangle_count: entity.triangle_count,
+        vertex_count: entity.vertex_count,
+        has_collision: entity.collision.is_some(),
+        position: entity.position,
+        rotation_quat: entity.rotation_quat,
+        effective_scale: entity.effective_scale,
+        placed: true,
+        source: "interior".into(),
+        skip_status: (!opts.room_selected(entity.room_index))
+            .then(|| "SkippedRoomNotSelected".to_string()),
+    }).collect();
+    for (i, ext) in loaded.exterior.iter().enumerate() {
+        work.push(WorkItem {
+            entity_index: conv.entities.len() + i,
+            archetype_name: Some(ext.archetype_name.clone()),
+            room_index: None,
+            is_door: false,
+            status: if ext.ymap_file.is_some() {
+                "ExteriorYmapPlacement".into()
+            } else {
+                "ExportedNoPlacement".into()
+            },
+            asset: ext.export_asset.clone(),
+            triangle_count: ext.triangle_count,
+            vertex_count: ext.vertex_count,
+            has_collision: ext.export_asset.as_ref()
+                .map(|a| a.collision.is_some()).unwrap_or(false),
+            position: ext.position,
+            rotation_quat: ext.rotation_quat,
+            effective_scale: ext.effective_scale,
+            placed: ext.ymap_file.is_some(),
+            source: ext.ymap_file.clone()
+                .unwrap_or_else(|| "unplaced_model".into()),
+            skip_status: None,
+        });
+    }
+
+    for entity in &work {
         let mut entry = ManifestEntry {
             entity_index: entity.entity_index,
             archetype_name: entity.archetype_name.clone(),
             room_index: entity.room_index, is_door: entity.is_door,
-            status: format!("{:?}", entity.status),
+            status: entity.status.clone(),
             model_basename: None, new_model_id: None,
             dff: None, txd: None, col: None, pawn_handle: None,
             parts: Vec::new(),
             position: entity.position, rotation_quat: entity.rotation_quat,
             effective_scale: entity.effective_scale,
+            placed: entity.placed,
+            source: entity.source.clone(),
         };
-        if !selected {
-            entry.status = "SkippedRoomNotSelected".into();
+        if let Some(skip) = &entity.skip_status {
+            entry.status = skip.clone();
             manifest.push(entry);
             continue;
         }
-        let Some(asset) = &entity.export_asset else {
+        let Some(asset) = &entity.asset else {
             manifest.push(entry); // BLOCKED, not fabricated
             continue;
         };
@@ -1110,7 +1410,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                         part_index,
                         dff: format!("{part_base}.dff"),
                         txd: format!("{part_base}.txd"),
-                        col: entity.collision.as_ref().map(|_| format!("{part_base}.col")),
+                        col: entity.has_collision.then(|| format!("{part_base}.col")),
                         model_basename: part_base,
                         new_model_id: next_id,
                         vertices,
@@ -1142,6 +1442,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         "overallStatus": format!("{:?}", conv.overall_status),
         "modelVersion": model_version,
         "partMaxVertices": opts.part_max_vertices,
+        "includeExteriorYmap": opts.include_exterior_ymap,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,
@@ -1404,7 +1705,27 @@ pub fn benchmark() -> Vec<InteriorBenchmarkRow> {
 
 #[cfg(test)]
 mod guard_tests {
-    use super::guard_folder;
+    use super::{guard_folder, relative_transform};
+
+    #[test]
+    fn exterior_relative_transform_identity_and_yaw() {
+        // Identity MLO: placement is a plain translation.
+        let (rel, rot) = relative_transform(
+            [364.091, -1105.72, 28.4644], [0.0, 0.0, 0.0, 1.0],
+            [359.96, -1105.99, 37.12], [0.0, 0.0, 0.0, 1.0]);
+        assert!((rel[0] + 4.13).abs() < 0.01, "{rel:?}");
+        assert!((rel[2] - 8.66).abs() < 0.01, "{rel:?}");
+        assert_eq!(rot, [0.0, 0.0, 0.0, 1.0]);
+        // MLO yawed +90 deg about Z: a placement 10 m east of the
+        // MLO in world space is 10 m south in MLO-local space,
+        // and its identity world rotation becomes -90 deg local.
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let (rel, rot) = relative_transform(
+            [0.0, 0.0, 0.0], [0.0, 0.0, s, s],
+            [10.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]);
+        assert!(rel[0].abs() < 1e-4 && (rel[1] + 10.0).abs() < 1e-4, "{rel:?}");
+        assert!((rot[2] + s).abs() < 1e-6 && (rot[3] - s).abs() < 1e-6, "{rot:?}");
+    }
     #[test]
     fn production_folder_refused_before_creation() {
         let base = std::env::temp_dir().join(format!("p17-guard-{}", std::process::id()));

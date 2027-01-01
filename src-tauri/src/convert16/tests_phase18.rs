@@ -54,22 +54,22 @@ fn phase18_bengkel_e2e_export() {
         first_new_id: -2010, // clear of p14test -2001 / p16test -2002
         // DL client caches models by file name: versioned names
         // force a fresh download instead of the stale cache.
-        // _v7: small parts for EVERY entity (cap 6000 verts),
+        // _v8: small parts for EVERY entity (cap 6000 verts),
         // Bent's decision 2027-01-01 after all 22 _v5 room1
         // bisection parts + every other model were accepted
         // in-game (chatlog clean): many small models rather than
         // few large ones. Model-name cap 24 stays (29-char names
         // were the proven Error(44014) cause).
-        // _v7 (2027-01-01, Bent: finish all texture/model work,
-        // one final test at the end): SA material classes
-        // (glass/decal/alpha/cutout alpha 254 + modulate,
-        // emissive ambient-only + white prelit), packed Colour0
-        // G -> grayscale prelit curve 180*sqrt(G/51),
-        // missing-pixel diffuse written untextured grey, and
-        // derived collision from each part's own geometry
-        // instead of a per-part AABB box.
-        model_version: Some("7".into()),
+        // _v8 (2027-01-01): SA material classes, packed Colour0
+        // prelit, missing-pixel grey, derived-geometry collision.
+        // _v8 (2027-01-02, Bent: "masih banyak yang belum masuk
+        // texture dan models nya, masukkan semuanya"): exterior
+        // YMAP placements of resource models + unplaced models
+        // included; prelit recalibrated 128*sqrt(G/51) floored
+        // 48 capped 200 after _v8 washed out in-game.
+        model_version: Some("8".into()),
         part_max_vertices: Some(6_000),
+        include_exterior_ymap: true,
         ..Default::default()
     };
     let started = Instant::now();
@@ -166,6 +166,25 @@ fn phase18_bengkel_e2e_export() {
     assert_eq!(conv.entities.len(), 12);
     assert_eq!(conv.budget.unresolved_entities, 0,
         "all 12 bengkel entities must resolve from binary YDR");
+    for ext in &loaded.exterior {
+        println!("exterior {} ymap={:?} pos={:?} v={} tri={} tex={}",
+            ext.archetype_name, ext.ymap_file, ext.position,
+            ext.vertex_count, ext.triangle_count, ext.texture_names.len());
+    }
+    let ext_names: Vec<&str> = loaded.exterior.iter()
+        .map(|e| e.archetype_name.as_str()).collect();
+    for want in ["bg_lampfront", "dt1_25_build", "dt1_25_build_ns",
+                 "dt1_25_build_gluea", "dt1_rd1_r1_37", "dt1_rd1_r1_03"] {
+        assert!(ext_names.contains(&want), "exterior missing {want}: {ext_names:?}");
+    }
+    assert_eq!(ext_names.iter().filter(|n| **n == "bg_lampfront").count(), 3,
+        "three lampfront placements");
+    let unplaced: Vec<_> = loaded.exterior.iter()
+        .filter(|e| e.ymap_file.is_none()).collect();
+    assert_eq!(unplaced.len(), 1, "only dt1_rd1_r1_03 unplaced");
+    assert_eq!(unplaced[0].archetype_name, "dt1_rd1_r1_03");
+    assert!(loaded.exterior.iter().all(|e| e.export_asset.is_some()
+        && e.triangle_count > 0), "every exterior model decoded");
 
     let started = Instant::now();
     let result = export_interior(
@@ -181,9 +200,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning _v7 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v7_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("7"));
+    // Cache versioning _v8 + DL model-name cap + small parts:
+    // every model basename <= 24 chars and carries _v8_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("8"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -192,13 +211,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v7_s"),
-            "model file not a _v7 small part: {}", f.file_name);
+        assert!(stem.contains("_v8_s"),
+            "model file not a _v8 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v7_s"),
-                "manifest basename not a _v7 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v8_s"),
+                "manifest basename not a _v8 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -209,13 +228,13 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "7");
+    assert_eq!(manifest_json["modelVersion"], "8");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v7_s"), "AddSimpleModel not a _v7 small part: {line}");
+        assert!(line.contains("_v8_s"), "AddSimpleModel not a _v8 small part: {line}");
     }
     let room1 = result.manifest.iter()
         .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
@@ -223,7 +242,7 @@ fn phase18_bengkel_e2e_export() {
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v7_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v8_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -241,6 +260,8 @@ fn phase18_bengkel_e2e_export() {
     // textures must not appear.
     let used: Vec<String> = conv.entities.iter()
         .flat_map(|e| e.texture_names.iter().map(|t| t.to_ascii_lowercase()))
+        .chain(loaded.exterior.iter()
+            .flat_map(|e| e.texture_names.iter().map(|t| t.to_ascii_lowercase())))
         .collect();
     let missing: Vec<_> = result.diagnostics.iter()
         .filter(|d| d.code == "interior_texture_pixels_missing").collect();
@@ -310,6 +331,11 @@ fn phase18_bengkel_e2e_export() {
             "collisionSpheres": e.collision.as_ref().map(|c| c.spheres.len()),
             "collisionBoxes": e.collision.as_ref().map(|c| c.boxes.len()),
             "status": format!("{:?}", e.status) })).collect::<Vec<_>>(),
+        "exterior": loaded.exterior.iter().map(|e| serde_json::json!({
+            "archetype": e.archetype_name, "ymap": e.ymap_file,
+            "position": e.position, "rotationQuat": e.rotation_quat,
+            "vertices": e.vertex_count, "triangles": e.triangle_count,
+            "textures": e.texture_names })).collect::<Vec<_>>(),
         "budget": serde_json::to_value(&conv.budget).unwrap(),
         "overallStatus": format!("{:?}", conv.overall_status),
         "compatibility": serde_json::to_value(&conv.compatibility).unwrap(),
@@ -440,4 +466,97 @@ fn phase18_corpus_scan_benchmark() {
     std::fs::write(evidence.join("corpus_scan.json"),
         serde_json::to_string_pretty(&report).unwrap()).unwrap();
     println!("corpus evidence written");
+}
+
+/// Audit (ignored, env-gated): every YMAP entity whose archetype
+/// hash resolves to a YDR stem in the folder, with transform
+/// relative to the MLO instance. Evidence for exterior inclusion.
+#[test]
+#[ignore]
+fn phase18_bengkel_ymap_audit() {
+    let src = env_dir("PHASE18_BENGKEL_DIR").expect("PHASE18_BENGKEL_DIR");
+    let files = sorted_files(&src);
+    let stems: Vec<String> = files.iter().filter_map(|f| {
+        let n = f.file_name()?.to_string_lossy().to_ascii_lowercase();
+        n.ends_with(".ydr").then(|| n.trim_end_matches(".ydr").to_string())
+    }).collect();
+    println!("ydr stems: {stems:?}");
+    let mut mlo_pos = [0f32; 3];
+    let mut maps = Vec::new();
+    for f in &files {
+        let n = f.file_name().unwrap().to_string_lossy().to_string();
+        if !n.to_ascii_lowercase().ends_with(".ymap") { continue; }
+        let d = crate::gta5::ymapbin::parse_ymap_binary_detailed(
+            &n, &std::fs::read(f).unwrap());
+        for inst in &d.mlo_instances { mlo_pos = inst.entity.position; }
+        maps.push((n, d));
+    }
+    println!("mlo instance pos: {mlo_pos:?}");
+    for (name, d) in &maps {
+        let mut resolved = 0usize;
+        for e in &d.entities {
+            if let Some(stem) = stems.iter()
+                .find(|s| crate::gta5::rsc7bin::joaat(s) == e.archetype_hash) {
+                resolved += 1;
+                let rel = [e.position[0] - mlo_pos[0],
+                           e.position[1] - mlo_pos[1],
+                           e.position[2] - mlo_pos[2]];
+                let dist = (rel[0] * rel[0] + rel[1] * rel[1]).sqrt();
+                println!("ymap={name} idx={} arch={stem} type={} rel=({:.2},{:.2},{:.2}) dist2d={dist:.1} rot={:?} scale=({},{}) lod={:?}/{} lodDist={} parent={} flags={:#x}",
+                    e.index, e.entity_type, rel[0], rel[1], rel[2],
+                    e.rotation, e.scale_xy, e.scale_z,
+                    e.lod_level_name, e.lod_level, e.lod_dist,
+                    e.parent_index, e.flags);
+            }
+        }
+        println!("ymap={name} entities={} resolved_to_resource_ydr={resolved} physics_dicts={:?} occluders={} car_gens={}",
+            d.entities.len(), d.physics_dictionary_hashes,
+            d.box_occluders.len(), d.car_generators_count);
+    }
+    // YTYP archetypes + unresolved near placements.
+    let all_stems: Vec<String> = files.iter().filter_map(|f| {
+        let n = f.file_name()?.to_string_lossy().to_ascii_lowercase();
+        Some(n.split('.').next().unwrap().to_string())
+    }).collect();
+    let resolve = |h: u32| all_stems.iter()
+        .find(|s| crate::gta5::rsc7bin::joaat(s) == h).cloned();
+    for f in &files {
+        let n = f.file_name().unwrap().to_string_lossy().to_string();
+        if n.to_ascii_lowercase().ends_with(".ytyp") {
+            let d = crate::gta5::ytypbin::parse_ytyp_binary_detailed(
+                &n, &std::fs::read(f).unwrap());
+            for a in &d.archetypes {
+                println!("ytyp arch hash={:#010x} name={:?} resolved={:?} texdict={:?} phys={:?} asset={:?} lodDist={} mlo={}",
+                    a.name_hash, a.name, resolve(a.name_hash),
+                    resolve(a.texture_dictionary_hash),
+                    resolve(a.physics_dictionary_hash),
+                    resolve(a.asset_name_hash), a.lod_dist, a.mlo.is_some());
+            }
+        }
+    }
+    for (name, d) in &maps {
+        let mut near_unresolved = 0usize;
+        for e in &d.entities {
+            let rel = [e.position[0] - mlo_pos[0], e.position[1] - mlo_pos[1],
+                       e.position[2] - mlo_pos[2]];
+            let dist = (rel[0] * rel[0] + rel[1] * rel[1]).sqrt();
+            let resolved = stems.iter()
+                .any(|s| crate::gta5::rsc7bin::joaat(s) == e.archetype_hash);
+            if name == "noyagarage2.ymap" {
+                println!("n2 idx={} hash={:#010x} resolved={resolved} rel=({:.2},{:.2},{:.2}) dist={dist:.1} lod={:?} lodDist={}",
+                    e.index, e.archetype_hash, rel[0], rel[1], rel[2],
+                    e.lod_level_name, e.lod_dist);
+            }
+            if !resolved && dist < 100.0 { near_unresolved += 1; }
+        }
+        println!("ymap={name} unresolved_within_100m={near_unresolved}");
+    }
+    for f in &files {
+        let n = f.file_name().unwrap().to_string_lossy().to_string();
+        if n.to_ascii_lowercase().ends_with(".ytd") {
+            let d = crate::gta5::ytdbin::parse_ytd_binary_detailed(
+                &n, &std::fs::read(f).unwrap());
+            for t in &d.textures { println!("ytdtex {}", t.name); }
+        }
+    }
 }

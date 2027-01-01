@@ -325,7 +325,7 @@ fn scale_collision_tree(node: &mut IrCollision, s: [f32; 3]) {
 /// Clone an IR asset with effective scale applied to geometry and
 /// collision alike, then split oversized submeshes. Returns
 /// (asset, split_count).
-fn scaled_split_asset(src: &IrAsset, s: [f32; 3]) -> (IrAsset, usize) {
+pub(crate) fn scaled_split_asset(src: &IrAsset, s: [f32; 3]) -> (IrAsset, usize) {
     let mut asset = src.clone();
     let non_uniform = (s[0] - s[2]).abs() > f32::EPSILON;
     let mut submeshes = Vec::new();

@@ -531,7 +531,8 @@ fn folder_export_prunes_txd_to_diffuse_references() {
 /// 003300ff-style values) written raw as SA prelit multiplied the
 /// texture to solid green; dropping it (_v2.._v6) flattened the
 /// interior. _v7: a packed majority becomes grayscale prelit via
-/// 180*sqrt(G/51) (neutral 51 -> 180, alpha forced 255);
+/// 128*sqrt(G/51) floored 48 capped 200 (neutral 51 -> 128,
+/// alpha forced 255; _v8 calibration after _v7 washed out);
 /// plausible RGB colours and a minority packed mix stay verbatim.
 #[test]
 fn packed_vertex_colours_curve_plausible_rgb_kept() {
@@ -560,10 +561,10 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
         "{:?}", report.diagnostics);
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
     assert_ne!(g.flags & 0x08, 0, "prelit written for packed curve");
-    assert_eq!(g.prelit[0], [180, 180, 180, 255], "neutral G=51 -> 180");
-    assert_eq!(g.prelit[1], [180, 180, 180, 255]);
-    assert_eq!(g.prelit[2], [250, 250, 250, 255], "G=98 -> 180*sqrt(98/51)");
-    assert_eq!(g.prelit[3], [71, 71, 71, 255], "G=8 -> darker");
+    assert_eq!(g.prelit[0], [128, 128, 128, 255], "neutral G=51 -> 128");
+    assert_eq!(g.prelit[1], [128, 128, 128, 255]);
+    assert_eq!(g.prelit[2], [177, 177, 177, 255], "G=98 -> 128*sqrt(98/51)");
+    assert_eq!(g.prelit[3], [51, 51, 51, 255], "G=8 -> 128*sqrt(8/51)");
     assert!(g.prelit.iter().all(|c| c[0] == c[1] && c[1] == c[2] && c[3] == 255),
         "grayscale, opaque: {:?}", g.prelit);
 
@@ -590,12 +591,12 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     assert!(report.diagnostics.iter()
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.prelit[3], [255, 255, 255, 255], "G=255 caps at 255");
+    assert_eq!(g.prelit[3], [200, 200, 200, 255], "G=255 caps at 200");
 }
 
 /// _v7 SA material classes: glass/decal/alpha (alpha_blend) and
 /// cutout (alpha_test) get material alpha 254 + geometry modulate
-/// flag; emissive is ambient-only with white prelit; opaque stays
+/// flag; emissive is ambient-only with prelit 230; opaque stays
 /// alpha 255 / diffuse 1; a diffuse texture without pixels and a
 /// textureless material are written untextured grey, never a
 /// dangling raster reference or blown-out white.
@@ -655,9 +656,9 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_eq!(m[4].diffuse, 1.0, "opaque diffuse unchanged");
     assert_eq!(m[5].texture_name, None, "missing-pixel texture not referenced");
     assert_eq!(m[5].color[..3], [160, 160, 160], "neutral grey, not white");
-    // Prelit: emissive quad white, others neutral curve 180.
-    assert_eq!(g.prelit[12], [255, 255, 255, 255], "emissive white prelit");
-    assert_eq!(g.prelit[0], [180, 180, 180, 255], "packed neutral curve");
+    // Prelit: emissive quad 230, others neutral curve 128.
+    assert_eq!(g.prelit[12], [230, 230, 230, 255], "emissive prelit 230");
+    assert_eq!(g.prelit[0], [128, 128, 128, 255], "packed neutral curve");
     // Derived collision: glass+emissive+opaque solid (3 quads =
     // 6 faces); decal/cutout/branches excluded.
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");

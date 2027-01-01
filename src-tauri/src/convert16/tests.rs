@@ -542,7 +542,8 @@ fn oversized_model_splits_into_single_geometry_parts() {
         col: None, pawn_handle: None,
         parts: vec![part(0, -2010), part(1, -2011)],
         position: Some([1.0, 2.0, 3.0]), rotation_quat: Some([0.0, 0.0, 0.0, 1.0]),
-        effective_scale: [1.0, 1.0, 1.0],
+        effective_scale: [1.0, 1.0, 1.0], placed: true,
+        source: "interior".into(),
     }];
     let pawn = pawn_source(&conv, &manifest, &InteriorExportOptions::default());
     assert!(pawn.contains("AddSimpleModel(-1, 19379, -2010, \"big_room_part1.dff\", \"big_room_part1.txd\")"), "{pawn}");
