@@ -177,6 +177,11 @@ fn material_blend_heuristics_and_fallback() {
     let mut diags = Vec::new();
     assert_eq!(material::convert_material(&mat("cutout.sps", 0), &mut diags).blend, "alpha_test");
     assert_eq!(material::convert_material(&mat("decal.sps", 0), &mut diags).blend, "alpha_blend");
+    assert_eq!(material::convert_material(&mat("glass.sps", 0), &mut diags).blend, "alpha_blend");
+    assert_eq!(material::convert_material(&mat("glass_env.sps", 0), &mut diags).blend, "alpha_blend");
+    assert_eq!(material::convert_material(&mat("alpha.sps", 0), &mut diags).blend, "alpha_blend");
+    let glass = material::convert_material(&mat("glass.sps", 0), &mut diags);
+    assert!(glass.flags.iter().any(|f| f == "glass"));
     assert_eq!(material::convert_material(&mat("default.sps", 2), &mut diags).blend, "alpha_blend");
     let m = material::convert_material(&mat("emissive.sps", 0), &mut diags);
     assert_eq!(m.blend, "opaque");

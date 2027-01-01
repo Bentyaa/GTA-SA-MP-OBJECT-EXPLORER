@@ -54,13 +54,21 @@ fn phase18_bengkel_e2e_export() {
         first_new_id: -2010, // clear of p14test -2001 / p16test -2002
         // DL client caches models by file name: versioned names
         // force a fresh download instead of the stale cache.
-        // _v6: small parts for EVERY entity (cap 6000 verts),
+        // _v7: small parts for EVERY entity (cap 6000 verts),
         // Bent's decision 2027-01-01 after all 22 _v5 room1
         // bisection parts + every other model were accepted
         // in-game (chatlog clean): many small models rather than
         // few large ones. Model-name cap 24 stays (29-char names
         // were the proven Error(44014) cause).
-        model_version: Some("6".into()),
+        // _v7 (2027-01-01, Bent: finish all texture/model work,
+        // one final test at the end): SA material classes
+        // (glass/decal/alpha/cutout alpha 254 + modulate,
+        // emissive ambient-only + white prelit), packed Colour0
+        // G -> grayscale prelit curve 180*sqrt(G/51),
+        // missing-pixel diffuse written untextured grey, and
+        // derived collision from each part's own geometry
+        // instead of a per-part AABB box.
+        model_version: Some("7".into()),
         part_max_vertices: Some(6_000),
         ..Default::default()
     };
@@ -126,6 +134,31 @@ fn phase18_bengkel_e2e_export() {
             }
         }
     }
+    // Vertex Colour0 distribution per entity: evidence for the
+    // packed-G prelit curve (neutral 51 share, G range/mean).
+    for e in &conv.entities {
+        if let Some(asset) = &e.export_asset {
+            let (mut total, mut packed, mut neutral) = (0usize, 0usize, 0usize);
+            let (mut gmin, mut gmax, mut gsum) = (255u8, 0u8, 0u64);
+            for sub in &asset.submeshes {
+                for c in &sub.colors {
+                    total += 1;
+                    gmin = gmin.min(c[1]); gmax = gmax.max(c[1]);
+                    gsum += c[1] as u64;
+                    if c[1] == 51 { neutral += 1; }
+                    let rb = c[0].max(c[2]);
+                    if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb { packed += 1; }
+                }
+            }
+            if total > 0 {
+                println!("vcstat entity {} {:?} total={} packed={} ({:.1}%) G min={} mean={:.1} max={} neutral51={} ({:.1}%)",
+                    e.entity_index, e.archetype_name, total, packed,
+                    packed as f64 * 100.0 / total as f64, gmin,
+                    gsum as f64 / total as f64, gmax, neutral,
+                    neutral as f64 * 100.0 / total as f64);
+            }
+        }
+    }
     println!("budget={:?}", conv.budget);
     for d in &conv.diagnostics { println!("diag {} {}", d.code, d.message); }
     assert_eq!(conv.rooms.len(), 6);
@@ -148,9 +181,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning _v6 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v6_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("6"));
+    // Cache versioning _v7 + DL model-name cap + small parts:
+    // every model basename <= 24 chars and carries _v7_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("7"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -159,13 +192,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v6_s"),
-            "model file not a _v6 small part: {}", f.file_name);
+        assert!(stem.contains("_v7_s"),
+            "model file not a _v7 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v6_s"),
-                "manifest basename not a _v6 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v7_s"),
+                "manifest basename not a _v7 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -176,13 +209,13 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "6");
+    assert_eq!(manifest_json["modelVersion"], "7");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v6_s"), "AddSimpleModel not a _v6 small part: {line}");
+        assert!(line.contains("_v7_s"), "AddSimpleModel not a _v7 small part: {line}");
     }
     let room1 = result.manifest.iter()
         .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
@@ -190,7 +223,7 @@ fn phase18_bengkel_e2e_export() {
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v6_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v7_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -224,6 +257,36 @@ fn phase18_bengkel_e2e_export() {
                 "txd group holds non-used texture {name}");
         }
     }
+
+    // Every texture name a written DFF references must exist as a
+    // raster in its paired TXD (31-char truncated, case-insensitive)
+    // — no dangling reference renders white/missing in SA. The one
+    // source-absent diffuse (nxg_im_branches_44b) is written
+    // untextured, so it must NOT appear as a DFF reference.
+    let mut dff_refs = 0usize;
+    for f in written.iter().filter(|f| f.file_name.ends_with(".dff")) {
+        let stem = f.file_name.trim_end_matches(".dff");
+        let dff = crate::assets::dff::parse(
+            &std::fs::read(out.join(&f.file_name)).unwrap()).unwrap();
+        let txd = crate::assets::txd::parse(
+            &std::fs::read(out.join(format!("{stem}.txd"))).unwrap()).unwrap();
+        let rasters: Vec<String> = txd.textures.iter()
+            .flat_map(|t| t.rasters.iter().map(|r| r.name.to_ascii_lowercase()))
+            .collect();
+        for g in &dff.geometries {
+            for m in &g.materials {
+                if let Some(name) = &m.texture_name {
+                    dff_refs += 1;
+                    assert!(rasters.contains(&name.to_ascii_lowercase()),
+                        "{stem}: DFF texture '{name}' has no raster in paired TXD");
+                    assert_ne!(name.to_ascii_lowercase(), "nxg_im_branches_44b",
+                        "source-absent texture must be untextured, not referenced");
+                }
+            }
+        }
+    }
+    println!("dff texture references all present in paired TXD: {dff_refs}");
+    assert!(dff_refs > 0);
 
     let sha_after = sha_map(&src);
     assert_eq!(sha_before, sha_after, "source corpus must be unchanged");

@@ -82,16 +82,31 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
 
     // Blend classification: shader-file naming is a documented
     // heuristic (Approximated), render bucket is the source signal.
+    // _v7 (2027-01-01): the class now drives real SA material
+    // output in the DFF writer (alpha_blend/alpha_test -> material
+    // alpha 254 + modulate flag so SA puts the surface in the
+    // transparent pass and the TXD alpha shapes it; emissive ->
+    // ambient-only material + white prelit). Class flags
+    // (glass/decal/emissive) also steer derived collision:
+    // decal/cutout/alpha surfaces are not solid, glass is.
     let shader = mat.shader_file.clone().unwrap_or_default().to_ascii_lowercase();
     let mut flags = Vec::new();
     let blend = if shader.contains("cutout") || shader.contains("alpha") && shader.contains("test") {
         flags.push("alpha_test_heuristic".to_string());
+        flags.push("cutout".to_string());
         "alpha_test"
-    } else if shader.contains("decal") || shader.contains("transparent") || shader.contains("glass") {
+    } else if shader.contains("decal") || shader.contains("transparent")
+        || shader.contains("glass") || shader.contains("alpha")
+    {
         flags.push("alpha_blend_heuristic".to_string());
+        if shader.contains("glass") {
+            flags.push("glass".to_string());
+        } else if shader.contains("decal") {
+            flags.push("decal".to_string());
+        }
         "alpha_blend"
     } else if shader.contains("emissive") {
-        flags.push("emissive_unsupported_in_sa".to_string());
+        flags.push("emissive".to_string());
         "opaque"
     } else {
         match mat.render_bucket {

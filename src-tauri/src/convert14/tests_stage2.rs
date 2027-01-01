@@ -405,7 +405,7 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
         bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
     };
     let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
-    for code in ["export_dff_merged_single_geometry", "collision_derived_aabb_box",
+    for code in ["export_dff_merged_single_geometry", "collision_derived_geometry",
                  "export_dff_attribute_filled"] {
         assert!(report.diagnostics.iter().any(|d| d.code == code),
             "missing {code}: {:?}", report.diagnostics);
@@ -444,16 +444,15 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     let split1 = payload + 20 + 12 * 4;
     assert_eq!(rd(split1), 6, "split 1 index count");
     assert_eq!(rd(split1 + 4), 1, "split 1 material");
-    // Embedded COL3 present and parses as the merged AABB box.
+    // Embedded COL3 present, derived from the part geometry.
     assert!(bytes.windows(4).any(|w| w == 0x253F_2FFu32.to_le_bytes()),
         "embedded collision chunk 0x253F2FF");
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
     let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
     let body = col.models[0].body.as_ref().expect("COL3 body");
-    assert_eq!(body.boxes.len(), 1, "derived collision is a single AABB box");
-    assert_eq!(body.boxes[0].min, [0.0, 0.0, 0.0]);
-    assert_eq!(body.boxes[0].max, [5.0, 1.0, 2.0]);
-    assert!(body.faces.is_empty(), "no detailed collision fabricated");
+    assert!(body.boxes.is_empty(), "no AABB box when geometry collision fits");
+    assert_eq!(body.faces.len(), 6, "derived collision = part geometry faces");
+    assert_eq!(body.vertices.len(), 12);
 }
 
 /// Phase 18 in-game regression (bengkel, 2027-01-01): room1
@@ -529,12 +528,13 @@ fn folder_export_prunes_txd_to_diffuse_references() {
 }
 
 /// Phase 18 in-game regression: GTA V packed Colour0 (dominant
-/// 003300ff-style values) written as SA prelit multiplied the
-/// texture to solid green. A majority matching the packed
-/// signature drops prelit entirely; plausible RGB colours and a
-/// minority packed mix are kept verbatim.
+/// 003300ff-style values) written raw as SA prelit multiplied the
+/// texture to solid green; dropping it (_v2.._v6) flattened the
+/// interior. _v7: a packed majority becomes grayscale prelit via
+/// 180*sqrt(G/51) (neutral 51 -> 180, alpha forced 255);
+/// plausible RGB colours and a minority packed mix stay verbatim.
 #[test]
-fn packed_vertex_colours_dropped_plausible_rgb_kept() {
+fn packed_vertex_colours_curve_plausible_rgb_kept() {
     let asset_with = |colors: Vec<[u8; 4]>| {
         let positions = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 2.0], [0.0, 1.0, 2.0]];
         IrAsset {
@@ -551,22 +551,27 @@ fn packed_vertex_colours_dropped_plausible_rgb_kept() {
         }
     };
 
-    // Packed signature on every vertex (incl. alpha 0 and the
-    // (35,98,0,0) dominant colour of bengkel room1_part1).
+    // Packed on every vertex (incl. alpha 0 and bengkel room1's
+    // dominant (35,98,0,0)): curve, never green, alpha 255.
     let packed = asset_with(vec![[0, 51, 0, 0], [0, 0x33, 0, 255], [35, 98, 0, 0], [0, 8, 0, 255]]);
     let (bytes, report) = write_dff(&packed, &DffOptions::default()).unwrap();
     assert!(report.diagnostics.iter()
-        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"),
+        .any(|d| d.code == "export_dff_vertex_colours_packed_curve"),
         "{:?}", report.diagnostics);
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.flags & 0x08, 0, "no prelit flag for packed colours");
-    assert!(g.prelit.is_empty());
+    assert_ne!(g.flags & 0x08, 0, "prelit written for packed curve");
+    assert_eq!(g.prelit[0], [180, 180, 180, 255], "neutral G=51 -> 180");
+    assert_eq!(g.prelit[1], [180, 180, 180, 255]);
+    assert_eq!(g.prelit[2], [250, 250, 250, 255], "G=98 -> 180*sqrt(98/51)");
+    assert_eq!(g.prelit[3], [71, 71, 71, 255], "G=8 -> darker");
+    assert!(g.prelit.iter().all(|c| c[0] == c[1] && c[1] == c[2] && c[3] == 255),
+        "grayscale, opaque: {:?}", g.prelit);
 
     // Plausible RGB (white/red/green/blue) is kept exactly.
     let rgb = vec![[255, 255, 255, 255], [255, 0, 0, 128], [0, 255, 0, 255], [0, 0, 255, 255]];
     let (bytes, report) = write_dff(&asset_with(rgb.clone()), &DffOptions::default()).unwrap();
     assert!(!report.diagnostics.iter()
-        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"));
+        .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
     assert_ne!(g.flags & 0x08, 0, "prelit flag kept for RGB colours");
     assert_eq!(g.prelit, rgb);
@@ -576,18 +581,89 @@ fn packed_vertex_colours_dropped_plausible_rgb_kept() {
     let half = vec![[35, 98, 0, 0], [0, 51, 0, 255], [10, 20, 30, 255], [255, 255, 255, 255]];
     let (bytes, _) = write_dff(&asset_with(half.clone()), &DffOptions::default()).unwrap();
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_ne!(g.flags & 0x08, 0, "50% packed is not a majority");
     assert_eq!(g.prelit, half);
 
     // Majority packed mixed with genuine colours (bengkel
-    // room1_part1 74.7%, bg_doorthird 52.1%): dropped.
+    // room1_part1 74.7%): curve applies to every vertex.
     let majority = vec![[35, 98, 0, 0], [0, 51, 0, 255], [0, 88, 0, 255], [255, 255, 255, 255]];
     let (bytes, report) = write_dff(&asset_with(majority), &DffOptions::default()).unwrap();
     assert!(report.diagnostics.iter()
-        .any(|d| d.code == "export_dff_vertex_colours_dropped_packed"));
+        .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.flags & 0x08, 0, "majority packed drops prelit");
-    assert!(g.prelit.is_empty());
+    assert_eq!(g.prelit[3], [255, 255, 255, 255], "G=255 caps at 255");
+}
+
+/// _v7 SA material classes: glass/decal/alpha (alpha_blend) and
+/// cutout (alpha_test) get material alpha 254 + geometry modulate
+/// flag; emissive is ambient-only with white prelit; opaque stays
+/// alpha 255 / diffuse 1; a diffuse texture without pixels and a
+/// textureless material are written untextured grey, never a
+/// dangling raster reference or blown-out white.
+#[test]
+fn sa_material_classes_alpha_emissive_missing_texture() {
+    let material = |name: &str, tex: Option<&str>, blend: &str, flags: Vec<&str>| IrMaterial {
+        name: name.into(), shader_file: None, base_color: None,
+        diffuse_texture: tex.map(|t| t.into()), texture_slots: Default::default(),
+        alpha: None, blend: blend.into(),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    let quad = |mat: usize, x: f32| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 2.0], [x, 1.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: vec![[0, 51, 0, 0]; 4],
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    let asset = IrAsset {
+        name: Some("classes".into()),
+        submeshes: vec![quad(0, 0.0), quad(1, 2.0), quad(2, 4.0), quad(3, 6.0), quad(4, 8.0), quad(5, 10.0)],
+        materials: vec![
+            material("glass", Some("diff"), "alpha_blend", vec!["glass"]),
+            material("decal", Some("diff"), "alpha_blend", vec!["decal"]),
+            material("cutout", Some("diff"), "alpha_test", vec!["cutout"]),
+            material("lamp", Some("diff"), "opaque", vec!["emissive"]),
+            material("wall", Some("diff"), "opaque", vec![]),
+            material("branches", Some("nxg_im_branches_44b"), "alpha_test", vec!["cutout"]),
+        ],
+        textures: vec![dds_rgba_texture("diff", 4, 4, [50, 58, 54, 80])],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_texture_missing_untextured"),
+        "{:?}", report.diagnostics);
+    let parsed = crate::assets::dff::parse(&bytes).unwrap();
+    let g = &parsed.geometries[0];
+    assert_ne!(g.flags & 0x40, 0, "modulate material colour flag");
+    assert_ne!(g.flags & 0x08, 0, "prelit flag");
+    let m = &g.materials;
+    assert_eq!(m.len(), 6);
+    for i in [0, 1, 2, 5] {
+        assert_eq!(m[i].color[3], 254, "alpha class material {i} alpha 254");
+    }
+    assert_eq!(m[3].color[3], 255, "emissive opaque alpha");
+    assert_eq!(m[4].color, [255, 255, 255, 255], "opaque untouched");
+    assert_eq!(m[3].ambient, 1.0);
+    assert_eq!(m[3].diffuse, 0.0, "emissive ambient-only");
+    assert_eq!(m[4].diffuse, 1.0, "opaque diffuse unchanged");
+    assert_eq!(m[5].texture_name, None, "missing-pixel texture not referenced");
+    assert_eq!(m[5].color[..3], [160, 160, 160], "neutral grey, not white");
+    // Prelit: emissive quad white, others neutral curve 180.
+    assert_eq!(g.prelit[12], [255, 255, 255, 255], "emissive white prelit");
+    assert_eq!(g.prelit[0], [180, 180, 180, 255], "packed neutral curve");
+    // Derived collision: glass+emissive+opaque solid (3 quads =
+    // 6 faces); decal/cutout/branches excluded.
+    let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
+    let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
+    let body = col.models[0].body.as_ref().expect("COL3 body");
+    assert_eq!(body.faces.len(), 6, "only solid classes collide");
 }
 
 /// DL validator regression (bengkel _v2, 2027-01-01): room1

@@ -98,27 +98,83 @@ pub(crate) fn select_submeshes<'a>(asset: &'a IrAsset, opts: &DffOptions) -> Vec
     usable
 }
 
+/// True when the asset carries decoded pixels for this diffuse
+/// name (31-char truncated, case-insensitive — the exact name the
+/// DFF references and the TXD raster carries).
+fn diffuse_has_pixels(asset: &IrAsset, name: &str) -> bool {
+    let key: String = name.chars().take(31).collect::<String>().to_ascii_lowercase();
+    asset.textures.iter().any(|t| {
+        t.rgba8.is_some()
+            && t.name.chars().take(31).collect::<String>().to_ascii_lowercase() == key
+    })
+}
+
 fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
     let mat = material_index.and_then(|i| asset.materials.get(i));
-    let (color, texture_name) = match mat {
+    let (mut color, texture_name, ambient, diffuse) = match mat {
         Some(m) => {
             let c = m.base_color.unwrap_or([1.0, 1.0, 1.0, m.alpha.unwrap_or(1.0)]);
             let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            // A diffuse reference whose pixels are absent from the
+            // source (bengkel nxg_im_branches_44b, 170 tris) would
+            // point at a raster the TXD does not contain -> SA
+            // renders it white/missing. Write it untextured with a
+            // neutral grey instead, honestly diagnosed. A material
+            // with no diffuse at all (hash shader) likewise gets
+            // mid-grey, not blown-out white.
+            let texture_name = match &m.diffuse_texture {
+                // Keep the reference when the asset carries no
+                // pixel textures at all (XML/metadata-only asset,
+                // external TXD expected); drop it only when other
+                // textures have pixels but this one is absent from
+                // the source (bengkel nxg_im_branches_44b).
+                Some(t) if !asset.textures.iter().any(|x| x.rgba8.is_some())
+                    || diffuse_has_pixels(asset, t) => {
+                    Some(trunc_name(t, 31, "texture", diagnostics))
+                }
+                Some(t) => {
+                    diagnostics.push(Diagnostic::new(
+                        "export_dff_texture_missing_untextured",
+                        format!("diffuse texture '{t}' has no pixels in the asset; material written untextured (neutral grey) instead of referencing a raster the TXD does not contain"),
+                    ));
+                    None
+                }
+                None => None,
+            };
+            let mut color = [byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])];
+            if texture_name.is_none() && m.base_color.is_none() {
+                color = [160, 160, 160, color[3]];
+            }
+            // _v7 SA material classes: alpha_blend (glass/decal/
+            // alpha) and alpha_test (cutout) get material alpha
+            // capped at 254 so SA renders them in the transparent
+            // pass and the TXD texture alpha shapes the surface
+            // (glass diff alpha ~80, decal/cutout alpha masks);
+            // opaque materials keep alpha 255 untouched. Emissive
+            // is ambient-only (diffuse 0): self-lit, no directional
+            // shading, paired with white prelit in write_dff.
+            if m.blend == "alpha_blend" || m.blend == "alpha_test" {
+                color[3] = color[3].min(254);
+            }
+            let emissive = m.flags.iter().any(|f| f == "emissive");
             (
-                [byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])],
-                m.diffuse_texture.as_ref().map(|t| trunc_name(t, 31, "texture", diagnostics)),
+                color,
+                texture_name,
+                1.0f32,
+                if emissive { 0.0f32 } else { 1.0f32 },
             )
         }
-        None => ([255, 255, 255, 255], None),
+        None => ([255, 255, 255, 255], None, 1.0, 1.0),
     };
+    let _ = &mut color;
     let mut st = Vec::with_capacity(28);
     st.extend(0u32.to_le_bytes()); // flags
     st.extend(color);
     st.extend(0u32.to_le_bytes()); // unused
     st.extend((texture_name.is_some() as u32).to_le_bytes()); // isTextured
-    st.extend(1.0f32.to_le_bytes()); // ambient
+    st.extend(ambient.to_le_bytes()); // ambient
     st.extend(0.0f32.to_le_bytes()); // specular
-    st.extend(1.0f32.to_le_bytes()); // diffuse
+    st.extend(diffuse.to_le_bytes()); // diffuse
     let mut payload = chunk(0x01, &st);
     if let Some(name) = texture_name {
         // Texture chunk matching known-good SA/DL DFFs (wallzzz.dff
@@ -170,20 +226,80 @@ pub const BINMESH_SPLIT_MAX_TRIANGLES: usize = 6_826;
 pub const BINMESH_SPLIT_MAX_UNIQUE_VERTICES: usize = 13_686;
 
 /// Honest fallback collision when the source carries none (or its
-/// real collision cannot be written): a single COL box equal to the
-/// merged geometry AABB. This is NOT detailed collision and is
-/// always reported with `collision_derived_aabb_box`; SA-MP DL
-/// requires collision embedded in the DFF, so an empty extension
-/// (the old behaviour) is rejected by the DL validator.
-fn derived_aabb_collision(positions: &[[f32; 3]]) -> SaCollision {
-    let bounds = IrBounds::from_positions(positions);
-    let min = bounds.min.unwrap_or([0.0; 3]);
-    let max = bounds.max.unwrap_or([0.0; 3]);
-    SaCollision {
-        boxes: vec![SaBox { min, max, surface: [0; 4] }],
-        bounds,
-        ..Default::default()
+/// real collision cannot be written). _v7 (2027-01-01): derived
+/// from the part's own geometry triangles (small parts are
+/// <= 6_000 vertices, far inside COL u16 limits), so door gaps,
+/// ramps and prop shapes stay open/solid exactly as modelled
+/// instead of one AABB box per part filling the doorway. Decal,
+/// cutout and alpha-blend surfaces are excluded (not solid);
+/// glass stays solid. This is still derived, not source
+/// collision, and is always reported with
+/// `collision_derived_geometry`. Oversized geometry falls back
+/// to per-submesh AABB boxes (`collision_derived_aabb_box`).
+/// SA-MP DL requires collision embedded in the DFF, so an empty
+/// extension is rejected by the DL validator.
+fn derived_geometry_collision(
+    asset: &IrAsset,
+    submeshes: &[&super::ir::IrSubmesh],
+) -> Option<SaCollision> {
+    use super::collision::SaFace;
+    let solid = |s: &super::ir::IrSubmesh| {
+        let mat = s.material_index.and_then(|i| asset.materials.get(i));
+        match mat {
+            None => true,
+            Some(m) => {
+                m.flags.iter().any(|f| f == "glass")
+                    || (m.blend != "alpha_blend" && m.blend != "alpha_test")
+            }
+        }
+    };
+    let mut vertices: Vec<[f32; 3]> = Vec::new();
+    let mut faces: Vec<SaFace> = Vec::new();
+    for s in submeshes.iter().filter(|s| solid(s)) {
+        if vertices.len() + s.positions.len() > 65_536
+            || faces.len() + s.indices.len() / 3 > 65_535
+        {
+            return None;
+        }
+        if s.positions.iter().any(|p| {
+            p.iter().any(|c| !c.is_finite() || c.abs() > COL_COORD_LIMIT)
+        }) {
+            return None; // outside COL i16/128 range -> AABB fallback
+        }
+        let base = vertices.len() as u32;
+        vertices.extend_from_slice(&s.positions);
+        for tri in s.indices.chunks_exact(3) {
+            if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
+                continue; // degenerate
+            }
+            faces.push(SaFace {
+                indices: [tri[0] + base, tri[1] + base, tri[2] + base],
+                material: 0,
+                light: 0,
+            });
+        }
     }
+    if faces.is_empty() {
+        return None;
+    }
+    let bounds = IrBounds::from_positions(&vertices);
+    Some(SaCollision { vertices, faces, bounds, ..Default::default() })
+}
+
+/// Per-submesh AABB boxes: fallback when geometry-derived
+/// collision exceeds COL limits (still tighter than one box for
+/// the whole part).
+fn derived_aabb_collision(submeshes: &[&super::ir::IrSubmesh]) -> SaCollision {
+    let mut boxes = Vec::new();
+    let mut all: Vec<[f32; 3]> = Vec::new();
+    for s in submeshes {
+        let b = IrBounds::from_positions(&s.positions);
+        if let (Some(min), Some(max)) = (b.min, b.max) {
+            boxes.push(SaBox { min, max, surface: [0; 4] });
+        }
+        all.extend_from_slice(&s.positions);
+    }
+    SaCollision { boxes, bounds: IrBounds::from_positions(&all), ..Default::default() }
 }
 
 /// Clump extension carrying embedded COL3 (`0x253F2FF`, the layout
@@ -192,7 +308,11 @@ fn derived_aabb_collision(positions: &[[f32; 3]]) -> SaCollision {
 /// derived AABB box above is embedded so every exported DFF has
 /// collision. Only if even the derived box cannot be written does
 /// the extension stay empty, with a diagnostic.
-fn embedded_col3_ext(asset: &IrAsset, positions: &[[f32; 3]], diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
+fn embedded_col3_ext(
+    asset: &IrAsset,
+    submeshes: &[&super::ir::IrSubmesh],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<u8> {
     let name = asset.name.as_deref().unwrap_or("converted");
     if let Some(collision) = &asset.collision {
         let (sa, _metrics) = convert_collision(collision, CollisionOptions::default());
@@ -200,15 +320,30 @@ fn embedded_col3_ext(asset: &IrAsset, positions: &[[f32; 3]], diagnostics: &mut 
             Ok((col_bytes, _)) => return chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
             Err(d) => diagnostics.push(Diagnostic::new(
                 "export_dff_embedded_col_failed",
-                format!("real embedded collision not written ({}); derived AABB box used instead", d.message),
+                format!("real embedded collision not written ({}); derived collision used instead", d.message),
             )),
         }
     }
-    diagnostics.push(Diagnostic::new(
-        "collision_derived_aabb_box",
-        "no writable source collision; embedded COL3 is a single box derived from the merged geometry AABB, not detailed collision",
-    ));
-    match write_col(&derived_aabb_collision(positions), name, 0, ColVersion::Col3) {
+    let derived = match derived_geometry_collision(asset, submeshes) {
+        Some(sa) => {
+            diagnostics.push(Diagnostic::new(
+                "collision_derived_geometry",
+                format!(
+                    "no writable source collision; embedded COL3 derived from the part's own geometry ({} vertices, {} faces; decal/cutout/alpha surfaces excluded, glass solid), not source collision",
+                    sa.vertices.len(), sa.faces.len()
+                ),
+            ));
+            sa
+        }
+        None => {
+            diagnostics.push(Diagnostic::new(
+                "collision_derived_aabb_box",
+                "no writable source collision and geometry exceeds COL limits; embedded COL3 is per-submesh AABB boxes, not detailed collision",
+            ));
+            derived_aabb_collision(submeshes)
+        }
+    };
+    match write_col(&derived, name, 0, ColVersion::Col3) {
         Ok((col_bytes, _)) => chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
         Err(d) => {
             diagnostics.push(Diagnostic::new(
@@ -289,25 +424,34 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // GTA V Colour0 is often packed non-RGB data (AO / blend
     // weights / flags), not a tint: bengkel vertices are dominated
     // by values like 003300ff (mean G 51-107, R/B ~0-46, alpha
-    // often 0). Written as SA prelit colours they multiply the
-    // texture down to green-only (solid green building in-game,
-    // 2027-01-01). Signature per vertex: green-dominant packed
-    // value, max(R, B) <= 48, G in 8..=160 and G > max(R, B);
-    // drop when a majority (>50%) of validly-coloured vertices
-    // match. (A stricter first cut at max(R,B) <= 16 missed two
-    // bengkel models on regeneration: room1_part1's dominant
-    // colour is (35,98,0,0) on 34% of vertices, scoring only
-    // 38.8% at <=16 vs 74.7% with this signature; bg_doorthird
-    // scored 40.0% vs 52.1%. The G > max(R,B) term keeps dark
-    // non-green colours, e.g. (10,20,30), from matching.
-    // Plausible RGB colours — white, red, saturated green/blue —
-    // score ~0% and are kept.)
+    // often 0). Written raw as SA prelit they multiply the texture
+    // down to green-only (solid green building in-game,
+    // 2027-01-01); dropped entirely (_v2.._v6) the interior lost
+    // its baked AO shading and looked flat. _v7: when a majority
+    // (>50%) of validly-coloured vertices match the packed
+    // signature (max(R,B) <= 48, G in 8..=160, G > max(R,B)), the
+    // G channel — the AO-like term, neutral 51 on bengkel (room4
+    // is 100% exactly 51) — becomes grayscale prelit through the
+    // soft curve 180*sqrt(G/51) capped at 255: neutral G=51 ->
+    // 180 (full interior brightness under SA lighting), darker
+    // below, brighter above, alpha forced 255 (packed alpha is
+    // often 0 and would hide the surface). Plausible RGB colours
+    // — white, red, saturated green/blue — score ~0% and are
+    // kept verbatim.
+    let mut packed_curve = false;
     if has_colors {
         let (mut total, mut packed) = (0usize, 0usize);
+        let (mut g_min, mut g_max, mut g_sum, mut g_neutral) = (255u8, 0u8, 0u64, 0usize);
         for s in &submeshes {
             if valid(s.colors.len(), s.positions.len()) {
                 for c in &s.colors {
                     total += 1;
+                    g_min = g_min.min(c[1]);
+                    g_max = g_max.max(c[1]);
+                    g_sum += c[1] as u64;
+                    if c[1] == 51 {
+                        g_neutral += 1;
+                    }
                     let rb = c[0].max(c[2]);
                     if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb {
                         packed += 1;
@@ -316,14 +460,33 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             }
         }
         if total > 0 && packed * 2 > total {
-            has_colors = false;
+            packed_curve = true;
             diagnostics.push(Diagnostic::new(
-                "export_dff_vertex_colours_dropped_packed",
+                "export_dff_vertex_colours_packed_curve",
                 format!(
-                    "vertex colours dropped (no prelit flag): {packed}/{total} vertices match the GTA V packed Colour0 signature (max(R,B)<=48, G in 8..=160, G>max(R,B)), i.e. non-RGB data that would tint the texture green in SA"
+                    "packed GTA V Colour0 ({packed}/{total} vertices, G min {g_min} mean {:.1} max {g_max}, {g_neutral} at neutral 51) written as grayscale prelit via 180*sqrt(G/51) capped 255, alpha 255",
+                    g_sum as f64 / total as f64
                 ),
             ));
         }
+    }
+    // Emissive submeshes get white prelit (self-lit) when prelit
+    // is written at all; if the asset has emissive materials but
+    // no vertex colours, prelit is created for them (white) with
+    // neutral 180 elsewhere so the lamps do not take the curve.
+    let is_emissive = |s: &super::ir::IrSubmesh| {
+        s.material_index
+            .and_then(|i| asset.materials.get(i))
+            .map(|m| m.flags.iter().any(|f| f == "emissive"))
+            .unwrap_or(false)
+    };
+    if !has_colors && submeshes.iter().any(|s| is_emissive(s)) {
+        has_colors = true;
+        packed_curve = true; // fill = neutral 180, emissive = 255
+        diagnostics.push(Diagnostic::new(
+            "export_dff_emissive_prelit",
+            "emissive material present without vertex colours; prelit written (emissive white 255, other submeshes neutral 180)",
+        ));
     }
     for (gi, s) in submeshes.iter().enumerate() {
         let nv = s.positions.len();
@@ -367,7 +530,20 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     }
     let triangles: usize = submeshes.iter().map(|s| s.indices.len() / 3).sum();
 
-    // flags: positions 0x02 | textured 0x04 | prelit 0x08 | normals 0x10
+    // flags: positions 0x02 | textured 0x04 | prelit 0x08 |
+    // normals 0x10 | light 0x20 | modulate material colour 0x40.
+    // Modulate is set when any used material carries a non-white
+    // tint or an alpha class (material alpha 254): without it SA
+    // ignores the material colour/alpha and glass/decal render
+    // opaque. Plain opaque white materials keep the proven
+    // wallzzz flag word unchanged.
+    let modulate = material_slots.iter().flatten().any(|i| {
+        let m = &asset.materials[*i];
+        m.blend == "alpha_blend"
+            || m.blend == "alpha_test"
+            || m.base_color.map(|c| c != [1.0, 1.0, 1.0, 1.0]).unwrap_or(false)
+            || m.alpha.map(|a| a < 1.0).unwrap_or(false)
+    });
     let mut flags: u16 = 0x02;
     if has_uv {
         flags |= 0x04;
@@ -378,6 +554,9 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     if has_normals {
         flags |= 0x10 | 0x20; // normals + light (wallzzz: 0x36)
     }
+    if modulate {
+        flags |= 0x40;
+    }
     let mut st = Vec::new();
     st.extend(flags.to_le_bytes());
     st.extend((has_uv as u16).to_le_bytes()); // num texture coord sets
@@ -386,13 +565,28 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     st.extend(1u32.to_le_bytes()); // morph targets
     if has_colors {
         for s in &submeshes {
-            if valid(s.colors.len(), s.positions.len()) {
-                for c in &s.colors {
-                    st.extend(c);
-                }
-            } else {
+            if is_emissive(s) {
+                // Self-lit: full white prelit regardless of source.
                 for _ in 0..s.positions.len() {
                     st.extend([255u8, 255, 255, 255]);
+                }
+            } else if valid(s.colors.len(), s.positions.len()) {
+                for c in &s.colors {
+                    if packed_curve {
+                        let v = (180.0 * (c[1] as f32 / 51.0).sqrt())
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        st.extend([v, v, v, 255]);
+                    } else {
+                        st.extend(c);
+                    }
+                }
+            } else {
+                // Fill matches the active colour mode: neutral
+                // 180 under the packed curve, white for RGB.
+                let fill = if packed_curve { 180u8 } else { 255u8 };
+                for _ in 0..s.positions.len() {
+                    st.extend([fill, fill, fill, 255]);
                 }
             }
         }
@@ -583,7 +777,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     clump_struct.extend(0u32.to_le_bytes());
     // Clump extension: embedded COL3 for every DFF (real collision
     // when present, derived AABB box otherwise) — DL requires it.
-    let clump_ext = embedded_col3_ext(asset, &positions, &mut diagnostics);
+    let clump_ext = embedded_col3_ext(asset, &submeshes, &mut diagnostics);
     let payload = [chunk(0x01, &clump_struct), frame_list, geometry_list, atomics, clump_ext].concat();
     let bytes = chunk(0x10, &payload);
     let report = ExportReport { format: "dff".into(), bytes: bytes.len(), diagnostics };
