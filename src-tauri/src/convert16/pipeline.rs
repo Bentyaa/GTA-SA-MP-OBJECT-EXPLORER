@@ -8,7 +8,7 @@
 //! NEGATIVE newids, `CreateObject`, `OnFilterScriptInit`). It does
 //! not touch or alter the Mapping Studio Pawn exporter format.
 
-use super::{convert_interior, split_submesh, InteriorConversion, InteriorOptions, DFF_MAX_VERTICES};
+use super::{convert_interior, split_submesh, InteriorConversion, InteriorOptions};
 use crate::convert14::export::{
     export_asset_to_folder, select_submeshes, DffOptions, ExportedFile, FolderExportOptions,
     RoundTripReport,
@@ -681,9 +681,21 @@ pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
 }
 
 
+/// Conservative per-part vertex cap for DL interior exports.
+/// The format cap is DFF_MAX_VERTICES (u16 indices), but the
+/// largest bengkel model the DL validator has actually accepted
+/// in-game is room3 at 46_644 vertices (2027-01-01); room1 part1
+/// at 65_500 vertices was rejected (its oversized BinMesh split
+/// is chunked in the DFF writer, but no accepted evidence exists
+/// anywhere near the u16 cap). Parts therefore stay below the
+/// largest accepted model until in-game evidence raises it.
+pub(crate) const DL_PART_MAX_VERTICES: usize = 46_644;
+
 /// Split an entity asset into DFF-sized part assets. SA-MP DL
 /// accepts single-geometry DFFs only and one geometry holds at
-/// most [`DFF_MAX_VERTICES`] vertices (u16 indices), so a model
+/// most DFF_MAX_VERTICES vertices (u16 indices); interior
+/// parts use the stricter DL_PART_MAX_VERTICES (exactly the
+/// largest accepted model), so a model
 /// whose selected submeshes total more than that becomes several
 /// part models. Pieces are grouped by material (first-occurrence
 /// order) and first-fit packed; a single oversized submesh is
@@ -695,13 +707,13 @@ pub fn quat_to_euler_deg(q: [f32; 4]) -> [f32; 3] {
 pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(String, IrAsset)> {
     let selected = select_submeshes(asset, &DffOptions::default());
     let total: usize = selected.iter().map(|s| s.positions.len()).sum();
-    if total <= DFF_MAX_VERTICES {
+    if total <= DL_PART_MAX_VERTICES {
         return vec![(base.to_string(), asset.clone())];
     }
     let mut pieces: Vec<IrSubmesh> = Vec::new();
     for sub in &selected {
-        if sub.positions.len() > DFF_MAX_VERTICES {
-            pieces.extend(split_submesh(sub, DFF_MAX_VERTICES));
+        if sub.positions.len() > DL_PART_MAX_VERTICES {
+            pieces.extend(split_submesh(sub, DL_PART_MAX_VERTICES));
         } else {
             pieces.push((*sub).clone());
         }
@@ -721,7 +733,7 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
     let mut bins: Vec<(usize, Vec<IrSubmesh>)> = Vec::new();
     for piece in pieces {
         let verts = piece.positions.len();
-        match bins.iter_mut().find(|(used, _)| *used + verts <= DFF_MAX_VERTICES) {
+        match bins.iter_mut().find(|(used, _)| *used + verts <= DL_PART_MAX_VERTICES) {
             Some((used, bin)) => {
                 *used += verts;
                 bin.push(piece);
@@ -879,7 +891,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                 if part_assets.len() > 1 {
                     result_diagnostics.push(Diagnostic::new(
                         "interior_model_split_parts",
-                        format!("model {base}: merged geometry {} vertices exceeds single-geometry DFF cap {DFF_MAX_VERTICES}; split into {} part models ({}), each single-geometry with its own newid, CreateObject at the same transform",
+                        format!("model {base}: merged geometry {} vertices exceeds DL part cap {DL_PART_MAX_VERTICES}; split into {} part models ({}), each single-geometry with its own newid, CreateObject at the same transform",
                             entity.vertex_count, part_assets.len(),
                             part_assets.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>().join(", "))));
                 }

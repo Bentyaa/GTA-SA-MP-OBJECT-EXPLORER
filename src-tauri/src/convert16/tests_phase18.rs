@@ -53,9 +53,9 @@ fn phase18_bengkel_e2e_export() {
     let opts = InteriorExportOptions {
         first_new_id: -2010, // clear of p14test -2001 / p16test -2002
         // DL client caches models by file name: versioned names
-        // (`*_v2.*`, parts `*_v2_part{n}.*`) force a fresh download
+        // (`*_v3.*`, parts `*_v3_part{n}.*`) force a fresh download
         // instead of the stale unversioned cache from the last run.
-        model_version: Some("2".into()),
+        model_version: Some("3".into()),
         ..Default::default()
     };
     let started = Instant::now();
@@ -94,9 +94,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning: every written model file is *_v2.* (parts
-    // *_v2_part{n}.*), manifest + Pawn agree, nothing unversioned.
-    assert_eq!(result.model_version.as_deref(), Some("2"));
+    // Cache versioning: every written model file is *_v3.* (parts
+    // *_v3_part{n}.*), manifest + Pawn agree, nothing unversioned.
+    assert_eq!(result.model_version.as_deref(), Some("3"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -104,15 +104,15 @@ fn phase18_bengkel_e2e_export() {
     assert!(!model_files.is_empty());
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
-        assert!(stem.ends_with("_v2")
-            || stem.rsplit_once("_v2_part").map(|(_, n)|
+        assert!(stem.ends_with("_v3")
+            || stem.rsplit_once("_v3_part").map(|(_, n)|
                 !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
                 .unwrap_or(false),
-            "model file not versioned _v2: {}", f.file_name);
+            "model file not versioned _v3: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v2"),
+            assert!(part.model_basename.contains("_v3"),
                 "manifest basename not versioned: {}", part.model_basename);
         }
     }
@@ -120,12 +120,12 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "2");
+    assert_eq!(manifest_json["modelVersion"], "3");
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v2"), "AddSimpleModel not versioned: {line}");
+        assert!(line.contains("_v3"), "AddSimpleModel not versioned: {line}");
     }
     // Clean missing diagnostics: every missing-pixel diagnostic
     // names a diffuse texture of an interior entity (used High

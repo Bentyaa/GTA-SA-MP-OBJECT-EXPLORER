@@ -18,13 +18,13 @@ ok(!src.includes("geometri di\ndalamnya belum ter-decode"),
   "pesan BLOCKED lama (biner belum ter-decode) sudah dihapus");
 // Re-export conflict: --run membersihkan file generate lama dulu.
 ok(src.includes("cleanGeneratedExportDir();"), "pembersihan export dipanggil sebelum harness");
-// Hanya file generate dikenal: model (tanpa versi, *_v2, *_v2_part{n})
+// Hanya file generate dikenal: model (tanpa versi, *_v{n}, *_v{n}_part{n})
 // + manifest/compatibility/pawn interior; file lain tidak disentuh.
 for (const pat of ['".dff"', '".txd"', '".col"',
   '"_manifest.json"', '"_compatibility.md"', '"_interior.pwn"']) {
   ok(src.includes(pat), `pola generate ${pat} dibersihkan`);
 }
-ok(src.includes("*_v2"), "clean mencakup model cache-versioning *_v2");
+ok(src.includes("*_v{n}"), "clean mencakup model cache-versioning *_v{n}");
 ok(src.includes("isGeneratedExportFile(name)"), "clean memakai pola generate dikenal");
 ok(src.includes('resolve(REPO_ROOT, "validation", "phase18", "export")'),
   "pembersihan hanya folder export persis");

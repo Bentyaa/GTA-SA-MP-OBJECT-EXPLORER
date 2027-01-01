@@ -150,6 +150,25 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
 /// this many vertices.
 pub const DFF_MAX_VERTICES: usize = 65_536;
 
+/// Per-BinMesh-split caps for the SA-MP DL validator. Evidence
+/// (bengkel _v2 in-game, 2027-01-01): the only two rejected models
+/// (room1 part1/part2, Error(44017) Deleting) were also the only
+/// ones with a single material split above 8_192 triangles
+/// (16_364 and 8_206 tris; 23_420 and 21_600 unique vertices),
+/// while every accepted model stayed at or below 6_826 tris /
+/// 13_686 unique vertices per split (room3/shell) even when the
+/// whole DFF was larger (room3: 46_644 verts, 55 materials).
+/// The true validator limit sits somewhere between the accepted
+/// maxima and the rejected minima; rather than guess a boundary
+/// value, splits are capped at exactly the largest accepted
+/// observations (6_826 tris / 13_686 unique vertices), so every
+/// emitted split is inside the proven-accepted envelope.
+/// Material index groups are chunked into multiple BinMesh splits
+/// (same material index repeated, as native RW mesh lists do).
+/// Triangle material indices in the geometry struct are unchanged.
+pub const BINMESH_SPLIT_MAX_TRIANGLES: usize = 6_826;
+pub const BINMESH_SPLIT_MAX_UNIQUE_VERTICES: usize = 13_686;
+
 /// Honest fallback collision when the source carries none (or its
 /// real collision cannot be written): a single COL box equal to the
 /// merged geometry AABB. This is NOT detailed collision and is
@@ -456,10 +475,10 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // indices grouped by material) plus the 0x253F2FD chunk
     // (4 zero bytes) present in wallzzz/lapdpd2.
     let total_indices: usize = submeshes.iter().map(|s| s.indices.len()).sum();
-    let mut binmesh = Vec::new();
-    binmesh.extend(0u32.to_le_bytes()); // flags: triangle list
-    binmesh.extend((material_slots.len() as u32).to_le_bytes()); // num meshes
-    binmesh.extend((total_indices as u32).to_le_bytes());
+    // One split per material, chunked below the DL validator caps
+    // (see BINMESH_SPLIT_MAX_*): a material group larger than a cap
+    // becomes several splits repeating the same material index.
+    let mut splits: Vec<(usize, Vec<u32>)> = Vec::new();
     for (slot, _) in material_slots.iter().enumerate() {
         let grouped: Vec<u32> = submeshes
             .iter()
@@ -467,8 +486,43 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             .filter(|(gi, _)| slot_of[*gi] == slot)
             .flat_map(|(gi, s)| { let off = offsets[gi]; s.indices.iter().map(move |i| i + off) })
             .collect();
+        let mut cur: Vec<u32> = Vec::new();
+        let mut cur_unique: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        for tri in grouped.chunks_exact(3) {
+            let new_unique = tri.iter().filter(|i| !cur_unique.contains(i)).count();
+            if !cur.is_empty()
+                && (cur.len() / 3 >= BINMESH_SPLIT_MAX_TRIANGLES
+                    || cur_unique.len() + new_unique > BINMESH_SPLIT_MAX_UNIQUE_VERTICES)
+            {
+                splits.push((slot, std::mem::take(&mut cur)));
+                cur_unique.clear();
+            }
+            for &idx in tri {
+                cur_unique.insert(idx);
+                cur.push(idx);
+            }
+        }
+        // Keep an (empty) split for a material with no triangles so
+        // split count still covers every material slot.
+        splits.push((slot, cur));
+    }
+    if splits.len() > material_slots.len() {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_binmesh_split_chunked",
+            format!(
+                "BinMesh splits chunked {} material groups into {} splits (caps {BINMESH_SPLIT_MAX_TRIANGLES} triangles / {BINMESH_SPLIT_MAX_UNIQUE_VERTICES} unique vertices per split, DL validator evidence 2027-01-01)",
+                material_slots.len(),
+                splits.len()
+            ),
+        ));
+    }
+    let mut binmesh = Vec::new();
+    binmesh.extend(0u32.to_le_bytes()); // flags: triangle list
+    binmesh.extend((splits.len() as u32).to_le_bytes()); // num meshes
+    binmesh.extend((total_indices as u32).to_le_bytes());
+    for (slot, grouped) in &splits {
         binmesh.extend((grouped.len() as u32).to_le_bytes()); // mesh index count
-        binmesh.extend((slot as u32).to_le_bytes()); // material index
+        binmesh.extend((*slot as u32).to_le_bytes()); // material index
         for idx in grouped {
             binmesh.extend(idx.to_le_bytes());
         }

@@ -431,7 +431,8 @@ fn generate_p16_ingame_package() {
 
 
 /// DL vertex-cap regression: a model whose merged geometry
-/// exceeds 65_536 vertices splits into part DFFs (packed by
+/// exceeds the DL part cap (46_644, the largest validator-
+/// accepted bengkel model) splits into part DFFs (packed by
 /// material groups; a single oversized submesh split by
 /// triangles), each part single-geometry/single-atomic with
 /// embedded COL3, and the generated Pawn registers + places every
@@ -462,16 +463,16 @@ fn oversized_model_splits_into_single_geometry_parts() {
         assert_eq!(parsed.geometries.len(), 1, "part must be single-geometry");
         assert_eq!(parsed.atomics.len(), 1);
         assert_eq!(parsed.frames.len(), 2);
-        assert!(parsed.geometries[0].positions.len() <= DFF_MAX_VERTICES,
-            "part vertices {} over cap", parsed.geometries[0].positions.len());
+        assert!(parsed.geometries[0].positions.len() <= DL_PART_MAX_VERTICES,
+            "part vertices {} over DL part cap", parsed.geometries[0].positions.len());
         assert!(dff.windows(4).any(|w| w == b"COL3"), "part embedded COL3 missing");
         assert!(report.diagnostics.iter().any(|d| d.code == "collision_derived_aabb_box"),
             "no source collision -> derived AABB diagnostic: {:?}", report.diagnostics);
         parsed.geometries[0].positions.len()
     };
 
-    // 3 x 30k vertices, materials 0/1/0 -> grouped packing puts
-    // both material-0 submeshes in part1 (60k), material-1 in part2.
+    // 3 x 30k vertices, materials 0/1/0 -> grouped packing under
+    // the DL part cap puts each 30k submesh in its own part.
     let mut asset = cube_asset("big_room", "wall_tex", true);
     asset.collision = None;
     asset.materials.push(asset.materials[0].clone());
@@ -481,12 +482,14 @@ fn oversized_model_splits_into_single_geometry_parts() {
         big_submesh(0, 10_000, 400.0),
     ];
     let parts = split_asset_into_dff_parts(&asset, "big_room");
-    assert_eq!(parts.len(), 2, "90k vertices must split: {:?}",
+    assert_eq!(parts.len(), 3, "90k vertices must split under the DL part cap: {:?}",
         parts.iter().map(|(b, _)| b).collect::<Vec<_>>());
     assert_eq!(parts[0].0, "big_room_part1");
     assert_eq!(parts[1].0, "big_room_part2");
-    assert_eq!(check_part(&parts[0].1), 60_000);
+    assert_eq!(parts[2].0, "big_room_part3");
+    assert_eq!(check_part(&parts[0].1), 30_000);
     assert_eq!(check_part(&parts[1].1), 30_000);
+    assert_eq!(check_part(&parts[2].1), 30_000);
     // No triangles lost across parts.
     let total_tris: usize = parts.iter()
         .map(|(_, a)| a.submeshes.iter().map(|s| s.indices.len() / 3).sum::<usize>())
@@ -495,7 +498,7 @@ fn oversized_model_splits_into_single_geometry_parts() {
     // Cache-versioned base: parts are {archetype}_v{version}_part{n}.
     let versioned = split_asset_into_dff_parts(&asset, "big_room_v2");
     assert_eq!(versioned.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>(),
-        vec!["big_room_v2_part1", "big_room_v2_part2"]);
+        vec!["big_room_v2_part1", "big_room_v2_part2", "big_room_v2_part3"]);
 
     // Single oversized submesh (90k vertices) split by triangles.
     asset.submeshes = vec![big_submesh(0, 30_000, 0.0)];

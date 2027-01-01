@@ -589,3 +589,89 @@ fn packed_vertex_colours_dropped_plausible_rgb_kept() {
     assert_eq!(g.flags & 0x08, 0, "majority packed drops prelit");
     assert!(g.prelit.is_empty());
 }
+
+/// DL validator regression (bengkel _v2, 2027-01-01): room1
+/// part1/part2 were the only rejected models and the only ones
+/// with a BinMesh material split above 8_192 triangles /
+/// 16_384 unique vertices. A single-material soup above both
+/// caps must chunk into multiple splits repeating the material,
+/// each below both caps, losing no indices.
+#[test]
+fn binmesh_splits_chunked_below_dl_validator_caps() {
+    use super::export::{BINMESH_SPLIT_MAX_TRIANGLES, BINMESH_SPLIT_MAX_UNIQUE_VERTICES};
+    // 9_000 disjoint triangles = 27_000 unique vertices, 1 material.
+    let tris = 9_000usize;
+    let mut positions = Vec::with_capacity(tris * 3);
+    let mut indices = Vec::with_capacity(tris * 3);
+    for i in 0..tris {
+        let x = i as f32 * 0.01;
+        positions.extend([[x, 0.0, 0.0], [x + 0.005, 0.0, 0.0], [x, 0.005, 1.0]]);
+        let b = (i * 3) as u32;
+        indices.extend([b, b + 1, b + 2]);
+    }
+    let asset = IrAsset {
+        name: Some("soup".into()),
+        submeshes: vec![IrSubmesh {
+            material_index: Some(0), source_shader_index: Some(0),
+            lod: "High".into(),
+            normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+            colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+            positions, indices, status: Default::default(),
+        }],
+        materials: vec![IrMaterial {
+            name: "m".into(), shader_file: None, base_color: None,
+            diffuse_texture: Some("tex".into()), texture_slots: Default::default(),
+            alpha: None, blend: "opaque".into(), flags: Vec::new(),
+            unsupported_props: Vec::new(), status: Default::default(),
+        }],
+        textures: Vec::new(), collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_binmesh_split_chunked"),
+        "{:?}", report.diagnostics);
+    // Locate BinMesh by walking the chunk tree (a raw byte search
+    // false-positives on vertex/index data at this size).
+    fn find_binmesh(bytes: &[u8], start: usize, end: usize) -> Option<usize> {
+        let mut off = start;
+        while off + 12 <= end {
+            let typ = u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+            let size = u32::from_le_bytes(bytes[off + 4..off + 8].try_into().unwrap()) as usize;
+            if typ == 0x050E {
+                return Some(off);
+            }
+            if matches!(typ, 0x10 | 0x1A | 0x0F | 0x03) {
+                if let Some(found) = find_binmesh(bytes, off + 12, off + 12 + size) {
+                    return Some(found);
+                }
+            }
+            off += 12 + size;
+        }
+        None
+    }
+    let at = find_binmesh(&bytes, 0, bytes.len()).expect("BinMesh PLG chunk");
+    let rd = |off: usize| u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap()) as usize;
+    let payload = at + 12;
+    let split_count = rd(payload + 4);
+    assert!(split_count >= 2, "oversized material group must chunk, got {split_count}");
+    assert_eq!(rd(payload + 8), tris * 3, "no indices lost");
+    let mut off = payload + 12;
+    let mut total = 0usize;
+    for _ in 0..split_count {
+        let count = rd(off);
+        assert_eq!(rd(off + 4), 0, "chunked splits repeat the material index");
+        assert!(count / 3 <= BINMESH_SPLIT_MAX_TRIANGLES,
+            "split {count} indices over triangle cap");
+        let unique: std::collections::HashSet<u32> = (0..count)
+            .map(|i| rd(off + 8 + i * 4) as u32).collect();
+        assert!(unique.len() <= BINMESH_SPLIT_MAX_UNIQUE_VERTICES,
+            "split {} unique vertices over cap", unique.len());
+        total += count;
+        off += 8 + count * 4;
+    }
+    assert_eq!(total, tris * 3);
+}
+

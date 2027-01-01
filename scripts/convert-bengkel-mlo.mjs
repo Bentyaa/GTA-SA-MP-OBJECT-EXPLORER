@@ -47,7 +47,7 @@ if (flags["structural-only"]) {
   console.log("    PHASE18_EXPORT_DIR/PHASE18_EVIDENCE_DIR) -> DFF/TXD/COL+manifest+Pawn");
   console.log("    ke validation/phase18/export + evidence JSON + round-trip re-read;");
   console.log("    sebelum harness, file generate lama dikenal (model .dff/.txd/.col");
-  console.log("    termasuk *_v2/*_v2_part{n} dan nama lama tanpa versi, *_manifest.json,");
+  console.log("    termasuk *_v{n}/*_v{n}_part{n} dan nama lama tanpa versi, *_manifest.json,");
   console.log("    *_compatibility.md, *_interior.pwn) di folder export persis itu");
   console.log("    dihapus agar re-export tidak conflict; file lain tidak disentuh;");
   console.log("  jalur XML (--xml): archetype XML CMloArchetypeDef wajib -> aplikasi CDP ->");
@@ -60,8 +60,8 @@ if (flags["structural-only"]) {
 // melaporkan "conflict" dan Pawn tidak tertulis. Bersihkan HANYA file
 // generate dikenal (level atas saja, tanpa rekursi) di folder export
 // persis ini sebelum harness jalan: model .dff/.txd/.col apa pun
-// basenamenya — nama lama tanpa versi, *_v2.* cache-versioning DL,
-// dan *_v2_part{n}.* hasil split — plus *_manifest.json,
+// basenamenya — nama lama tanpa versi, *_v{n}.* cache-versioning DL,
+// dan *_v{n}_part{n}.* hasil split — plus *_manifest.json,
 // *_compatibility.md, *_interior.pwn. File lain (mis. catatan .md
 // pengguna) tidak disentuh. Tolak bila path resolve ke tempat lain /
 // symlink / terlarang.
