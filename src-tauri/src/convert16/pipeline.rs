@@ -55,6 +55,16 @@ pub struct InteriorExportOptions {
     /// isolates which submesh range a validator rejection follows.
     pub diagnostic_bisect_archetype: Option<String>,
     pub diagnostic_bisect_max_vertices: Option<usize>,
+    /// Small-parts mode (bengkel _v6, Bent's decision 2027-01-01
+    /// after every _v5 bisection part was accepted in-game):
+    /// when set, EVERY entity is exported as sequential
+    /// submesh-range parts under this vertex cap instead of the
+    /// DL-cap packing — many small models rather than few large
+    /// ones. Part names are the short traceable
+    /// `{stem}_s{first}_{last}` form (<= 24 chars). `None`
+    /// (default) keeps the previous DL-cap packing. A matching
+    /// `diagnostic_bisect_*` archetype takes precedence.
+    pub part_max_vertices: Option<usize>,
 }
 
 impl Default for InteriorExportOptions {
@@ -66,6 +76,7 @@ impl Default for InteriorExportOptions {
             model_version: None,
             diagnostic_bisect_archetype: None,
             diagnostic_bisect_max_vertices: None,
+            part_max_vertices: None,
         }
     }
 }
@@ -739,11 +750,11 @@ pub(crate) fn cap_model_basename(name: &str) -> String {
     format!("{}_{:04x}", &name[..DL_MODEL_NAME_MAX - 5], hash & 0xffff)
 }
 
-/// Short traceable stem for diagnostic bisection parts: first
+/// Short traceable stem for small/diagnostic parts: first
 /// letter of each `_` segment plus its digits
 /// (`int_noyagarage_room1_v5` -> `i_n_r1_v5`), so the submesh
 /// range suffix fits the 24-char model-name cap.
-fn diagnostic_stem(base: &str) -> String {
+fn small_part_stem(base: &str) -> String {
     base.split('_').filter(|seg| !seg.is_empty()).map(|seg| {
         let mut out = String::new();
         out.push(seg.chars().next().unwrap());
@@ -752,7 +763,8 @@ fn diagnostic_stem(base: &str) -> String {
     }).collect::<Vec<_>>().join("_")
 }
 
-/// Diagnostic bisection split: sequential (contiguous) packing of
+/// Small-parts split (also the diagnostic bisection split):
+/// sequential (contiguous) packing of
 /// selected submeshes under a small vertex cap, each part named
 /// `{stem}_s{first:02}_{last:02}` with the selected-submesh index
 /// range, so an in-game validator rejection maps back to an exact
@@ -777,7 +789,15 @@ pub(crate) fn split_asset_bisect(
             }
         }
     }
-    let stem = diagnostic_stem(base);
+    // Full base when it fits with the `_s{first}_{last}` range
+    // suffix (<= 24 chars, incl. possible b/c letter), else the
+    // abbreviated stem — abbreviations alone collide across
+    // archetypes (bg_doormain/second/third all -> b_d_v6).
+    let stem = if base.len() + 9 <= DL_MODEL_NAME_MAX {
+        base.to_string()
+    } else {
+        small_part_stem(base)
+    };
     let mut range_counts: Vec<((usize, usize), usize)> = Vec::new();
     bins.into_iter().map(|(_, first, last, mut submeshes)| {
         // One oversized submesh can yield several bins with the
@@ -1026,12 +1046,18 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                     .filter(|name| entity.archetype_name.as_deref()
                         .map(|a| a.eq_ignore_ascii_case(name)).unwrap_or(false))
                     .and(opts.diagnostic_bisect_max_vertices);
-                let part_assets: Vec<(String, IrAsset)> = match bisect {
-                    Some(cap) => {
+                // Small-parts mode applies to every entity; a
+                // named diagnostic bisection overrides its cap.
+                let small_parts = bisect.map(|cap| (cap, true))
+                    .or_else(|| opts.part_max_vertices.map(|cap| (cap, false)));
+                let part_assets: Vec<(String, IrAsset)> = match small_parts {
+                    Some((cap, diagnostic)) => {
                         let parts = split_asset_bisect(asset, &base, cap);
                         result_diagnostics.push(Diagnostic::new(
-                            "interior_diagnostic_bisect",
-                            format!("model {base}: diagnostic bisection into {} sequential submesh-range parts (cap {cap} vertices): {}",
+                            if diagnostic { "interior_diagnostic_bisect" }
+                            else { "interior_small_parts" },
+                            format!("model {base}: {} into {} sequential submesh-range parts (cap {cap} vertices): {}",
+                                if diagnostic { "diagnostic bisection" } else { "small-parts split" },
                                 parts.len(),
                                 parts.iter().map(|(b, _, f, l)| format!("{b}=submeshes {f}..{l}"))
                                     .collect::<Vec<_>>().join(", "))));
@@ -1039,7 +1065,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                     }
                     None => split_asset_into_dff_parts(asset, &base),
                 };
-                if part_assets.len() > 1 {
+                if part_assets.len() > 1 && small_parts.is_none() {
                     result_diagnostics.push(Diagnostic::new(
                         "interior_model_split_parts",
                         format!("model {base}: merged geometry {} vertices exceeds DL part cap {DL_PART_MAX_VERTICES}; split into {} part models ({}), each single-geometry with its own newid, CreateObject at the same transform",
@@ -1115,6 +1141,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         "phase": 16, "interior": conv.interior_name, "source": path,
         "overallStatus": format!("{:?}", conv.overall_status),
         "modelVersion": model_version,
+        "partMaxVertices": opts.part_max_vertices,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,

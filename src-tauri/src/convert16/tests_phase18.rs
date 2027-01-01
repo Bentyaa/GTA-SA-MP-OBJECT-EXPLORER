@@ -54,14 +54,14 @@ fn phase18_bengkel_e2e_export() {
         first_new_id: -2010, // clear of p14test -2001 / p16test -2002
         // DL client caches models by file name: versioned names
         // force a fresh download instead of the stale cache.
-        // _v5: room1 diagnostic bisection (sequential submesh-range
-        // parts, cap 6000 verts) after all three _v4 room1 parts
-        // were rejected Error(44014) — including small part3 —
-        // while every accepted basename was <= 23 chars and room1
-        // part basenames/frame names were 29 (now capped at 24).
-        model_version: Some("5".into()),
-        diagnostic_bisect_archetype: Some("int_noyagarage_room1".into()),
-        diagnostic_bisect_max_vertices: Some(6_000),
+        // _v6: small parts for EVERY entity (cap 6000 verts),
+        // Bent's decision 2027-01-01 after all 22 _v5 room1
+        // bisection parts + every other model were accepted
+        // in-game (chatlog clean): many small models rather than
+        // few large ones. Model-name cap 24 stays (29-char names
+        // were the proven Error(44014) cause).
+        model_version: Some("6".into()),
+        part_max_vertices: Some(6_000),
         ..Default::default()
     };
     let started = Instant::now();
@@ -88,6 +88,44 @@ fn phase18_bengkel_e2e_export() {
                 e.entity_index, e.archetype_name, asset.materials.len(), shaders);
         }
     }
+    // Diffuse texture colour stats (level-0 RGBA): evidence for
+    // plain-wall / pink-plane questions — mean/stddev per used
+    // texture, plus triangle share per material.
+    for e in &conv.entities {
+        if let Some(asset) = &e.export_asset {
+            let mut tri_by_mat: std::collections::BTreeMap<Option<usize>, usize> =
+                std::collections::BTreeMap::new();
+            for sub in &asset.submeshes {
+                *tri_by_mat.entry(sub.material_index).or_default() += sub.indices.len() / 3;
+            }
+            for (mat_idx, tris) in &tri_by_mat {
+                let Some(mat) = mat_idx.and_then(|i| asset.materials.get(i)) else { continue };
+                let tex = mat.diffuse_texture.as_deref().unwrap_or("-");
+                let stats = asset.textures.iter()
+                    .find(|t| t.name.eq_ignore_ascii_case(tex))
+                    .and_then(|t| t.rgba8.as_ref())
+                    .map(|px| {
+                        let n = (px.len() / 4).max(1) as f64;
+                        let mut mean = [0f64; 4];
+                        for c in px.chunks_exact(4) {
+                            for i in 0..4 { mean[i] += c[i] as f64; }
+                        }
+                        for m in &mut mean { *m /= n; }
+                        let mut var = [0f64; 3];
+                        for c in px.chunks_exact(4) {
+                            for i in 0..3 { var[i] += (c[i] as f64 - mean[i]).powi(2); }
+                        }
+                        format!("meanRGBA=({:.0},{:.0},{:.0},{:.0}) stdRGB=({:.0},{:.0},{:.0})",
+                            mean[0], mean[1], mean[2], mean[3],
+                            (var[0] / n).sqrt(), (var[1] / n).sqrt(), (var[2] / n).sqrt())
+                    })
+                    .unwrap_or_else(|| "no-pixels".into());
+                println!("texstat entity {} {:?} tris={} shader={:?} blend={} tex={} {}",
+                    e.entity_index, e.archetype_name, tris, mat.shader_file,
+                    mat.blend, tex, stats);
+            }
+        }
+    }
     println!("budget={:?}", conv.budget);
     for d in &conv.diagnostics { println!("diag {} {}", d.code, d.message); }
     assert_eq!(conv.rooms.len(), 6);
@@ -110,10 +148,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning _v5 + DL model-name cap: every model
-    // basename <= 24 chars; non-bisected models *_v5, room1
-    // bisection parts i_n_r1_v5_s{first}_{last}.
-    assert_eq!(result.model_version.as_deref(), Some("5"));
+    // Cache versioning _v6 + DL model-name cap + small parts:
+    // every model basename <= 24 chars and carries _v6_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("6"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -122,43 +159,49 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.ends_with("_v5") || stem.starts_with("i_n_r1_v5_s"),
-            "model file not versioned _v5: {}", f.file_name);
+        assert!(stem.contains("_v6_s"),
+            "model file not a _v6 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v5"),
-                "manifest basename not versioned: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v6_s"),
+                "manifest basename not a _v6 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
-            assert!(part.vertices <= 46_644,
-                "part over DL vertex cap: {} {}", part.model_basename, part.vertices);
+            assert!(part.vertices <= 6_000,
+                "part over small-parts cap: {} {}", part.model_basename, part.vertices);
         }
     }
     let manifest_name = written.iter()
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "5");
+    assert_eq!(manifest_json["modelVersion"], "6");
+    assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v5"), "AddSimpleModel not versioned: {line}");
+        assert!(line.contains("_v6_s"), "AddSimpleModel not a _v6 small part: {line}");
     }
     let room1 = result.manifest.iter()
         .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
         .expect("room1 manifest entry");
     assert!(room1.parts.len() >= 10,
-        "room1 bisection must produce many small parts: {}", room1.parts.len());
+        "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.vertices <= 6_000,
-            "bisect part {} {} verts over 6000 cap", part.model_basename, part.vertices);
-        assert!(part.model_basename.starts_with("i_n_r1_v5_s"),
-            "bisect part name lacks submesh range: {}", part.model_basename);
+        assert!(part.model_basename.starts_with("i_n_r1_v6_s"),
+            "room1 part name lacks submesh range: {}", part.model_basename);
     }
-    assert!(result.diagnostics.iter().any(|d| d.code == "interior_diagnostic_bisect"),
-        "bisect diagnostic missing");
+    // Every resolved entity is small-part split, not just room1.
+    for entry in &result.manifest {
+        if entry.archetype_name.is_some() && !entry.parts.is_empty() {
+            assert!(entry.parts.iter().all(|p| p.vertices <= 6_000),
+                "entity {:?} has a part over the small-parts cap", entry.archetype_name);
+        }
+    }
+    assert!(result.diagnostics.iter().any(|d| d.code == "interior_small_parts"),
+        "small-parts diagnostic missing");
     // Clean missing diagnostics: every missing-pixel diagnostic
     // names a diffuse texture of an interior entity (used High
     // submeshes); exterior city / bump / spec / unused-material

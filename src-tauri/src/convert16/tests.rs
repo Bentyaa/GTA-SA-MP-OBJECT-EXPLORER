@@ -596,6 +596,49 @@ fn dl_model_name_cap_and_bisect_parts() {
     }
 }
 
+/// Small-parts mode (bengkel _v6, Bent 2027-01-01): with
+/// `part_max_vertices` set, EVERY entity exports as sequential
+/// submesh-range parts under the cap with short traceable names
+/// (<= 24 chars), dedup/newids unchanged; default None keeps
+/// the plain DL-cap packing (covered above).
+#[test]
+fn small_parts_all_entities_names_and_cap() {
+    let dir = temp_dir("small-parts");
+    write_fixture(&dir);
+    let out = dir.join("out");
+    let opts = InteriorExportOptions {
+        model_version: Some("6".into()),
+        part_max_vertices: Some(6_000),
+        ..Default::default()
+    };
+    let r = export_interior(&dir.to_string_lossy(), &out.to_string_lossy(),
+        &opts, &AtomicBool::new(false)).unwrap();
+    assert!(r.diagnostics.iter().any(|d| d.code == "interior_small_parts"),
+        "{:?}", r.diagnostics);
+    assert!(!r.diagnostics.iter().any(|d| d.code == "interior_diagnostic_bisect"));
+    for entry in &r.manifest {
+        for part in &entry.parts {
+            assert!(part.model_basename.len() <= 24, "{}", part.model_basename);
+            assert!(part.model_basename.contains("_v6_s"),
+                "small part name lacks version+range: {}", part.model_basename);
+            assert!(part.vertices <= 6_000,
+                "{} {} verts over small-parts cap", part.model_basename, part.vertices);
+            assert!(out.join(&part.dff).is_file(), "{}", part.dff);
+            assert!(out.join(&part.txd).is_file(), "{}", part.txd);
+        }
+    }
+    // Dedup: both shell entities share the same small parts.
+    assert_eq!(r.manifest[0].model_basename, r.manifest[1].model_basename);
+    assert_eq!(r.manifest[0].new_model_id, Some(-2001));
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("test_interior_manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["partMaxVertices"], 6_000);
+    let pawn = std::fs::read_to_string(out.join("test_interior_interior.pwn")).unwrap();
+    assert!(pawn.contains("_v6_s"), "{pawn}");
+    assert!(r.round_trip_ok, "{:?}", r.round_trip.diagnostics);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Cache versioning: model_version "2" suffixes the model base
 /// once (`shell_v2.*`), duplicate entities keep sharing that
 /// basename/newid (dedup), manifest JSON carries modelVersion,
