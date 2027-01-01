@@ -142,8 +142,17 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
                 None => None,
             };
             let mut color = [byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])];
-            if texture_name.is_none() && m.base_color.is_none() {
-                color = [160, 160, 160, color[3]];
+            if texture_name.is_none() {
+                // _v9: untextured (diffuse pixels absent from the
+                // source, or no diffuse at all) is ALWAYS neutral
+                // grey 128, whatever matMaterialColorScale says.
+                // _v8 kept a white base_color here, so exterior
+                // city surfaces (47 absent diffuse names) rendered
+                // white multiplied by blend-mask vertex colours —
+                // the neon orange/pink planes in Bent's video.
+                // 128 (not _v8's 160) with neutral prelit 104
+                // lands mid-grey under SA daylight, road-like.
+                color = [128, 128, 128, color[3]];
             }
             // _v7 SA material classes: alpha_blend (glass/decal/
             // alpha) and alpha_test (cutout) get material alpha
@@ -225,58 +234,120 @@ pub const DFF_MAX_VERTICES: usize = 65_536;
 pub const BINMESH_SPLIT_MAX_TRIANGLES: usize = 6_826;
 pub const BINMESH_SPLIT_MAX_UNIQUE_VERTICES: usize = 13_686;
 
+/// Why a derived-collision triangle was kept or dropped (_v9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CollisionTriVerdict {
+    KeptStructural,
+    DroppedAlphaClass,   // decal / cutout / alpha-blend
+    DroppedGlass,        // transparent panes: invisible walls
+    DroppedEmissive,     // lamps / light fixtures
+    DroppedCeiling,      // downward-facing underside / plafon
+    DroppedSmallProp,    // small triangle: prop detail
+}
+
+/// _v9 structural-only derived collision (Bent 2027-01-02:
+/// "ada beberapa tembok tak terlihat di dalam bengkelnya").
+/// _v7/_v8 derived collision from EVERY solid-class triangle,
+/// so glass panes, hanging lamps, cables and small prop
+/// geometry blocked walking where nothing visible stood.
+/// Now a triangle collides only when it is structural:
+/// opaque material class (not alpha/decal/cutout/glass/
+/// emissive), not a downward-facing ceiling underside
+/// (normal z < -0.5), and large enough to be floor/wall/ramp
+/// (area >= 0.25 m2, or >= 0.05 m2 inside a submesh spanning
+/// >= 4 m — subdivided structural surfaces). Small prop
+/// triangles, glass, decals and plafon carry no collision.
+/// Shell keeps its real YBN collision; this is only the
+/// derived fallback. Still derived, always diagnosed.
+pub fn collision_triangle_verdict(
+    asset: &IrAsset,
+    submesh: &super::ir::IrSubmesh,
+    tri: [u32; 3],
+) -> CollisionTriVerdict {
+    let mat = submesh.material_index.and_then(|i| asset.materials.get(i));
+    if let Some(m) = mat {
+        if m.flags.iter().any(|f| f == "glass") {
+            return CollisionTriVerdict::DroppedGlass;
+        }
+        if m.flags.iter().any(|f| f == "emissive") {
+            return CollisionTriVerdict::DroppedEmissive;
+        }
+        if m.blend == "alpha_blend" || m.blend == "alpha_test" {
+            return CollisionTriVerdict::DroppedAlphaClass;
+        }
+    }
+    let (a, b, c) = (
+        submesh.positions[tri[0] as usize],
+        submesh.positions[tri[1] as usize],
+        submesh.positions[tri[2] as usize],
+    );
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let double_area = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if double_area > 0.0 && n[2] / double_area < -0.5 {
+        return CollisionTriVerdict::DroppedCeiling;
+    }
+    let area = double_area / 2.0;
+    let span = match (submesh.bounds.min, submesh.bounds.max) {
+        (Some(min), Some(max)) => (0..3).map(|i| max[i] - min[i]).fold(0.0f32, f32::max),
+        _ => 0.0,
+    };
+    if area >= 0.25 || (span >= 4.0 && area >= 0.05) {
+        CollisionTriVerdict::KeptStructural
+    } else {
+        CollisionTriVerdict::DroppedSmallProp
+    }
+}
+
 /// Honest fallback collision when the source carries none (or its
-/// real collision cannot be written). _v7 (2027-01-01): derived
-/// from the part's own geometry triangles (small parts are
-/// <= 6_000 vertices, far inside COL u16 limits), so door gaps,
-/// ramps and prop shapes stay open/solid exactly as modelled
-/// instead of one AABB box per part filling the doorway. Decal,
-/// cutout and alpha-blend surfaces are excluded (not solid);
-/// glass stays solid. This is still derived, not source
-/// collision, and is always reported with
-/// `collision_derived_geometry`. Oversized geometry falls back
-/// to per-submesh AABB boxes (`collision_derived_aabb_box`).
-/// SA-MP DL requires collision embedded in the DFF, so an empty
-/// extension is rejected by the DL validator.
+/// real collision cannot be written): structural triangles of
+/// the part's own geometry only (see
+/// [`collision_triangle_verdict`]), so floors/walls/ramps stay
+/// solid and door gaps stay open, without glass/prop/ceiling
+/// invisible walls. Vertices are compacted to kept triangles.
+/// Oversized geometry falls back to per-submesh AABB boxes
+/// (`collision_derived_aabb_box`). SA-MP DL requires collision
+/// embedded in the DFF, so an empty extension is rejected.
 fn derived_geometry_collision(
     asset: &IrAsset,
     submeshes: &[&super::ir::IrSubmesh],
 ) -> Option<SaCollision> {
     use super::collision::SaFace;
-    let solid = |s: &super::ir::IrSubmesh| {
-        let mat = s.material_index.and_then(|i| asset.materials.get(i));
-        match mat {
-            None => true,
-            Some(m) => {
-                m.flags.iter().any(|f| f == "glass")
-                    || (m.blend != "alpha_blend" && m.blend != "alpha_test")
-            }
-        }
-    };
     let mut vertices: Vec<[f32; 3]> = Vec::new();
     let mut faces: Vec<SaFace> = Vec::new();
-    for s in submeshes.iter().filter(|s| solid(s)) {
-        if vertices.len() + s.positions.len() > 65_536
-            || faces.len() + s.indices.len() / 3 > 65_535
-        {
-            return None;
-        }
+    for s in submeshes {
         if s.positions.iter().any(|p| {
             p.iter().any(|c| !c.is_finite() || c.abs() > COL_COORD_LIMIT)
         }) {
             return None; // outside COL i16/128 range -> AABB fallback
         }
-        let base = vertices.len() as u32;
-        vertices.extend_from_slice(&s.positions);
+        // Compact: only vertices of kept triangles are written.
+        let mut remap: std::collections::HashMap<u32, u32> = Default::default();
         for tri in s.indices.chunks_exact(3) {
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 continue; // degenerate
             }
-            faces.push(SaFace {
-                indices: [tri[0] + base, tri[1] + base, tri[2] + base],
-                material: 0,
-                light: 0,
-            });
+            if collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]])
+                != CollisionTriVerdict::KeptStructural
+            {
+                continue;
+            }
+            if vertices.len() + 3 > 65_536 || faces.len() + 1 > 65_535 {
+                return None;
+            }
+            let mut idx = [0u32; 3];
+            for (k, &vi) in tri.iter().enumerate() {
+                idx[k] = *remap.entry(vi).or_insert_with(|| {
+                    vertices.push(s.positions[vi as usize]);
+                    (vertices.len() - 1) as u32
+                });
+            }
+            faces.push(SaFace { indices: idx, material: 0, light: 0 });
         }
     }
     if faces.is_empty() {
@@ -329,7 +400,7 @@ fn embedded_col3_ext(
             diagnostics.push(Diagnostic::new(
                 "collision_derived_geometry",
                 format!(
-                    "no writable source collision; embedded COL3 derived from the part's own geometry ({} vertices, {} faces; decal/cutout/alpha surfaces excluded, glass solid), not source collision",
+                    "no writable source collision; embedded COL3 derived from structural geometry only ({} vertices, {} faces; glass/decal/cutout/alpha/emissive/ceiling/small-prop triangles excluded), not source collision",
                     sa.vertices.len(), sa.faces.len()
                 ),
             ));
@@ -421,77 +492,83 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         has_normals |= valid(s.normals.len(), nv);
         has_colors |= valid(s.colors.len(), nv);
     }
-    // GTA V Colour0 is often packed non-RGB data (AO / blend
-    // weights / flags), not a tint: bengkel vertices are dominated
-    // by values like 003300ff (mean G 51-107, R/B ~0-46, alpha
-    // often 0). Written raw as SA prelit they multiply the texture
-    // down to green-only (solid green building in-game,
-    // 2027-01-01); dropped entirely (_v2.._v6) the interior lost
-    // its baked AO shading and looked flat. _v7: when a majority
-    // (>50%) of validly-coloured vertices match the packed
-    // signature (max(R,B) <= 48, G in 8..=160, G > max(R,B)), the
-    // G channel — the AO-like term, neutral 51 on bengkel (room4
-    // is 100% exactly 51) — becomes grayscale prelit through the
-    // soft curve 128*sqrt(G/51) floored at 48, capped at 200:
-    // neutral G=51 -> 128. _v7 used neutral 180 and Bent's
-    // in-game video (2027-01-02) showed washed-out white walls:
-    // SA daylight ambient+diffuse multiplies prelit on top of a
-    // bright albedo (wall_white mean 194), so 180/255 clipped.
-    // Neutral 128 keeps headroom under SA lighting, the 48
-    // floor lifts the darkest AO vertices off silhouette-black,
-    // and the 200 cap stops bright G values blowing out. Alpha
-    // forced 255 (packed alpha is
-    // often 0 and would hide the surface). Plausible RGB colours
-    // — white, red, saturated green/blue — score ~0% and are
-    // kept verbatim.
-    let mut packed_curve = false;
-    if has_colors {
-        let (mut total, mut packed) = (0usize, 0usize);
-        let (mut g_min, mut g_max, mut g_sum, mut g_neutral) = (255u8, 0u8, 0u64, 0usize);
-        for s in &submeshes {
-            if valid(s.colors.len(), s.positions.len()) {
-                for c in &s.colors {
-                    total += 1;
-                    g_min = g_min.min(c[1]);
-                    g_max = g_max.max(c[1]);
-                    g_sum += c[1] as u64;
-                    if c[1] == 51 {
-                        g_neutral += 1;
-                    }
-                    let rb = c[0].max(c[2]);
-                    if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb {
-                        packed += 1;
-                    }
-                }
-            }
+    // GTA V Colour0 is packed non-RGB data, not a tint, and the
+    // packing differs per submesh (_v9, per-submesh modes; _v8
+    // classified the whole part, so exterior blend masks fell
+    // through verbatim):
+    // - Packed AO (interior): majority max(R,B) <= 48, G in
+    //   8..=160, G > max(R,B) (003300ff-style, neutral G=51).
+    //   G becomes grayscale prelit via 104*sqrt(G/51) floored
+    //   40 capped 168 (neutral 51 -> 104). Calibration history:
+    //   neutral 180 (_v7) and 128 (_v8) both washed out white
+    //   in Bent's in-game videos — SA daylight ambient+diffuse
+    //   multiplies prelit over bright albedo (wall_white mean
+    //   194, shell mean G=86 -> prelit 166 at neutral 128).
+    //   Neutral 104 keeps headroom; floor 40 lifts darkest AO
+    //   off silhouette-black; cap 168 stops bright G clipping.
+    // - Blend mask (exterior terrain/city): majority saturated
+    //   with two active channels (max-min RGB > 80 and middle
+    //   channel >= 64 — layer weights, not a pure RGB tint;
+    //   synthetic white/red/green/blue stays verbatim). Bengkel exterior evidence _v8:
+    //   dt1_rd1 road 98.0% saturated mean (249,134,2), dt1_25
+    //   building 79.6% mean (141,42,150), build_ns 98.7%,
+    //   gluea 72.8% — channel weights for texture layers SA
+    //   cannot blend. Verbatim they are the neon orange/pink/
+    //   yellow planes in Bent's _v8 video. Written neutral
+    //   prelit 104: no tint, no invented AO.
+    // - Otherwise plausible RGB (e.g. lampfront mean
+    //   (228,228,255), 1.4% saturated): kept verbatim.
+    // Alpha forced 255 in packed/blend modes (packed alpha is
+    // often 0 and would hide the surface).
+    #[derive(Clone, Copy, PartialEq)]
+    enum ColorMode { Packed, BlendMask, Verbatim }
+    let color_modes: Vec<ColorMode> = submeshes.iter().map(|s| {
+        if !valid(s.colors.len(), s.positions.len()) {
+            return ColorMode::Verbatim;
         }
-        if total > 0 && packed * 2 > total {
-            packed_curve = true;
-            diagnostics.push(Diagnostic::new(
-                "export_dff_vertex_colours_packed_curve",
-                format!(
-                    "packed GTA V Colour0 ({packed}/{total} vertices, G min {g_min} mean {:.1} max {g_max}, {g_neutral} at neutral 51) written as grayscale prelit via 128*sqrt(G/51) floored 48 capped 200, alpha 255",
-                    g_sum as f64 / total as f64
-                ),
-            ));
+        let (mut packed, mut saturated) = (0usize, 0usize);
+        for c in &s.colors {
+            let rb = c[0].max(c[2]);
+            if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb { packed += 1; }
+            let mut ch = [c[0], c[1], c[2]];
+            ch.sort();
+            if ch[2] - ch[0] > 80 && ch[1] >= 64 { saturated += 1; }
         }
+        let total = s.colors.len();
+        if packed * 2 > total { ColorMode::Packed }
+        else if saturated * 2 > total { ColorMode::BlendMask }
+        else { ColorMode::Verbatim }
+    }).collect();
+    let any_packed = color_modes.contains(&ColorMode::Packed);
+    let any_blend = color_modes.contains(&ColorMode::BlendMask);
+    if any_packed {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_vertex_colours_packed_curve",
+            "packed GTA V Colour0 submeshes written as grayscale prelit via 104*sqrt(G/51) floored 40 capped 168, alpha 255",
+        ));
     }
-    // Emissive submeshes get white prelit (self-lit) when prelit
+    if any_blend {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_vertex_colours_blend_mask_neutral",
+            "saturated GTA V Colour0 blend-mask submeshes (terrain/city layer weights, not a tint) written as neutral prelit 104, alpha 255",
+        ));
+    }
+    // Emissive submeshes get bright prelit (self-lit) when prelit
     // is written at all; if the asset has emissive materials but
-    // no vertex colours, prelit is created for them (white) with
-    // neutral 128 elsewhere so the lamps do not take the curve.
+    // no vertex colours, prelit is created for them with neutral
+    // 104 elsewhere so the lamps do not take the curve.
     let is_emissive = |s: &super::ir::IrSubmesh| {
         s.material_index
             .and_then(|i| asset.materials.get(i))
             .map(|m| m.flags.iter().any(|f| f == "emissive"))
             .unwrap_or(false)
     };
-    if !has_colors && submeshes.iter().any(|s| is_emissive(s)) {
+    let emissive_fill = !has_colors && submeshes.iter().any(|s| is_emissive(s));
+    if emissive_fill {
         has_colors = true;
-        packed_curve = true; // fill = neutral 128, emissive = 230
         diagnostics.push(Diagnostic::new(
             "export_dff_emissive_prelit",
-            "emissive material present without vertex colours; prelit written (emissive 230, other submeshes neutral 128)",
+            "emissive material present without vertex colours; prelit written (emissive 200, other submeshes neutral 104)",
         ));
     }
     for (gi, s) in submeshes.iter().enumerate() {
@@ -549,6 +626,14 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             || m.blend == "alpha_test"
             || m.base_color.map(|c| c != [1.0, 1.0, 1.0, 1.0]).unwrap_or(false)
             || m.alpha.map(|a| a < 1.0).unwrap_or(false)
+            // _v9: untextured neutral-grey materials (diffuse
+            // pixels absent / no diffuse) need modulate or SA
+            // ignores the grey and renders them white.
+            || match &m.diffuse_texture {
+                None => true,
+                Some(t) => asset.textures.iter().any(|x| x.rgba8.is_some())
+                    && !diffuse_has_pixels(asset, t),
+            }
     });
     let mut flags: u16 = 0x02;
     if has_uv {
@@ -570,28 +655,48 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     st.extend((total_vertices as u32).to_le_bytes());
     st.extend(1u32.to_le_bytes()); // morph targets
     if has_colors {
-        for s in &submeshes {
+        for (si, s) in submeshes.iter().enumerate() {
             if is_emissive(s) {
-                // Self-lit prelit regardless of source; 230 not
-                // 255: _v7 lamps clipped to flat white in-game.
+                // Self-lit prelit regardless of source; 200 not
+                // 255/230: _v7/_v8 lamps clipped to flat white.
                 for _ in 0..s.positions.len() {
-                    st.extend([230u8, 230, 230, 255]);
+                    st.extend([200u8, 200, 200, 255]);
                 }
             } else if valid(s.colors.len(), s.positions.len()) {
                 for c in &s.colors {
-                    if packed_curve {
-                        let v = (128.0 * (c[1] as f32 / 51.0).sqrt())
-                            .round()
-                            .clamp(48.0, 200.0) as u8;
-                        st.extend([v, v, v, 255]);
-                    } else {
-                        st.extend(c);
+                    match color_modes[si] {
+                        ColorMode::Packed => {
+                            let v = (104.0 * (c[1] as f32 / 51.0).sqrt())
+                                .round()
+                                .clamp(40.0, 168.0) as u8;
+                            st.extend([v, v, v, 255]);
+                        }
+                        ColorMode::BlendMask => st.extend([104u8, 104, 104, 255]),
+                        ColorMode::Verbatim => {
+                            // Per-vertex guard: a blend-mask or
+                            // packed vertex inside an otherwise
+                            // verbatim submesh (exterior gluea:
+                            // 82% verbatim vertices) must not
+                            // tint neon/green either.
+                            let rb = c[0].max(c[2]);
+                            let mut ch = [c[0], c[1], c[2]];
+                            ch.sort();
+                            if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb {
+                                let v = (104.0 * (c[1] as f32 / 51.0).sqrt())
+                                    .round().clamp(40.0, 168.0) as u8;
+                                st.extend([v, v, v, 255]);
+                            } else if ch[2] - ch[0] > 80 && ch[1] >= 64 {
+                                st.extend([104u8, 104, 104, 255]);
+                            } else {
+                                st.extend(c);
+                            }
+                        }
                     }
                 }
             } else {
-                // Fill matches the active colour mode: neutral
-                // 128 under the packed curve, white for RGB.
-                let fill = if packed_curve { 128u8 } else { 255u8 };
+                // Fill neutral 104 when any submesh uses a packed/
+                // blend/emissive mode, white for pure RGB assets.
+                let fill = if any_packed || any_blend || emissive_fill { 104u8 } else { 255u8 };
                 for _ in 0..s.positions.len() {
                     st.extend([fill, fill, fill, 255]);
                 }
@@ -1642,7 +1747,7 @@ pub fn export_asset_to_folder(
                     width: Some(4), height: Some(4),
                     source_format: None, mip_levels: Some(1),
                     has_alpha: Some(false),
-                    rgba8: Some(vec![160u8, 160, 160, 255].repeat(16)),
+                    rgba8: Some(vec![128u8, 128, 128, 255].repeat(16)),
                     pixel_status: super::ir::PropStatus::Approximated,
                     provenance: "placeholder: no source texture pixels".into(),
                 }).collect();

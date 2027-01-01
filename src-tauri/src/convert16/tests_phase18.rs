@@ -65,9 +65,21 @@ fn phase18_bengkel_e2e_export() {
         // _v8 (2027-01-02, Bent: "masih banyak yang belum masuk
         // texture dan models nya, masukkan semuanya"): exterior
         // YMAP placements of resource models + unplaced models
-        // included; prelit recalibrated 128*sqrt(G/51) floored
-        // 48 capped 200 after _v8 washed out in-game.
-        model_version: Some("8".into()),
+        // included.
+        // _v9 (2027-01-02, Bent _v8 video: exterior neon
+        // orange/pink/yellow planes, interior still washed
+        // out): per-submesh Colour0 modes (packed AO curve
+        // 104*sqrt(G/51) floor 40 cap 168; saturated blend
+        // mask -> neutral 104), missing-diffuse materials
+        // always grey 128 + modulate, emissive prelit 200.
+        // Placement is data-correct (city building surrounds
+        // the MLO, road in front — bounds overlap the interior
+        // footprint as in FiveM), so the whole package moves
+        // to empty ocean south of LS instead of the LSIA apron
+        // it visually swallowed; interior/exterior relation
+        // and /bengkel teleport offset unchanged.
+        model_version: Some("9".into()),
+        origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
         ..Default::default()
@@ -159,6 +171,70 @@ fn phase18_bengkel_e2e_export() {
             }
         }
     }
+    // _v9 collision analysis: structural-only derived collision
+    // vs portal openings (Bent: invisible walls inside bengkel).
+    // Per entity kept/dropped triangle counts by verdict, and
+    // per portal how many KEPT triangles (door entities excluded)
+    // have centroids inside the portal corner AABB — those would
+    // block the doorway. Dropped-in-portal shows what _v8
+    // collided with invisibly (glass/prop/ceiling).
+    {
+        use crate::convert14::export::{collision_triangle_verdict, CollisionTriVerdict};
+        let rotate = |q: [f32; 4], v: [f32; 3]| {
+            let [x, y, z, w] = q;
+            let t = [2.0 * (y * v[2] - z * v[1]),
+                     2.0 * (z * v[0] - x * v[2]),
+                     2.0 * (x * v[1] - y * v[0])];
+            [v[0] + w * t[0] + (y * t[2] - z * t[1]),
+             v[1] + w * t[1] + (z * t[0] - x * t[2]),
+             v[2] + w * t[2] + (x * t[1] - y * t[0])]
+        };
+        // (entity, centroid, verdict)
+        let mut tris: Vec<(usize, [f32; 3], CollisionTriVerdict)> = Vec::new();
+        for e in &conv.entities {
+            let Some(asset) = &e.export_asset else { continue };
+            let pos = e.position.unwrap_or([0.0; 3]);
+            let rot = e.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            let mut counts = [0usize; 6];
+            for sub in &asset.submeshes {
+                for tri in sub.indices.chunks_exact(3) {
+                    let verdict = collision_triangle_verdict(
+                        asset, sub, [tri[0], tri[1], tri[2]]);
+                    counts[verdict as usize] += 1;
+                    let mut cen = [0.0f32; 3];
+                    for &vi in tri {
+                        let r = rotate(rot, sub.positions[vi as usize]);
+                        for i in 0..3 { cen[i] += (pos[i] + r[i]) / 3.0; }
+                    }
+                    tris.push((e.entity_index, cen, verdict));
+                }
+            }
+            println!("colstat entity {} {:?} kept={} alpha={} glass={} emissive={} ceiling={} smallprop={}",
+                e.entity_index, e.archetype_name, counts[0], counts[1],
+                counts[2], counts[3], counts[4], counts[5]);
+        }
+        for portal in &conv.portals {
+            if portal.corners.is_empty() { continue; }
+            let mut mn = [f32::INFINITY; 3];
+            let mut mx = [f32::NEG_INFINITY; 3];
+            for c in &portal.corners {
+                for i in 0..3 { mn[i] = mn[i].min(c[i]); mx[i] = mx[i].max(c[i]); }
+            }
+            let (mut kept, mut dropped, mut kept_above_floor) = (0usize, 0usize, 0usize);
+            for (entity, cen, verdict) in &tris {
+                if portal.attached_entity_indices.contains(&(*entity as i64)) { continue; }
+                if (0..3).all(|i| cen[i] >= mn[i] - 0.1 && cen[i] <= mx[i] + 0.1) {
+                    if *verdict == CollisionTriVerdict::KeptStructural {
+                        kept += 1;
+                        if cen[2] > mn[2] + 0.5 { kept_above_floor += 1; }
+                    }
+                    else { dropped += 1; }
+                }
+            }
+            println!("portal {} rooms {:?}->{:?} bbox={mn:?}..{mx:?} kept_tris_in_opening={kept} kept_above_floor={kept_above_floor} dropped_tris_in_opening={dropped}",
+                portal.portal_index, portal.room_from, portal.room_to);
+        }
+    }
     println!("budget={:?}", conv.budget);
     for d in &conv.diagnostics { println!("diag {} {}", d.code, d.message); }
     assert_eq!(conv.rooms.len(), 6);
@@ -170,6 +246,70 @@ fn phase18_bengkel_e2e_export() {
         println!("exterior {} ymap={:?} pos={:?} v={} tri={} tex={}",
             ext.archetype_name, ext.ymap_file, ext.position,
             ext.vertex_count, ext.triangle_count, ext.texture_names.len());
+        // _v9 diagnosis evidence: exterior shader/base-colour and
+        // vertex Colour0 distribution (blend-mask vs packed AO).
+        if let Some(asset) = &ext.export_asset {
+            let mut tri_by_mat: std::collections::BTreeMap<Option<usize>, usize> =
+                std::collections::BTreeMap::new();
+            for sub in &asset.submeshes {
+                *tri_by_mat.entry(sub.material_index).or_default() += sub.indices.len() / 3;
+            }
+            for (mat_idx, tris) in &tri_by_mat {
+                let Some(mat) = mat_idx.and_then(|i| asset.materials.get(i)) else { continue };
+                let has_px = mat.diffuse_texture.as_ref().map(|t| asset.textures.iter()
+                    .any(|x| x.rgba8.is_some() && x.name.eq_ignore_ascii_case(t)))
+                    .unwrap_or(false);
+                println!("extmat {} tris={} shader={:?} blend={} base={:?} tex={:?} pixels={}",
+                    ext.archetype_name, tris, mat.shader_file, mat.blend,
+                    mat.base_color, mat.diffuse_texture, has_px);
+            }
+            let (mut total, mut packed, mut saturated, mut white) = (0usize, 0usize, 0usize, 0usize);
+            let mut mean = [0f64; 4];
+            for sub in &asset.submeshes {
+                for c in &sub.colors {
+                    total += 1;
+                    for i in 0..4 { mean[i] += c[i] as f64; }
+                    let rb = c[0].max(c[2]);
+                    if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb { packed += 1; }
+                    let mut ch = [c[0], c[1], c[2]];
+                    ch.sort();
+                    if ch[2] - ch[0] > 80 && ch[1] >= 64 { saturated += 1; }
+                    if c[0] > 240 && c[1] > 240 && c[2] > 240 { white += 1; }
+                }
+            }
+            {
+                // Colour mode per submesh (same classification as
+                // write_dff): vertices by mode.
+                let (mut m_packed, mut m_blend, mut m_verbatim) = (0usize, 0usize, 0usize);
+                for sub in &asset.submeshes {
+                    if sub.colors.len() != sub.positions.len() || sub.colors.is_empty() {
+                        m_verbatim += sub.positions.len(); continue;
+                    }
+                    let (mut pk, mut sat) = (0usize, 0usize);
+                    for c in &sub.colors {
+                        let rb = c[0].max(c[2]);
+                        if rb <= 48 && (8..=160).contains(&c[1]) && c[1] > rb { pk += 1; }
+                        let mut ch = [c[0], c[1], c[2]]; ch.sort();
+                        if ch[2] - ch[0] > 80 && ch[1] >= 64 { sat += 1; }
+                    }
+                    if pk * 2 > sub.colors.len() { m_packed += sub.positions.len(); }
+                    else if sat * 2 > sub.colors.len() { m_blend += sub.positions.len(); }
+                    else { m_verbatim += sub.positions.len(); }
+                }
+                println!("extmode {} packed_v={} blend_v={} verbatim_v={}",
+                    ext.archetype_name, m_packed, m_blend, m_verbatim);
+            }
+            if total > 0 {
+                println!("extvc {} total={} packed={:.1}% saturated={:.1}% white={:.1}% meanRGBA=({:.0},{:.0},{:.0},{:.0}) bounds={:?}..{:?}",
+                    ext.archetype_name, total,
+                    packed as f64 * 100.0 / total as f64,
+                    saturated as f64 * 100.0 / total as f64,
+                    white as f64 * 100.0 / total as f64,
+                    mean[0] / total as f64, mean[1] / total as f64,
+                    mean[2] / total as f64, mean[3] / total as f64,
+                    asset.bounds.min, asset.bounds.max);
+            }
+        }
     }
     let ext_names: Vec<&str> = loaded.exterior.iter()
         .map(|e| e.archetype_name.as_str()).collect();
@@ -200,9 +340,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning _v8 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v8_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("8"));
+    // Cache versioning _v9 + DL model-name cap + small parts:
+    // every model basename <= 24 chars and carries _v9_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("9"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -211,13 +351,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v8_s"),
-            "model file not a _v8 small part: {}", f.file_name);
+        assert!(stem.contains("_v9_s"),
+            "model file not a _v9 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v8_s"),
-                "manifest basename not a _v8 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v9_s"),
+                "manifest basename not a _v9 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -228,21 +368,23 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "8");
+    assert_eq!(manifest_json["modelVersion"], "9");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v8_s"), "AddSimpleModel not a _v8 small part: {line}");
+        assert!(line.contains("_v9_s"), "AddSimpleModel not a _v9 small part: {line}");
     }
+    assert!(pawn.contains("SetPlayerPos(playerid, 0.0000, -2708.0000, 15.0000)"),
+        "teleport must land at shifted origin, clear of LSIA: {pawn}");
     let room1 = result.manifest.iter()
         .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
         .expect("room1 manifest entry");
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v8_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v9_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.

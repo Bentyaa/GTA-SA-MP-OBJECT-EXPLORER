@@ -147,3 +147,91 @@ geometri part (decal/cutout/alpha dikecualikan).
   1 passed, test:convert-bengkel 26 checks LULUS. In-game
   BELUM diuji — menunggu Bent (validator menerima 69 model
   termasuk eksterior besar, bangunan utuh, tidak washed-out).
+
+## Update _v9 (2027-01-02, neon eksterior + washed-out + tembok tak terlihat)
+
+Bukti video _v8 Bent: eksterior tampil bidang raksasa
+oranye/kuning/pink menyala, interior masih washed-out di
+beberapa permukaan; chatlog bersih, 69 model diterima.
+Tambahan laporan Bent: "ada beberapa tembok tak terlihat di
+dalam bengkel nya". `model_version "9"`.
+
+### Diagnosis warna menyala (terbukti statistik, bukan dugaan)
+
+Colour0 eksterior adalah **blend mask layer terrain/kota**,
+bukan AO dan bukan tint: `dt1_rd1_r1_37` 98,0% vertex
+saturated mean RGB (249,134,2), `dt1_25_build` 79,6% mean
+(141,42,150), `dt1_25_build_ns` 98,7%, `dt1_25_build_gluea`
+72,8%; packed-AO ~0%. Klasifikasi _v8 per-part gagal
+mengenali mode ini sehingga mask ditulis verbatim sebagai
+prelit SA = bidang neon. `matMaterialColorScale` eksterior
+putih/None — bukan penyebab. Bug kedua: material diffuse
+absen-sumber dengan base_color putih tetap putih (abu hanya
+bila base_color None) dan tanpa flag modulate SA mengabaikan
+warna material.
+
+### Perbaikan warna
+
+- **Mode Colour0 per-submesh** di `write_dff`: packed AO
+  (interior) -> kurva grayscale; blend mask (mayoritas
+  saturated dua channel aktif: max-min > 80 dan channel
+  tengah >= 64) -> prelit netral 104; selain itu verbatim
+  dengan guard per-vertex (vertex packed/blend di submesh
+  verbatim tetap dikurva/dinetralkan — gluea 82% vertex
+  verbatim). RGB murni (putih/merah/hijau/biru) tetap utuh.
+  Vertex mode eksterior: build 26.780 blend + 406 packed +
+  11.472 verbatim-terguard; jalan 2.046 blend + 478 verbatim.
+- **Diffuse absen-sumber / tanpa diffuse**: selalu abu
+  netral **128** apa pun base_color-nya, flag modulate
+  dipasang agar SA benar-benar menerapkan abu itu.
+- **Kalibrasi washed-out**: kurva `128*sqrt(G/51)` lantai 48
+  cap 200 -> **`104*sqrt(G/51)` lantai 40 cap 168** (netral
+  104); emissive prelit 230 -> 200. Alasan: netral 180 (_v7)
+  dan 128 (_v8) sama-sama clip putih di video Bent; shell
+  mean G=86 memberi prelit 166 pada netral 128 di atas
+  albedo wall_white mean 194 + lighting siang SA.
+
+### Penempatan eksterior: data benar, origin digeser
+
+Transform relatif MLO benar seperti FiveM: bangunan dt1
+(bounds rel x -50..23, y -14..34, z 0..36) memang
+mengelilingi interior, jalan di depan/samping (rel
+x -127..-6, y -38..0). Yang salah adalah origin uji di apron
+LSIA yang ditelan paket kota itu. Harness _v9 menggeser
+**seluruh paket** ke origin (0,-2700,13.5) — laut kosong
+selatan LS; relasi interior-eksterior tidak diubah,
+teleport `/bengkel` ke (0,-2708,15).
+
+### Collision struktural saja (tembok tak terlihat)
+
+Collision turunan _v7/_v8 dari semua segitiga kelas solid
+termasuk kaca, lampu gantung, kabel, prop kecil — menutup
+jalur tanpa visual. _v9 (`collision_triangle_verdict`):
+segitiga collide hanya bila **struktural** — material
+opaque (bukan alpha/decal/cutout/kaca/emissive), bukan
+underside plafon (normal z < -0,5), dan cukup besar
+(area >= 0,25 m2, atau >= 0,05 m2 dalam submesh span
+>= 4 m). Shell tetap collision YBN asli. Hasil interior:
+6.642 segitiga struktural dipertahankan dari 159.356;
+dibuang antara lain kaca 914, emissive 2.248, plafon dan
+prop kecil sisanya. Pintu (bg_door*) kini tanpa collision
+(0 segitiga struktural) — bisa dilewati sampai ada script
+pintu, tidak lagi menutup portal. Room4 hanya 4 segitiga
+struktural (lantainya dari YBN shell). Analisis portal
+(harness `colstat`/`portal`): di bbox 9 portal, segitiga
+yang dibuang 6–138 per portal (itu yang dulu jadi tembok
+tak terlihat); yang dipertahankan di bukaan 5–25 per
+portal adalah rangka/lintel struktural terlihat, bukan
+kaca/prop — bukti tuntasnya tetap uji jalan Bent.
+
+### Regenerasi _v9
+
+69 model _v9, 147 file written, 86 MB, 72 objek terpasang,
+round-trip OK, **312/312 referensi tekstur DFF ada raster
+di TXD pasangan**, missing-pixel diagnostics 69 (47 nama
+absen-sumber, kini abu 128). Test: convert14+16 47 passed
+(Linux stub, +1 regression blend-mask/grey-modulate),
+harness E2E 1 passed, test:convert-bengkel 26 checks
+LULUS. In-game BELUM diuji — menunggu Bent: eksterior abu/
+bertekstur bukan neon, interior tidak washed-out, jalan
+antar-room tanpa tembok tak terlihat, 69 model diterima.

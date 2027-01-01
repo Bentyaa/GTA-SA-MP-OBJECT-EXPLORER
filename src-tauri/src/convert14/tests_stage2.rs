@@ -531,9 +531,11 @@ fn folder_export_prunes_txd_to_diffuse_references() {
 /// 003300ff-style values) written raw as SA prelit multiplied the
 /// texture to solid green; dropping it (_v2.._v6) flattened the
 /// interior. _v7: a packed majority becomes grayscale prelit via
-/// 128*sqrt(G/51) floored 48 capped 200 (neutral 51 -> 128,
-/// alpha forced 255; _v8 calibration after _v7 washed out);
+/// 104*sqrt(G/51) floored 40 capped 168 (neutral 51 -> 104,
+/// alpha forced 255; _v9 calibration after _v7/_v8 washed out);
 /// plausible RGB colours and a minority packed mix stay verbatim.
+/// _v9: saturated blend-mask majority (exterior terrain/city
+/// layer weights) becomes neutral prelit 104, never neon.
 #[test]
 fn packed_vertex_colours_curve_plausible_rgb_kept() {
     let asset_with = |colors: Vec<[u8; 4]>| {
@@ -561,15 +563,15 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
         "{:?}", report.diagnostics);
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
     assert_ne!(g.flags & 0x08, 0, "prelit written for packed curve");
-    assert_eq!(g.prelit[0], [128, 128, 128, 255], "neutral G=51 -> 128");
-    assert_eq!(g.prelit[1], [128, 128, 128, 255]);
-    assert_eq!(g.prelit[2], [177, 177, 177, 255], "G=98 -> 128*sqrt(98/51)");
-    assert_eq!(g.prelit[3], [51, 51, 51, 255], "G=8 -> 128*sqrt(8/51)");
+    assert_eq!(g.prelit[0], [104, 104, 104, 255], "neutral G=51 -> 104");
+    assert_eq!(g.prelit[1], [104, 104, 104, 255]);
+    assert_eq!(g.prelit[2], [144, 144, 144, 255], "G=98 -> 104*sqrt(98/51)");
+    assert_eq!(g.prelit[3], [41, 41, 41, 255], "G=8 -> 104*sqrt(8/51)");
     assert!(g.prelit.iter().all(|c| c[0] == c[1] && c[1] == c[2] && c[3] == 255),
         "grayscale, opaque: {:?}", g.prelit);
 
-    // Plausible RGB (white/red/green/blue) is kept exactly.
-    let rgb = vec![[255, 255, 255, 255], [255, 0, 0, 128], [0, 255, 0, 255], [0, 0, 255, 255]];
+    // Plausible RGB (saturated minority) is kept exactly.
+    let rgb = vec![[255, 255, 255, 255], [200, 200, 210, 255], [255, 0, 0, 128], [0, 0, 255, 255]];
     let (bytes, report) = write_dff(&asset_with(rgb.clone()), &DffOptions::default()).unwrap();
     assert!(!report.diagnostics.iter()
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
@@ -577,12 +579,14 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     assert_ne!(g.flags & 0x08, 0, "prelit flag kept for RGB colours");
     assert_eq!(g.prelit, rgb);
 
-    // Exactly 50% packed is not a majority: kept verbatim. Dark
-    // non-green colours like (10,20,30) never match the signature.
+    // Exactly 50% packed is not a submesh majority, but the
+    // per-vertex guard still curves packed vertices (never green
+    // tint); dark non-green (10,20,30) and white stay verbatim.
     let half = vec![[35, 98, 0, 0], [0, 51, 0, 255], [10, 20, 30, 255], [255, 255, 255, 255]];
-    let (bytes, _) = write_dff(&asset_with(half.clone()), &DffOptions::default()).unwrap();
+    let (bytes, _) = write_dff(&asset_with(half), &DffOptions::default()).unwrap();
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.prelit, half);
+    assert_eq!(g.prelit, vec![[144, 144, 144, 255], [104, 104, 104, 255],
+        [10, 20, 30, 255], [255, 255, 255, 255]]);
 
     // Majority packed mixed with genuine colours (bengkel
     // room1_part1 74.7%): curve applies to every vertex.
@@ -591,12 +595,66 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     assert!(report.diagnostics.iter()
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.prelit[3], [200, 200, 200, 255], "G=255 caps at 200");
+    assert_eq!(g.prelit[3], [168, 168, 168, 255], "G=255 caps at 168");
+}
+
+/// _v9 exterior regression (Bent _v8 video: neon orange/pink/
+/// yellow planes): saturated Colour0 blend-mask majority
+/// (road mean (249,134,2), 98% saturated) must become neutral
+/// prelit 104; a missing-diffuse material with white
+/// matMaterialColorScale must be grey 128 with modulate flag,
+/// not white. Per-submesh: packed interior submesh in the same
+/// DFF still takes the AO curve.
+#[test]
+fn blend_mask_neutral_and_missing_diffuse_grey_modulate() {
+    let quad = |mat: usize, x: f32, colors: Vec<[u8; 4]>| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 2.0], [x, 1.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors, bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    let material = |tex: &str| IrMaterial {
+        name: tex.into(), shader_file: Some("hash_1e23223d".into()),
+        base_color: Some([1.0, 1.0, 1.0, 1.0]),
+        diffuse_texture: Some(tex.into()), texture_slots: Default::default(),
+        alpha: Some(1.0), blend: "opaque".into(), flags: Vec::new(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    let asset = IrAsset {
+        name: Some("ext".into()),
+        submeshes: vec![
+            quad(0, 0.0, vec![[255, 128, 0, 255], [255, 0, 128, 255], [128, 255, 0, 0], [255, 200, 0, 255]]),
+            quad(1, 2.0, vec![[0, 51, 0, 0]; 4]),
+        ],
+        materials: vec![material("im_road_007"), material("wall_white_Albedo")],
+        textures: vec![dds_rgba_texture("wall_white_Albedo", 4, 4, [194, 194, 195, 255])],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_vertex_colours_blend_mask_neutral"),
+        "{:?}", report.diagnostics);
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_ne!(g.flags & 0x40, 0, "modulate so SA applies the grey");
+    assert!(g.prelit[..4].iter().all(|c| *c == [104, 104, 104, 255]),
+        "blend mask neutral, not neon: {:?}", &g.prelit[..4]);
+    assert!(g.prelit[4..].iter().all(|c| *c == [104, 104, 104, 255]),
+        "packed neutral curve: {:?}", &g.prelit[4..]);
+    assert_eq!(g.materials[0].texture_name, None, "absent diffuse untextured");
+    assert_eq!(g.materials[0].color, [128, 128, 128, 255],
+        "true neutral grey despite white base_color");
+    assert_eq!(g.materials[1].color, [255, 255, 255, 255], "textured white untouched");
 }
 
 /// _v7 SA material classes: glass/decal/alpha (alpha_blend) and
 /// cutout (alpha_test) get material alpha 254 + geometry modulate
-/// flag; emissive is ambient-only with prelit 230; opaque stays
+/// flag; emissive is ambient-only with prelit 200; opaque stays
 /// alpha 255 / diffuse 1; a diffuse texture without pixels and a
 /// textureless material are written untextured grey, never a
 /// dangling raster reference or blown-out white.
@@ -655,16 +713,17 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_eq!(m[3].diffuse, 0.0, "emissive ambient-only");
     assert_eq!(m[4].diffuse, 1.0, "opaque diffuse unchanged");
     assert_eq!(m[5].texture_name, None, "missing-pixel texture not referenced");
-    assert_eq!(m[5].color[..3], [160, 160, 160], "neutral grey, not white");
-    // Prelit: emissive quad 230, others neutral curve 128.
-    assert_eq!(g.prelit[12], [230, 230, 230, 255], "emissive prelit 230");
-    assert_eq!(g.prelit[0], [128, 128, 128, 255], "packed neutral curve");
-    // Derived collision: glass+emissive+opaque solid (3 quads =
-    // 6 faces); decal/cutout/branches excluded.
+    assert_eq!(m[5].color[..3], [128, 128, 128], "neutral grey, not white");
+    // Prelit: emissive quad 200, others neutral curve 104.
+    assert_eq!(g.prelit[12], [200, 200, 200, 255], "emissive prelit 200");
+    assert_eq!(g.prelit[0], [104, 104, 104, 255], "packed neutral curve");
+    // Derived collision _v9 structural-only: only the opaque
+    // wall quad collides (2 faces); glass/emissive/decal/
+    // cutout/branches excluded (invisible-wall fix).
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
     let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
     let body = col.models[0].body.as_ref().expect("COL3 body");
-    assert_eq!(body.faces.len(), 6, "only solid classes collide");
+    assert_eq!(body.faces.len(), 2, "only structural opaque collides");
 }
 
 /// DL validator regression (bengkel _v2, 2027-01-01): room1
