@@ -53,9 +53,15 @@ fn phase18_bengkel_e2e_export() {
     let opts = InteriorExportOptions {
         first_new_id: -2010, // clear of p14test -2001 / p16test -2002
         // DL client caches models by file name: versioned names
-        // (`*_v4.*`, parts `*_v4_part{n}.*`) force a fresh download
-        // instead of the stale unversioned cache from the last run.
-        model_version: Some("4".into()),
+        // force a fresh download instead of the stale cache.
+        // _v5: room1 diagnostic bisection (sequential submesh-range
+        // parts, cap 6000 verts) after all three _v4 room1 parts
+        // were rejected Error(44014) — including small part3 —
+        // while every accepted basename was <= 23 chars and room1
+        // part basenames/frame names were 29 (now capped at 24).
+        model_version: Some("5".into()),
+        diagnostic_bisect_archetype: Some("int_noyagarage_room1".into()),
+        diagnostic_bisect_max_vertices: Some(6_000),
         ..Default::default()
     };
     let started = Instant::now();
@@ -71,6 +77,16 @@ fn phase18_bengkel_e2e_export() {
             e.entity_index, e.archetype_name, e.room_index, e.portal_index,
             e.vertex_count, e.triangle_count, e.submesh_count, e.split_submeshes,
             e.texture_names.len(), e.collision.is_some(), e.status);
+    }
+    for e in &conv.entities {
+        if let Some(asset) = &e.export_asset {
+            let mut shaders: Vec<String> = asset.materials.iter()
+                .map(|m| format!("{:?}/{}/tex={:?}", m.shader_file, m.blend, m.diffuse_texture))
+                .collect();
+            shaders.sort(); shaders.dedup();
+            println!("entity {} {:?} materials={} shader/blend/tex: {:?}",
+                e.entity_index, e.archetype_name, asset.materials.len(), shaders);
+        }
     }
     println!("budget={:?}", conv.budget);
     for d in &conv.diagnostics { println!("diag {} {}", d.code, d.message); }
@@ -94,9 +110,10 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning: every written model file is *_v4.* (parts
-    // *_v4_part{n}.*), manifest + Pawn agree, nothing unversioned.
-    assert_eq!(result.model_version.as_deref(), Some("4"));
+    // Cache versioning _v5 + DL model-name cap: every model
+    // basename <= 24 chars; non-bisected models *_v5, room1
+    // bisection parts i_n_r1_v5_s{first}_{last}.
+    assert_eq!(result.model_version.as_deref(), Some("5"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -104,29 +121,44 @@ fn phase18_bengkel_e2e_export() {
     assert!(!model_files.is_empty());
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
-        assert!(stem.ends_with("_v4")
-            || stem.rsplit_once("_v4_part").map(|(_, n)|
-                !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-                .unwrap_or(false),
-            "model file not versioned _v4: {}", f.file_name);
+        assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
+        assert!(stem.ends_with("_v5") || stem.starts_with("i_n_r1_v5_s"),
+            "model file not versioned _v5: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v4"),
+            assert!(part.model_basename.contains("_v5"),
                 "manifest basename not versioned: {}", part.model_basename);
+            assert!(part.model_basename.len() <= 24,
+                "manifest basename over DL 24-char cap: {}", part.model_basename);
+            assert!(part.vertices <= 46_644,
+                "part over DL vertex cap: {} {}", part.model_basename, part.vertices);
         }
     }
     let manifest_name = written.iter()
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "4");
+    assert_eq!(manifest_json["modelVersion"], "5");
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v4"), "AddSimpleModel not versioned: {line}");
+        assert!(line.contains("_v5"), "AddSimpleModel not versioned: {line}");
     }
+    let room1 = result.manifest.iter()
+        .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
+        .expect("room1 manifest entry");
+    assert!(room1.parts.len() >= 10,
+        "room1 bisection must produce many small parts: {}", room1.parts.len());
+    for part in &room1.parts {
+        assert!(part.vertices <= 6_000,
+            "bisect part {} {} verts over 6000 cap", part.model_basename, part.vertices);
+        assert!(part.model_basename.starts_with("i_n_r1_v5_s"),
+            "bisect part name lacks submesh range: {}", part.model_basename);
+    }
+    assert!(result.diagnostics.iter().any(|d| d.code == "interior_diagnostic_bisect"),
+        "bisect diagnostic missing");
     // Clean missing diagnostics: every missing-pixel diagnostic
     // names a diffuse texture of an interior entity (used High
     // submeshes); exterior city / bump / spec / unused-material

@@ -553,6 +553,49 @@ fn oversized_model_splits_into_single_geometry_parts() {
     assert!(!pawn.contains("/p16"), "{pawn}");
 }
 
+/// DL model-name cap + diagnostic bisection regression
+/// (bengkel _v4, 2027-01-01): all three room1 parts rejected
+/// Error(44014) at 29-char basenames/frame names — including
+/// small part3 inside every other accepted envelope — while
+/// every accepted basename was <= 23 chars. Basenames cap at
+/// 24 preserving `_part{n}`; bisection parts are sequential
+/// submesh ranges under a small vertex cap with range names.
+#[test]
+fn dl_model_name_cap_and_bisect_parts() {
+    assert_eq!(cap_model_basename("int_noyagarage_room3_v5"), "int_noyagarage_room3_v5");
+    let capped = cap_model_basename("int_noyagarage_room1_v5_part1");
+    assert_eq!(capped.len(), 24, "{capped}");
+    assert!(capped.ends_with("_part1"), "{capped}");
+    assert_ne!(cap_model_basename("int_noyagarage_room1_v5_part1"),
+               cap_model_basename("int_noyagarage_room1_v5_part2"));
+    assert_eq!(cap_model_basename("a_very_long_archetype_name_here_v5").len(), 24);
+
+    let mut asset = cube_asset("int_noyagarage_room1", "wall_tex", true);
+    asset.collision = None;
+    let sub = |x0: f32| {
+        let positions: Vec<[f32; 3]> = (0..300)
+            .map(|i| [x0 + i as f32 * 0.01, 0.0, 0.0]).collect();
+        IrSubmesh {
+            material_index: Some(0), source_shader_index: Some(0),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 300],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 300],
+            colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+            positions, indices: (0..300).collect(), status: BTreeMap::new(),
+        }
+    };
+    asset.submeshes = (0..10).map(|i| sub(i as f32 * 10.0)).collect();
+    let parts = split_asset_bisect(&asset, "int_noyagarage_room1_v5", 600);
+    assert_eq!(parts.len(), 5);
+    assert_eq!(parts[0].0, "i_n_r1_v5_s00_01");
+    assert_eq!((parts[4].2, parts[4].3), (8, 9));
+    for (name, part, _, _) in &parts {
+        assert!(name.len() <= 24, "{name}");
+        assert_eq!(part.name.as_deref(), Some(name.as_str()));
+        let verts: usize = part.submeshes.iter().map(|s| s.positions.len()).sum();
+        assert!(verts <= 600, "{name} {verts} verts over bisect cap");
+    }
+}
+
 /// Cache versioning: model_version "2" suffixes the model base
 /// once (`shell_v2.*`), duplicate entities keep sharing that
 /// basename/newid (dedup), manifest JSON carries modelVersion,

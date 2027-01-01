@@ -551,7 +551,11 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     }
     // One extension chunk per frame, each holding a Node Name chunk
     // (0x253F2FE) — the layout in wallzzz/lapdpd2.
-    let root_name = trunc_name(asset.name.as_deref().unwrap_or("converted"), 31, "frame", &mut diagnostics);
+    // Frame node name capped at 24 (SA model-name field width):
+    // bengkel room1 parts carried a 29-char frame name and were
+    // the only DL validator rejections in every version, while
+    // accepted models stayed <= 21 chars (2027-01-01 _v4).
+    let root_name = trunc_name(asset.name.as_deref().unwrap_or("converted"), 24, "frame", &mut diagnostics);
     let mut frame_exts = Vec::new();
     for i in 0..frame_count {
         let name = if i == 0 { root_name.clone() } else { "geom0".to_string() };

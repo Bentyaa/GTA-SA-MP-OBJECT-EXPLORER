@@ -48,6 +48,13 @@ pub struct InteriorExportOptions {
     /// `[a-z0-9_]`; empty/invalid = None. Default None keeps the
     /// plain archetype basename (previous behaviour).
     pub model_version: Option<String>,
+    /// Diagnostic bisection: when set (with
+    /// `diagnostic_bisect_max_vertices`), the named archetype is
+    /// exported as many small sequential-submesh-range parts
+    /// instead of the normal DL-cap packing, so an in-game test
+    /// isolates which submesh range a validator rejection follows.
+    pub diagnostic_bisect_archetype: Option<String>,
+    pub diagnostic_bisect_max_vertices: Option<usize>,
 }
 
 impl Default for InteriorExportOptions {
@@ -57,6 +64,8 @@ impl Default for InteriorExportOptions {
             write_pawn: true, origin: [1500.0, -2593.0, 13.5],
             first_new_id: -2001, base_model_id: 19379, overwrite: Vec::new(),
             model_version: None,
+            diagnostic_bisect_archetype: None,
+            diagnostic_bisect_max_vertices: None,
         }
     }
 }
@@ -699,6 +708,98 @@ pub(crate) const DL_PART_MAX_VERTICES: usize = 46_644;
 /// room3 on every other metric (2027-01-01 _v3 evidence).
 pub(crate) const DL_MATERIAL_MAX_TRIANGLES: usize = 6_826;
 
+/// Model basename cap for DL exports. Evidence (bengkel _v4,
+/// 2027-01-01): every accepted model basename was <= 23 chars
+/// (`int_noyagarage_room3_v4`), while ALL rejected room1 parts in
+/// every version were 29 chars (`int_noyagarage_room1_v4_part1`,
+/// frame node name identical) — including the small part3
+/// (16_704 verts / 7_922 tris / 5 materials, inside every other
+/// accepted envelope). SA model names are 24-char fields (IMG
+/// entry names), so basenames are capped at 24, preserving a
+/// `_part{n}` suffix when present.
+pub(crate) const DL_MODEL_NAME_MAX: usize = 24;
+
+pub(crate) fn cap_model_basename(name: &str) -> String {
+    if name.len() <= DL_MODEL_NAME_MAX {
+        return name.to_string();
+    }
+    if let Some(pos) = name.rfind("_part") {
+        let suffix = &name[pos..];
+        if suffix.len() < DL_MODEL_NAME_MAX {
+            let head = &name[..DL_MODEL_NAME_MAX - suffix.len()];
+            return format!("{head}{suffix}");
+        }
+    }
+    // Deterministic hash suffix keeps truncated names unique.
+    let mut hash: u32 = 0x811c_9dc5;
+    for b in name.bytes() {
+        hash ^= b as u32;
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    format!("{}_{:04x}", &name[..DL_MODEL_NAME_MAX - 5], hash & 0xffff)
+}
+
+/// Short traceable stem for diagnostic bisection parts: first
+/// letter of each `_` segment plus its digits
+/// (`int_noyagarage_room1_v5` -> `i_n_r1_v5`), so the submesh
+/// range suffix fits the 24-char model-name cap.
+fn diagnostic_stem(base: &str) -> String {
+    base.split('_').filter(|seg| !seg.is_empty()).map(|seg| {
+        let mut out = String::new();
+        out.push(seg.chars().next().unwrap());
+        out.extend(seg.chars().filter(|c| c.is_ascii_digit()));
+        out
+    }).collect::<Vec<_>>().join("_")
+}
+
+/// Diagnostic bisection split: sequential (contiguous) packing of
+/// selected submeshes under a small vertex cap, each part named
+/// `{stem}_s{first:02}_{last:02}` with the selected-submesh index
+/// range, so an in-game validator rejection maps back to an exact
+/// submesh range. Per-material triangle cap still applies inside
+/// each piece. Returns (basename, asset, first, last).
+pub(crate) fn split_asset_bisect(
+    asset: &IrAsset, base: &str, max_vertices: usize,
+) -> Vec<(String, IrAsset, usize, usize)> {
+    let selected = select_submeshes(asset, &DffOptions::default());
+    let cap = max_vertices.max(3);
+    let mut bins: Vec<(usize, usize, usize, Vec<IrSubmesh>)> = Vec::new();
+    for (idx, sub) in selected.iter().enumerate() {
+        for piece in split_submesh_capped(sub, cap, DL_MATERIAL_MAX_TRIANGLES) {
+            let verts = piece.positions.len();
+            match bins.last_mut() {
+                Some((used, _, last, bin)) if *used + verts <= cap => {
+                    *used += verts;
+                    *last = idx;
+                    bin.push(piece);
+                }
+                _ => bins.push((verts, idx, idx, vec![piece])),
+            }
+        }
+    }
+    let stem = diagnostic_stem(base);
+    let mut range_counts: Vec<((usize, usize), usize)> = Vec::new();
+    bins.into_iter().map(|(_, first, last, mut submeshes)| {
+        // One oversized submesh can yield several bins with the
+        // same range; suffix b/c/... keeps basenames unique.
+        let count = match range_counts.iter_mut().find(|(r, _)| *r == (first, last)) {
+            Some((_, c)) => { *c += 1; *c }
+            None => { range_counts.push(((first, last), 0)); 0 }
+        };
+        let suffix = if count == 0 { String::new() }
+            else { ((b'a' + count as u8) as char).to_string() };
+        let basename = cap_model_basename(&format!("{stem}_s{first:02}_{last:02}{suffix}"));
+        let lod = submeshes.first().map(|s| s.lod.clone()).unwrap_or_else(|| "High".into());
+        for sub in &mut submeshes {
+            sub.lod = lod.clone();
+        }
+        let mut part = asset.clone();
+        part.name = Some(basename.clone());
+        part.submeshes = submeshes;
+        (basename, part, first, last)
+    }).collect()
+}
+
 /// Split an entity asset into DFF-sized part assets. SA-MP DL
 /// accepts single-geometry DFFs only and one geometry holds at
 /// most DFF_MAX_VERTICES vertices (u16 indices); interior
@@ -777,7 +878,7 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
     bins.into_iter()
         .enumerate()
         .map(|(i, (_, _, mut submeshes))| {
-            let basename = format!("{base}_part{}", i + 1);
+            let basename = cap_model_basename(&format!("{base}_part{}", i + 1));
             // Normalise LOD so write_dff exports every packed piece
             // instead of re-selecting a single LOD bucket.
             let lod = submeshes.first().map(|s| s.lod.clone()).unwrap_or_else(|| "High".into());
@@ -914,13 +1015,30 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                     Some(version) => format!("{base}_v{version}"),
                     None => base,
                 };
+                let base = cap_model_basename(&base);
                 let taken = |name: &str, keys: &BTreeMap<String, Vec<ManifestPart>>| {
                     keys.values().flatten().any(|part| part.model_basename == name)
                 };
                 let base = if taken(&base, &model_keys) {
                     format!("{base}_{}", entity.entity_index)
                 } else { base };
-                let part_assets = split_asset_into_dff_parts(asset, &base);
+                let bisect = opts.diagnostic_bisect_archetype.as_deref()
+                    .filter(|name| entity.archetype_name.as_deref()
+                        .map(|a| a.eq_ignore_ascii_case(name)).unwrap_or(false))
+                    .and(opts.diagnostic_bisect_max_vertices);
+                let part_assets: Vec<(String, IrAsset)> = match bisect {
+                    Some(cap) => {
+                        let parts = split_asset_bisect(asset, &base, cap);
+                        result_diagnostics.push(Diagnostic::new(
+                            "interior_diagnostic_bisect",
+                            format!("model {base}: diagnostic bisection into {} sequential submesh-range parts (cap {cap} vertices): {}",
+                                parts.len(),
+                                parts.iter().map(|(b, _, f, l)| format!("{b}=submeshes {f}..{l}"))
+                                    .collect::<Vec<_>>().join(", "))));
+                        parts.into_iter().map(|(b, a, _, _)| (b, a)).collect()
+                    }
+                    None => split_asset_into_dff_parts(asset, &base),
+                };
                 if part_assets.len() > 1 {
                     result_diagnostics.push(Diagnostic::new(
                         "interior_model_split_parts",
@@ -941,7 +1059,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                     // literally named "<base>_part1").
                     let part_base = if taken(part_base, &model_keys)
                         || parts.iter().any(|part| &part.model_basename == part_base) {
-                        format!("{part_base}_{}", entity.entity_index)
+                        cap_model_basename(&format!("{part_base}_{}", entity.entity_index))
                     } else { part_base.clone() };
                     let vertices = select_submeshes(part_asset, &DffOptions::default())
                         .iter().map(|s| s.positions.len()).sum();
