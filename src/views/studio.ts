@@ -263,6 +263,10 @@ import {
   parsePawnImport,
   type PawnImportResult,
 } from "../studio/pawn-import";
+import {
+  CustomModelsPanel,
+  type CustomModelInfo,
+} from "../studio/custom-models";
 
 interface StudioPrefs {
   snapEnabled: boolean;
@@ -392,6 +396,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   const doc = new SceneDoc();
 
   let studio: Studio3D | null = null;
+  // Panel Model Custom + editor collision (src/studio/custom-models.ts);
+  // dibuat sebelum init, sesudah semua helper view terdefinisi.
+  let customPanel: CustomModelsPanel | null = null;
   let disposed = false;
   let sceneMeta: SceneSummary | null = null;
   let sceneName = "Untitled Scene";
@@ -1176,6 +1183,13 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     studio = new Studio3D(
       viewportHost,
       async (entryName: string) => {
+        // Model custom: objek ber-ID negatif yang cocok newid folder
+        // yang dimuat dirender dari payload DFF/TXD aslinya (GLB
+        // sintetis), menggantikan placeholder unknown-<id>.dff.
+        const customGlb = customPanel
+          ? await customPanel.glbForEntry(entryName)
+          : null;
+        if (customGlb) return customGlb;
         const conv = await ensureGlb(entryName);
         if (conv.status !== "ok") {
           throw new Error(`Konversi ${entryName}: ${conv.status}`);
@@ -7579,6 +7593,71 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   viewportHost.addEventListener("contextmenu", onViewportContextMenu);
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
 
+  // ------------------------------------------- model custom + collision
+  /**
+   * Folder model custom (di)muat: objek scene ber-ID negatif yang
+   * cocok newid harus dirender ulang dari payload custom. Template
+   * Studio3D di-cache per entryName dan tidak ada API publik untuk
+   * membuangnya (src/three/studio.ts di luar cakupan fitur ini),
+   * jadi entri cache entry terkait dibuang lewat akses terproteksi
+   * lalu item ditambah ulang; seleksi dokumen tidak berubah.
+   */
+  function refreshCustomVisuals(models: CustomModelInfo[]): void {
+    const newIds = new Set(
+      models.map((m) => m.newId).filter((id): id is number => id !== null),
+    );
+    const dffNames = new Set(
+      models.map((m) => (m.dffFile.split(/[\\/]/).pop() ?? "").toLowerCase()),
+    );
+    const affected = doc.items.filter(
+      (item) =>
+        item.modelId !== null &&
+        item.modelId < 0 &&
+        (newIds.has(item.modelId) ||
+          dffNames.has((item.entryName.split(/[\\/]/).pop() ?? "").toLowerCase())),
+    );
+    if (affected.length === 0) return;
+    const s = ensureStudio();
+    const selection = Array.from(doc.selection);
+    for (const item of affected) s.removeItem(item.instanceId);
+    try {
+      const internals = s as unknown as {
+        templates?: Map<string, unknown>;
+        templatePromises?: Map<string, unknown>;
+      };
+      for (const entryName of new Set(affected.map((item) => item.entryName))) {
+        internals.templates?.delete(entryName);
+        internals.templatePromises?.delete(entryName);
+      }
+    } catch {
+      // Tanpa evict, template lama (placeholder/GTA) tetap tampil;
+      // muat ulang aplikasi setelah folder dimuat untuk memaksa.
+    }
+    s.flushInstanced();
+    for (const item of affected) s.addItem(item);
+    s.setSelection(selection);
+    refreshHierarchy();
+    refreshInspector();
+    refreshStatus();
+  }
+
+  customPanel = new CustomModelsPanel({
+    viewportHost,
+    getItems: () => doc.items,
+    getSelectedItem: () => doc.selectedItems()[0] ?? null,
+    selectItem: (id: string) => {
+      selectIds([id]);
+      refreshHierarchy(id);
+      refreshInspector();
+      refreshStatus();
+    },
+    cameraInfo: () => (studio ? studio.cameraInfo() : null),
+    confirm: (options) => confirmAction(options),
+    toast: (text, tone) => toast(text, tone ?? "info"),
+    onModelsLoaded: (models) => refreshCustomVisuals(models),
+  });
+  leftPane.appendChild(customPanel.element);
+
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
     const item = doc.get(id);
@@ -8474,6 +8553,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       syncVisuals();
       return performance.now() - t0;
     },
+    customModels: () => (customPanel ? customPanel.info() : null),
   };
 
   // -------------------------------------------------------------------- init
@@ -8520,6 +8600,10 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     window.clearTimeout(overlayTimer);
     window.clearTimeout(libTimer);
     window.clearTimeout(autosaveTimer);
+    if (customPanel) {
+      customPanel.dispose();
+      customPanel = null;
+    }
     if (studio) {
       studio.dispose();
       studio = null;

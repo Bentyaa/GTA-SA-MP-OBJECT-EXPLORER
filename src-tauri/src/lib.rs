@@ -4,6 +4,7 @@ pub mod convert16;
 pub mod gta5;
 pub mod col_index;
 pub mod commands;
+pub mod custom_models;
 pub mod diagnostic;
 pub mod db;
 pub mod error;
@@ -117,6 +118,10 @@ pub fn run() {
             commands::convert16_batch,
             commands::convert16_cancel,
             commands::convert16_benchmark,
+            custom_models::custom_models_scan,
+            custom_models::custom_model_payload,
+            custom_models::custom_collision_load,
+            custom_models::custom_collision_save,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run GTA SA-MP Object Explorer");

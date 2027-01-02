@@ -109,7 +109,8 @@
     "validate:phase17-real-mlo": "node scripts/validate-phase17-real-mlo.mjs",
     "convert:bengkel-mlo": "node scripts/convert-bengkel-mlo.mjs",
     "test:manual-visual": "node scripts/test-manual-visual.mjs",
-    "test:convert-bengkel": "node scripts/test-convert-bengkel.mjs"
+    "test:convert-bengkel": "node scripts/test-convert-bengkel.mjs",
+    "test:custom-models": "node scripts/test-custom-models.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",
