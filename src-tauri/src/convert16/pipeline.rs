@@ -1373,6 +1373,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                             part_assets.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>().join(", "))));
                 }
                 let folder_opts = FolderExportOptions {
+                    dff: DffOptions { lod: None, untextured_missing_diffuse: true },
                     overwrite: opts.overwrite.iter()
                         .map(|o| (o.file_name.clone(), o.existing_size, o.existing_modified_ms))
                         .collect(),

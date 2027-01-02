@@ -126,7 +126,7 @@ fn pipeline_export_round_trip_conflict_and_format_selection() {
     assert_eq!(a.round_trip.dff_geometries, 1);
     assert_eq!(a.round_trip.dff_materials, 2);
     assert_eq!(a.round_trip.dff_vertices, 8);
-    assert_eq!(a.round_trip.dff_triangles, 4);
+    assert_eq!(a.round_trip.dff_triangles, 6, "_v11 glass thin double-sided");
     assert_eq!(a.round_trip.col_models, 1);
     assert!(a.round_trip.col_faces >= 2);
     assert!(a.round_trip.dff_texture_names.iter().any(|n| n == "wall"));

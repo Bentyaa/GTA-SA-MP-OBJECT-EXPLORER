@@ -662,8 +662,8 @@ fn blend_mask_neutral_and_missing_diffuse_grey_modulate() {
     assert!(g.prelit[4..].iter().all(|c| *c == [104, 104, 104, 255]),
         "packed neutral curve: {:?}", &g.prelit[4..]);
     assert_eq!(g.materials[0].texture_name, None, "absent diffuse untextured");
-    assert_eq!(g.materials[0].color, [128, 128, 128, 255],
-        "true neutral grey despite white base_color");
+    assert_eq!(g.materials[0].color, [84, 84, 88, 255],
+        "_v11 road-name asphalt colour despite white base_color");
     assert_eq!(g.materials[1].color, [255, 255, 255, 255], "textured white untouched");
 }
 
@@ -719,7 +719,7 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_ne!(g.flags & 0x08, 0, "prelit flag");
     let m = &g.materials;
     assert_eq!(m.len(), 6);
-    for i in [1, 2, 5] {
+    for i in [1, 2] {
         assert_eq!(m[i].color[3], 254, "alpha class material {i} alpha 254");
     }
     assert_eq!(m[0].color, [210, 220, 225, 128],
@@ -730,7 +730,7 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_eq!(m[3].diffuse, 0.0, "emissive ambient-only");
     assert_eq!(m[4].diffuse, 1.0, "opaque diffuse unchanged");
     assert_eq!(m[5].texture_name, None, "missing-pixel texture not referenced");
-    assert_eq!(m[5].color[..3], [128, 128, 128], "neutral grey, not white");
+    assert_eq!(m[5].color, [128, 128, 128, 255], "_v11 missing-pixel opaque grey alpha 255");
     // Prelit: emissive quad 200, others neutral curve 104.
     assert_eq!(g.prelit[12], [200, 200, 200, 255], "emissive prelit 200");
     assert_eq!(g.prelit[0], [104, 104, 104, 255], "packed neutral curve");
@@ -811,7 +811,7 @@ fn binmesh_splits_chunked_below_dl_validator_caps() {
     let payload = at + 12;
     let split_count = rd(payload + 4);
     assert!(split_count >= 2, "oversized material group must chunk, got {split_count}");
-    assert_eq!(rd(payload + 8), tris * 3, "no indices lost");
+    assert_eq!(rd(payload + 8), tris * 6, "_v11 thin soup double-sided, no indices lost");
     let mut off = payload + 12;
     let mut total = 0usize;
     for _ in 0..split_count {
@@ -826,6 +826,62 @@ fn binmesh_splits_chunked_below_dl_validator_caps() {
         total += count;
         off += 8 + count * 4;
     }
-    assert_eq!(total, tris * 3);
+    assert_eq!(total, tris * 6);
 }
 
+
+/// _v11: alpha evidence gating — near-opaque alpha_blend becomes
+/// opaque 255, opaque hash-shader alpha-mask becomes alpha 254,
+/// glass_env opaque diffuse (blank TV) opaque, real glass kept,
+/// absent road diffuse asphalt colour, thin/alpha double-sided.
+#[test]
+fn v11_alpha_evidence_and_double_sided() {
+    let material = |name: &str, tex: &str, blend: &str, flags: Vec<&str>| IrMaterial {
+        name: name.into(), shader_file: Some("hash_30290bce".into()), base_color: None,
+        diffuse_texture: Some(tex.into()), texture_slots: Default::default(),
+        alpha: None, blend: blend.into(),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    let quad = |mat: usize, x: f32| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 0.0, 2.0], [x, 0.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, 1.0, 0.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: vec![[0, 51, 0, 0]; 4],
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    let asset = IrAsset {
+        name: Some("v11".into()),
+        submeshes: vec![quad(0,0.0),quad(1,2.0),quad(2,4.0),quad(3,6.0),quad(4,8.0)],
+        materials: vec![
+            material("locker","locker_d","alpha_blend",vec!["decal"]),
+            material("plant","plant_d","opaque",vec![]),
+            material("tv","tv_d","alpha_blend",vec!["glass"]),
+            material("door_glass","diff","alpha_blend",vec!["glass"]),
+            material("road","im_road_007","opaque",vec![]),
+        ],
+        textures: vec![
+            dds_rgba_texture("locker_d",4,4,[90,40,40,252]),
+            dds_rgba_texture("plant_d",4,4,[40,90,40,80]),
+            dds_rgba_texture("tv_d",4,4,[40,40,41,255]),
+            dds_rgba_texture("diff",4,4,[50,58,54,80]),
+        ],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, _) = write_dff(&asset, &DffOptions { lod: None, untextured_missing_diffuse: true }).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_eq!(g.materials[0].color[3], 255, "near-opaque decal opaque");
+    assert_eq!(g.materials[1].color[3], 254, "alpha-mask plant alpha class");
+    assert_eq!(g.materials[2].color[3], 255, "blank TV opaque not glass");
+    assert_eq!(g.materials[3].color, [210,220,225,128], "door glass kept transparent");
+    assert_eq!(g.materials[4].color, [84,84,88,255], "absent road asphalt");
+    assert_eq!(g.materials[4].texture_name, None);
+    // All quads thin (y constant) -> double-sided: 5 quads x2 tris x2 sides.
+    assert_eq!(g.triangles.len(), 18, "thin/alpha double-sided, decal single");
+}

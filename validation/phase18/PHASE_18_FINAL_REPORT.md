@@ -321,3 +321,28 @@ test:convert-bengkel 26 checks LULUS. In-game BELUM diuji
 — menunggu Bent: tidak ada putih menyala/neon/pink,
 kaca transparan, jalan antar-room/lift/booth/tangga tanpa
 tembok tak terlihat, 69 model diterima.
+
+### _v11 — paket perbaikan sekaligus (Bent 2027-01-02)
+
+Audit 338 material/191.606 tris _v10 + geometri/collision.
+Pintu dan semua kaca dipertahankan; part tetap kecil.
+
+| Masalah _v10 | Perbaikan _v11 |
+|---|---|
+| Alpha254 tanpa diffuse 5 mat/1.483 tris + diffuse nyaris opak 2/572 | Alpha254 hanya bila diffuse ada piksel + alpha bermakna; selain itu opak 255 |
+| Opak tapi diffuse alpha-mask 11 mat/8.146 tris (tanaman/hedge/shutter) | Fallback statistik diffuse >10% texel alpha<200 -> kelas alpha 254 |
+| prop_blank_tv ikut kaca transparan | Glass hanya bila diffuse mean alpha <200; TV opak; kaca pintu/barglass tetap alpha128 |
+| Jalan placeholder putih 51 mat/5.115 tris | Diffuse absen selalu untextured berwarna konteks nama (aspal 84, trotoar 168, marka 200, bangunan abu hangat variasi, drainase 60, tanah cokelat) + modulate, alpha255 |
+| TXD A8R8G8B8 raster_format 0 tak terverifikasi 42 mat/20.537 tris | FORMAT_8888 0x0500; alpha nyaris-opak (<1% <200, mean>250) dipaksa opak -> DXT1 |
+| UV outlier ekstrem 527 tris | \|UV\|>20 di-wrap [0,1); tiling legit utuh |
+| Permukaan tipis/kaca/alpha hilang dari belakang | Sisi ganda indeks terbalik untuk kelas alpha/glass + partisi vertikal tipis; decal tidak didobel. Tris 191.606 -> ~206rb |
+| Lubang lantai atas shell 2,3 m2 | Collision YBN disuplemen face lantai visual turunan yang belum tertutup (dedup centroid) |
+| Collision tembok tak terlihat | Tetap lantai-saja turunan + perimeter YBN shell; portal bersih 0/9 terverifikasi audit; pintu tanpa collision panel (tidak menghalangi) |
+
+Regenerasi: 69 model _v11, 147 file, 66 MB, round-trip OK,
+261/261 referensi tekstur DFF ada raster di TXD pasangan
+(51 referensi placeholder jalan dihapus, materialnya kini
+untextured berwarna), missing-pixel 69 (47 nama absen-sumber,
+jujur: gambar kota asli tidak ada di resource, tidak
+dikarang), prelit grayscale max 200. 16/16 YDR, part
+<=6.000 vertex, nama <=24. In-game BELUM diuji.

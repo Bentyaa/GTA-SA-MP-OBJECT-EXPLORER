@@ -67,11 +67,16 @@ pub struct DffOptions {
     /// LOD bucket to export when several exist ("High" preferred by
     /// default selection); `None` exports every submesh.
     pub lod: Option<String>,
+    /// _v11 interior pipeline: diffuse without pixels is written
+    /// untextured coloured, never a placeholder-textured white
+    /// material. Generic XML export keeps the reference (external
+    /// TXD expected).
+    pub untextured_missing_diffuse: bool,
 }
 
 impl Default for DffOptions {
     fn default() -> Self {
-        Self { lod: None }
+        Self { lod: None, untextured_missing_diffuse: false }
     }
 }
 
@@ -109,7 +114,134 @@ fn diffuse_has_pixels(asset: &IrAsset, name: &str) -> bool {
     })
 }
 
-fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
+/// _v11 diffuse alpha statistics (mean, % texels alpha<200) for the
+/// texture a material references, when pixels exist.
+fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32)> {
+    let key: String = name.chars().take(31).collect::<String>().to_ascii_lowercase();
+    let tex = asset.textures.iter().find(|t| {
+        t.rgba8.is_some()
+            && t.name.chars().take(31).collect::<String>().to_ascii_lowercase() == key
+    })?;
+    let rgba = tex.rgba8.as_ref()?;
+    // Cache: collision verdict asks per triangle; scanning a
+    // megapixel diffuse each time is minutes. Key name+len.
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<(String, usize), (f32, f32)>> =
+            std::cell::RefCell::new(Default::default());
+    }
+    let cache_key = (key.clone(), rgba.len());
+    if let Some(v) = CACHE.with(|c| c.borrow().get(&cache_key).copied()) {
+        return Some(v);
+    }
+    let n = (rgba.len() / 4).max(1) as f32;
+    let (mut sum, mut low) = (0f32, 0f32);
+    for px in rgba.chunks_exact(4) {
+        sum += px[3] as f32;
+        if px[3] < 200 { low += 1.0; }
+    }
+    let out = (sum / n, low / n * 100.0);
+    CACHE.with(|c| { c.borrow_mut().insert(cache_key, out); });
+    Some(out)
+}
+
+/// _v11 SA material class decided from shader class AND diffuse
+/// alpha evidence (audit _v10: 16 alpha254 materials included
+/// decal-without-pixels and near-opaque diffuse; 11 opaque-written
+/// materials carried alpha-mask diffuse and rendered with holes;
+/// prop_blank_tv was glass only by shader name).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SaMatClass { Opaque, Alpha, Glass }
+
+pub(crate) fn sa_material_class(asset: &IrAsset, m: &super::ir::IrMaterial) -> SaMatClass {
+    let stats = m.diffuse_texture.as_deref().and_then(|t| diffuse_alpha_stats(asset, t));
+    let has_pixels = m.diffuse_texture.as_deref().map(|t| diffuse_has_pixels(asset, t)).unwrap_or(false);
+    if m.flags.iter().any(|f| f == "glass") {
+        // Real glass (door diff mean alpha 80, barglass 95) stays
+        // transparent; opaque diffuse (blank TV mean 255) is opaque.
+        return match stats {
+            Some((mean, _)) if mean >= 200.0 => SaMatClass::Opaque,
+            _ => SaMatClass::Glass,
+        };
+    }
+    if !has_pixels {
+        return SaMatClass::Opaque; // untextured colour, alpha 255
+    }
+    let (mean, low_pct) = stats.unwrap_or((255.0, 0.0));
+    let alpha_meaningful = low_pct > 1.0 || mean < 250.0;
+    if (m.blend == "alpha_blend" || m.blend == "alpha_test") && alpha_meaningful {
+        return SaMatClass::Alpha;
+    }
+    // Hash-shader materials default opaque in IR but their diffuse
+    // is an alpha mask (plant/hedge/shutter): alpha-test them.
+    // Emissive lamps stay opaque self-lit.
+    if low_pct > 10.0 && m.shader_file.is_some() && !m.flags.iter().any(|f| f == "emissive") {
+        return SaMatClass::Alpha;
+    }
+    SaMatClass::Opaque
+}
+
+/// _v11 plausible colour for diffuse-absent materials, from the
+/// texture name only (city exterior: road asphalt, sidewalk,
+/// kerb, building, roof, ground). Honest approximation, diagnosed;
+/// never a fake texture.
+fn absent_diffuse_colour(name: &str) -> [u8; 3] {
+    let n = name.to_ascii_lowercase();
+    if n.contains("road_damage") || n.contains("damage_dirt") { [105, 98, 88] }
+    else if n.contains("roadmarkings") { [200, 200, 192] }
+    else if n.contains("road_crossing") { [120, 120, 118] }
+    else if n.contains("road_edge") || n.contains("roadblends") { [92, 92, 94] }
+    else if n.contains("road") { [84, 84, 88] }
+    else if n.contains("drains") { [60, 63, 66] }
+    else if n.contains("kerbs") { [150, 148, 142] }
+    else if n.contains("sidewalk") || n.contains("concrete") { [168, 165, 158] }
+    else if n.contains("ground_dirt") { [115, 98, 78] }
+    else if n.contains("ground_tiles") { [140, 135, 125] }
+    else if n.contains("ground") { [122, 120, 114] }
+    else if n.contains("roof") { [115, 112, 108] }
+    else if n.contains("building") {
+        let v = n.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+        let base = 150 + (v % 31) as u8;
+        [base, base.saturating_sub(8), base.saturating_sub(18)]
+    }
+    else if n.contains("walloverlay") || n.contains("wall_overlay") { [160, 158, 152] }
+    else if n.contains("wall") { [150, 138, 124] }
+    else if n.contains("sign") || n.contains("billboard") { [170, 168, 160] }
+    else if n.contains("door") { [95, 90, 85] }
+    else { [128, 128, 128] }
+}
+
+/// _v11 double-sided indices for thin/alpha surfaces (SA culls
+/// backfaces: glass panes, decals, cutout plants, thin partitions
+/// vanished from behind in Bent's _v10 video). Doors/glass kept.
+/// Closed opaque geometry stays single-sided.
+fn expanded_indices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> Vec<u32> {
+    let mat = s.material_index.and_then(|i| asset.materials.get(i));
+    let class = mat.map(|m| sa_material_class(asset, m));
+    let thin = {
+        let b = IrBounds::from_positions(&s.positions);
+        match (b.min, b.max) {
+            (Some(mn), Some(mx)) => {
+                let d = [mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]];
+                // Vertical partition/pane only: thin in x or y,
+                // tall and wide. Flat floors stay single-sided.
+                (d[0] < 0.08 || d[1] < 0.08) && d[2] > 0.5 && d[0].max(d[1]) > 0.5
+            }
+            _ => false,
+        }
+    };
+    let is_decal = mat.map(|m| m.flags.iter().any(|f| f == "decal")).unwrap_or(false);
+    if is_decal || (class == Some(SaMatClass::Opaque) && !thin) {
+        return s.indices.clone();
+    }
+    let mut out = Vec::with_capacity(s.indices.len() * 2);
+    for tri in s.indices.chunks_exact(3) {
+        out.extend_from_slice(tri);
+        out.extend([tri[0], tri[2], tri[1]]);
+    }
+    out
+}
+
+fn write_material(asset: &IrAsset, material_index: Option<usize>, untextured_missing: bool, diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
     let mat = material_index.and_then(|i| asset.materials.get(i));
     let (mut color, texture_name, ambient, diffuse) = match mat {
         Some(m) => {
@@ -128,8 +260,14 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
                 // external TXD expected); drop it only when other
                 // textures have pixels but this one is absent from
                 // the source (bengkel nxg_im_branches_44b).
-                Some(t) if !asset.textures.iter().any(|x| x.rgba8.is_some())
-                    || diffuse_has_pixels(asset, t) => {
+                // _v11: keep reference only when pixels exist or
+                // the texture is declared in the asset (XML
+                // metadata, external TXD); a diffuse name with no
+                // entry at all (city exterior) is untextured.
+                Some(t) if diffuse_has_pixels(asset, t)
+                    || (!untextured_missing
+                        && (asset.textures.is_empty()
+                            || asset.textures.iter().any(|x| x.name.eq_ignore_ascii_case(t)))) => {
                     Some(trunc_name(t, 31, "texture", diagnostics))
                 }
                 Some(t) => {
@@ -152,7 +290,8 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
                 // the neon orange/pink planes in Bent's video.
                 // 128 (not _v8's 160) with neutral prelit 104
                 // lands mid-grey under SA daylight, road-like.
-                color = [128, 128, 128, color[3]];
+                let rgb = m.diffuse_texture.as_deref().map(absent_diffuse_colour).unwrap_or([128, 128, 128]);
+                color = [rgb[0], rgb[1], rgb[2], 255];
             }
             // _v7 SA material classes: alpha_blend (glass/decal/
             // alpha) and alpha_test (cutout) get material alpha
@@ -162,8 +301,17 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
             // opaque materials keep alpha 255 untouched. Emissive
             // is ambient-only (diffuse 0): self-lit, no directional
             // shading, paired with white prelit in write_dff.
-            if m.blend == "alpha_blend" || m.blend == "alpha_test" {
-                color[3] = color[3].min(254);
+            // _v11: alpha 254 only for evidence-backed alpha
+            // class; opaque sungguhan alpha 255.
+            let class = sa_material_class(asset, m);
+            if class == SaMatClass::Alpha {
+                color[3] = 254;
+            } else if class == SaMatClass::Opaque {
+                // Explicit material alpha (base_color a<1) kept;
+                // otherwise opaque sungguhan 255.
+                if !(texture_name.is_some() && color[3] < 255) {
+                    color[3] = 255;
+                }
             }
             // _v10: glass is neutral transparent. Bent _v9
             // screenshots: door glass rendered opaque pink —
@@ -171,7 +319,7 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, diagnostics: &
             // alpha alone. Glass gets a neutral pale tint and
             // material alpha 128 so it is see-through even if
             // the raster alpha is ignored by the client.
-            if m.flags.iter().any(|f| f == "glass") {
+            if class == SaMatClass::Glass {
                 color = [210, 220, 225, 128];
             }
             let emissive = m.flags.iter().any(|f| f == "emissive");
@@ -282,7 +430,7 @@ pub fn collision_triangle_verdict(
         if m.flags.iter().any(|f| f == "emissive") {
             return CollisionTriVerdict::DroppedEmissive;
         }
-        if m.blend == "alpha_blend" || m.blend == "alpha_test" {
+        if sa_material_class(asset, m) != SaMatClass::Opaque {
             return CollisionTriVerdict::DroppedAlphaClass;
         }
     }
@@ -392,7 +540,39 @@ fn embedded_col3_ext(
 ) -> Vec<u8> {
     let name = asset.name.as_deref().unwrap_or("converted");
     if let Some(collision) = &asset.collision {
-        let (sa, _metrics) = convert_collision(collision, CollisionOptions::default());
+        let (mut sa, _metrics) = convert_collision(collision, CollisionOptions::default());
+        // _v11: supplement real YBN with derived visual floor
+        // triangles it misses (audit: upper west strip 2.3 m2
+        // visual floor without collision). Dedup by centroid.
+        if let Some(derived) = derived_geometry_collision(asset, submeshes) {
+            let centroid = |verts: &[[f32; 3]], idx: [u32; 3]| {
+                let mut c = [0f32; 3];
+                for i in idx { for k in 0..3 { c[k] += verts[i as usize][k] / 3.0; } }
+                c
+            };
+            let existing: Vec<[f32; 3]> = sa.faces.iter()
+                .map(|f| centroid(&sa.vertices, f.indices)).collect();
+            let base = sa.vertices.len() as u32;
+            let mut added = 0usize;
+            for f in &derived.faces {
+                let c = centroid(&derived.vertices, f.indices);
+                if existing.iter().any(|e| (0..3).all(|k| (e[k] - c[k]).abs() < 0.05)) {
+                    continue;
+                }
+                if added == 0 { sa.vertices.extend_from_slice(&derived.vertices); }
+                sa.faces.push(super::collision::SaFace {
+                    indices: [f.indices[0] + base, f.indices[1] + base, f.indices[2] + base],
+                    material: 0, light: 0,
+                });
+                added += 1;
+            }
+            if added > 0 {
+                diagnostics.push(Diagnostic::new(
+                    "collision_floor_supplement",
+                    format!("real collision supplemented with {added} derived visual-floor faces not covered by source YBN"),
+                ));
+            }
+        }
         match write_col(&sa, name, 0, ColVersion::Col3) {
             Ok((col_bytes, _)) => return chunk(0x03, &chunk(0x253F_2FF, &col_bytes)),
             Err(d) => diagnostics.push(Diagnostic::new(
@@ -634,7 +814,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         offsets.push(positions.len() as u32);
         positions.extend_from_slice(&s.positions);
     }
-    let triangles: usize = submeshes.iter().map(|s| s.indices.len() / 3).sum();
+    let expanded: Vec<Vec<u32>> = submeshes.iter().map(|s| expanded_indices(asset, s)).collect();
+    let triangles: usize = expanded.iter().map(|i| i.len() / 3).sum();
 
     // flags: positions 0x02 | textured 0x04 | prelit 0x08 |
     // normals 0x10 | light 0x20 | modulate material colour 0x40.
@@ -645,8 +826,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // wallzzz flag word unchanged.
     let modulate = material_slots.iter().flatten().any(|i| {
         let m = &asset.materials[*i];
-        m.blend == "alpha_blend"
-            || m.blend == "alpha_test"
+        sa_material_class(asset, m) != SaMatClass::Opaque
             || m.base_color.map(|c| c != [1.0, 1.0, 1.0, 1.0]).unwrap_or(false)
             || m.alpha.map(|a| a < 1.0).unwrap_or(false)
             // _v9: untextured neutral-grey materials (diffuse
@@ -654,8 +834,9 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             // ignores the grey and renders them white.
             || match &m.diffuse_texture {
                 None => true,
-                Some(t) => asset.textures.iter().any(|x| x.rgba8.is_some())
-                    && !diffuse_has_pixels(asset, t),
+                Some(t) => !diffuse_has_pixels(asset, t)
+                    && (opts.untextured_missing_diffuse
+                        || asset.textures.iter().any(|x| x.rgba8.is_some())),
             }
     });
     let mut flags: u16 = 0x02;
@@ -743,8 +924,12 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         for s in &submeshes {
             if valid(s.uvs.len(), s.positions.len()) {
                 for uv in &s.uvs {
-                    st.extend(uv[0].to_le_bytes());
-                    st.extend(uv[1].to_le_bytes());
+                    // _v11: extreme UV outliers (|uv|>20, audit:
+                    // carlift/corner smear) wrapped to [0,1);
+                    // legit tiling (<=20) untouched.
+                    let fix = |v: f32| if v.abs() > 20.0 { v - v.floor() } else { v };
+                    st.extend(fix(uv[0]).to_le_bytes());
+                    st.extend(fix(uv[1]).to_le_bytes());
                 }
             } else {
                 for _ in 0..s.positions.len() {
@@ -754,8 +939,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             }
         }
     }
-    for (gi, s) in submeshes.iter().enumerate() {
-        for tri in s.indices.chunks_exact(3) {
+    for (gi, _s) in submeshes.iter().enumerate() {
+        for tri in expanded[gi].chunks_exact(3) {
             // Record layout proven by reader: v1, v2, material, v3 (u16s).
             st.extend(((tri[0] + offsets[gi]) as u16).to_le_bytes());
             st.extend(((tri[1] + offsets[gi]) as u16).to_le_bytes());
@@ -809,14 +994,14 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     }
     let mut ml_payload = chunk(0x01, &ml_struct);
     for slot in &material_slots {
-        ml_payload.extend(write_material(asset, *slot, &mut diagnostics));
+        ml_payload.extend(write_material(asset, *slot, opts.untextured_missing_diffuse, &mut diagnostics));
     }
     let material_list = chunk(0x08, &ml_payload);
     // Geometry extension matching known-good SA/DL DFFs: BinMesh
     // PLG (0x50E, triangle list, one mesh split per material with
     // indices grouped by material) plus the 0x253F2FD chunk
     // (4 zero bytes) present in wallzzz/lapdpd2.
-    let total_indices: usize = submeshes.iter().map(|s| s.indices.len()).sum();
+    let total_indices: usize = expanded.iter().map(|i| i.len()).sum();
     // One split per material, chunked below the DL validator caps
     // (see BINMESH_SPLIT_MAX_*): a material group larger than a cap
     // becomes several splits repeating the same material index.
@@ -826,7 +1011,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             .iter()
             .enumerate()
             .filter(|(gi, _)| slot_of[*gi] == slot)
-            .flat_map(|(gi, s)| { let off = offsets[gi]; s.indices.iter().map(move |i| i + off) })
+            .flat_map(|(gi, _s)| { let off = offsets[gi]; expanded[gi].iter().map(move |i| i + off) })
             .collect();
         let mut cur: Vec<u32> = Vec::new();
         let mut cur_unique: std::collections::HashSet<u32> = std::collections::HashSet::new();
@@ -1109,6 +1294,18 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
             format!("texture '{}' pixel buffer {} bytes, expected {}", tex.name, rgba.len(), w * h * 4),
         ));
     }
+    // _v11: near-opaque alpha (DXT5 noise: <1% texels <200 and
+    // mean >250) is forced opaque so the texture takes the proven
+    // DXT1 path instead of unverified uncompressed alpha.
+    let (mut a_sum, mut a_low) = (0f64, 0usize);
+    for p in rgba.chunks_exact(4) { a_sum += p[3] as f64; if p[3] < 200 { a_low += 1; } }
+    let n_px = (rgba.len() / 4).max(1) as f64;
+    let near_opaque = (a_low as f64 / n_px) < 0.01 && (a_sum / n_px) > 250.0;
+    let owned_rgba: Vec<u8>;
+    let rgba: &[u8] = if near_opaque && rgba.chunks_exact(4).any(|p| p[3] != 255) {
+        owned_rgba = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+        &owned_rgba
+    } else { rgba };
     let alpha_used = rgba.chunks_exact(4).any(|p| p[3] != 255);
     let use_dxt1 = match format {
         TxdFormat::Dxt1 => {
@@ -1151,9 +1348,10 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
                 bgra
             })
             .collect();
-        // raster_format/compression 0: not corpus-verified for
-        // uncompressed rasters; the proven reader keys on d3d_format.
-        (blocks, D3DFMT_A8R8G8B8, 32u8, 0u32, 0u8)
+        // _v11: RW FORMAT_8888 = 0x0500 (565 DXT1 corpus = 0x200).
+        // _v10 wrote raster_format 0, unverified — suspect for
+        // white/transparent alpha textures in-game.
+        (blocks, D3DFMT_A8R8G8B8, 32u8, 0x0500u32, 0u8)
     };
     if levels > 1 {
         raster_format |= 0x8000; // FORMAT_EXT_MIPMAP: mipmaps included

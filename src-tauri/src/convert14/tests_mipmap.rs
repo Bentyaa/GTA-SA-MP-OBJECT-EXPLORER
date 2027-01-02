@@ -116,7 +116,7 @@ fn txd_npot_alpha_6x4_uncompressed_levels() {
     let raster = &parsed.textures[0].rasters[0];
     assert_eq!(raster.d3d_format, txd::D3DFMT_A8R8G8B8);
     assert_eq!(raster.levels, 1);
-    assert_eq!(raster.raster_format, 0, "no MIPMAP flag for NPOT single level");
+    assert_eq!(raster.raster_format, 0x0500, "_v11 FORMAT_8888, no MIPMAP flag NPOT");
     let sizes: Vec<usize> = raster.mip_levels.iter().map(|m| m.len).collect();
     assert_eq!(sizes, vec![96]);
     assert!(txd::decode_mip_rgba8(raster, &bytes, 1).is_err());
@@ -129,7 +129,7 @@ fn txd_single_level_1x1_unchanged_shape() {
     let parsed = txd::parse(&bytes).unwrap();
     let raster = &parsed.textures[0].rasters[0];
     assert_eq!(raster.levels, 1);
-    assert_eq!(raster.raster_format, 0, "no MIPMAP flag for one level");
+    assert_eq!(raster.raster_format, 0x0500, "_v11 FORMAT_8888, no MIPMAP flag one level");
     assert_eq!(raster.mip_levels.len(), 1);
     assert_eq!(raster.mip_levels[0].len, 4);
     let rgba = txd::decode_mip_rgba8(raster, &bytes, 0).unwrap().unwrap();

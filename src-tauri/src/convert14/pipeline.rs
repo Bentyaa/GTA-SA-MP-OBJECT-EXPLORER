@@ -81,7 +81,7 @@ impl ConvertOptions {
     }
     fn folder(&self) -> FolderExportOptions {
         FolderExportOptions {
-            dff: DffOptions { lod: self.lod.clone() },
+            dff: DffOptions { lod: self.lod.clone(), untextured_missing_diffuse: false },
             txd_format: Some(match self.txd_format.as_str() {
                 "dxt1" => TxdFormat::Dxt1,
                 "uncompressed" => TxdFormat::Uncompressed,
