@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GTA SA-MP Object Explorer \u2014 local object database explorer built with Rust + Tauri 2 + TypeScript.",
+  "description": "GTA SA-MP Object Explorer — local object database explorer built with Rust + Tauri 2 + TypeScript.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -110,7 +110,8 @@
     "convert:bengkel-mlo": "node scripts/convert-bengkel-mlo.mjs",
     "test:manual-visual": "node scripts/test-manual-visual.mjs",
     "test:convert-bengkel": "node scripts/test-convert-bengkel.mjs",
-    "test:custom-models": "node scripts/test-custom-models.mjs"
+    "test:custom-models": "node scripts/test-custom-models.mjs",
+    "test:layout": "node scripts/test-layout.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

@@ -1,5 +1,13 @@
 import type { RouteId, ViewContext } from "../lib/context";
 import { el, icon, replace, type IconName } from "../ui/dom";
+import {
+  clampLayoutValue,
+  createResizeHandle,
+  DEFAULT_LAYOUT,
+  loadLayout,
+  resetLayout,
+  saveLayout,
+} from "./layout";
 
 export interface Shell {
   root: HTMLElement;
@@ -85,15 +93,36 @@ export function createShell(mount: HTMLElement): Shell {
     }),
   );
 
+  const collapseButton = el("button", {
+    class: "sidebar-collapse-btn",
+    type: "button",
+    text: "«",
+    title: "Kecilkan sidebar (ikon saja)",
+    "aria-label": "Kecilkan sidebar",
+    "aria-pressed": "false",
+  });
+  const resetLayoutButton = el("button", {
+    class: "sidebar-reset-btn",
+    type: "button",
+    text: "Reset layout",
+    title: "Kembalikan ukuran sidebar & panel ke bawaan",
+  });
   const sidebarFooter = el(
     "div",
     { class: "sidebar-footer" },
     el("span", { class: "phase-chip" }, el("span", { class: "phase-dot" }), "PHASE 5"),
-    el("span", { text: "Local SQLite · offline" }),
-    el("span", { text: "v0.1.0" }),
+    el("span", { class: "sidebar-footer-text", text: "Local SQLite · offline" }),
+    el("span", { class: "sidebar-footer-text", text: "v0.1.0" }),
+    resetLayoutButton,
   );
 
-  const sidebar = el("aside", { class: "sidebar" }, brand, nav, sidebarFooter);
+  const sidebar = el(
+    "aside",
+    { class: "sidebar" },
+    el("div", { class: "sidebar-brand-row" }, brand, collapseButton),
+    nav,
+    sidebarFooter,
+  );
 
   const title = el("h1", { class: "topbar-title", text: "Dashboard" });
   const subtitle = el("p", { class: "topbar-subtitle", text: "Memuat status database…" });
@@ -124,6 +153,57 @@ export function createShell(mount: HTMLElement): Shell {
   const view = el("main", { class: "workspace-body", id: "view", role: "region" });
   const workspace = el("section", { class: "workspace" }, topbar, view);
   const root = el("div", { class: "shell" }, sidebar, workspace);
+
+  // Layout yang bisa diatur pengguna: sidebar collapsible + seret
+  // lebar; ukuran tersimpan dan bisa di-reset (panel Studio ikut).
+  let layout = loadLayout();
+  function applySidebarLayout(): void {
+    const width = layout.sidebarCollapsed ? 56 : layout.sidebarWidth;
+    root.style.gridTemplateColumns = `${width}px minmax(0, 1fr)`;
+    root.classList.toggle("shell--sidebar-collapsed", layout.sidebarCollapsed);
+    collapseButton.textContent = layout.sidebarCollapsed ? "»" : "«";
+    collapseButton.title = layout.sidebarCollapsed
+      ? "Lebarkan sidebar"
+      : "Kecilkan sidebar (ikon saja)";
+    collapseButton.setAttribute("aria-label", collapseButton.title);
+    collapseButton.setAttribute("aria-pressed", String(layout.sidebarCollapsed));
+  }
+  collapseButton.addEventListener("click", () => {
+    layout = { ...layout, sidebarCollapsed: !layout.sidebarCollapsed };
+    saveLayout(layout);
+    applySidebarLayout();
+  });
+  resetLayoutButton.addEventListener("click", () => {
+    layout = resetLayout();
+    applySidebarLayout();
+  });
+  let dragStartWidth = layout.sidebarWidth;
+  const sidebarHandle = createResizeHandle({
+    axis: "x",
+    label: "Lebar sidebar",
+    onDelta: (delta, phase) => {
+      if (layout.sidebarCollapsed) return;
+      if (phase === "start") dragStartWidth = layout.sidebarWidth;
+      layout = {
+        ...layout,
+        sidebarWidth: clampLayoutValue("sidebarWidth", dragStartWidth + delta),
+      };
+      applySidebarLayout();
+      if (phase === "end") {
+        dragStartWidth = layout.sidebarWidth;
+        saveLayout(layout);
+      }
+    },
+    onReset: () => {
+      layout = { ...layout, sidebarWidth: DEFAULT_LAYOUT.sidebarWidth, sidebarCollapsed: false };
+      dragStartWidth = layout.sidebarWidth;
+      saveLayout(layout);
+      applySidebarLayout();
+    },
+  });
+  sidebarHandle.classList.add("sidebar-resize-handle");
+  sidebar.appendChild(sidebarHandle);
+  applySidebarLayout();
 
   replace(mount, root);
 

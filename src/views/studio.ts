@@ -63,6 +63,16 @@ import {
 } from "../lib/recovery";
 import { el, icon, replace } from "../ui/dom";
 import {
+  clampLayoutValue,
+  createResizeHandle,
+  DEFAULT_LAYOUT,
+  LAYOUT_RESET_EVENT,
+  loadLayout,
+  resetLayout,
+  saveLayout,
+  type LayoutState,
+} from "../ui/layout";
+import {
   confirmAction,
   modalIsOpen,
   openModal,
@@ -657,9 +667,9 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
   ];
   const tabButtons = new Map<"objects" | "favorites" | "recent", HTMLButtonElement>();
 
-  const leftPane = el(
-    "aside",
-    { class: "studio-pane studio-pane--left" },
+  const addAssetHost = el(
+    "div",
+    { class: "studio-add-asset" },
     el(
       "div",
       { class: "studio-pane-head" },
@@ -691,6 +701,11 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     libFilterHost,
     libList,
     libPager,
+  );
+  const leftPane = el(
+    "aside",
+    { class: "studio-pane studio-pane--left" },
+    addAssetHost,
   );
 
   const placementBar = el("div", {
@@ -830,14 +845,86 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       el("h2", { class: "panel-title", text: "Properties" })),
     el("div", { class: "blender-properties-body" }, inspectorHost, propTabRail),
   );
-  const rightPane = el(
-    "aside",
-    { class: "studio-pane studio-pane--right" },
+  const outlinerHost = el(
+    "div",
+    { class: "studio-outliner" },
     el("div", { class: "studio-pane-head" }, el("h2", { class: "panel-title", text: "Outliner" }), sceneLabelEl),
     hierarchyFilterBar,
     hierarchyHost,
+  );
+  const rightPane = el(
+    "aside",
+    { class: "studio-pane studio-pane--right" },
+    outlinerHost,
     propertiesHost,
   );
+
+  // Layout panel yang bisa diatur pengguna (seret handle, tersimpan).
+  let panelLayout: LayoutState = loadLayout();
+  function applyPanelLayout(): void {
+    const left = addAssetCollapsed ? 0 : panelLayout.studioLeftWidth;
+    mainRow.style.gridTemplateColumns =
+      `${left}px ${addAssetCollapsed ? 0 : 6}px 44px minmax(0, 1fr) 6px ${panelLayout.studioRightWidth}px`;
+    leftWidthHandle.hidden = addAssetCollapsed;
+    propertiesHost.style.height = `${panelLayout.studioPropertiesHeight}px`;
+    propertiesHost.style.flex = "none";
+    if (customPanel) {
+      customPanel.element.style.height = `${panelLayout.studioCustomHeight}px`;
+      customPanel.element.style.flex = "none";
+      customPanel.element.style.maxHeight = "none";
+    }
+  }
+  function persistPanelLayout(): void {
+    // Pertahankan pilihan sidebar yang mungkin berubah di shell.
+    const stored = loadLayout();
+    panelLayout = {
+      ...panelLayout,
+      sidebarWidth: stored.sidebarWidth,
+      sidebarCollapsed: stored.sidebarCollapsed,
+    };
+    saveLayout(panelLayout);
+  }
+  function resetPanelLayout(): void {
+    panelLayout = resetLayout();
+    applyPanelLayout();
+  }
+  const onLayoutReset = () => {
+    panelLayout = { ...DEFAULT_LAYOUT };
+    applyPanelLayout();
+  };
+  window.addEventListener(LAYOUT_RESET_EVENT, onLayoutReset);
+  function panelResize(
+    axis: "x" | "y",
+    label: string,
+    key: "studioLeftWidth" | "studioRightWidth" | "studioCustomHeight" | "studioPropertiesHeight",
+    sign: 1 | -1,
+  ): HTMLElement {
+    let startValue = panelLayout[key];
+    return createResizeHandle({
+      axis,
+      label,
+      onDelta: (delta, phase) => {
+        if (phase === "start") startValue = panelLayout[key];
+        panelLayout = {
+          ...panelLayout,
+          [key]: clampLayoutValue(key, startValue + sign * delta),
+        };
+        applyPanelLayout();
+        if (phase === "end") persistPanelLayout();
+      },
+      onReset: () => {
+        panelLayout = { ...panelLayout, [key]: DEFAULT_LAYOUT[key] };
+        applyPanelLayout();
+        persistPanelLayout();
+      },
+    });
+  }
+  const leftWidthHandle = panelResize("x", "Lebar panel kiri", "studioLeftWidth", 1);
+  const rightWidthHandle = panelResize("x", "Lebar panel kanan", "studioRightWidth", -1);
+  const leftSplitHandle = panelResize("y", "Tinggi Add Asset / Model Custom", "studioCustomHeight", -1);
+  const rightSplitHandle = panelResize("y", "Tinggi Outliner / Properties", "studioPropertiesHeight", -1);
+  leftPane.appendChild(leftSplitHandle);
+  rightPane.insertBefore(rightSplitHandle, propertiesHost);
 
   const statusLeft = el("span", { class: "studio-status-item", text: "0 objek", title: "Jumlah objek, seleksi, terkunci, RemoveBuilding, dan undo berikutnya" });
   const statusCenter = el("span", { class: "studio-status-item studio-status-item--center", text: "belum disimpan", role: "status", title: "Mode aktif / status simpan scene" });
@@ -994,6 +1081,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     addAssetCollapsed = on;
     leftPane.hidden = on;
     root.classList.toggle("blender-add-collapsed", on);
+    applyPanelLayout();
   }
   const header = el(
     "header",
@@ -1091,6 +1179,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       } },
       { label: "Grid Ikuti Kamera", id: "view-grid-follow", checked: () => prefs.gridFollow, title: "Grid mengikuti target kamera, ter-snap ke langkah grid; mati = grid di origin", action: () => toggleGridFollow() },
       { label: "Add Asset panel", id: "view-add-asset", checked: () => !addAssetCollapsed, action: () => setAddAssetCollapsed(!addAssetCollapsed) },
+      { label: "Reset Layout Panel", id: "view-reset-layout", title: "Kembalikan ukuran sidebar & panel ke bawaan", action: () => resetPanelLayout() },
     ]),
     el("span", { class: "blender-header-spacer" }),
     headerSceneEl,
@@ -1125,7 +1214,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     ),
   );
 
-  const mainRow = el("div", { class: "blender-main" }, leftPane, toolRail, stage, rightPane);
+  const mainRow = el("div", { class: "blender-main" }, leftPane, leftWidthHandle, toolRail, stage, rightWidthHandle, rightPane);
+  applyPanelLayout();
   const root = el("div", { class: "studio-shell blender-shell" }, header, mainRow, footer);
   replace(container, root);
 
@@ -7657,6 +7747,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     onModelsLoaded: (models) => refreshCustomVisuals(models),
   });
   leftPane.appendChild(customPanel.element);
+  applyPanelLayout();
 
   // ------------------------------------------------------------- debug hook
   function patchTransform(id: string, patch: Partial<TransformValues>, label: string): boolean {
@@ -8414,6 +8505,8 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
       openMenu: openMenuName,
       propTab,
       addAssetCollapsed,
+      panelLayout: { ...panelLayout },
+      layoutHandles: root.querySelectorAll("[data-layout-handle]").length,
       outlinerHeight: hierarchyHost.clientHeight,
       outlinerRows: hierarchyHost.querySelectorAll(".studio-tree-row").length,
       propertiesTabs: propTabDefs.map((d) => d.key),
@@ -8588,6 +8681,7 @@ export function renderStudio(container: HTMLElement, ctx: ViewContext): void {
     disposed = true;
     cancelModalTransform();
     window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener(LAYOUT_RESET_EVENT, onLayoutReset);
     viewportHost.removeEventListener("dragover", onViewportDragOver);
     viewportHost.removeEventListener("drop", onViewportDrop);
     viewportHost.removeEventListener("pointerdown", onViewportPointerDown);
