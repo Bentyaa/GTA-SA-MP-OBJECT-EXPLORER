@@ -255,3 +255,56 @@ fn probe_real_binary_samples_honest() {
     }
     assert!(count > 0);
 }
+
+/// _v12 floor-complete verdict (Bent _v11 fall-through audit):
+/// upward alpha/glass/small triangles are floor/tread and must
+/// collide; vertical glass/alpha and emissive lamp tops must
+/// not. Regression for room4 25.12% / alpha-floor holes.
+#[test]
+fn collision_verdict_v12_floor_complete() {
+    use super::export::{collision_triangle_verdict, CollisionTriVerdict};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let mat = |flags: Vec<&str>, blend: &str| IrMaterial {
+        name: "m".into(), shader_file: Some("default.sps".into()),
+        base_color: None, diffuse_texture: Some("tex".into()),
+        texture_slots: Default::default(), alpha: None,
+        blend: blend.into(),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        unsupported_props: vec![], status: Default::default(),
+    };
+    let sub = |positions: Vec<[f32; 3]>, material_index: usize| IrSubmesh {
+        material_index: Some(material_index), source_shader_index: None,
+        lod: "High".into(), positions, normals: vec![], tangents: vec![],
+        uvs: vec![], colors: vec![], indices: vec![0, 1, 2],
+        bounds: IrBounds::default(), status: Default::default(),
+    };
+    // Materials: 0 alpha-blend, 1 glass, 2 emissive, 3 opaque.
+    let asset = IrAsset {
+        name: Some("fixture".into()), submeshes: vec![],
+        materials: vec![
+            mat(vec![], "alpha_blend"), mat(vec!["glass"], "alpha_blend"),
+            mat(vec!["emissive"], "opaque"), mat(vec![], "opaque"),
+        ],
+        textures: vec![], collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: vec![],
+    };
+    let floor = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let small_floor = vec![[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 0.1, 0.0]];
+    let wall = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let verdict = |positions: Vec<[f32; 3]>, m: usize| {
+        collision_triangle_verdict(&asset, &sub(positions, m), [0, 1, 2])
+    };
+    assert_eq!(verdict(floor.clone(), 0), CollisionTriVerdict::KeptStructural,
+        "alpha-class floor collides (_v11 hole)");
+    assert_eq!(verdict(floor.clone(), 1), CollisionTriVerdict::KeptStructural,
+        "horizontal glass floor collides");
+    assert_eq!(verdict(small_floor, 3), CollisionTriVerdict::KeptStructural,
+        "small stair tread (0.005 m2) collides (_v11 room4 hole)");
+    assert_eq!(verdict(floor, 2), CollisionTriVerdict::DroppedEmissive,
+        "emissive lamp top stays non-colliding");
+    assert_eq!(verdict(wall.clone(), 1), CollisionTriVerdict::DroppedGlass,
+        "vertical glass pane: no invisible wall");
+    assert_eq!(verdict(wall, 3), CollisionTriVerdict::DroppedVertical,
+        "vertical opaque: no derived wall collision");
+}

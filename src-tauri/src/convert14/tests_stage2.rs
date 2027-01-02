@@ -189,8 +189,9 @@ fn xml_drawable_end_to_end_dff_txd_col_round_trip() {
 
     let proof = round_trip(Some(&dff), Some(&txd), Some(&col));
     assert_eq!(proof.dff_geometries, 1);
-    assert_eq!(proof.dff_vertices, 4);
-    assert_eq!(proof.dff_triangles, 2);
+    // _v12: open opaque quad double-sided (offset back copy).
+    assert_eq!(proof.dff_vertices, 8);
+    assert_eq!(proof.dff_triangles, 4);
     assert_eq!(proof.dff_materials, 1);
     assert_eq!(proof.dff_texture_names, vec!["wall".to_string()]);
     assert_eq!(proof.txd_textures, 1);
@@ -203,11 +204,14 @@ fn xml_drawable_end_to_end_dff_txd_col_round_trip() {
     let parsed_dff = crate::assets::dff::parse(&dff).unwrap();
     let g = &parsed_dff.geometries[0];
     assert_eq!(g.positions[1], [1.0, -1.0, 0.0]);
-    assert_eq!(g.triangles, vec![[0, 1, 2], [0, 2, 3]]);
+    // Front tris plus offset reversed back copies (_v12).
+    assert_eq!(g.triangles, vec![[0, 1, 2], [4, 5, 6], [0, 2, 3], [4, 7, 5]]);
     assert_eq!(g.uvs[0][0], [0.0, 1.0]);
     assert_eq!(g.prelit[1], [104, 104, 104, 255], "_v10: saturated tint neutralised to grey");
     assert_eq!(g.normals[0], [0.0, 0.0, 1.0]);
-    assert_eq!(g.materials[0].color, [255, 128, 64, 204], "tint approximated to bytes");
+    // Tint RGB approximated to bytes; alpha forced 255 (_v12:
+    // explicit alpha on an opaque shader is not opacity).
+    assert_eq!(g.materials[0].color, [255, 128, 64, 255], "tint bytes, opaque alpha");
     assert_eq!(parsed_dff.frames.len(), 2);
     assert_eq!(parsed_dff.atomics.len(), 1);
 
@@ -416,20 +420,22 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     assert_eq!(parsed.frames.len(), 2);
     let g = &parsed.geometries[0];
     assert_eq!(g.flags, 0x3E, "positions|textured|prelit|normals|light");
-    assert_eq!(g.positions.len(), 12);
-    assert_eq!(g.triangles.len(), 6);
+    // _v12: 3 open opaque quads double-sided: 12 source + 12
+    // offset copy vertices, 6 front + 6 back triangles.
+    assert_eq!(g.positions.len(), 24);
+    assert_eq!(g.triangles.len(), 12);
     assert_eq!(g.materials.len(), 2, "material list deduplicated by identity");
     assert_eq!(g.materials[0].texture_name.as_deref(), Some("tex_a"));
     assert_eq!(g.materials[1].texture_name.as_deref(), Some("tex_b"));
-    assert_eq!(g.triangle_materials, vec![0, 0, 1, 1, 0, 0]);
+    assert_eq!(g.triangle_materials, vec![0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]);
     assert!(g.triangle_materials.iter().all(|m| (*m as usize) < g.materials.len()));
     // Vertex offsets applied; filled defaults for missing attributes.
-    assert_eq!(g.triangles[2], [4, 5, 6]);
     assert_eq!(g.triangles[4], [8, 9, 10]);
-    assert_eq!(g.prelit.len(), 12);
-    assert_eq!(g.prelit[4], [104, 104, 104, 255], "submesh 1 colours filled neutral 104");
-    assert_eq!(g.normals[4], [0.0, 0.0, 1.0], "submesh 1 normals filled +Z");
-    assert_eq!(g.uvs[0][8], [0.0, 0.0], "submesh 2 UVs filled 0,0");
+    assert_eq!(g.triangles[8], [16, 17, 18]);
+    assert_eq!(g.prelit.len(), 24);
+    assert_eq!(g.prelit[8], [104, 104, 104, 255], "submesh 1 colours filled neutral 104");
+    assert_eq!(g.normals[8], [0.0, 0.0, 1.0], "submesh 1 normals filled +Z");
+    assert_eq!(g.uvs[0][16], [0.0, 0.0], "submesh 2 UVs filled 0,0");
     // BinMesh PLG: one split per material, indices grouped.
     let binmesh_at = bytes.windows(4)
         .position(|w| u32::from_le_bytes(w.try_into().unwrap()) == 0x050E)
@@ -438,11 +444,11 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
     let payload = binmesh_at + 12; // type + size + version
     assert_eq!(rd(payload), 0, "BinMesh triangle-list flags");
     assert_eq!(rd(payload + 4), 2, "BinMesh splits = materials");
-    assert_eq!(rd(payload + 8), 18, "BinMesh total indices");
-    assert_eq!(rd(payload + 12), 12, "split 0 index count (two mat-0 quads)");
+    assert_eq!(rd(payload + 8), 36, "BinMesh total indices (double-sided)");
+    assert_eq!(rd(payload + 12), 24, "split 0 index count (two mat-0 quads, double-sided)");
     assert_eq!(rd(payload + 16), 0, "split 0 material");
-    let split1 = payload + 20 + 12 * 4;
-    assert_eq!(rd(split1), 6, "split 1 index count");
+    let split1 = payload + 20 + 24 * 4;
+    assert_eq!(rd(split1), 12, "split 1 index count (double-sided)");
     assert_eq!(rd(split1 + 4), 1, "split 1 material");
     // Embedded COL3 present, derived from the part geometry.
     assert!(bytes.windows(4).any(|w| w == 0x253F_2FFu32.to_le_bytes()),
@@ -581,7 +587,9 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
         .any(|d| d.code == "export_dff_vertex_colours_packed_curve"));
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
     assert_ne!(g.flags & 0x08, 0, "prelit flag kept");
-    assert_eq!(g.prelit, vec![[140, 140, 140, 255], [132, 132, 132, 255],
+    // First 4 are the source vertices; the thin quad is
+    // double-sided (_v12 offset copies follow, same colours).
+    assert_eq!(g.prelit[..4], [[140, 140, 140, 255], [132, 132, 132, 255],
         [104, 104, 104, 255], [104, 104, 104, 255]]);
 
     // _v10 bengkel leak patterns: green-only AO, neutral
@@ -600,7 +608,7 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
     let half = vec![[35, 98, 0, 0], [0, 51, 0, 255], [10, 20, 30, 255], [255, 255, 255, 255]];
     let (bytes, _) = write_dff(&asset_with(half), &DffOptions::default()).unwrap();
     let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
-    assert_eq!(g.prelit, vec![[144, 144, 144, 255], [104, 104, 104, 255],
+    assert_eq!(g.prelit[..4], [[144, 144, 144, 255], [104, 104, 104, 255],
         [36, 36, 36, 255], [140, 140, 140, 255]]);
 
     // Majority packed mixed with genuine colours (bengkel
@@ -732,7 +740,8 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     assert_eq!(m[5].texture_name, None, "missing-pixel texture not referenced");
     assert_eq!(m[5].color, [128, 128, 128, 255], "_v11 missing-pixel opaque grey alpha 255");
     // Prelit: emissive quad 200, others neutral curve 104.
-    assert_eq!(g.prelit[12], [200, 200, 200, 255], "emissive prelit 200");
+    // (Vertex order includes _v12 offset copies, so search.)
+    assert!(g.prelit.contains(&[200, 200, 200, 255]), "emissive prelit 200");
     assert_eq!(g.prelit[0], [104, 104, 104, 255], "packed neutral curve");
     // Derived collision _v10 floor-only: every quad here is
     // vertical, so no derived faces at all — only the minimal
@@ -866,7 +875,15 @@ fn v11_alpha_evidence_and_double_sided() {
         ],
         textures: vec![
             dds_rgba_texture("locker_d",4,4,[90,40,40,252]),
-            dds_rgba_texture("plant_d",4,4,[40,90,40,80]),
+            // Real alpha mask: half the texels fully transparent
+            // (bengkel plant 32% near-zero), not uniform alpha.
+            {
+                let mut t = dds_rgba_texture("plant_d",4,4,[40,90,40,255]);
+                if let Some(px) = &mut t.rgba8 {
+                    for p in px.chunks_exact_mut(4).take(8) { p[3] = 0; }
+                }
+                t
+            },
             dds_rgba_texture("tv_d",4,4,[40,40,41,255]),
             dds_rgba_texture("diff",4,4,[50,58,54,80]),
         ],
@@ -882,6 +899,247 @@ fn v11_alpha_evidence_and_double_sided() {
     assert_eq!(g.materials[3].color, [210,220,225,128], "door glass kept transparent");
     assert_eq!(g.materials[4].color, [84,84,88,255], "absent road asphalt");
     assert_eq!(g.materials[4].texture_name, None);
-    // All quads thin (y constant) -> double-sided: 5 quads x2 tris x2 sides.
-    assert_eq!(g.triangles.len(), 18, "thin/alpha double-sided, decal single");
+    // Open quads double-sided (4 quads x4 tris), decal single (2).
+    assert_eq!(g.triangles.len(), 18, "open sheets double-sided, decal single");
+}
+
+/// _v12 anti-flicker (Bent _v11 "nge bling nge bling"): reversed
+/// double-sided copies offset behind the front face (never
+/// coplanar on the same vertices), decals lifted off the surface
+/// behind them, closed alpha solids single-sided, exact
+/// duplicate triangles dropped. Invariant: no two emitted
+/// triangles share a vertex set or an identical position set.
+#[test]
+fn v12_anti_flicker_offset_copies_and_decal_lift() {
+    let material = |name: &str, tex: &str, blend: &str, flags: Vec<&str>| IrMaterial {
+        name: name.into(), shader_file: Some("hash_x".into()), base_color: None,
+        diffuse_texture: Some(tex.into()), texture_slots: Default::default(),
+        alpha: None, blend: blend.into(),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    // Vertical quad in the y=const plane, winding normal -y.
+    let quad = |mat: usize, x: f32, indices: Vec<u32>| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 0.0, 2.0], [x, 0.0, 2.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, -1.0, 0.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: vec![[0, 51, 0, 0]; 4],
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices, status: Default::default(),
+        }
+    };
+    // Closed alpha cube (every edge shared by 2 triangles).
+    let cube = {
+        let positions = vec![
+            [10.0, 0.0, 0.0], [11.0, 0.0, 0.0], [11.0, 1.0, 0.0], [10.0, 1.0, 0.0],
+            [10.0, 0.0, 1.0], [11.0, 0.0, 1.0], [11.0, 1.0, 1.0], [10.0, 1.0, 1.0],
+        ];
+        let indices = vec![
+            0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4,
+            2,3,7, 2,7,6, 1,2,6, 1,6,5, 3,0,4, 3,4,7,
+        ];
+        IrSubmesh {
+            material_index: Some(2), source_shader_index: Some(2),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 8],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 8],
+            colors: vec![[0, 51, 0, 0]; 8],
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices, status: Default::default(),
+        }
+    };
+    let asset = IrAsset {
+        name: Some("v12".into()),
+        submeshes: vec![
+            quad(0, 0.0, vec![0, 1, 2, 0, 2, 3]),          // alpha sheet: double
+            quad(1, 2.0, vec![0, 1, 2, 0, 2, 3]),          // decal: lifted, single
+            cube,                                            // closed alpha: single
+            // opaque thin, with an exact duplicate and a source
+            // reversed face of the first triangle:
+            quad(3, 20.0, vec![0, 1, 2, 0, 1, 2, 0, 2, 1, 0, 2, 3]),
+            // opaque floor (single-sided) carrying a source
+            // reversed pair: back face kept but offset.
+            IrSubmesh {
+                material_index: Some(3), source_shader_index: Some(3),
+                lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 4],
+                tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+                colors: vec![[0, 51, 0, 0]; 4],
+                bounds: IrBounds::default(),
+                positions: vec![[30.0, 0.0, 0.0], [31.0, 0.0, 0.0], [31.0, 1.0, 0.0], [30.0, 1.0, 0.0]],
+                indices: vec![0, 1, 2, 0, 2, 1], status: Default::default(),
+            },
+        ],
+        materials: vec![
+            material("plant", "plant_d", "opaque", vec![]),
+            material("poster", "poster_d", "alpha_blend", vec!["decal"]),
+            material("bottle", "bottle_d", "alpha_blend", vec![]),
+            material("wall", "wall_d", "opaque", vec![]),
+        ],
+        textures: vec![
+            dds_rgba_texture("plant_d", 4, 4, [40, 90, 40, 80]),
+            dds_rgba_texture("poster_d", 4, 4, [200, 200, 200, 100]),
+            dds_rgba_texture("bottle_d", 4, 4, [40, 90, 40, 80]),
+            dds_rgba_texture("wall_d", 4, 4, [120, 120, 120, 255]),
+        ],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let (bytes, report) = write_dff(&asset, &DffOptions { lod: None, untextured_missing_diffuse: true }).unwrap();
+    assert!(report.diagnostics.iter().any(|d| d.code == "export_dff_anti_flicker"),
+        "{:?}", report.diagnostics);
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    // alpha sheet 4 + decal 2 + closed cube 12 + opaque thin
+    // (2 front + 2 generated back, duplicate dropped, source
+    // reversed already covered by the generated copy)
+    // + opaque floor source reversed pair 2 = 24.
+    assert_eq!(g.triangles.len(), 24, "double only open sheets");
+    // Invariant: no shared vertex-index set, no identical
+    // position set (exact coplanar pair) anywhere.
+    let mut index_sets = std::collections::HashSet::new();
+    let mut position_sets = std::collections::HashSet::new();
+    for tri in &g.triangles {
+        let mut key = *tri;
+        key.sort();
+        assert!(index_sets.insert(key), "shared vertex set {tri:?}");
+        let mut pkey: Vec<(u32, u32, u32)> = tri.iter()
+            .map(|&vi| { let p = g.positions[vi as usize];
+                (p[0].to_bits(), p[1].to_bits(), p[2].to_bits()) })
+            .collect();
+        pkey.sort();
+        assert!(position_sets.insert(pkey), "coplanar identical triangle {tri:?}");
+    }
+    // Decal quad lifted 8 mm along its -y face normal; alpha
+    // sheet front stays at y=0, its back copy sits at y=+8 mm
+    // (behind the -y-facing front).
+    let ys: Vec<f32> = g.positions.iter().map(|p| p[1]).collect();
+    assert!(ys.iter().any(|&y| (y + 0.008).abs() < 1e-6), "decal lift: {ys:?}");
+    assert!(ys.iter().any(|&y| (y - 0.008).abs() < 1e-6), "back-face offset: {ys:?}");
+}
+
+/// _v12 transparency audit (Bent: "tekstur/model masih ada yang
+/// tembus"): opaque-shader diffuse alpha is a specular mask
+/// (water cooler mean 211 / light table uniform 149, ~0%
+/// near-zero texels) and must write material alpha 255, not
+/// 254; a near-opaque decal (locker mean 252) is opaque; a real
+/// alpha mask (>10% fully transparent texels: plant) and
+/// glass-named translucent diffuse (streetlight glass) stay
+/// alpha 254; pixel-less glass is opaque grey, not alpha 128;
+/// explicit base alpha on an opaque shader is forced 255 while
+/// explicit alpha on an alpha shader is kept; an opaque-only
+/// raster (BG_cable holes) is written with alpha forced 255;
+/// a raster shared by opaque+alpha materials is duplicated
+/// (`_opq`, forced) so the transparent use keeps its alpha;
+/// an open opaque floor sheet gets the offset back-face copy.
+#[test]
+fn v12_transparency_classes_opaque_raster_and_open_sheet() {
+    let material = |name: &str, tex: Option<&str>, blend: &str,
+                    flags: Vec<&str>, base_a: Option<f32>| IrMaterial {
+        name: name.into(), shader_file: Some("hash_x".into()),
+        base_color: base_a.map(|a| [1.0, 1.0, 1.0, a]),
+        diffuse_texture: tex.map(|t| t.into()), texture_slots: Default::default(),
+        alpha: base_a, blend: blend.into(),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        unsupported_props: Vec::new(), status: Default::default(),
+    };
+    // Horizontal floor quad (not thin-vertical): open sheet.
+    let quad = |mat: usize, x: f32| {
+        let positions = vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 0.0], [x, 1.0, 0.0]];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: Some(mat as u32),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: vec![[0, 51, 0, 0]; 4],
+            bounds: IrBounds::from_positions(&positions),
+            positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        }
+    };
+    let mut plant = dds_rgba_texture("plant_d", 4, 4, [40, 90, 40, 255]);
+    if let Some(px) = &mut plant.rgba8 {
+        for p in px.chunks_exact_mut(4).take(8) { p[3] = 0; } // 50% mask holes
+    }
+    let mut cable = dds_rgba_texture("BG_cable", 4, 4, [30, 30, 30, 255]);
+    if let Some(px) = &mut cable.rgba8 { px[3] = 0; } // one hole texel
+    let asset = IrAsset {
+        name: Some("v12tembus".into()),
+        submeshes: (0..10).map(|i| quad(i, i as f32 * 2.0)).collect(),
+        materials: vec![
+            material("cooler", Some("cooler_d"), "opaque", vec![], None),
+            material("locker_decal", Some("locker_d"), "alpha_blend", vec!["decal"], None),
+            material("plant", Some("plant_d"), "opaque", vec![], None),
+            material("lamp_glass", Some("prop_streetlight_glass"), "opaque", vec![], None),
+            material("cable", Some("BG_cable"), "opaque", vec![], None),
+            material("glass_missing", Some("no_such_diff"), "alpha_blend", vec!["glass"], None),
+            material("explicit_opaque", Some("wall_d"), "opaque", vec![], Some(0.5)),
+            material("explicit_alpha", Some("wall_d"), "alpha_blend", vec![], Some(0.5)),
+            material("shared_opaque", Some("shared_d"), "opaque", vec![], None),
+            material("shared_alpha", Some("shared_d"), "alpha_blend", vec![], None),
+        ],
+        textures: vec![
+            dds_rgba_texture("cooler_d", 4, 4, [180, 200, 210, 211]),
+            dds_rgba_texture("locker_d", 4, 4, [90, 40, 40, 252]),
+            plant,
+            dds_rgba_texture("prop_streetlight_glass", 4, 4, [220, 220, 200, 149]),
+            cable,
+            dds_rgba_texture("wall_d", 4, 4, [120, 120, 120, 255]),
+            dds_rgba_texture("shared_d", 4, 4, [100, 100, 100, 100]),
+        ],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(), provenance: prov(), diagnostics: Vec::new(),
+    };
+    let dir = std::env::temp_dir().join(format!("convert14-v12tembus-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let opts = FolderExportOptions {
+        dff: DffOptions { lod: None, untextured_missing_diffuse: true },
+        ..Default::default()
+    };
+    let (results, proof) = export_asset_to_folder(&asset, &dir, "v12tembus", &opts).unwrap();
+    assert!(results.iter().all(|r| r.status == "written"), "{results:?}");
+    let txd_result = results.iter().find(|r| r.file_name == "v12tembus.txd").unwrap();
+    for code in ["export_txd_opaque_alpha_forced", "export_txd_opaque_raster_duplicated"] {
+        assert!(txd_result.diagnostics.iter().any(|d| d.code == code),
+            "missing {code}: {:?}", txd_result.diagnostics);
+    }
+    let dff = std::fs::read(dir.join("v12tembus.dff")).unwrap();
+    let g = &crate::assets::dff::parse(&dff).unwrap().geometries[0];
+    let alpha: Vec<u8> = g.materials.iter().map(|m| m.color[3]).collect();
+    assert_eq!(alpha, vec![255, 255, 254, 254, 255, 255, 255, 128, 255, 254],
+        "spec-mask/near-opaque-decal/pixel-less-glass/explicit-opaque = 255; \
+         mask/glass-named/shared-alpha = 254; explicit alpha kept 128");
+    assert_eq!(g.materials[5].texture_name, None, "pixel-less glass untextured");
+    assert_eq!(g.materials[8].texture_name.as_deref(), Some("shared_d_opq"),
+        "opaque use repointed at duplicated raster");
+    assert_eq!(g.materials[9].texture_name.as_deref(), Some("shared_d"),
+        "transparent use keeps original raster");
+    // Every quad is an open opaque/alpha sheet (decal single):
+    // 9 double-sided quads x4 tris + 1 decal quad x2 = 38, and
+    // back copies sit 8 mm below the z=0 floors (no coplanar).
+    assert_eq!(g.triangles.len(), 38, "open sheets double-sided, decal single");
+    assert!(g.positions.iter().any(|p| (p[2] + 0.008).abs() < 1e-6),
+        "back-face offset below floor");
+    // TXD rasters: opaque-only alpha forced 255 (DXT1 at 4x4),
+    // alpha/shared originals keep their alpha.
+    let txd = std::fs::read(dir.join("v12tembus.txd")).unwrap();
+    let parsed = crate::assets::txd::parse(&txd).unwrap();
+    let raster_alpha = |name: &str| -> Vec<u8> {
+        let raster = parsed.textures.iter().flat_map(|t| &t.rasters)
+            .find(|r| r.name.eq_ignore_ascii_case(name))
+            .unwrap_or_else(|| panic!("raster {name} missing"));
+        let raw = &txd[raster.pixels_offset..raster.pixels_offset + raster.pixels_len];
+        let rgba = crate::assets::txd::decode_rgba8(raster, raw).unwrap()
+            .unwrap_or_else(|| panic!("raster {name} not decodable"));
+        rgba.chunks_exact(4).map(|p| p[3]).collect()
+    };
+    for name in ["cooler_d", "locker_d", "BG_cable", "shared_d_opq"] {
+        assert!(raster_alpha(name).iter().all(|&a| a == 255),
+            "{name} raster alpha forced opaque");
+    }
+    assert!(raster_alpha("shared_d").iter().all(|&a| a == 100),
+        "shared original raster alpha kept for transparent use");
+    assert!(raster_alpha("prop_streetlight_glass").iter().all(|&a| a == 149),
+        "alpha-class raster alpha kept");
+    assert!(proof.dff_texture_names.iter().any(|n| n == "shared_d_opq"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -353,7 +353,8 @@ fn export_pipeline_manifest_pawn_roundtrip_conflict() {
     assert!(dff.windows(4).any(|w| w == b"COL3"));
     // Round-trip re-read proof.
     assert!(r.round_trip_ok, "{:?}", r.round_trip.diagnostics);
-    assert_eq!(r.round_trip.dff_triangles, 2);
+    // _v12: open shell quad double-sided (front + offset back).
+    assert_eq!(r.round_trip.dff_triangles, 4);
     assert!(r.round_trip.col_faces >= 2);
     // Manifest JSON maps source -> output.
     let manifest: serde_json::Value = serde_json::from_str(
@@ -587,14 +588,18 @@ fn dl_model_name_cap_and_bisect_parts() {
     };
     asset.submeshes = (0..10).map(|i| sub(i as f32 * 10.0)).collect();
     let parts = split_asset_bisect(&asset, "int_noyagarage_room1_v5", 600);
-    assert_eq!(parts.len(), 5);
-    assert_eq!(parts[0].0, "i_n_r1_v5_s00_01");
-    assert_eq!((parts[4].2, parts[4].3), (8, 9));
+    // _v12: the cap budgets EMITTED vertices — each open opaque
+    // submesh writes an offset back-face copy (300 source + 300
+    // copy = 600), so one submesh per part.
+    assert_eq!(parts.len(), 10);
+    assert_eq!(parts[0].0, "i_n_r1_v5_s00_00");
+    assert_eq!((parts[9].2, parts[9].3), (9, 9));
     for (name, part, _, _) in &parts {
         assert!(name.len() <= 24, "{name}");
         assert_eq!(part.name.as_deref(), Some(name.as_str()));
-        let verts: usize = part.submeshes.iter().map(|s| s.positions.len()).sum();
-        assert!(verts <= 600, "{name} {verts} verts over bisect cap");
+        let verts: usize = part.submeshes.iter()
+            .map(|s| crate::convert14::export::effective_vertices(part, s)).sum();
+        assert!(verts <= 600, "{name} {verts} emitted verts over bisect cap");
     }
 }
 
@@ -787,4 +792,13 @@ fn texture_names_only_used_high_diffuse() {
         .flat_map(|g| g.missing_pixels.iter().map(|s| s.as_str())).collect();
     assert_eq!(missing, vec!["door_tex"]);
     assert_eq!(out.budget.unique_textures, 2);
+}
+
+/// DL cache checksum: CRC32 IEEE. Known vector + the bengkel
+/// _v11 bad-checksum file identification (0x65483856 was the
+/// content CRC32 of i_n_r3_v11_s21_25.txd).
+#[test]
+fn crc32_ieee_known_vectors() {
+    assert_eq!(super::pipeline::crc32_ieee(b""), 0);
+    assert_eq!(super::pipeline::crc32_ieee(b"123456789"), 0xCBF4_3926);
 }

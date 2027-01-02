@@ -10,8 +10,8 @@
 
 use super::{convert_interior, split_submesh_capped, InteriorConversion, InteriorOptions};
 use crate::convert14::export::{
-    export_asset_to_folder, select_submeshes, DffOptions, ExportedFile, FolderExportOptions,
-    RoundTripReport,
+    effective_vertices, emitted_triangles, export_asset_to_folder, select_submeshes, DffOptions,
+    ExportedFile, FolderExportOptions, RoundTripReport,
 };
 use crate::convert14::geometry::GeometryOptions;
 use crate::convert14::ir::{IrAsset, IrCollision, IrSubmesh};
@@ -24,6 +24,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+
+/// CRC-32 (IEEE, as in zlib) of file bytes. The SA-MP DL client
+/// caches downloaded models under their content CRC32 and
+/// deletes a cached file whose checksum does not match the
+/// server's ("bad checksum", bengkel _v11: 0x65483856 =
+/// i_n_r3_v11_s21_25.txd, a DXT1-only TXD — a transfer/cache
+/// mismatch, not a format rejection). Recording the CRC32 of
+/// every exported model file in the manifest lets the server
+/// copy be verified byte-for-byte against the export.
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & (0u32.wrapping_sub(crc & 1)));
+        }
+    }
+    !crc
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -660,6 +679,153 @@ pub struct LoadedInterior {
     pub exterior: Vec<ExteriorPlacement>,
 }
 
+
+/// _v12 portal-opening collision cut (Bent _v11: invisible
+/// walls remain). Audit 2027-01-02 on bengkel: segment-grid
+/// sampling of all 9 portal openings found 0% blocked by shell
+/// YBN and 0 vertical YBN triangles with centroids inside any
+/// portal AABB — the bengkel YBN does not close its portals.
+/// This cut is therefore a safeguard for MLOs whose physics
+/// dictionary does span a declared portal: vertical source
+/// collision triangles intersecting the portal opening
+/// (shrunk 0.25 m at sides/bottom, 0.15 m at top so frames and
+/// thresholds stay) are removed from the carrier entity's
+/// collision tree, and its flat SaCollision is recomputed.
+/// Floor/ceiling triangles and door entities are untouched
+/// (doors carry no panel collision by design). Returns the
+/// number of triangles cut; always diagnosed by the caller.
+fn cut_portal_blocking_collision(conv: &mut InteriorConversion) -> usize {
+    // Portal quads in MLO frame: (origin b0, u axis, v axis,
+    // normal, width, height).
+    let mut quads: Vec<([f32; 3], [f32; 3], [f32; 3], [f32; 3], f32, f32)> = Vec::new();
+    for portal in &conv.portals {
+        if portal.corners.len() != 4 { continue; }
+        let c = &portal.corners;
+        let mut idx: Vec<usize> = (0..4).collect();
+        idx.sort_by(|&a, &b| c[a][2].partial_cmp(&c[b][2])
+            .unwrap_or(std::cmp::Ordering::Equal));
+        let (b0, b1) = (c[idx[0]], c[idx[1]]);
+        let height = (c[idx[2]][2] - b0[2]).abs()
+            .max((c[idx[3]][2] - b0[2]).abs());
+        let edge = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
+        let width = (edge[0]*edge[0] + edge[1]*edge[1] + edge[2]*edge[2]).sqrt();
+        if width < 0.6 || height < 0.6 { continue; } // floor hatch etc.
+        let u = [edge[0] / width, edge[1] / width, edge[2] / width];
+        // v = up, orthogonalised against u; n = u x v.
+        let up = [0.0, 0.0, 1.0];
+        let d = up[0]*u[0] + up[1]*u[1] + up[2]*u[2];
+        let mut v = [up[0] - d*u[0], up[1] - d*u[1], up[2] - d*u[2]];
+        let vl = (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]).sqrt();
+        if vl < 1e-6 { continue; }
+        for x in &mut v { *x /= vl; }
+        let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+        quads.push((b0, u, v, n, width, height));
+    }
+    if quads.is_empty() { return 0; }
+    let tri_blocks_portal = |t: [[f32; 3]; 3]| -> bool {
+        // Vertical only: floor/ceiling never cut.
+        let u = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]];
+        let v = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
+        let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+        let da = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
+        if da == 0.0 || (n[2] / da).abs() > 0.5 { return false; }
+        for (origin, qu, qv, qn, width, height) in &quads {
+            // Triangle in portal (u, v, w) coordinates, clipped
+            // to the shrunk opening rectangle; blocked when the
+            // clipped polygon crosses the portal plane w = 0.
+            let mut poly: Vec<[f32; 3]> = t.iter().map(|p| {
+                let d = [p[0]-origin[0], p[1]-origin[1], p[2]-origin[2]];
+                [d[0]*qu[0]+d[1]*qu[1]+d[2]*qu[2],
+                 d[0]*qv[0]+d[1]*qv[1]+d[2]*qv[2],
+                 d[0]*qn[0]+d[1]*qn[1]+d[2]*qn[2]]
+            }).collect();
+            for (axis, lo, hi) in [(0usize, 0.25f32, width - 0.25),
+                                   (1usize, 0.25f32, height - 0.15)] {
+                for (bound, keep_above) in [(lo, true), (hi, false)] {
+                    let mut out: Vec<[f32; 3]> = Vec::new();
+                    if poly.is_empty() { break; }
+                    for i in 0..poly.len() {
+                        let cur = poly[i];
+                        let prev = poly[(i + poly.len() - 1) % poly.len()];
+                        let inside = |p: [f32; 3]| if keep_above {
+                            p[axis] >= bound
+                        } else {
+                            p[axis] <= bound
+                        };
+                        if inside(cur) != inside(prev) {
+                            let denom = cur[axis] - prev[axis];
+                            let tt = if denom.abs() < 1e-9 { 0.0 }
+                                else { (bound - prev[axis]) / denom };
+                            out.push([
+                                prev[0] + (cur[0]-prev[0]) * tt,
+                                prev[1] + (cur[1]-prev[1]) * tt,
+                                prev[2] + (cur[2]-prev[2]) * tt,
+                            ]);
+                        }
+                        if inside(cur) { out.push(cur); }
+                    }
+                    poly = out;
+                }
+            }
+            if poly.len() >= 3 {
+                let wmin = poly.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
+                let wmax = poly.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
+                if wmin <= 0.05 && wmax >= -0.05 { return true; }
+            }
+        }
+        false
+    };
+    fn cut_tree(
+        node: &mut IrCollision,
+        xform: &dyn Fn([f32; 3]) -> [f32; 3],
+        blocks: &dyn Fn([[f32; 3]; 3]) -> bool,
+    ) -> usize {
+        let mut cut = 0usize;
+        node.primitives.retain(|prim| {
+            if prim.kind.to_ascii_lowercase() != "triangle"
+                || prim.vertex_indices.len() != 3 {
+                return true;
+            }
+            let mut t = [[0.0f32; 3]; 3];
+            for (k, &vi) in prim.vertex_indices.iter().enumerate() {
+                match node.vertices.get(vi as usize) {
+                    Some(p) => t[k] = xform(*p),
+                    None => return true,
+                }
+            }
+            if blocks(t) { cut += 1; false } else { true }
+        });
+        for child in &mut node.children {
+            cut += cut_tree(child, xform, blocks);
+        }
+        cut
+    }
+    let mut total_cut = 0usize;
+    for entity in &mut conv.entities {
+        let Some(asset) = &mut entity.export_asset else { continue };
+        if asset.collision.is_none() { continue; }
+        let pos = entity.position.unwrap_or([0.0; 3]);
+        let rot = entity.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        let xform = |p: [f32; 3]| {
+            let r = quat_rotate(rot, p);
+            [pos[0] + r[0], pos[1] + r[1], pos[2] + r[2]]
+        };
+        let cut = cut_tree(asset.collision.as_mut().unwrap(), &xform,
+                           &tri_blocks_portal);
+        if cut > 0 {
+            total_cut += cut;
+            // Recompute flat collision so .col/budget agree with
+            // the embedded COL3 written from the tree.
+            let (sa, metrics) = crate::convert14::collision::convert_collision(
+                asset.collision.as_ref().unwrap(),
+                crate::convert14::collision::CollisionOptions::default());
+            entity.collision = Some(sa);
+            entity.collision_metrics = Some(metrics);
+        }
+    }
+    total_cut
+}
+
 pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
     -> Result<LoadedInterior, Diagnostic>
 {
@@ -759,6 +925,10 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
     }
     let mut conversion = convert_interior(
         &report.archetype, &report.reconstructed, &assets, &opts.interior());
+    let portal_cut = cut_portal_blocking_collision(&mut conversion);
+    conversion.diagnostics.push(Diagnostic::new(
+        "collision_portal_cut",
+        format!("portal-opening collision cut: {portal_cut} vertical source-collision triangles intersecting declared portal openings removed (0 = source YBN does not close any portal)")));
     conversion.diagnostics.append(&mut diags);
     conversion.diagnostics.extend(loaded.diagnostics);
     Ok(LoadedInterior { conversion, source_path: path.to_string(), asset_count, exterior })
@@ -993,13 +1163,43 @@ fn small_part_stem(base: &str) -> String {
     }).collect::<Vec<_>>().join("_")
 }
 
+/// Split one submesh so every piece fits the EMITTED budgets:
+/// a double-sided open sheet (_v12: opaque sheets included)
+/// writes an offset reversed copy, so its source side gets
+/// half the vertex/triangle caps. A closed submesh cut into
+/// pieces becomes open pieces, so pieces are re-checked and
+/// re-split once at half caps when needed.
+fn split_piece_budgeted(
+    asset: &IrAsset, sub: &IrSubmesh, vert_cap: usize, tri_cap: usize,
+) -> Vec<IrSubmesh> {
+    let double = effective_vertices(asset, sub) > sub.positions.len();
+    let (sv, st) = if double {
+        ((vert_cap / 2).max(3), (tri_cap / 2).max(1))
+    } else {
+        (vert_cap, tri_cap)
+    };
+    let mut out = Vec::new();
+    for piece in split_submesh_capped(sub, sv, st) {
+        if effective_vertices(asset, &piece) > vert_cap
+            || emitted_triangles(asset, &piece) > tri_cap
+        {
+            out.extend(split_submesh_capped(
+                &piece, (vert_cap / 2).max(3), (tri_cap / 2).max(1)));
+        } else {
+            out.push(piece);
+        }
+    }
+    out
+}
+
 /// Small-parts split (also the diagnostic bisection split):
 /// sequential (contiguous) packing of
-/// selected submeshes under a small vertex cap, each part named
+/// selected submeshes under a small EMITTED vertex cap (offset
+/// back-face copies included, _v12), each part named
 /// `{stem}_s{first:02}_{last:02}` with the selected-submesh index
 /// range, so an in-game validator rejection maps back to an exact
-/// submesh range. Per-material triangle cap still applies inside
-/// each piece. Returns (basename, asset, first, last).
+/// submesh range. Per-material emitted triangle cap still
+/// applies inside each piece. Returns (basename, asset, first, last).
 pub(crate) fn split_asset_bisect(
     asset: &IrAsset, base: &str, max_vertices: usize,
 ) -> Vec<(String, IrAsset, usize, usize)> {
@@ -1007,8 +1207,8 @@ pub(crate) fn split_asset_bisect(
     let cap = max_vertices.max(3);
     let mut bins: Vec<(usize, usize, usize, Vec<IrSubmesh>)> = Vec::new();
     for (idx, sub) in selected.iter().enumerate() {
-        for piece in split_submesh_capped(sub, cap, DL_MATERIAL_MAX_TRIANGLES) {
-            let verts = piece.positions.len();
+        for piece in split_piece_budgeted(asset, sub, cap, DL_MATERIAL_MAX_TRIANGLES) {
+            let verts = effective_vertices(asset, &piece);
             match bins.last_mut() {
                 Some((used, _, last, bin)) if *used + verts <= cap => {
                     *used += verts;
@@ -1065,10 +1265,14 @@ pub(crate) fn split_asset_bisect(
 /// part with the plain basename and the asset unchanged.
 pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(String, IrAsset)> {
     let selected = select_submeshes(asset, &DffOptions::default());
-    let total: usize = selected.iter().map(|s| s.positions.len()).sum();
+    // Budget emitted vertices (double-sided offset copies
+    // included), not source vertices.
+    let total: usize = selected.iter().map(|s| effective_vertices(asset, s)).sum();
     let mut material_tris: Vec<(Option<usize>, usize)> = Vec::new();
     for sub in &selected {
-        let tris = sub.indices.len() / 3;
+        // Emitted triangles (back-face copies included) against
+        // the per-material DL cap, not source triangles.
+        let tris = emitted_triangles(asset, sub);
         match material_tris.iter_mut().find(|(m, _)| *m == sub.material_index) {
             Some((_, t)) => *t += tris,
             None => material_tris.push((sub.material_index, tris)),
@@ -1081,11 +1285,8 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
     }
     let mut pieces: Vec<IrSubmesh> = Vec::new();
     for sub in &selected {
-        pieces.extend(split_submesh_capped(
-            sub,
-            DL_PART_MAX_VERTICES,
-            DL_MATERIAL_MAX_TRIANGLES,
-        ));
+        pieces.extend(split_piece_budgeted(
+            asset, sub, DL_PART_MAX_VERTICES, DL_MATERIAL_MAX_TRIANGLES));
     }
     // Group by material identity, first-occurrence order, stable
     // within a material.
@@ -1103,8 +1304,8 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
     // recombine past DL_MATERIAL_MAX_TRIANGLES in one part).
     let mut bins: Vec<(usize, Vec<(Option<usize>, usize)>, Vec<IrSubmesh>)> = Vec::new();
     for piece in pieces {
-        let verts = piece.positions.len();
-        let tris = piece.indices.len() / 3;
+        let verts = effective_vertices(asset, &piece);
+        let tris = emitted_triangles(asset, &piece);
         let fits = |used: &usize, mats: &Vec<(Option<usize>, usize)>| {
             *used + verts <= DL_PART_MAX_VERTICES
                 && mats
@@ -1388,8 +1589,9 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                         || parts.iter().any(|part| &part.model_basename == part_base) {
                         cap_model_basename(&format!("{part_base}_{}", entity.entity_index))
                     } else { part_base.clone() };
+                    // Emitted vertices (back-face copies incl.).
                     let vertices = select_submeshes(part_asset, &DffOptions::default())
-                        .iter().map(|s| s.positions.len()).sum();
+                        .iter().map(|s| effective_vertices(part_asset, s)).sum();
                     let (mut written, proof) =
                         export_asset_to_folder(part_asset, &dir, &part_base, &folder_opts)?;
                     files.append(&mut written);
@@ -1437,6 +1639,23 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
     }
 
     let stem = super::sanitize(&conv.interior_name);
+    // CRC32 of every written model file (DL cache checksum), so
+    // a "bad checksum" client deletion can be traced to the
+    // exact file and the server copy verified against export.
+    let mut file_crc32: BTreeMap<String, String> = BTreeMap::new();
+    for f in &files {
+        if f.status == "written"
+            && (f.file_name.ends_with(".dff") || f.file_name.ends_with(".txd")
+                || f.file_name.ends_with(".col"))
+        {
+            if let Ok(bytes) = std::fs::read(dir.join(&f.file_name)) {
+                file_crc32.insert(
+                    f.file_name.clone(),
+                    format!("0x{:08x}", crc32_ieee(&bytes)),
+                );
+            }
+        }
+    }
     // Manifest + compatibility report (JSON) — source->output mapping.
     let manifest_json = serde_json::json!({
         "phase": 16, "interior": conv.interior_name, "source": path,
@@ -1447,6 +1666,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,
+        "fileCrc32": file_crc32,
         "diagnostics": result_diagnostics,
         "note": "rooms=editor groups, portals=editor metadata; SA has no MLO system",
     });

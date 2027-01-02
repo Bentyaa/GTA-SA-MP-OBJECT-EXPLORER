@@ -346,3 +346,26 @@ untextured berwarna), missing-pixel 69 (47 nama absen-sumber,
 jujur: gambar kota asli tidak ada di resource, tidak
 dikarang), prelit grayscale max 200. 16/16 YDR, part
 <=6.000 vertex, nama <=24. In-game BELUM diuji.
+
+## _v12 (2027-01-02, paket besar: flicker + tembus + lantai + tembok)
+
+Bukti _v11 Bent: tekstur interior jauh membaik, tetapi flicker
+"nge bling", masih tembus, tembok tak terlihat, jatuh tembus
+lantai, 1 file bad checksum dihapus client.
+
+| Masalah _v11 | Perbaikan _v12 |
+|---|---|
+| 14.053 pasangan segitiga terbalik koplanar persis + 744 duplikat searah (z-fighting) | Sisi ganda hanya sheet terbuka; salinan terbalik offset 8 mm ke belakang + normal dibalik; decal diangkat 8 mm; duplikat dibuang; urutan BinMesh opaque->alpha->glass. Nol pasangan koplanar berlawanan tanpa offset |
+| Material alpha salah kelas (spec-mask dikira opacity) + sheet opak terbuka tembus dari belakang | Bukti % texel nyaris-nol: water cooler/light table/decal locker jadi opak 255; alpha254 23->19 material; semua sheet terbuka double-sided offset; raster hanya-opak dipaksa alpha 255; glass pintu/barglass tetap alpha128 |
+| Jatuh tembus lantai: verdict membuang lantai kecil (<0,02 m2) + lantai alpha-class | Semua segitiga ke atas nz>0,5 area>=0,002 jadi collision (termasuk tread tangga/strip/alpha); cakupan lantai room1-5 79-94% -> 100%, ground band 99,99% |
+| Tembok tak terlihat sisa | Audit: YBN tidak menutup 9 portal (0% terblokir, cut=0); safeguard generik cut_portal_blocking_collision ditambah; derived tetap tanpa dinding vertikal |
+| Bad checksum 0x65483856 | CRC32 isi i_n_r3_v11_s21_25.txd (semua DXT1, bukan format baru) = mismatch transfer/cache; manifest kini mencatat fileCrc32 tiap file untuk verifikasi salinan server |
+
+Regenerasi: 124 model _v12 (part ter-emit <=6.000 vertex,
+jumlah part naik karena double-sided semua sheet terbuka),
+261 file, 80 MB, 127 CreateObject, round-trip OK
+(378.992 tris), 288/288 referensi tekstur ada raster di TXD
+pasangan, missing-pixel 69 (47 nama kota absen-sumber),
+prelit grayscale max 200. 16/16 YDR, nama <=24, pintu/kaca
+dipertahankan. Convert tests 52 passed, test:convert-bengkel
+26 checks LULUS (Linux stub). In-game BELUM diuji.

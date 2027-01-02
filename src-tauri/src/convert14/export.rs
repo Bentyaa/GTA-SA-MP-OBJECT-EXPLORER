@@ -114,9 +114,13 @@ fn diffuse_has_pixels(asset: &IrAsset, name: &str) -> bool {
     })
 }
 
-/// _v11 diffuse alpha statistics (mean, % texels alpha<200) for the
-/// texture a material references, when pixels exist.
-fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32)> {
+/// Diffuse alpha statistics (mean, % texels alpha<200, % texels
+/// alpha<10) for the texture a material references, when pixels
+/// exist. The near-zero share is what separates a real alpha
+/// mask (cutout/decal holes are fully transparent texels) from
+/// GTA V opaque-shader diffuse alpha, which is a specular/
+/// reflectivity mask of intermediate values (_v12 audit).
+fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32, f32)> {
     let key: String = name.chars().take(31).collect::<String>().to_ascii_lowercase();
     let tex = asset.textures.iter().find(|t| {
         t.rgba8.is_some()
@@ -126,7 +130,7 @@ fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32)> {
     // Cache: collision verdict asks per triangle; scanning a
     // megapixel diffuse each time is minutes. Key name+len.
     thread_local! {
-        static CACHE: std::cell::RefCell<std::collections::HashMap<(String, usize), (f32, f32)>> =
+        static CACHE: std::cell::RefCell<std::collections::HashMap<(String, usize), (f32, f32, f32)>> =
             std::cell::RefCell::new(Default::default());
     }
     let cache_key = (key.clone(), rgba.len());
@@ -134,47 +138,85 @@ fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32)> {
         return Some(v);
     }
     let n = (rgba.len() / 4).max(1) as f32;
-    let (mut sum, mut low) = (0f32, 0f32);
+    let (mut sum, mut low, mut zero) = (0f32, 0f32, 0f32);
     for px in rgba.chunks_exact(4) {
         sum += px[3] as f32;
         if px[3] < 200 { low += 1.0; }
+        if px[3] < 10 { zero += 1.0; }
     }
-    let out = (sum / n, low / n * 100.0);
+    let out = (sum / n, low / n * 100.0, zero / n * 100.0);
     CACHE.with(|c| { c.borrow_mut().insert(cache_key, out); });
     Some(out)
 }
 
-/// _v11 SA material class decided from shader class AND diffuse
-/// alpha evidence (audit _v10: 16 alpha254 materials included
-/// decal-without-pixels and near-opaque diffuse; 11 opaque-written
-/// materials carried alpha-mask diffuse and rendered with holes;
-/// prop_blank_tv was glass only by shader name).
+/// SA material class decided from shader class AND diffuse
+/// alpha evidence (_v11, tightened _v12 after Bent: "tekstur/
+/// model masih ada yang tembus"). _v12 bengkel audit (16 unique
+/// assets, 322 used materials): alpha254 was 23 materials /
+/// 12_531 tris, of which the locker decal (diffuse mean alpha
+/// 252, 0.07% near-zero texels, 420 tris), two water-cooler
+/// materials (mean 211, 21.7% texels <200 but 0% near-zero,
+/// 2_976 tris) and the light table (uniform alpha 149, 0%
+/// near-zero) were opaque surfaces whose GTA V diffuse alpha
+/// is a specular mask, not opacity — written alpha 254 they
+/// rendered see-through. A real alpha mask (plant, hedge,
+/// shutter, grill, badges, leaf, bench cutout, wall-overlay/
+/// sign decals) always carries >8% fully-transparent texels.
+/// So alpha evidence is now: near-zero share >1% (mask holes)
+/// or mean <200 (uniform translucency, e.g. streetlight glass
+/// mean 149); for hash/opaque shaders only a >10% near-zero
+/// mask (or a glass-named diffuse) overrides the opaque
+/// shader. Glass-flag materials are glass only with pixel
+/// evidence (door diff mean 80, barglass 95 stay transparent;
+/// blank TV mean 255 and pixel-less glass are opaque — an
+/// untextured alpha-128 plane is pure see-through).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SaMatClass { Opaque, Alpha, Glass }
 
 pub(crate) fn sa_material_class(asset: &IrAsset, m: &super::ir::IrMaterial) -> SaMatClass {
     let stats = m.diffuse_texture.as_deref().and_then(|t| diffuse_alpha_stats(asset, t));
     let has_pixels = m.diffuse_texture.as_deref().map(|t| diffuse_has_pixels(asset, t)).unwrap_or(false);
+    // Explicit uniform translucency from the source material
+    // (matMaterialColorScale alpha <1) on an alpha shader.
+    let explicit_alpha = m.base_color.map(|c| c[3]).or(m.alpha)
+        .map(|a| a < 0.999).unwrap_or(false);
     if m.flags.iter().any(|f| f == "glass") {
-        // Real glass (door diff mean alpha 80, barglass 95) stays
-        // transparent; opaque diffuse (blank TV mean 255) is opaque.
         return match stats {
-            Some((mean, _)) if mean >= 200.0 => SaMatClass::Opaque,
-            _ => SaMatClass::Glass,
+            Some((mean, _, _)) if mean < 200.0 => SaMatClass::Glass,
+            _ => SaMatClass::Opaque,
         };
     }
     if !has_pixels {
-        return SaMatClass::Opaque; // untextured colour, alpha 255
+        // Untextured colour, alpha 255 — unless the source
+        // material itself is uniformly translucent.
+        return if explicit_alpha && m.blend != "opaque" {
+            SaMatClass::Alpha
+        } else {
+            SaMatClass::Opaque
+        };
     }
-    let (mean, low_pct) = stats.unwrap_or((255.0, 0.0));
-    let alpha_meaningful = low_pct > 1.0 || mean < 250.0;
-    if (m.blend == "alpha_blend" || m.blend == "alpha_test") && alpha_meaningful {
-        return SaMatClass::Alpha;
+    let (mean, _low_pct, zero_pct) = stats.unwrap_or((255.0, 0.0, 0.0));
+    let alpha_meaningful = zero_pct > 1.0 || mean < 200.0;
+    if m.blend == "alpha_blend" || m.blend == "alpha_test" {
+        return if alpha_meaningful || explicit_alpha {
+            SaMatClass::Alpha
+        } else {
+            SaMatClass::Opaque // near-opaque diffuse: opaque 255
+        };
     }
-    // Hash-shader materials default opaque in IR but their diffuse
-    // is an alpha mask (plant/hedge/shutter): alpha-test them.
-    // Emissive lamps stay opaque self-lit.
-    if low_pct > 10.0 && m.shader_file.is_some() && !m.flags.iter().any(|f| f == "emissive") {
+    // Hash-shader materials default opaque in IR but a diffuse
+    // alpha MASK (plant/hedge/shutter/grill: >10% fully
+    // transparent texels) is a cutout: alpha-test it. A diffuse
+    // named glass with translucent mean (streetlight glass)
+    // likewise stays alpha. Spec-mask alpha (water cooler,
+    // light table: intermediate values, ~0% near-zero) and
+    // emissive lamps stay opaque.
+    let glass_named = m.diffuse_texture.as_deref()
+        .map(|t| t.to_ascii_lowercase().contains("glass")).unwrap_or(false);
+    if (zero_pct > 10.0 || (glass_named && mean < 200.0))
+        && m.shader_file.is_some()
+        && !m.flags.iter().any(|f| f == "emissive")
+    {
         return SaMatClass::Alpha;
     }
     SaMatClass::Opaque
@@ -210,35 +252,107 @@ fn absent_diffuse_colour(name: &str) -> [u8; 3] {
     else { [128, 128, 128] }
 }
 
-/// _v11 double-sided indices for thin/alpha surfaces (SA culls
-/// backfaces: glass panes, decals, cutout plants, thin partitions
-/// vanished from behind in Bent's _v10 video). Doors/glass kept.
-/// Closed opaque geometry stays single-sided.
-fn expanded_indices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> Vec<u32> {
+/// _v12 flicker fix (Bent _v11: tekstur/model "nge bling nge
+/// bling"). _v11 wrote the reversed copy of a double-sided
+/// triangle on the SAME vertices: 14_053 exact coplanar
+/// opposite-winding pairs in the _v11 export (24 of 69 models),
+/// so front and back faces z-fought at every distance. Decals
+/// were single-sided but coplanar with the wall/bench behind
+/// them, and 744 exact same-winding duplicate triangles came
+/// through from the source. Now:
+/// - double-sided for every open sheet (boundary edges exist),
+///   glass/alpha AND opaque (_v12 transparency audit: 274 of
+///   289 opaque bengkel submeshes, 174_824 tris, were open
+///   sheets written single-sided because they were not
+///   thin-vertical — walls/floors/ceilings/partitions were
+///   see-through from behind). A closed solid (every edge
+///   shared by 2 triangles; bottle, lamp shade) stays
+///   single-sided — its reversed copy would double-blend
+///   inside the solid. Decals stay single-sided and lifted:
+///   the host surface is directly behind them.
+/// - the reversed copy gets its own vertices offset
+///   [`DOUBLE_SIDE_OFFSET`] behind the front face (along the
+///   copy's own normal), flipped vertex normals, same UV/colour.
+/// - decal vertices move [`DECAL_OFFSET`] along their averaged
+///   face normal, off the surface behind them.
+/// - exact duplicate triangles (same vertex set) are dropped;
+///   a source reversed pair in a single-sided submesh keeps both
+///   faces but the second is offset like a generated copy.
+/// Result invariant, regression-tested: no two emitted
+/// triangles share a vertex set, and every opposite-winding
+/// pair is separated by the offset — zero coplanar pairs.
+pub(crate) const DOUBLE_SIDE_OFFSET: f32 = 0.008;
+pub(crate) const DECAL_OFFSET: f32 = 0.008;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SideMode { Single, Double, Decal }
+
+fn side_mode(asset: &IrAsset, s: &super::ir::IrSubmesh) -> SideMode {
     let mat = s.material_index.and_then(|i| asset.materials.get(i));
-    let class = mat.map(|m| sa_material_class(asset, m));
-    let thin = {
-        let b = IrBounds::from_positions(&s.positions);
-        match (b.min, b.max) {
-            (Some(mn), Some(mx)) => {
-                let d = [mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]];
-                // Vertical partition/pane only: thin in x or y,
-                // tall and wide. Flat floors stay single-sided.
-                (d[0] < 0.08 || d[1] < 0.08) && d[2] > 0.5 && d[0].max(d[1]) > 0.5
-            }
-            _ => false,
-        }
-    };
-    let is_decal = mat.map(|m| m.flags.iter().any(|f| f == "decal")).unwrap_or(false);
-    if is_decal || (class == Some(SaMatClass::Opaque) && !thin) {
-        return s.indices.clone();
+    if mat.map(|m| m.flags.iter().any(|f| f == "decal")).unwrap_or(false) {
+        return SideMode::Decal;
     }
-    let mut out = Vec::with_capacity(s.indices.len() * 2);
+    // Open sheet only, whatever the material class: a closed
+    // solid has every undirected edge shared by exactly 2
+    // triangles and needs no back faces; an open opaque sheet
+    // (wall/floor/ceiling/partition) is see-through from
+    // behind without the offset reversed copy.
+    let mut edges: std::collections::HashMap<(u32, u32), u32> = Default::default();
     for tri in s.indices.chunks_exact(3) {
-        out.extend_from_slice(tri);
-        out.extend([tri[0], tri[2], tri[1]]);
+        for (a, b) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
+            *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+        }
     }
-    out
+    if edges.values().any(|&c| c == 1) {
+        SideMode::Double
+    } else {
+        SideMode::Single
+    }
+}
+
+/// Vertices write_dff will emit for this submesh: source plus
+/// one shared offset copy per used vertex when double-sided
+/// (upper bound; source reversed pairs in single-sided
+/// submeshes add at most the same). Split packing must budget
+/// this, not the source count, or a part under the source cap
+/// can exceed the u16 geometry cap once copies are added.
+pub(crate) fn effective_vertices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> usize {
+    match side_mode(asset, s) {
+        SideMode::Double => s.positions.len() * 2,
+        _ => s.positions.len(),
+    }
+}
+
+/// Triangles write_dff will emit for this submesh (double-sided
+/// open sheets emit the offset reversed copy too). Part packing
+/// budgets this against the per-material DL cap, not the source
+/// count, or a double-sided part can carry twice the proven
+/// per-material triangle count.
+pub(crate) fn emitted_triangles(asset: &IrAsset, s: &super::ir::IrSubmesh) -> usize {
+    let tris = s.indices.len() / 3;
+    match side_mode(asset, s) {
+        SideMode::Double => tris * 2,
+        _ => tris,
+    }
+}
+
+/// Unit face normal from winding (the culling-facing direction),
+/// `None` for a degenerate triangle.
+fn face_normal(positions: &[[f32; 3]], tri: [u32; 3]) -> Option<[f32; 3]> {
+    let (a, b, c) = (
+        positions[tri[0] as usize],
+        positions[tri[1] as usize],
+        positions[tri[2] as usize],
+    );
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    (len > 0.0).then(|| [n[0] / len, n[1] / len, n[2] / len])
 }
 
 fn write_material(asset: &IrAsset, material_index: Option<usize>, untextured_missing: bool, diagnostics: &mut Vec<Diagnostic>) -> Vec<u8> {
@@ -305,13 +419,16 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, untextured_mis
             // class; opaque sungguhan alpha 255.
             let class = sa_material_class(asset, m);
             if class == SaMatClass::Alpha {
-                color[3] = 254;
+                // 254 puts the surface in SA's transparent pass
+                // and lets the TXD alpha shape it; an explicit
+                // uniform source alpha below that is kept.
+                color[3] = color[3].min(254);
             } else if class == SaMatClass::Opaque {
-                // Explicit material alpha (base_color a<1) kept;
-                // otherwise opaque sungguhan 255.
-                if !(texture_name.is_some() && color[3] < 255) {
-                    color[3] = 255;
-                }
+                // Opaque sungguhan 255, always (_v12): an
+                // explicit base_color alpha on an opaque shader
+                // is not opacity in GTA V, and keeping it wrote
+                // see-through material alpha on solid surfaces.
+                color[3] = 255;
             }
             // _v10: glass is neutral transparent. Bent _v9
             // screenshots: door glass rendered opaque pink —
@@ -404,36 +521,31 @@ pub enum CollisionTriVerdict {
 }
 
 /// _v9 structural-only derived collision (Bent 2027-01-02:
-/// "ada beberapa tembok tak terlihat di dalam bengkelnya").
-/// _v7/_v8 derived collision from EVERY solid-class triangle,
-/// so glass panes, hanging lamps, cables and small prop
-/// geometry blocked walking where nothing visible stood.
-/// Now a triangle collides only when it is structural:
-/// opaque material class (not alpha/decal/cutout/glass/
-/// emissive), not a downward-facing ceiling underside
-/// (normal z < -0.5), and large enough to be floor/wall/ramp
-/// (area >= 0.25 m2, or >= 0.05 m2 inside a submesh spanning
-/// >= 4 m — subdivided structural surfaces). Small prop
-/// triangles, glass, decals and plafon carry no collision.
+/// "ada beberapa tembok tak terlihat di dalam bengkelnya"),
+/// _v10 floor-only, _v12 floor-complete (Bent _v11: still
+/// invisible walls AND falling through the floor under the
+/// map). Audit 2027-01-02 (grid/barycentric sampling of visual
+/// floor nz > 0.5 vs exported collision union, bengkel):
+/// ground band 96.83%, upper band 95.66%, room4 only 25.12%;
+/// uncovered samples were overwhelmingly verdict `small`
+/// (area < 0.02 m2: subdivided stair treads / floor strips,
+/// e.g. room5 strip 1,983 samples, room4 161/215) and `alpha`
+/// (alpha-class floor material, room1 1,118 + room2 867
+/// samples with no opaque floor beneath). A horizontal
+/// triangle cannot be an invisible WALL: alpha/glass/small
+/// upward triangles are floor, tread, ramp or prop top at
+/// their visual height, so _v12 keeps every upward triangle
+/// (nz > 0.5, area >= 0.002 m2) except emissive lamp tops
+/// (shell emissive uncovered = sign/lamp tops at z 2.77, not
+/// walkable floor). Vertical/ceiling rules unchanged: no
+/// derived wall collision at all, perimeter from shell YBN.
 /// Shell keeps its real YBN collision; this is only the
-/// derived fallback. Still derived, always diagnosed.
+/// derived fallback/supplement. Still derived, diagnosed.
 pub fn collision_triangle_verdict(
     asset: &IrAsset,
     submesh: &super::ir::IrSubmesh,
     tri: [u32; 3],
 ) -> CollisionTriVerdict {
-    let mat = submesh.material_index.and_then(|i| asset.materials.get(i));
-    if let Some(m) = mat {
-        if m.flags.iter().any(|f| f == "glass") {
-            return CollisionTriVerdict::DroppedGlass;
-        }
-        if m.flags.iter().any(|f| f == "emissive") {
-            return CollisionTriVerdict::DroppedEmissive;
-        }
-        if sa_material_class(asset, m) != SaMatClass::Opaque {
-            return CollisionTriVerdict::DroppedAlphaClass;
-        }
-    }
     let (a, b, c) = (
         submesh.positions[tri[0] as usize],
         submesh.positions[tri[1] as usize],
@@ -454,24 +566,41 @@ pub fn collision_triangle_verdict(
     if nz < -0.5 {
         return CollisionTriVerdict::DroppedCeiling;
     }
-    // _v10 (Bent _v9 screenshots: invisible walls at the lift
-    // area, paint booth, stairs/boxes): derived collision is
-    // FLOOR ONLY — upward-facing triangles (floors, ramps,
-    // stair treads, nz > 0.5). _v9 kept large vertical
-    // structural triangles, and room geometry (lift posts,
-    // booth walls, rack sides) blocked walking invisibly
-    // wherever the visual surface and collision disagreed.
-    // Perimeter walls come from the shell's real YBN; room
-    // geometry carries no derived wall collision at all.
-    if nz <= 0.5 {
-        return CollisionTriVerdict::DroppedVertical;
+    let mat = submesh.material_index.and_then(|i| asset.materials.get(i));
+    if nz > 0.5 {
+        // _v12 floor-complete (see above): upward = floor /
+        // tread / ramp / prop top regardless of alpha/glass
+        // class or small area; only emissive lamp tops and
+        // sub-0.002 m2 slivers stay non-colliding. Stair step
+        // height is then the visual riser height (treads kept,
+        // risers vertical-dropped), ramps keep their slope.
+        if let Some(m) = mat {
+            if m.flags.iter().any(|f| f == "emissive") {
+                return CollisionTriVerdict::DroppedEmissive;
+            }
+        }
+        return if double_area / 2.0 >= 0.002 {
+            CollisionTriVerdict::KeptStructural
+        } else {
+            CollisionTriVerdict::DroppedSmallProp
+        };
     }
-    let area = double_area / 2.0;
-    if area >= 0.02 {
-        CollisionTriVerdict::KeptStructural
-    } else {
-        CollisionTriVerdict::DroppedSmallProp
+    // _v10: derived collision is FLOOR ONLY. Vertical glass /
+    // alpha / emissive keep their specific verdicts for audit
+    // statistics; every other vertical triangle is dropped so
+    // room geometry carries no derived wall collision at all.
+    if let Some(m) = mat {
+        if m.flags.iter().any(|f| f == "glass") {
+            return CollisionTriVerdict::DroppedGlass;
+        }
+        if m.flags.iter().any(|f| f == "emissive") {
+            return CollisionTriVerdict::DroppedEmissive;
+        }
+        if sa_material_class(asset, m) != SaMatClass::Opaque {
+            return CollisionTriVerdict::DroppedAlphaClass;
+        }
     }
+    CollisionTriVerdict::DroppedVertical
 }
 
 /// Honest fallback collision when the source carries none (or its
@@ -488,16 +617,18 @@ fn derived_geometry_collision(
     submeshes: &[&super::ir::IrSubmesh],
 ) -> Option<SaCollision> {
     use super::collision::SaFace;
-    let mut vertices: Vec<[f32; 3]> = Vec::new();
-    let mut faces: Vec<SaFace> = Vec::new();
+    // Collect kept triangles first (positions + area): _v12
+    // floor-complete verdict keeps many more small/alpha floor
+    // triangles, so exceeding the COL u16 caps must degrade to
+    // largest-area-first selection, never to None (which used
+    // to become a minimal 2 cm box = a hole in the floor).
+    let mut kept: Vec<([[f32; 3]; 3], f32)> = Vec::new();
     for s in submeshes {
         if s.positions.iter().any(|p| {
             p.iter().any(|c| !c.is_finite() || c.abs() > COL_COORD_LIMIT)
         }) {
-            return None; // outside COL i16/128 range -> AABB fallback
+            continue; // outside COL i16/128 range: skip submesh
         }
-        // Compact: only vertices of kept triangles are written.
-        let mut remap: std::collections::HashMap<u32, u32> = Default::default();
         for tri in s.indices.chunks_exact(3) {
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 continue; // degenerate
@@ -507,18 +638,47 @@ fn derived_geometry_collision(
             {
                 continue;
             }
-            if vertices.len() + 3 > 65_536 || faces.len() + 1 > 65_535 {
-                return None;
-            }
-            let mut idx = [0u32; 3];
-            for (k, &vi) in tri.iter().enumerate() {
-                idx[k] = *remap.entry(vi).or_insert_with(|| {
-                    vertices.push(s.positions[vi as usize]);
+            let t = [
+                s.positions[tri[0] as usize],
+                s.positions[tri[1] as usize],
+                s.positions[tri[2] as usize],
+            ];
+            let u = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]];
+            let v = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
+            let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+            let area = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt() / 2.0;
+            kept.push((t, area));
+        }
+    }
+    if kept.is_empty() {
+        return None;
+    }
+    if kept.len() > 65_535 {
+        kept.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        kept.truncate(65_535);
+    }
+    // Compact vertices (exact-position dedup) under the u16 cap;
+    // a triangle that would overflow is skipped, not fatal.
+    let mut vertices: Vec<[f32; 3]> = Vec::new();
+    let mut faces: Vec<SaFace> = Vec::new();
+    let mut remap: std::collections::HashMap<[u32; 3], u32> = Default::default();
+    for (t, _) in &kept {
+        let new_verts = t.iter()
+            .filter(|p| !remap.contains_key(&[p[0].to_bits(), p[1].to_bits(), p[2].to_bits()]))
+            .count();
+        if vertices.len() + new_verts > 65_536 {
+            continue;
+        }
+        let mut idx = [0u32; 3];
+        for (k, p) in t.iter().enumerate() {
+            idx[k] = *remap
+                .entry([p[0].to_bits(), p[1].to_bits(), p[2].to_bits()])
+                .or_insert_with(|| {
+                    vertices.push(*p);
                     (vertices.len() - 1) as u32
                 });
-            }
-            faces.push(SaFace { indices: idx, material: 0, light: 0 });
         }
+        faces.push(SaFace { indices: idx, material: 0, light: 0 });
     }
     if faces.is_empty() {
         return None;
@@ -543,33 +703,82 @@ fn embedded_col3_ext(
         let (mut sa, _metrics) = convert_collision(collision, CollisionOptions::default());
         // _v11: supplement real YBN with derived visual floor
         // triangles it misses (audit: upper west strip 2.3 m2
-        // visual floor without collision). Dedup by centroid.
+        // visual floor without collision). _v12: dedup only
+        // against YBN FLOOR faces (a wall-face centroid near a
+        // floor centroid used to suppress the supplement),
+        // compact only added vertices, respect COL u16 caps
+        // (largest first; overflow used to fail write_col and
+        // lose the whole YBN), and grow sa.bounds to cover the
+        // supplement (broadphase must not skip patched floor).
         if let Some(derived) = derived_geometry_collision(asset, submeshes) {
             let centroid = |verts: &[[f32; 3]], idx: [u32; 3]| {
                 let mut c = [0f32; 3];
                 for i in idx { for k in 0..3 { c[k] += verts[i as usize][k] / 3.0; } }
                 c
             };
+            let face_nz = |verts: &[[f32; 3]], idx: [u32; 3]| {
+                let (a, b, c) = (verts[idx[0] as usize], verts[idx[1] as usize],
+                                 verts[idx[2] as usize]);
+                let u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+                let v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+                let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+                let da = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
+                if da == 0.0 { 0.0 } else { n[2] / da }
+            };
             let existing: Vec<[f32; 3]> = sa.faces.iter()
+                .filter(|f| face_nz(&sa.vertices, f.indices) > 0.5)
                 .map(|f| centroid(&sa.vertices, f.indices)).collect();
-            let base = sa.vertices.len() as u32;
-            let mut added = 0usize;
-            for f in &derived.faces {
-                let c = centroid(&derived.vertices, f.indices);
-                if existing.iter().any(|e| (0..3).all(|k| (e[k] - c[k]).abs() < 0.05)) {
+            let mut candidates: Vec<usize> = derived.faces.iter().enumerate()
+                .filter(|(_, f)| {
+                    let c = centroid(&derived.vertices, f.indices);
+                    !existing.iter().any(|e| (0..3).all(|k| (e[k] - c[k]).abs() < 0.05))
+                })
+                .map(|(i, _)| i).collect();
+            let area_of = |i: usize| {
+                let f = &derived.faces[i];
+                let (a, b, c) = (derived.vertices[f.indices[0] as usize],
+                                 derived.vertices[f.indices[1] as usize],
+                                 derived.vertices[f.indices[2] as usize]);
+                let u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+                let v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+                let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+                (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt() / 2.0
+            };
+            candidates.sort_by(|&a, &b| area_of(b).partial_cmp(&area_of(a))
+                .unwrap_or(std::cmp::Ordering::Equal));
+            let mut remap: std::collections::HashMap<u32, u32> = Default::default();
+            let (mut added, mut skipped_cap) = (0usize, 0usize);
+            for i in candidates {
+                let f = &derived.faces[i];
+                let new_verts = f.indices.iter().filter(|v| !remap.contains_key(v)).count();
+                if sa.faces.len() + 1 > 65_535
+                    || sa.vertices.len() + new_verts > 65_536 {
+                    skipped_cap += 1;
                     continue;
                 }
-                if added == 0 { sa.vertices.extend_from_slice(&derived.vertices); }
+                let mut idx = [0u32; 3];
+                for (k, &vi) in f.indices.iter().enumerate() {
+                    idx[k] = *remap.entry(vi).or_insert_with(|| {
+                        sa.vertices.push(derived.vertices[vi as usize]);
+                        (sa.vertices.len() - 1) as u32
+                    });
+                }
                 sa.faces.push(super::collision::SaFace {
-                    indices: [f.indices[0] + base, f.indices[1] + base, f.indices[2] + base],
-                    material: 0, light: 0,
+                    indices: idx, material: 0, light: 0,
                 });
                 added += 1;
             }
             if added > 0 {
+                let mut points = sa.vertices.clone();
+                for sp in &sa.spheres {
+                    points.push([sp.center[0]-sp.radius, sp.center[1]-sp.radius, sp.center[2]-sp.radius]);
+                    points.push([sp.center[0]+sp.radius, sp.center[1]+sp.radius, sp.center[2]+sp.radius]);
+                }
+                for bx in &sa.boxes { points.push(bx.min); points.push(bx.max); }
+                sa.bounds = IrBounds::from_positions(&points);
                 diagnostics.push(Diagnostic::new(
                     "collision_floor_supplement",
-                    format!("real collision supplemented with {added} derived visual-floor faces not covered by source YBN"),
+                    format!("real collision supplemented with {added} derived visual-floor faces not covered by source YBN floor ({skipped_cap} skipped at COL cap)"),
                 ));
             }
         }
@@ -586,7 +795,7 @@ fn embedded_col3_ext(
             diagnostics.push(Diagnostic::new(
                 "collision_derived_geometry",
                 format!(
-                    "no writable source collision; embedded COL3 derived from floor geometry only ({} vertices, {} faces; vertical/glass/decal/cutout/alpha/emissive/ceiling/small-prop triangles excluded), not source collision",
+                    "no writable source collision; embedded COL3 derived from floor geometry only ({} vertices, {} faces; upward floor/tread/ramp incl. alpha/glass/small kept, vertical/ceiling/emissive excluded), not source collision",
                     sa.vertices.len(), sa.faces.len()
                 ),
             ));
@@ -807,15 +1016,145 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         slot_of.push(slot);
     }
 
-    // Concatenated vertex data + vertex offset per submesh.
+    // Merged vertex data. `vsrc` maps every merged vertex back
+    // to (submesh, local index, flipped-normal) so colour/UV/
+    // normal attributes follow offset copies. See SideMode for
+    // the _v12 anti-flicker rules (offset reversed copies,
+    // decal lift, duplicate drop).
     let mut positions: Vec<[f32; 3]> = Vec::with_capacity(total_vertices);
-    let mut offsets: Vec<u32> = Vec::with_capacity(submeshes.len());
-    for s in &submeshes {
-        offsets.push(positions.len() as u32);
-        positions.extend_from_slice(&s.positions);
+    let mut vsrc: Vec<(usize, u32, bool)> = Vec::with_capacity(total_vertices);
+    let mut expanded: Vec<Vec<[u32; 3]>> = Vec::with_capacity(submeshes.len());
+    let (mut double_tris, mut decal_verts, mut deduped_tris, mut source_reversed) =
+        (0usize, 0usize, 0usize, 0usize);
+    for (gi, s) in submeshes.iter().enumerate() {
+        let mode = side_mode(asset, s);
+        let base = positions.len() as u32;
+        // Decal lift: averaged (area-weighted) face normal per
+        // vertex, from winding — the facing direction SA culls
+        // by, independent of possibly stale vertex normals.
+        let decal_shift: Vec<[f32; 3]> = if mode == SideMode::Decal {
+            let mut acc = vec![[0f32; 3]; s.positions.len()];
+            for tri in s.indices.chunks_exact(3) {
+                if let Some(n) = face_normal(&s.positions, [tri[0], tri[1], tri[2]]) {
+                    for &vi in tri {
+                        for k in 0..3 { acc[vi as usize][k] += n[k]; }
+                    }
+                }
+            }
+            acc.iter().map(|n| {
+                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if len > 0.0 {
+                    [n[0] / len * DECAL_OFFSET, n[1] / len * DECAL_OFFSET, n[2] / len * DECAL_OFFSET]
+                } else { [0.0; 3] }
+            }).collect()
+        } else {
+            Vec::new()
+        };
+        for (li, p) in s.positions.iter().enumerate() {
+            let shift = decal_shift.get(li).copied().unwrap_or([0.0; 3]);
+            if shift != [0.0; 3] { decal_verts += 1; }
+            positions.push([p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]]);
+            vsrc.push((gi, li as u32, false));
+        }
+        // Offset copy of `tri` (already in final winding).
+        // Copy vertices are SHARED per source vertex (offset
+        // along the averaged front-face normal, like the decal
+        // lift), so a double-sided part at most doubles its
+        // vertex count instead of adding 3 vertices per
+        // triangle — part vertex caps stay meaningful. Both a
+        // generated back face and a source reversed face sit
+        // behind the front face: offset against the averaged
+        // front normal (first occurrence per vertex set, so a
+        // reversed pair does not cancel the average).
+        let avg_normal: Vec<[f32; 3]> = {
+            let mut acc = vec![[0f32; 3]; s.positions.len()];
+            let mut seen_sets: std::collections::HashSet<[u32; 3]> = Default::default();
+            for tri in s.indices.chunks_exact(3) {
+                let mut key = [tri[0], tri[1], tri[2]];
+                key.sort();
+                if !seen_sets.insert(key) { continue; }
+                if let Some(n) = face_normal(&s.positions, [tri[0], tri[1], tri[2]]) {
+                    for &vi in tri {
+                        for k in 0..3 { acc[vi as usize][k] += n[k]; }
+                    }
+                }
+            }
+            acc.iter().map(|n| {
+                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if len > 0.0 { [n[0] / len, n[1] / len, n[2] / len] } else { [0.0, 0.0, 1.0] }
+            }).collect()
+        };
+        let mut copy_of: std::collections::HashMap<u32, u32> = Default::default();
+        let mut push_offset_copy = |positions: &mut Vec<[f32; 3]>,
+                                    vsrc: &mut Vec<(usize, u32, bool)>,
+                                    copy_of: &mut std::collections::HashMap<u32, u32>,
+                                    tri: [u32; 3], sign: f32| -> [u32; 3] {
+            let mut out = [0u32; 3];
+            for (k, &vi) in tri.iter().enumerate() {
+                out[k] = *copy_of.entry(vi).or_insert_with(|| {
+                    let p = s.positions[vi as usize];
+                    let n = avg_normal[vi as usize];
+                    let idx = positions.len() as u32;
+                    positions.push([
+                        p[0] + sign * n[0] * DOUBLE_SIDE_OFFSET,
+                        p[1] + sign * n[1] * DOUBLE_SIDE_OFFSET,
+                        p[2] + sign * n[2] * DOUBLE_SIDE_OFFSET,
+                    ]);
+                    vsrc.push((gi, vi, true));
+                    idx
+                });
+            }
+            out
+        };
+        let mut tris: Vec<[u32; 3]> = Vec::new();
+        let mut seen: std::collections::HashMap<[u32; 3], [u32; 3]> = Default::default();
+        for tri in s.indices.chunks_exact(3) {
+            let tri = [tri[0], tri[1], tri[2]];
+            let mut key = tri;
+            key.sort();
+            match seen.get(&key) {
+                Some(&first) if first == tri => {
+                    deduped_tris += 1; // exact duplicate: z-fight
+                    continue;
+                }
+                Some(_) if mode == SideMode::Double => {
+                    deduped_tris += 1; // generated copy covers it
+                    continue;
+                }
+                Some(_) => {
+                    // Source reversed pair, single-sided submesh:
+                    // keep the back face, offset off the front.
+                    let copy = push_offset_copy(&mut positions, &mut vsrc, &mut copy_of, tri, -1.0);
+                    tris.push(copy);
+                    source_reversed += 1;
+                    continue;
+                }
+                None => { seen.insert(key, tri); }
+            }
+            tris.push([tri[0] + base, tri[1] + base, tri[2] + base]);
+            if mode == SideMode::Double {
+                let copy = push_offset_copy(
+                    &mut positions, &mut vsrc, &mut copy_of, [tri[0], tri[2], tri[1]], -1.0);
+                tris.push(copy);
+                double_tris += 1;
+            }
+        }
+        expanded.push(tris);
     }
-    let expanded: Vec<Vec<u32>> = submeshes.iter().map(|s| expanded_indices(asset, s)).collect();
-    let triangles: usize = expanded.iter().map(|i| i.len() / 3).sum();
+    let total_vertices = positions.len();
+    if total_vertices > DFF_MAX_VERTICES {
+        return Err(blocked(
+            "export_dff_blocked",
+            format!("merged geometry has {total_vertices} vertices after double-sided offset copies; a single-geometry DFF holds at most {DFF_MAX_VERTICES} (u16 indices) — split the model into part DFFs (interior pipeline does this)"),
+        ));
+    }
+    if double_tris + decal_verts + deduped_tris + source_reversed > 0 {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_anti_flicker",
+            format!("_v12 anti-flicker: {double_tris} double-sided triangles with reversed copy offset {DOUBLE_SIDE_OFFSET} m behind the front face, {decal_verts} decal vertices lifted {DECAL_OFFSET} m, {deduped_tris} exact duplicate triangles dropped, {source_reversed} source reversed faces offset; zero coplanar opposite-winding pairs"),
+        ));
+    }
+    let triangles: usize = expanded.iter().map(|t| t.len()).sum();
 
     // flags: positions 0x02 | textured 0x04 | prelit 0x08 |
     // normals 0x10 | light 0x20 | modulate material colour 0x40.
@@ -859,15 +1198,15 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     st.extend((total_vertices as u32).to_le_bytes());
     st.extend(1u32.to_le_bytes()); // morph targets
     if has_colors {
-        for s in submeshes.iter() {
+        for &(gi, li, _flip) in &vsrc {
+            let s = submeshes[gi];
             if is_emissive(s) {
                 // Self-lit prelit regardless of source; 200 not
                 // 255/230: _v7/_v8 lamps clipped to flat white.
-                for _ in 0..s.positions.len() {
-                    st.extend([200u8, 200, 200, 255]);
-                }
+                st.extend([200u8, 200, 200, 255]);
             } else if valid(s.colors.len(), s.positions.len()) {
-                for c in &s.colors {
+                let c = &s.colors[li as usize];
+                {
                     // _v10: GTA V Colour0 is per-shader packed
                     // data, never a proven SA tint, so prelit is
                     // ALWAYS grayscale in the calibrated range.
@@ -913,17 +1252,16 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                 }
             } else {
                 // Fill neutral 104 (white fill clipped in _v9).
-                let fill = 104u8;
-                for _ in 0..s.positions.len() {
-                    st.extend([fill, fill, fill, 255]);
-                }
+                st.extend([104u8, 104, 104, 255]);
             }
         }
     }
     if has_uv {
-        for s in &submeshes {
+        for &(gi, li, _flip) in &vsrc {
+            let s = submeshes[gi];
             if valid(s.uvs.len(), s.positions.len()) {
-                for uv in &s.uvs {
+                let uv = &s.uvs[li as usize];
+                {
                     // _v11: extreme UV outliers (|uv|>20, audit:
                     // carlift/corner smear) wrapped to [0,1);
                     // legit tiling (<=20) untouched.
@@ -932,26 +1270,26 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                     st.extend(fix(uv[1]).to_le_bytes());
                 }
             } else {
-                for _ in 0..s.positions.len() {
-                    st.extend(0.0f32.to_le_bytes());
-                    st.extend(0.0f32.to_le_bytes());
-                }
+                st.extend(0.0f32.to_le_bytes());
+                st.extend(0.0f32.to_le_bytes());
             }
         }
     }
     for (gi, _s) in submeshes.iter().enumerate() {
-        for tri in expanded[gi].chunks_exact(3) {
+        for tri in &expanded[gi] {
             // Record layout proven by reader: v1, v2, material, v3 (u16s).
-            st.extend(((tri[0] + offsets[gi]) as u16).to_le_bytes());
-            st.extend(((tri[1] + offsets[gi]) as u16).to_le_bytes());
+            st.extend((tri[0] as u16).to_le_bytes());
+            st.extend((tri[1] as u16).to_le_bytes());
             st.extend((slot_of[gi] as u16).to_le_bytes());
-            st.extend(((tri[2] + offsets[gi]) as u16).to_le_bytes());
+            st.extend((tri[2] as u16).to_le_bytes());
         }
     }
     // Morph target 0: bounding sphere + hasPositions + hasNormals.
     // Single submesh keeps its source bounds (byte-identical to the
     // previous writer); merged geometry recomputes from positions.
-    let bounds = if submeshes.len() == 1 {
+    let bounds = if submeshes.len() == 1
+        && double_tris + decal_verts + source_reversed == 0
+    {
         submeshes[0].bounds.clone()
     } else {
         IrBounds::from_positions(&positions)
@@ -970,19 +1308,18 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         }
     }
     if has_normals {
-        for s in &submeshes {
-            if valid(s.normals.len(), s.positions.len()) {
-                for n in &s.normals {
-                    for c in n {
-                        st.extend(c.to_le_bytes());
-                    }
-                }
+        for &(gi, li, flip) in &vsrc {
+            let s = submeshes[gi];
+            // Offset back-face copies carry flipped normals so
+            // SA lighting matches the side being viewed.
+            let sign = if flip { -1.0f32 } else { 1.0 };
+            let n = if valid(s.normals.len(), s.positions.len()) {
+                s.normals[li as usize]
             } else {
-                for _ in 0..s.positions.len() {
-                    for c in [0.0f32, 0.0, 1.0] {
-                        st.extend(c.to_le_bytes());
-                    }
-                }
+                [0.0, 0.0, 1.0]
+            };
+            for c in n {
+                st.extend((c * sign).to_le_bytes());
             }
         }
     }
@@ -1001,17 +1338,32 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // PLG (0x50E, triangle list, one mesh split per material with
     // indices grouped by material) plus the 0x253F2FD chunk
     // (4 zero bytes) present in wallzzz/lapdpd2.
-    let total_indices: usize = expanded.iter().map(|i| i.len()).sum();
+    let total_indices: usize = expanded.iter().map(|t| t.len() * 3).sum();
     // One split per material, chunked below the DL validator caps
     // (see BINMESH_SPLIT_MAX_*): a material group larger than a cap
     // becomes several splits repeating the same material index.
     let mut splits: Vec<(usize, Vec<u32>)> = Vec::new();
-    for (slot, _) in material_slots.iter().enumerate() {
+    // _v12 alpha sorting: BinMesh split order is the draw order
+    // inside one geometry, and SA sorts transparency per object,
+    // not per triangle. Emit opaque splits first, alpha next,
+    // glass last so transparent surfaces blend over opaque ones
+    // already in the depth/colour buffer instead of flickering
+    // against them. Material indices are unchanged.
+    let mut slot_order: Vec<usize> = (0..material_slots.len()).collect();
+    slot_order.sort_by_key(|&slot| match material_slots[slot] {
+        Some(i) => match sa_material_class(asset, &asset.materials[i]) {
+            SaMatClass::Opaque => 0,
+            SaMatClass::Alpha => 1,
+            SaMatClass::Glass => 2,
+        },
+        None => 0,
+    });
+    for slot in slot_order {
         let grouped: Vec<u32> = submeshes
             .iter()
             .enumerate()
             .filter(|(gi, _)| slot_of[*gi] == slot)
-            .flat_map(|(gi, _s)| { let off = offsets[gi]; expanded[gi].iter().map(move |i| i + off) })
+            .flat_map(|(gi, _s)| expanded[gi].iter().flat_map(|tri| tri.iter().copied()))
             .collect();
         let mut cur: Vec<u32> = Vec::new();
         let mut cur_unique: std::collections::HashSet<u32> = std::collections::HashSet::new();
@@ -1280,7 +1632,7 @@ pub fn mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<(Vec<u8>, u32, u32
     chain
 }
 
-fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<u8>, Diagnostic> {
+fn write_raster(tex: &IrTexture, format: TxdFormat, force_opaque: bool, diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<u8>, Diagnostic> {
     let (w, h) = match (tex.width, tex.height) {
         (Some(w), Some(h)) if w > 0 && h > 0 && w <= 8192 && h <= 8192 => (w, h),
         _ => return Err(blocked("export_txd_blocked", format!("texture '{}' has missing/oversized dimensions {:?}x{:?}", tex.name, tex.width, tex.height))),
@@ -1297,12 +1649,28 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
     // _v11: near-opaque alpha (DXT5 noise: <1% texels <200 and
     // mean >250) is forced opaque so the texture takes the proven
     // DXT1 path instead of unverified uncompressed alpha.
+    // _v12: a raster referenced ONLY by opaque-class materials
+    // is forced opaque whatever its alpha (BG_cable mean 248
+    // with 2.76% fully-transparent texels, locker/water-cooler/
+    // light-table spec-mask alpha): SA blends by raster alpha
+    // even under material alpha 255, so solid surfaces rendered
+    // with see-through holes. RGB is untouched; after forcing,
+    // Auto takes DXT1 when dimensions allow, else uncompressed
+    // A8R8G8B8 with alpha 255. Alpha/glass rasters keep theirs.
     let (mut a_sum, mut a_low) = (0f64, 0usize);
     for p in rgba.chunks_exact(4) { a_sum += p[3] as f64; if p[3] < 200 { a_low += 1; } }
     let n_px = (rgba.len() / 4).max(1) as f64;
     let near_opaque = (a_low as f64 / n_px) < 0.01 && (a_sum / n_px) > 250.0;
     let owned_rgba: Vec<u8>;
-    let rgba: &[u8] = if near_opaque && rgba.chunks_exact(4).any(|p| p[3] != 255) {
+    let rgba: &[u8] = if (force_opaque || near_opaque)
+        && rgba.chunks_exact(4).any(|p| p[3] != 255)
+    {
+        if force_opaque && !near_opaque {
+            diagnostics.push(Diagnostic::new(
+                "export_txd_opaque_alpha_forced",
+                format!("texture '{}': referenced only by opaque materials; raster alpha forced 255 (mean {:.1}, {:.2}% texels <200 was specular/mask data, not opacity)", tex.name, a_sum / n_px, a_low as f64 / n_px * 100.0),
+            ));
+        }
         owned_rgba = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
         &owned_rgba
     } else { rgba };
@@ -1386,10 +1754,16 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, diagnostics: &mut Vec<Diagno
 /// Textures with pixels -> TXD bytes. Textures without pixels are
 /// skipped with diagnostics; if none can be written, BLOCKED.
 pub fn write_txd(textures: &[IrTexture], format: TxdFormat) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
-    write_txd_refs(&textures.iter().collect::<Vec<_>>(), format)
+    write_txd_refs(&textures.iter().collect::<Vec<_>>(), format, &Default::default())
 }
 
-fn write_txd_refs(textures: &[&IrTexture], format: TxdFormat) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
+/// `force_opaque_keys`: sa_texture_key set of rasters referenced
+/// only by opaque-class materials (see write_raster _v12).
+fn write_txd_refs(
+    textures: &[&IrTexture],
+    format: TxdFormat,
+    force_opaque_keys: &std::collections::HashSet<String>,
+) -> Result<(Vec<u8>, ExportReport), Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut natives = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -1399,7 +1773,7 @@ fn write_txd_refs(textures: &[&IrTexture], format: TxdFormat) -> Result<(Vec<u8>
             diagnostics.push(Diagnostic::new("export_txd_duplicate_skipped", format!("duplicate texture name '{}' skipped", tex.name)));
             continue;
         }
-        match write_raster(tex, format, &mut diagnostics) {
+        match write_raster(tex, format, force_opaque_keys.contains(&sa_texture_key(&tex.name)), &mut diagnostics) {
             Ok(bytes) => {
                 seen.push(key);
                 natives.extend(bytes);
@@ -1896,6 +2270,75 @@ fn txd_textures_for_export<'a>(asset: &'a IrAsset, opts: &DffOptions) -> (Vec<&'
     (kept, diagnostics)
 }
 
+/// _v12 opaque-raster preparation for a paired DFF+TXD export:
+/// which diffuse rasters must be written with alpha forced 255
+/// because every referencing material is opaque-class (SA
+/// blends by raster alpha even under material alpha 255).
+/// A raster shared by opaque AND alpha/glass materials cannot
+/// be forced without breaking the transparent use, so it is
+/// duplicated under a `_opq` name, the opaque materials are
+/// repointed at the copy (DFF and TXD stay consistent), and
+/// only the copy is forced. Bengkel audit: 0 mixed-use
+/// textures, 8 opaque-only alpha textures after the class fix.
+fn opaque_raster_prep<'a>(
+    asset: &'a IrAsset,
+    opts: &DffOptions,
+) -> (std::borrow::Cow<'a, IrAsset>, std::collections::HashSet<String>, Vec<Diagnostic>) {
+    // key -> (used by opaque, used by alpha/glass)
+    let mut usage: std::collections::BTreeMap<String, (bool, bool)> = Default::default();
+    for s in select_submeshes(asset, opts) {
+        let Some(m) = s.material_index.and_then(|i| asset.materials.get(i)) else { continue };
+        let Some(tex) = &m.diffuse_texture else { continue };
+        if !diffuse_has_pixels(asset, tex) { continue; }
+        let e = usage.entry(sa_texture_key(tex)).or_default();
+        if sa_material_class(asset, m) == SaMatClass::Opaque { e.0 = true; } else { e.1 = true; }
+    }
+    let mut force: std::collections::HashSet<String> = usage.iter()
+        .filter(|(_, (opaque, transparent))| *opaque && !*transparent)
+        .map(|(k, _)| k.clone()).collect();
+    let mixed: Vec<String> = usage.iter()
+        .filter(|(_, (opaque, transparent))| *opaque && *transparent)
+        .map(|(k, _)| k.clone()).collect();
+    if mixed.is_empty() {
+        return (std::borrow::Cow::Borrowed(asset), force, Vec::new());
+    }
+    let mut owned = asset.clone();
+    let mut diagnostics = Vec::new();
+    for key in mixed {
+        let Some(src) = owned.textures.iter()
+            .find(|t| t.rgba8.is_some() && sa_texture_key(&t.name) == key).cloned()
+        else { continue };
+        // `_opq` copy name inside the 31-char SA field, unique.
+        let base: String = src.name.chars().take(26).collect();
+        let mut copy_name = format!("{base}_opq");
+        let mut n = 2;
+        while owned.textures.iter().any(|t| sa_texture_key(&t.name) == sa_texture_key(&copy_name)) {
+            copy_name = format!("{}_opq{n}", src.name.chars().take(25).collect::<String>());
+            n += 1;
+        }
+        let mut copy = src.clone();
+        copy.name = copy_name.clone();
+        owned.textures.push(copy);
+        // Repoint opaque materials only; class is decided on
+        // the original asset so the copy's identical pixels
+        // cannot flip it.
+        let repoint: Vec<usize> = asset.materials.iter().enumerate()
+            .filter(|(_, m)| m.diffuse_texture.as_deref()
+                .map(|t| sa_texture_key(t) == key).unwrap_or(false)
+                && sa_material_class(asset, m) == SaMatClass::Opaque)
+            .map(|(i, _)| i).collect();
+        for i in repoint {
+            owned.materials[i].diffuse_texture = Some(copy_name.clone());
+        }
+        force.insert(sa_texture_key(&copy_name));
+        diagnostics.push(Diagnostic::new(
+            "export_txd_opaque_raster_duplicated",
+            format!("texture '{}' is shared by opaque and transparent materials; opaque materials repointed at duplicated raster '{copy_name}' with alpha forced 255, original raster alpha kept for the transparent use", src.name),
+        ));
+    }
+    (std::borrow::Cow::Owned(owned), force, diagnostics)
+}
+
 /// Export DFF/TXD/COL for one IR asset into a user folder. Each
 /// format is attempted independently; a BLOCKED format is reported,
 /// never written as a fake file. Returns per-file results plus the
@@ -1910,6 +2353,11 @@ pub fn export_asset_to_folder(
     std::fs::create_dir_all(dir)
         .map_err(|e| blocked("export_dir_invalid", format!("export folder {} cannot be created: {e}", dir.display())))?;
     let dir = guard_dir(dir)?;
+    // _v12: opaque-only diffuse rasters get alpha forced 255 in
+    // the TXD; mixed-use rasters are duplicated for the opaque
+    // materials (asset shadowed so DFF/TXD names stay paired).
+    let (asset_cow, force_opaque_keys, opaque_prep_diags) = opaque_raster_prep(asset, &opts.dff);
+    let asset = &*asset_cow;
 
     let mut produced: Vec<(String, Vec<u8>, Vec<Diagnostic>)> = Vec::new();
     let mut results: Vec<ExportedFile> = Vec::new();
@@ -1945,9 +2393,10 @@ pub fn export_asset_to_folder(
     } else {
         (Vec::new(), Vec::new())
     };
-    match if want_txd { write_txd_refs(&txd_textures, opts.txd_format.unwrap_or(TxdFormat::Auto)) } else { Err(blocked("skipped_by_user", "txd not selected".into())) } {
+    match if want_txd { write_txd_refs(&txd_textures, opts.txd_format.unwrap_or(TxdFormat::Auto), &force_opaque_keys) } else { Err(blocked("skipped_by_user", "txd not selected".into())) } {
         Ok((bytes, report)) => {
             let mut diagnostics = txd_prune_diags;
+            diagnostics.extend(opaque_prep_diags.clone());
             diagnostics.extend(report.diagnostics);
             produced.push((format!("{base}.txd"), bytes, diagnostics));
         }
@@ -1986,7 +2435,7 @@ pub fn export_asset_to_folder(
                     provenance: "placeholder: no source texture pixels".into(),
                 }).collect();
             match write_txd_refs(&placeholders.iter().collect::<Vec<_>>(),
-                    opts.txd_format.unwrap_or(TxdFormat::Auto)) {
+                    opts.txd_format.unwrap_or(TxdFormat::Auto), &Default::default()) {
                 Ok((bytes, report)) => {
                     let mut diagnostics = txd_prune_diags;
                     diagnostics.push(Diagnostic::new(

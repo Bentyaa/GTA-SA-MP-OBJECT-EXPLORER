@@ -125,8 +125,10 @@ fn pipeline_export_round_trip_conflict_and_format_selection() {
     // both materials preserved in its material list.
     assert_eq!(a.round_trip.dff_geometries, 1);
     assert_eq!(a.round_trip.dff_materials, 2);
-    assert_eq!(a.round_trip.dff_vertices, 8);
-    assert_eq!(a.round_trip.dff_triangles, 6, "_v11 glass thin double-sided");
+    // 8 source + 8 shared offset-copy vertices: glass quad and
+    // open opaque wall quad both double-sided (_v12).
+    assert_eq!(a.round_trip.dff_vertices, 16);
+    assert_eq!(a.round_trip.dff_triangles, 8, "_v12 open sheets double-sided");
     assert_eq!(a.round_trip.col_models, 1);
     assert!(a.round_trip.col_faces >= 2);
     assert!(a.round_trip.dff_texture_names.iter().any(|n| n == "wall"));
@@ -258,7 +260,8 @@ fn round_trip_fixture_matrix() {
     let a = ir_asset(false, false, false);
     let (dff, _) = write_dff(&a, &DffOptions::default()).unwrap();
     let proof = round_trip(Some(&dff), None, None);
-    assert_eq!((proof.dff_geometries, proof.dff_vertices, proof.dff_triangles), (1, 4, 2));
+    // _v12: open quad double-sided (offset back copy).
+    assert_eq!((proof.dff_geometries, proof.dff_vertices, proof.dff_triangles), (1, 8, 4));
     // textured + alpha + collision mesh/primitive
     let a = ir_asset(true, true, true);
     let (dff, _) = write_dff(&a, &DffOptions::default()).unwrap();
