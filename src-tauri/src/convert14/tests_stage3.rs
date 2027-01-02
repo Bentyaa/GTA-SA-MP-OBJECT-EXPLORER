@@ -207,6 +207,8 @@ fn ir_asset(textured: bool, alpha: bool, collision: bool) -> IrAsset {
             indices: vec![0, 1, 2, 0, 2, 3],
             bounds: IrBounds::default(),
             status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }],
         materials: vec![IrMaterial {
             name: "mat".into(),

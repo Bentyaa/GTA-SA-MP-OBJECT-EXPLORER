@@ -392,6 +392,9 @@ fn multi_submesh_merges_into_single_dl_geometry_with_derived_col3() {
             colors: if colors { vec![[10, 20, 30, 255]; 4] } else { Vec::new() },
             bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let asset = IrAsset {
@@ -487,6 +490,9 @@ fn folder_export_prunes_txd_to_diffuse_references() {
             uvs: vec![[0.0, 0.0]; 4], colors: Vec::new(),
             bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     // >31 chars: DFF and TXD both truncate; matching must too.
@@ -554,6 +560,8 @@ fn packed_vertex_colours_curve_plausible_rgb_kept() {
                 normals: Vec::new(), tangents: Vec::new(), uvs: Vec::new(),
                 colors, bounds: IrBounds::from_positions(&positions),
                 positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+                suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+                drop_derived_collision: Vec::new(),
             }],
             materials: Vec::new(), textures: Vec::new(), collision: None,
             entities: Vec::new(), interior: InteriorExtension::default(),
@@ -638,6 +646,9 @@ fn blend_mask_neutral_and_missing_diffuse_grey_modulate() {
             tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
             colors, bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let material = |tex: &str| IrMaterial {
@@ -699,6 +710,9 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
             colors: vec![[0, 51, 0, 0]; 4],
             bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let asset = IrAsset {
@@ -783,6 +797,8 @@ fn binmesh_splits_chunked_below_dl_validator_caps() {
             tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
             colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
             positions, indices, status: Default::default(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }],
         materials: vec![IrMaterial {
             name: "m".into(), shader_file: None, base_color: None,
@@ -863,6 +879,9 @@ fn v11_alpha_evidence_and_double_sided() {
             colors: vec![[0, 51, 0, 0]; 4],
             bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let asset = IrAsset {
@@ -930,6 +949,9 @@ fn v12_anti_flicker_offset_copies_and_decal_lift() {
             colors: vec![[0, 51, 0, 0]; 4],
             bounds: IrBounds::from_positions(&positions),
             positions, indices, status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     // Closed alpha cube (every edge shared by 2 triangles).
@@ -949,6 +971,9 @@ fn v12_anti_flicker_offset_copies_and_decal_lift() {
             colors: vec![[0, 51, 0, 0]; 8],
             bounds: IrBounds::from_positions(&positions),
             positions, indices, status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let asset = IrAsset {
@@ -970,6 +995,9 @@ fn v12_anti_flicker_offset_copies_and_decal_lift() {
                 bounds: IrBounds::default(),
                 positions: vec![[30.0, 0.0, 0.0], [31.0, 0.0, 0.0], [31.0, 1.0, 0.0], [30.0, 1.0, 0.0]],
                 indices: vec![0, 1, 2, 0, 2, 1], status: Default::default(),
+            
+                suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+                drop_derived_collision: Vec::new(),
             },
         ],
         materials: vec![
@@ -1056,6 +1084,9 @@ fn v12_transparency_classes_opaque_raster_and_open_sheet() {
             colors: vec![[0, 51, 0, 0]; 4],
             bounds: IrBounds::from_positions(&positions),
             positions, indices: vec![0, 1, 2, 0, 2, 3], status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let mut plant = dds_rgba_texture("plant_d", 4, 4, [40, 90, 40, 255]);

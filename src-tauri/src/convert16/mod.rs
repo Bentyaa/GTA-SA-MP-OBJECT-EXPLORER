@@ -276,9 +276,13 @@ pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles:
         }
         code
     };
-    let mut tris: Vec<[u32; 3]> = src.indices.chunks_exact(3)
-        .map(|t| [t[0], t[1], t[2]]).collect();
-    tris.sort_by_key(|tri| {
+    // _v15: carry the source triangle index so per-triangle
+    // export marks (suppress copy / drop visual / drop derived
+    // collision) follow their triangle through the Morton
+    // reorder into whichever chunk it lands in.
+    let mut tris: Vec<(usize, [u32; 3])> = src.indices.chunks_exact(3)
+        .enumerate().map(|(i, t)| (i, [t[0], t[1], t[2]])).collect();
+    tris.sort_by_key(|(_, tri)| {
         if tri.iter().any(|&i| i as usize >= src.positions.len()) {
             return u32::MAX;
         }
@@ -299,7 +303,7 @@ pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles:
         if src.uvs.len() == src.positions.len() { cur.uvs.push(src.uvs[i]); }
         if src.colors.len() == src.positions.len() { cur.colors.push(src.colors[i]); }
     };
-    for tri in &tris {
+    for (tri_index, tri) in &tris {
         if tri.iter().any(|&i| i as usize >= src.positions.len()) {
             continue; // invalid index: dropped, counted by caller diag
         }
@@ -309,6 +313,12 @@ pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles:
             chunks.push(std::mem::replace(&mut cur, empty_like(src)));
             remap.clear();
         }
+        cur.suppress_backface_copy.push(
+            IrSubmesh::tri_marked(&src.suppress_backface_copy, *tri_index));
+        cur.drop_visual.push(
+            IrSubmesh::tri_marked(&src.drop_visual, *tri_index));
+        cur.drop_derived_collision.push(
+            IrSubmesh::tri_marked(&src.drop_derived_collision, *tri_index));
         for &old in tri {
             let next = cur.positions.len() as u32;
             let mapped = *remap.entry(old).or_insert_with(|| {
@@ -333,6 +343,8 @@ fn empty_like(src: &IrSubmesh) -> IrSubmesh {
         positions: Vec::new(), normals: Vec::new(), tangents: Vec::new(),
         uvs: Vec::new(), colors: Vec::new(), indices: Vec::new(),
         bounds: IrBounds::default(), status: src.status.clone(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     }
 }
 

@@ -88,11 +88,16 @@ fn phase18_bengkel_e2e_export() {
         // to empty ocean south of LS instead of the LSIA apron
         // it visually swallowed; interior/exterior relation
         // and /bengkel teleport offset unchanged.
-        model_version: Some("14".into()),
+        // _v15 paket besar: portal guard derived+visual
+        // (bukaan garasi kosong, partisi kaca tetap collide),
+        // COL shell dilokalisasi per part, suppression copy
+        // sheet antiparalel (papan tulis), blueprint Decal +
+        // flip per komponen, filter prop-top derived (seat).
+        model_version: Some("15".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
-        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        // _v15 (Bent): jalan raya dikeluarkan dari paket.
         exclude_exterior_archetypes: vec![
             "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()
@@ -249,7 +254,7 @@ fn phase18_bengkel_e2e_export() {
                 portal.portal_index, portal.room_from, portal.room_to);
         }
     }
-    // _v14 blueprint audit: per entity, blueprint submeshes
+    // _v15 blueprint audit: per entity, blueprint submeshes
     // and whether the front-mirrored sheet was detected.
     for e in &conv.entities {
         if let Some(asset) = &e.export_asset {
@@ -348,7 +353,7 @@ fn phase18_bengkel_e2e_export() {
                  "dt1_25_build_gluea"] {
         assert!(ext_names.contains(&want), "exterior missing {want}: {ext_names:?}");
     }
-    // _v14: both road archetypes excluded, placed and unplaced.
+    // _v15: both road archetypes excluded, placed and unplaced.
     for road in ["dt1_rd1_r1_37", "dt1_rd1_r1_03"] {
         assert!(!ext_names.contains(&road),
             "excluded road {road} still exterior: {ext_names:?}");
@@ -383,8 +388,8 @@ fn phase18_bengkel_e2e_export() {
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
     // Cache versioning + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v14_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("14"));
+    // every model basename <= 24 chars and carries _v15_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("15"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -393,13 +398,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v14_s"),
-            "model file not a _v14 small part: {}", f.file_name);
+        assert!(stem.contains("_v15_s"),
+            "model file not a _v15 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v14_s"),
-                "manifest basename not a _v14 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v15_s"),
+                "manifest basename not a _v15 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -410,11 +415,11 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "14");
+    assert_eq!(manifest_json["modelVersion"], "15");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     assert_eq!(manifest_json["excludeExteriorArchetypes"],
         serde_json::json!(["dt1_rd1_r1_37", "dt1_rd1_r1_03"]));
-    // _v14: no road archetype anywhere in manifest entries.
+    // _v15: no road archetype anywhere in manifest entries.
     for entry in &result.manifest {
         assert!(!matches!(entry.archetype_name.as_deref(),
             Some("dt1_rd1_r1_37") | Some("dt1_rd1_r1_03")),
@@ -422,7 +427,7 @@ fn phase18_bengkel_e2e_export() {
     }
     // Model/object counts: objects = models + 2 extra lampfront
     // placements (3 placements share one model set; no unplaced
-    // model remains). Projection before _v14 split changes was
+    // model remains). Projection before _v15 split changes was
     // 196 models / 200 objects; shell half-cap + grouping move
     // the exact numbers, printed for the report.
     let model_count = result.manifest.iter()
@@ -430,7 +435,7 @@ fn phase18_bengkel_e2e_export() {
         .collect::<std::collections::BTreeSet<_>>().len();
     let object_count: usize = result.manifest.iter()
         .filter(|e| e.placed).map(|e| e.parts.len()).sum();
-    println!("v14stat models={model_count} objects={object_count} files_written={}",
+    println!("v15stat models={model_count} objects={object_count} files_written={}",
         written.len());
     assert!(object_count >= model_count,
         "objects {object_count} < models {model_count}");
@@ -439,7 +444,7 @@ fn phase18_bengkel_e2e_export() {
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v14_s"), "AddSimpleModel not a _v14 small part: {line}");
+        assert!(line.contains("_v15_s"), "AddSimpleModel not a _v15 small part: {line}");
     }
     assert!(pawn.contains("SetPlayerPos(playerid, 0.0000, -2708.0000, 15.0000)"),
         "teleport must land at shifted origin, clear of LSIA: {pawn}");
@@ -451,7 +456,7 @@ fn phase18_bengkel_e2e_export() {
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v14_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v15_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -463,6 +468,20 @@ fn phase18_bengkel_e2e_export() {
     }
     assert!(result.diagnostics.iter().any(|d| d.code == "interior_small_parts"),
         "small-parts diagnostic missing");
+    // _v15 manifest diagnostics: portal guard + kept glass
+    // panel per model, COL localization for the shell.
+    for code in ["portal_derived_cut", "portal_glass_visual_dropped",
+                 "kept_glass_panel", "collision_localized_per_part"] {
+        let rows: Vec<_> = result.diagnostics.iter()
+            .filter(|d| d.code == code).collect();
+        assert!(!rows.is_empty(), "_v15 diagnostic {code} missing");
+        for d in rows { println!("v15diag {} {}", d.code, d.message); }
+    }
+    for code in ["antiparallel_copy_suppressed", "prop_top_derived_dropped"] {
+        for d in result.diagnostics.iter().filter(|d| d.code == code) {
+            println!("v15diag {} {}", d.code, d.message);
+        }
+    }
     // Clean missing diagnostics: every missing-pixel diagnostic
     // names a diffuse texture of an interior entity (used High
     // submeshes); exterior city / bump / spec / unused-material
@@ -494,7 +513,7 @@ fn phase18_bengkel_e2e_export() {
     // source-absent diffuse (nxg_im_branches_44b) is written
     // untextured, so it must NOT appear as a DFF reference.
     let mut dff_refs = 0usize;
-    // _v14 sisa flicker/tembus audit: material alpha only
+    // _v15 sisa flicker/tembus audit: material alpha only
     // 224 (glass) / 254 (alpha class) / 255 (opaque), and zero
     // exact duplicate triangle position sets per DFF (coplanar
     // z-fight pairs).
@@ -523,7 +542,7 @@ fn phase18_bengkel_e2e_export() {
                         "{stem}: DFF texture '{name}' has no raster in paired TXD");
                     assert_ne!(name.to_ascii_lowercase(), "nxg_im_branches_44b",
                         "source-absent texture must be untextured, not referenced");
-                    // _v14: height map never a diffuse reference.
+                    // _v15: height map never a diffuse reference.
                     assert!(!name.to_ascii_lowercase().ends_with("_h")
                         && !name.to_ascii_lowercase().contains("_height"),
                         "{stem}: height map '{name}' referenced as diffuse");
@@ -548,7 +567,7 @@ fn phase18_bengkel_e2e_export() {
             }
         }
     }
-    println!("v14audit material_alpha glass224={alpha224} alpha254={alpha254} opaque255={alpha255} duplicate_tris={dup_tris}");
+    println!("v15audit material_alpha glass224={alpha224} alpha254={alpha254} opaque255={alpha255} duplicate_tris={dup_tris}");
     assert_eq!(dup_tris, 0, "exact duplicate triangles remain (z-fight)");
     println!("dff texture references all present in paired TXD: {dff_refs}");
     assert!(dff_refs > 0);
@@ -841,11 +860,11 @@ fn phase18_bengkel_ymap_audit() {
 fn phase18_bengkel_collision_audit() {
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("14".into()),
+        model_version: Some("15".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
-        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        // _v15 (Bent): jalan raya dikeluarkan dari paket.
         exclude_exterior_archetypes: vec![
             "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()
@@ -1301,11 +1320,11 @@ fn phase18_bengkel_transparency_audit() {
     use crate::convert14::export::{sa_material_class, select_submeshes, DffOptions, SaMatClass};
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("14".into()),
+        model_version: Some("15".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
-        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        // _v15 (Bent): jalan raya dikeluarkan dari paket.
         exclude_exterior_archetypes: vec![
             "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()

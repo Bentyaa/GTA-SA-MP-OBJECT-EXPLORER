@@ -307,6 +307,14 @@ enum SideMode { Single, Double, Decal }
 /// are therefore single-sided (no mirror copy; the back faces
 /// a wall) and a front-mirrored sheet gets u flipped (see
 /// [`blueprint_uv_mirrored`]). Other posters are untouched.
+/// _v15: blueprint is Decal mode, not Single — Single got no
+/// [`DECAL_OFFSET`] lift, so the sheet sat only ~8 mm in front
+/// of the board behind it (z-fight range); Decal lifts it
+/// 30 mm along its face normal (toward the room), giving
+/// >= 38 mm separation, still single-sided, no mirror copy.
+/// The u flip is per connected sheet component, not per
+/// submesh: bengkel's small sheet is front-mirrored while the
+/// large sheet in the same submesh is correct.
 pub(crate) fn is_blueprint_submesh(asset: &IrAsset, s: &super::ir::IrSubmesh) -> bool {
     s.material_index.and_then(|i| asset.materials.get(i))
         .and_then(|m| m.diffuse_texture.as_deref())
@@ -321,18 +329,67 @@ pub(crate) fn is_blueprint_submesh(asset: &IrAsset, s: &super::ir::IrSubmesh) ->
 /// Guarded to single-sheet UV ranges (u span <= 1.01) so tiled
 /// surfaces never flip.
 pub(crate) fn blueprint_uv_mirrored(s: &super::ir::IrSubmesh) -> bool {
-    if s.uvs.len() != s.positions.len() || s.positions.is_empty() {
-        return false;
+    blueprint_flip_vertices(s).iter().any(|f| *f)
+}
+
+/// _v15 per-vertex blueprint u-flip: connected sheet components
+/// (shared vertex indices) are judged separately — bengkel's
+/// small sheet is front-mirrored, the large sheet in the same
+/// submesh is correct, so a per-submesh flip would mirror the
+/// large sheet. Returns one bool per position.
+pub(crate) fn blueprint_flip_vertices(s: &super::ir::IrSubmesh) -> Vec<bool> {
+    let nv = s.positions.len();
+    let mut flip = vec![false; nv];
+    if s.uvs.len() != nv || nv == 0 {
+        return flip;
     }
+    // Union-find over vertices joined by a triangle.
+    let mut parent: Vec<usize> = (0..nv).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut used = vec![false; nv];
+    for tri in s.indices.chunks_exact(3) {
+        if tri.iter().any(|&i| i as usize >= nv) { continue; }
+        for &i in tri { used[i as usize] = true; }
+        let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        for (x, y) in [(a, b), (b, c)] {
+            let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
+            if rx != ry { parent[rx] = ry; }
+        }
+    }
+    let mut components: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+    for i in 0..nv {
+        if used[i] {
+            let r = find(&mut parent, i);
+            components.entry(r).or_default().push(i);
+        }
+    }
+    for verts in components.values() {
+        if sheet_component_mirrored(s, verts) {
+            for &i in verts { flip[i] = true; }
+        }
+    }
+    flip
+}
+
+/// Mirrored-front test for one sheet component (see
+/// [`blueprint_uv_mirrored`]).
+fn sheet_component_mirrored(s: &super::ir::IrSubmesh, verts: &[usize]) -> bool {
+    let in_comp: std::collections::HashSet<usize> = verts.iter().copied().collect();
     let (mut umin, mut umax) = (f32::INFINITY, f32::NEG_INFINITY);
-    for uv in &s.uvs { umin = umin.min(uv[0]); umax = umax.max(uv[0]); }
+    for &i in verts { umin = umin.min(s.uvs[i][0]); umax = umax.max(s.uvs[i][0]); }
     if !(0.05..=1.01).contains(&(umax - umin)) {
         return false;
     }
-    // Average winding normal.
+    // Average winding normal over the component's triangles.
     let mut n = [0.0f32; 3];
     for tri in s.indices.chunks_exact(3) {
-        if tri.iter().any(|&i| i as usize >= s.positions.len()) { continue; }
+        if tri.iter().any(|&i| !in_comp.contains(&(i as usize))) { continue; }
         let (a, b, c) = (s.positions[tri[0] as usize],
                          s.positions[tri[1] as usize],
                          s.positions[tri[2] as usize]);
@@ -350,17 +407,17 @@ pub(crate) fn blueprint_uv_mirrored(s: &super::ir::IrSubmesh) -> bool {
     let rl = (r[0]*r[0] + r[1]*r[1]).sqrt();
     if rl < 0.2 { return false; }
     let r = [r[0]/rl, r[1]/rl, 0.0];
-    let count = s.positions.len() as f32;
+    let count = verts.len() as f32;
     let (mut mean_x, mut mean_u) = (0.0f32, 0.0f32);
-    for (p, uv) in s.positions.iter().zip(&s.uvs) {
-        mean_x += p[0]*r[0] + p[1]*r[1];
-        mean_u += uv[0];
+    for &i in verts {
+        mean_x += s.positions[i][0]*r[0] + s.positions[i][1]*r[1];
+        mean_u += s.uvs[i][0];
     }
     mean_x /= count; mean_u /= count;
     let (mut cov, mut var_x) = (0.0f32, 0.0f32);
-    for (p, uv) in s.positions.iter().zip(&s.uvs) {
-        let dx = p[0]*r[0] + p[1]*r[1] - mean_x;
-        cov += dx * (uv[0] - mean_u);
+    for &i in verts {
+        let dx = s.positions[i][0]*r[0] + s.positions[i][1]*r[1] - mean_x;
+        cov += dx * (s.uvs[i][0] - mean_u);
         var_x += dx * dx;
     }
     var_x > 0.01 && cov < 0.0
@@ -372,7 +429,9 @@ fn side_mode(asset: &IrAsset, s: &super::ir::IrSubmesh) -> SideMode {
         return SideMode::Decal;
     }
     if is_blueprint_submesh(asset, s) {
-        return SideMode::Single;
+        // _v15: Decal (single-sided + DECAL_OFFSET lift off
+        // the board behind), not Single (no lift, ~8 mm gap).
+        return SideMode::Decal;
     }
     // Open sheet only, whatever the material class: a closed
     // solid has every undirected edge shared by exactly 2
@@ -399,13 +458,27 @@ fn side_mode(asset: &IrAsset, s: &super::ir::IrSubmesh) -> SideMode {
 /// this, not the source count, or a part under the source cap
 /// can exceed the u16 geometry cap once copies are added.
 pub(crate) fn effective_vertices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> usize {
+    // _v15 marks: dropped visual triangles emit nothing;
+    // suppressed antiparallel copies emit no copy vertices.
+    // Base positions are still emitted in Double/Single mode
+    // (write_dff pushes every source vertex), so they stay in
+    // the budget; Decal emits per-face vertices only.
+    let tris = s.indices.len() / 3;
+    let dropped = (0..tris)
+        .filter(|&i| super::ir::IrSubmesh::tri_marked(&s.drop_visual, i)).count();
+    let suppressed = (0..tris).filter(|&i| {
+        super::ir::IrSubmesh::tri_marked(&s.suppress_backface_copy, i)
+            && !super::ir::IrSubmesh::tri_marked(&s.drop_visual, i)
+    }).count();
     match side_mode(asset, s) {
         // _v13: copy vertices are per-face (3 per triangle),
         // offset along the exact face normal — shared averaged-
         // normal copies warped at edges and separation shrank
         // to ~0, leaving flicker (audit _v12: overlap <=2mm).
-        SideMode::Double => s.positions.len() + s.indices.len(),
-        SideMode::Decal => s.indices.len(),
+        SideMode::Double => {
+            s.positions.len() + 3 * (tris - dropped - suppressed)
+        }
+        SideMode::Decal => 3 * (tris - dropped),
         SideMode::Single => s.positions.len(),
     }
 }
@@ -417,10 +490,206 @@ pub(crate) fn effective_vertices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> u
 /// per-material triangle count.
 pub(crate) fn emitted_triangles(asset: &IrAsset, s: &super::ir::IrSubmesh) -> usize {
     let tris = s.indices.len() / 3;
+    let dropped = (0..tris)
+        .filter(|&i| super::ir::IrSubmesh::tri_marked(&s.drop_visual, i)).count();
     match side_mode(asset, s) {
-        SideMode::Double => tris * 2,
-        _ => tris,
+        SideMode::Double => {
+            let suppressed = (0..tris).filter(|&i| {
+                super::ir::IrSubmesh::tri_marked(&s.suppress_backface_copy, i)
+                    && !super::ir::IrSubmesh::tri_marked(&s.drop_visual, i)
+            }).count();
+            2 * (tris - dropped) - suppressed
+        }
+        _ => tris - dropped,
     }
+}
+
+/// _v15 antiparallel sheet-pair copy suppression (Bent
+/// blackboard: writing sheet BG_blackboard 2.80x1.86 facing
+/// the room, blank back sheet prop_chrome_dirty_02 2.86x1.93
+/// 11.7 mm behind it; DOUBLE_SIDE_OFFSET 12 mm > 11.7 mm, so
+/// the back sheet's generated reversed copy landed 0.3 mm IN
+/// FRONT of the writing sheet and covered it with the blank
+/// side). Generic rule, detected per entity before part
+/// splitting: triangle pairs from DIFFERENT submeshes,
+/// normals antiparallel (dot < -0.98), plane
+/// distance 2..20 mm, projected overlap > 50% of the smaller
+/// triangle. Double-sided triangles of the pair are marked
+/// `suppress_backface_copy` (front faces only — together the
+/// pair already forms the two visible sides of the board).
+/// DOUBLE_SIDE_OFFSET itself is unchanged. Returns
+/// (qualifying pairs, newly marked triangles).
+///
+/// _v15 audit correction: the partner sheet need not itself
+/// be double-sided. In the real bengkel export the writing
+/// sheet's submesh is a closed solid (Single, no copy) while
+/// the blank back sheet is an open Double sheet — requiring
+/// both Double missed the actual board and the chrome copy
+/// still landed 0.28 mm in front of the writing. Partners of
+/// any side mode qualify; only Double triangles (the ones
+/// that generate a copy) are marked.
+pub(crate) fn mark_antiparallel_sheet_pairs(asset: &mut IrAsset) -> (usize, usize) {
+    struct TriRec {
+        submesh: usize,
+        tri: usize,
+        double: bool,
+        pts: [[f32; 3]; 3],
+        normal: [f32; 3],
+        area: f32,
+        centroid: [f32; 3],
+    }
+    // Selected submesh indices (same selection write_dff uses).
+    let selected: Vec<usize> = {
+        let refs = select_submeshes(asset, &DffOptions::default());
+        asset.submeshes.iter().enumerate()
+            .filter(|(_, s)| refs.iter().any(|r| std::ptr::eq(*r, *s)))
+            .map(|(i, _)| i).collect()
+    };
+    let mut recs: Vec<TriRec> = Vec::new();
+    for &si in &selected {
+        let s = &asset.submeshes[si];
+        let double = side_mode(asset, s) == SideMode::Double;
+        for (ti, tri) in s.indices.chunks_exact(3).enumerate() {
+            if super::ir::IrSubmesh::tri_marked(&s.drop_visual, ti)
+                || tri.iter().any(|&i| i as usize >= s.positions.len()) {
+                continue;
+            }
+            let pts = [s.positions[tri[0] as usize],
+                       s.positions[tri[1] as usize],
+                       s.positions[tri[2] as usize]];
+            let u = [pts[1][0]-pts[0][0], pts[1][1]-pts[0][1], pts[1][2]-pts[0][2]];
+            let v = [pts[2][0]-pts[0][0], pts[2][1]-pts[0][1], pts[2][2]-pts[0][2]];
+            let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+            let da = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
+            if da < 1e-9 { continue; }
+            recs.push(TriRec {
+                submesh: si, tri: ti, double, pts,
+                normal: [n[0]/da, n[1]/da, n[2]/da],
+                area: da / 2.0,
+                centroid: [(pts[0][0]+pts[1][0]+pts[2][0]) / 3.0,
+                           (pts[0][1]+pts[1][1]+pts[2][1]) / 3.0,
+                           (pts[0][2]+pts[1][2]+pts[2][2]) / 3.0],
+            });
+        }
+    }
+    // Spatial hash by 1 m cells over triangle bboxes.
+    let mut grid: std::collections::HashMap<(i32, i32, i32), Vec<usize>> =
+        Default::default();
+    for (ri, r) in recs.iter().enumerate() {
+        let mut mn = [i32::MAX; 3];
+        let mut mx = [i32::MIN; 3];
+        for p in &r.pts {
+            for k in 0..3 {
+                mn[k] = mn[k].min(p[k].floor() as i32);
+                mx[k] = mx[k].max(p[k].floor() as i32);
+            }
+        }
+        // Cap cell fan-out for huge triangles; they still meet
+        // partners through the partner's own cells only if the
+        // partner is inserted — a huge-vs-huge pair could be
+        // missed, accepted (board/roof sheets are metres, not
+        // tens of metres, per triangle).
+        if (0..3).any(|k| mx[k] - mn[k] > 24) { continue; }
+        for cx in mn[0]..=mx[0] {
+            for cy in mn[1]..=mx[1] {
+                for cz in mn[2]..=mx[2] {
+                    grid.entry((cx, cy, cz)).or_default().push(ri);
+                }
+            }
+        }
+    }
+    let mut seen: std::collections::HashSet<(usize, usize)> = Default::default();
+    let mut pairs = 0usize;
+    let mut to_mark: Vec<(usize, usize)> = Vec::new();
+    for idxs in grid.values() {
+        for ii in 0..idxs.len() {
+            for jj in (ii + 1)..idxs.len() {
+                let (ai, bi) = (idxs[ii], idxs[jj]);
+                let key = (ai.min(bi), ai.max(bi));
+                if !seen.insert(key) { continue; }
+                let (a, b) = (&recs[ai], &recs[bi]);
+                if a.submesh == b.submesh { continue; }
+                if !a.double && !b.double { continue; }
+                let dot = a.normal[0]*b.normal[0] + a.normal[1]*b.normal[1]
+                    + a.normal[2]*b.normal[2];
+                if dot >= -0.98 { continue; }
+                let dist = ((b.centroid[0]-a.centroid[0]) * a.normal[0]
+                    + (b.centroid[1]-a.centroid[1]) * a.normal[1]
+                    + (b.centroid[2]-a.centroid[2]) * a.normal[2]).abs();
+                if !(0.002..=0.020).contains(&dist) { continue; }
+                let overlap = projected_overlap_area(a.pts, b.pts, a.normal);
+                if overlap > 0.5 * a.area.min(b.area) {
+                    pairs += 1;
+                    if a.double { to_mark.push((a.submesh, a.tri)); }
+                    if b.double { to_mark.push((b.submesh, b.tri)); }
+                }
+            }
+        }
+    }
+    let mut marked = 0usize;
+    for (si, ti) in to_mark {
+        let s = &mut asset.submeshes[si];
+        s.ensure_tri_marks();
+        if !s.suppress_backface_copy[ti] {
+            s.suppress_backface_copy[ti] = true;
+            marked += 1;
+        }
+    }
+    (pairs, marked)
+}
+
+/// Area of triangle `t1` clipped by triangle `t2` after
+/// projecting both onto the plane with normal `n`
+/// (Sutherland–Hodgman in a plane basis).
+fn projected_overlap_area(t1: [[f32; 3]; 3], t2: [[f32; 3]; 3], n: [f32; 3]) -> f32 {
+    let axis = (0..3).min_by(|&a, &b| n[a].abs().partial_cmp(&n[b].abs())
+        .unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(0);
+    let mut reference = [0.0f32; 3];
+    reference[axis] = 1.0;
+    let u_raw = [n[1]*reference[2]-n[2]*reference[1],
+                 n[2]*reference[0]-n[0]*reference[2],
+                 n[0]*reference[1]-n[1]*reference[0]];
+    let ul = (u_raw[0]*u_raw[0] + u_raw[1]*u_raw[1] + u_raw[2]*u_raw[2]).sqrt();
+    if ul < 1e-9 { return 0.0; }
+    let u = [u_raw[0]/ul, u_raw[1]/ul, u_raw[2]/ul];
+    let v = [n[1]*u[2]-n[2]*u[1], n[2]*u[0]-n[0]*u[2], n[0]*u[1]-n[1]*u[0]];
+    let proj = |t: [[f32; 3]; 3]| -> Vec<[f32; 2]> {
+        t.iter().map(|p| [
+            p[0]*u[0] + p[1]*u[1] + p[2]*u[2],
+            p[0]*v[0] + p[1]*v[1] + p[2]*v[2],
+        ]).collect()
+    };
+    let signed = |poly: &[[f32; 2]]| -> f32 {
+        (0..poly.len()).map(|i| {
+            let a = poly[i];
+            let b = poly[(i + 1) % poly.len()];
+            a[0]*b[1] - b[0]*a[1]
+        }).sum::<f32>() / 2.0
+    };
+    let mut poly = proj(t1);
+    let mut clip = proj(t2);
+    if signed(&clip) < 0.0 { clip.reverse(); }
+    for i in 0..3 {
+        let a = clip[i];
+        let b = clip[(i + 1) % 3];
+        let edge = [b[0]-a[0], b[1]-a[1]];
+        let side = |p: [f32; 2]| edge[0]*(p[1]-a[1]) - edge[1]*(p[0]-a[0]);
+        let mut out: Vec<[f32; 2]> = Vec::new();
+        if poly.is_empty() { break; }
+        for j in 0..poly.len() {
+            let cur = poly[j];
+            let prev = poly[(j + poly.len() - 1) % poly.len()];
+            let (dc, dp) = (side(cur), side(prev));
+            if (dc >= -1e-9) != (dp >= -1e-9) {
+                let t = if (dp - dc).abs() < 1e-12 { 0.0 } else { dp / (dp - dc) };
+                out.push([prev[0] + (cur[0]-prev[0]) * t,
+                          prev[1] + (cur[1]-prev[1]) * t]);
+            }
+            if dc >= -1e-9 { out.push(cur); }
+        }
+        poly = out;
+    }
+    if poly.len() < 3 { 0.0 } else { signed(&poly).abs() }
 }
 
 /// Unit face normal from winding (the culling-facing direction),
@@ -757,9 +1026,16 @@ fn derived_geometry_collision(
         }) {
             continue; // outside COL i16/128 range: skip submesh
         }
-        for tri in s.indices.chunks_exact(3) {
+        for (ti, tri) in s.indices.chunks_exact(3).enumerate() {
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 continue; // degenerate
+            }
+            // _v15 portal guard / prop-top filter marks: the
+            // supplement path uses this same derived set, so
+            // portal openings stay empty in both.
+            if super::ir::IrSubmesh::tri_marked(&s.drop_derived_collision, ti)
+                || super::ir::IrSubmesh::tri_marked(&s.drop_visual, ti) {
+                continue;
             }
             if !matches!(
                 collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]]),
@@ -1167,6 +1443,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     let mut expanded: Vec<Vec<[u32; 3]>> = Vec::with_capacity(submeshes.len());
     let (mut double_tris, mut decal_verts, mut deduped_tris, mut source_reversed) =
         (0usize, 0usize, 0usize, 0usize);
+    // _v15 marks honoured below.
+    let (mut suppressed_copies, mut dropped_visual_tris) = (0usize, 0usize);
     // _v13 global dedup across submeshes of this asset part:
     // _v12 dedup was per-submesh, leaving 11,489 exact duplicate
     // triangles (101 m2) between submeshes of the same model
@@ -1196,7 +1474,16 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         // exactly DOUBLE_SIDE_OFFSET along the face normal, so
         // separation is uniform even at sharp edges.
         let mut tris: Vec<[u32; 3]> = Vec::new();
-        for tri in s.indices.chunks_exact(3) {
+        for (ti, tri) in s.indices.chunks_exact(3).enumerate() {
+            // _v15 portal guard: glass crossing a door-less
+            // portal opening is not emitted at all (and does
+            // not dedup-block its partner sheet).
+            if super::ir::IrSubmesh::tri_marked(&s.drop_visual, ti) {
+                dropped_visual_tris += 1;
+                continue;
+            }
+            let suppress_copy =
+                super::ir::IrSubmesh::tri_marked(&s.suppress_backface_copy, ti);
             let tri = [tri[0], tri[1], tri[2]];
             let q = [quant(s.positions[tri[0] as usize]),
                      quant(s.positions[tri[1] as usize]),
@@ -1207,8 +1494,11 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                 Some(&first) if first == q => { deduped_tris += 1; continue; }
                 Some(_) if mode == SideMode::Double => { deduped_tris += 1; continue; }
                 Some(_) => {
-                    // Source reversed pair: emit offset back face only.
-                    if let Some(n) = face_normal(&s.positions, tri) {
+                    // Source reversed pair: emit offset back face
+                    // only (unless _v15-suppressed).
+                    if suppress_copy {
+                        suppressed_copies += 1;
+                    } else if let Some(n) = face_normal(&s.positions, tri) {
                         let mut out = [0u32; 3];
                         for (k, &vi) in tri.iter().enumerate() {
                             let p = s.positions[vi as usize];
@@ -1246,7 +1536,11 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                 continue;
             }
             tris.push([tri[0] + base, tri[1] + base, tri[2] + base]);
-            if mode == SideMode::Double {
+            if mode == SideMode::Double && suppress_copy {
+                // _v15 antiparallel sheet pair: front face only,
+                // the offset copy would cover the partner sheet.
+                suppressed_copies += 1;
+            } else if mode == SideMode::Double {
                 if let Some(n) = face_normal(&s.positions, tri) {
                     let rev = [tri[0], tri[2], tri[1]];
                     let mut out = [0u32; 3];
@@ -1300,6 +1594,12 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
         diagnostics.push(Diagnostic::new(
             "export_dff_anti_flicker",
             format!("_v13 anti-flicker: {double_tris} double-sided triangles with reversed copy offset {DOUBLE_SIDE_OFFSET} m behind the front face, {decal_verts} decal vertices lifted {DECAL_OFFSET} m, {deduped_tris} exact duplicate triangles dropped, {source_reversed} source reversed faces offset; zero coplanar opposite-winding pairs"),
+        ));
+    }
+    if suppressed_copies + dropped_visual_tris > 0 {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_v15_tri_marks",
+            format!("_v15: {suppressed_copies} antiparallel sheet-pair backface copies suppressed (front face only), {dropped_visual_tris} portal-guard glass triangles not emitted"),
         ));
     }
     let triangles: usize = expanded.iter().map(|t| t.len()).sum();
@@ -1404,18 +1704,24 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             }
         }
     }
-    // _v14: blueprint sheet whose u runs toward the viewer's
-    // left is mirrored from the front; flip u=1-u for that
-    // submesh only (single-sided already, so no mirror copy).
-    let blueprint_flip: Vec<bool> = submeshes.iter()
-        .map(|s| is_blueprint_submesh(asset, s) && blueprint_uv_mirrored(s))
+    // _v14/_v15: blueprint sheet component whose u runs
+    // toward the viewer's left is mirrored from the front;
+    // flip u=1-u for that component's vertices only (Decal
+    // mode: single-sided + lift, no mirror copy).
+    let blueprint_flip: Vec<Vec<bool>> = submeshes.iter()
+        .map(|s| if is_blueprint_submesh(asset, s) {
+            blueprint_flip_vertices(s)
+        } else {
+            vec![false; s.positions.len()]
+        })
         .collect();
-    if blueprint_flip.iter().any(|f| *f) {
+    if blueprint_flip.iter().flatten().any(|f| *f) {
         diagnostics.push(Diagnostic::new(
             "export_dff_blueprint_uv_flip",
-            format!("blueprint sheet(s) {:?} front-mirrored (u toward viewer left): u flipped 1-u, single-sided without mirror copy; other posters unchanged",
+            format!("blueprint sheet component(s) in submesh(es) {:?} front-mirrored (u toward viewer left): u flipped 1-u per component, decal-lifted single-sided without mirror copy; other posters unchanged",
                 blueprint_flip.iter().enumerate()
-                    .filter(|(_, f)| **f).map(|(i, _)| i).collect::<Vec<_>>()),
+                    .filter(|(_, f)| f.iter().any(|x| *x))
+                    .map(|(i, _)| i).collect::<Vec<_>>()),
         ));
     }
     if has_uv {
@@ -1428,7 +1734,9 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                     // carlift/corner smear) wrapped to [0,1);
                     // legit tiling (<=20) untouched.
                     let fix = |v: f32| if v.abs() > 20.0 { v - v.floor() } else { v };
-                    let u = if blueprint_flip[gi] { 1.0 - fix(uv[0]) } else { fix(uv[0]) };
+                    let u = if blueprint_flip[gi].get(li as usize).copied().unwrap_or(false) {
+                        1.0 - fix(uv[0])
+                    } else { fix(uv[0]) };
                     st.extend(u.to_le_bytes());
                     st.extend(fix(uv[1]).to_le_bytes());
                 }

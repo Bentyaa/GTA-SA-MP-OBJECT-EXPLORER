@@ -277,6 +277,8 @@ fn collision_verdict_v12_floor_complete() {
         lod: "High".into(), positions, normals: vec![], tangents: vec![],
         uvs: vec![], colors: vec![], indices: vec![0, 1, 2],
         bounds: IrBounds::default(), status: Default::default(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     };
     // Materials: 0 alpha-blend, 1 glass, 2 emissive, 3 opaque.
     let asset = IrAsset {
@@ -379,6 +381,8 @@ fn collision_verdict_v14_glass_panel() {
         uvs: vec![], colors: vec![], indices: vec![0, 1, 2, 0, 2, 3],
         bounds: IrBounds::from_positions(&panel_positions),
         positions: panel_positions, status: Default::default(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     };
     let asset = |name: &str, source: &str| IrAsset {
         name: Some(name.into()), submeshes: vec![],
@@ -417,10 +421,11 @@ fn collision_verdict_v14_glass_panel() {
         "small glass prop: no invisible wall");
 }
 
-/// _v14 blueprint sheet: front-mirrored UV (u toward viewer
-/// left) is flipped and the sheet is single-sided (no mirror
-/// copy); a poster with identical geometry is unchanged
-/// (double-sided, UV untouched).
+/// _v14/_v15 blueprint sheet: front-mirrored UV (u toward
+/// viewer left) is flipped and the sheet is Decal mode
+/// (single-sided, no mirror copy, lifted DECAL_OFFSET toward
+/// the viewer off the board behind); a poster with identical
+/// geometry is unchanged (double-sided, UV untouched).
 #[test]
 fn blueprint_sheet_flip_and_single_sided_poster_unchanged() {
     use super::export::{write_dff, DffOptions};
@@ -442,6 +447,8 @@ fn blueprint_sheet_flip_and_single_sided_poster_unchanged() {
                 colors: vec![], indices: vec![0, 1, 2, 0, 2, 3],
                 bounds: IrBounds::from_positions(&positions),
                 positions, status: Default::default(),
+                suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+                drop_derived_collision: Vec::new(),
             }],
             materials: vec![IrMaterial {
                 name: "mat".into(), shader_file: Some("default.sps".into()),
@@ -462,6 +469,12 @@ fn blueprint_sheet_flip_and_single_sided_poster_unchanged() {
     let dff = crate::assets::dff::parse(&bytes).unwrap();
     let g = &dff.geometries[0];
     assert_eq!(g.triangles.len(), 2, "blueprint single-sided, no mirror copy");
+    // _v15 Decal lift: every vertex 30 mm toward the viewer
+    // (-Y) off the source plane.
+    for p in &g.positions {
+        assert!((p[1] + 0.030).abs() < 1e-6,
+            "blueprint decal lift 30mm: pos {p:?}");
+    }
     // Vertex at x=0 now u=0, vertex at x=2 now u=1 (reads
     // correctly for the south viewer).
     for (p, uv) in g.positions.iter().zip(&g.uvs[0]) {
@@ -494,6 +507,9 @@ fn offset_copy_landing_on_parallel_sheet_deduped() {
             indices: vec![0, 1, 2],
             bounds: IrBounds::from_positions(&positions),
             positions, status: Default::default(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let asset = IrAsset {
@@ -523,5 +539,215 @@ fn offset_copy_landing_on_parallel_sheet_deduped() {
         }).collect();
         key.sort();
         assert!(seen.insert(key), "duplicate position set {tri:?}");
+    }
+}
+
+/// _v15 blackboard antiparallel sheet pair: writing sheet
+/// facing the room (-Y), blank back sheet 11.7 mm behind
+/// facing +Y, different submeshes. Without suppression the
+/// back sheet's offset copy (12 mm) lands in front of the
+/// writing sheet; marking must suppress both copies, front
+/// faces only, and the split budget must agree.
+#[test]
+fn antiparallel_sheet_pair_copy_suppressed() {
+    use super::export::{
+        effective_vertices, emitted_triangles, mark_antiparallel_sheet_pairs,
+        write_dff, DffOptions,
+    };
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let sheet = |y: f32, w: f32, h: f32, mat: usize, flip: bool| {
+        let positions = vec![
+            [0.0, y, 0.0], [w, y, 0.0], [w, y, h], [0.0, y, h],
+        ];
+        IrSubmesh {
+            material_index: Some(mat), source_shader_index: None,
+            lod: "High".into(),
+            normals: vec![[0.0, if flip { 1.0 } else { -1.0 }, 0.0]; 4],
+            tangents: vec![], uvs: vec![[0.0, 0.0]; 4], colors: vec![],
+            indices: if flip { vec![0, 2, 1, 0, 3, 2] } else { vec![0, 1, 2, 0, 2, 3] },
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: Default::default(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
+        }
+    };
+    let mat = |tex: &str| IrMaterial {
+        name: tex.into(), shader_file: Some("default.sps".into()),
+        base_color: None, diffuse_texture: Some(tex.into()),
+        texture_slots: Default::default(), alpha: None,
+        blend: "opaque".into(), flags: vec![],
+        unsupported_props: vec![], status: Default::default(),
+    };
+    let mut asset = IrAsset {
+        name: Some("room".into()),
+        submeshes: vec![
+            sheet(0.0, 2.80, 1.86, 0, false),        // writing, -Y
+            sheet(0.0117, 2.86, 1.93, 1, true),      // blank back, +Y
+            sheet(5.0, 2.80, 1.86, 0, false),        // far sheet, no pair
+        ],
+        materials: vec![mat("BG_blackboard"), mat("prop_chrome_dirty_02")],
+        textures: vec![], collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: vec![],
+    };
+    let (pairs, marked) = mark_antiparallel_sheet_pairs(&mut asset);
+    assert!(pairs >= 2, "board pair triangles must qualify: {pairs}");
+    assert_eq!(marked, 4, "both sheets' triangles marked");
+    assert!(asset.submeshes[2].suppress_backface_copy.iter().all(|m| !*m),
+        "far sheet unmarked");
+    // Budget: marked submesh emits front only (2 tris,
+    // positions + 0 copy vertices).
+    assert_eq!(emitted_triangles(&asset, &asset.submeshes[0]), 2);
+    assert_eq!(effective_vertices(&asset, &asset.submeshes[0]), 4);
+    assert_eq!(emitted_triangles(&asset, &asset.submeshes[2]), 4);
+    let (bytes, report) = write_dff(&asset, &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter()
+        .any(|d| d.code == "export_dff_v15_tri_marks"), "{:?}", report.diagnostics);
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    // Board fronts 2+2 + far sheet front+copy 4 = 8; no copy
+    // vertex in front of the writing sheet (y < -0.001 with
+    // board x/z range) from the back sheet.
+    assert_eq!(g.triangles.len(), 8, "suppressed copies not emitted");
+    for tri in &g.triangles {
+        let pts: Vec<_> = tri.iter().map(|&vi| g.positions[vi as usize]).collect();
+        let in_board = pts.iter().all(|p| p[0] <= 2.9 && p[2] <= 2.0);
+        if in_board {
+            assert!(pts.iter().all(|p| p[1] >= -0.001),
+                "copy landed in front of writing sheet: {pts:?}");
+        }
+    }
+}
+
+/// _v15 blackboard as actually exported: writing sheet is a
+/// closed solid (Single — no generated copy), blank back
+/// sheet open Double 11.7 mm behind. The back sheet's copy
+/// must still be suppressed; requiring both Double missed
+/// the real board (audit: chrome copy 0.28 mm in front).
+#[test]
+fn antiparallel_single_partner_copy_suppressed() {
+    use super::export::{mark_antiparallel_sheet_pairs, write_dff, DffOptions};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let (w, h, d) = (2.80f32, 1.86f32, 0.005f32);
+    let box_pos = vec![
+        [0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, 0.0, h], [0.0, 0.0, h],
+        [0.0, d, 0.0], [w, d, 0.0], [w, d, h], [0.0, d, h],
+    ];
+    let sheet_pos = vec![
+        [0.0, 0.0117, 0.0], [2.86, 0.0117, 0.0],
+        [2.86, 0.0117, 1.93], [0.0, 0.0117, 1.93],
+    ];
+    let mat = |tex: &str| IrMaterial {
+        name: tex.into(), shader_file: Some("default.sps".into()),
+        base_color: None, diffuse_texture: Some(tex.into()),
+        texture_slots: Default::default(), alpha: None,
+        blend: "opaque".into(), flags: vec![],
+        unsupported_props: vec![], status: Default::default(),
+    };
+    let mut asset = IrAsset {
+        name: Some("room".into()),
+        submeshes: vec![
+            IrSubmesh {
+                material_index: Some(0), source_shader_index: None,
+                lod: "High".into(), normals: vec![[0.0, -1.0, 0.0]; 8],
+                tangents: vec![], uvs: vec![[0.0, 0.0]; 8], colors: vec![],
+                indices: vec![
+                    0, 1, 2, 0, 2, 3,   // front -Y
+                    4, 6, 5, 4, 7, 6,   // back +Y
+                    0, 4, 5, 0, 5, 1,   // bottom
+                    3, 2, 6, 3, 6, 7,   // top
+                    0, 3, 7, 0, 7, 4,   // left
+                    1, 5, 6, 1, 6, 2,   // right
+                ],
+                bounds: IrBounds::from_positions(&box_pos),
+                positions: box_pos, status: Default::default(),
+                suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+                drop_derived_collision: Vec::new(),
+            },
+            IrSubmesh {
+                material_index: Some(1), source_shader_index: None,
+                lod: "High".into(), normals: vec![[0.0, 1.0, 0.0]; 4],
+                tangents: vec![], uvs: vec![[0.0, 0.0]; 4], colors: vec![],
+                indices: vec![0, 2, 1, 0, 3, 2],
+                bounds: IrBounds::from_positions(&sheet_pos),
+                positions: sheet_pos, status: Default::default(),
+                suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+                drop_derived_collision: Vec::new(),
+            },
+        ],
+        materials: vec![mat("BG_blackboard"), mat("prop_chrome_dirty_02")],
+        textures: vec![], collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: vec![],
+    };
+    let (pairs, marked) = mark_antiparallel_sheet_pairs(&mut asset);
+    assert!(pairs >= 2, "closed-solid partner must qualify: {pairs}");
+    assert_eq!(marked, 2, "only the Double back sheet is marked");
+    let (bytes, _) = write_dff(&asset, &DffOptions::default()).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    // Box 12 + back sheet front 2, copy suppressed.
+    assert_eq!(g.triangles.len(), 14);
+    for tri in &g.triangles {
+        for &vi in tri {
+            assert!(g.positions[vi as usize][1] >= -0.001,
+                "copy in front of writing sheet");
+        }
+    }
+}
+
+/// _v15 blueprint flip per component: large sheet correct,
+/// small sheet front-mirrored, same submesh. Only the small
+/// component flips; both decal-lifted, single-sided.
+#[test]
+fn blueprint_flip_per_component() {
+    use super::export::{write_dff, DffOptions};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    // Large sheet x 0..2 (u increases with +X = correct for
+    // south viewer), small sheet x 3..4 (u decreases = mirror).
+    let positions = vec![
+        [0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 2.0], [0.0, 0.0, 2.0],
+        [3.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 0.0, 1.0], [3.0, 0.0, 1.0],
+    ];
+    let asset = IrAsset {
+        name: Some("room".into()),
+        submeshes: vec![IrSubmesh {
+            material_index: Some(0), source_shader_index: None,
+            lod: "High".into(), normals: vec![[0.0, -1.0, 0.0]; 8],
+            tangents: vec![],
+            uvs: vec![
+                [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0],
+                [1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [1.0, 0.0],
+            ],
+            colors: vec![],
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: Default::default(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
+        }],
+        materials: vec![IrMaterial {
+            name: "mat".into(), shader_file: Some("default.sps".into()),
+            base_color: None, diffuse_texture: Some("BG_blueprint".into()),
+            texture_slots: Default::default(), alpha: None,
+            blend: "opaque".into(), flags: vec![],
+            unsupported_props: vec![], status: Default::default(),
+        }],
+        textures: vec![], collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: vec![],
+    };
+    let (bytes, _) = write_dff(&asset, &DffOptions::default()).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    assert_eq!(g.triangles.len(), 4, "decal single-sided, no mirror copy");
+    for (p, uv) in g.positions.iter().zip(&g.uvs[0]) {
+        assert!((p[1] + 0.030).abs() < 1e-6, "decal lift: {p:?}");
+        if p[0] <= 2.0 {
+            // Large sheet untouched: u = x/2.
+            assert!((uv[0] - p[0] / 2.0).abs() < 1e-6,
+                "large sheet must not flip: pos {p:?} uv {uv:?}");
+        } else {
+            // Small sheet flipped: u = x-3.
+            assert!((uv[0] - (p[0] - 3.0)).abs() < 1e-6,
+                "small sheet must flip: pos {p:?} uv {uv:?}");
+        }
     }
 }

@@ -207,6 +207,8 @@ pub fn convert_geometry(
         indices,
         bounds,
         status,
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     }
 }
 

@@ -79,6 +79,43 @@ pub struct IrSubmesh {
     pub indices: Vec<u32>,
     pub bounds: IrBounds,
     pub status: BTreeMap<&'static str, PropStatus>,
+    /// _v15 per-triangle export marks (parallel to
+    /// `indices.chunks_exact(3)`; empty = no marks). Set by the
+    /// interior pipeline per entity before part splitting and
+    /// carried through `split_submesh_capped`, so the DFF writer
+    /// and the split budget agree:
+    /// - `suppress_backface_copy`: antiparallel sheet pair
+    ///   (blackboard) whose generated reversed copy would land
+    ///   in front of the partner sheet — emit front face only.
+    /// - `drop_visual`: glass triangle crossing a portal
+    ///   opening with no door entity — emit nothing.
+    /// - `drop_derived_collision`: portal-blocking derived
+    ///   collision / isolated prop-top component — visual
+    ///   stays, derived collision skips the triangle.
+    #[serde(skip_serializing)]
+    pub suppress_backface_copy: Vec<bool>,
+    #[serde(skip_serializing)]
+    pub drop_visual: Vec<bool>,
+    #[serde(skip_serializing)]
+    pub drop_derived_collision: Vec<bool>,
+}
+
+impl IrSubmesh {
+    /// Mark lookup tolerant of the empty (unmarked) vectors.
+    pub fn tri_marked(marks: &[bool], tri_index: usize) -> bool {
+        marks.get(tri_index).copied().unwrap_or(false)
+    }
+    /// Ensure all three mark vectors cover every triangle.
+    pub fn ensure_tri_marks(&mut self) {
+        let tris = self.indices.len() / 3;
+        for marks in [&mut self.suppress_backface_copy,
+                      &mut self.drop_visual,
+                      &mut self.drop_derived_collision] {
+            if marks.len() < tris {
+                marks.resize(tris, false);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

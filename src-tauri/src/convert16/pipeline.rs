@@ -10,8 +10,9 @@
 
 use super::{convert_interior, split_submesh_capped, InteriorConversion, InteriorOptions};
 use crate::convert14::export::{
-    effective_vertices, emitted_triangles, export_asset_to_folder, select_submeshes, DffOptions,
-    ExportedFile, FolderExportOptions, RoundTripReport,
+    collision_triangle_verdict, effective_vertices, emitted_triangles, export_asset_to_folder,
+    mark_antiparallel_sheet_pairs, sa_material_class, select_submeshes, CollisionTriVerdict,
+    DffOptions, ExportedFile, FolderExportOptions, RoundTripReport, SaMatClass,
 };
 use crate::convert14::geometry::GeometryOptions;
 use crate::convert14::ir::{IrAsset, IrCollision, IrSubmesh};
@@ -724,11 +725,32 @@ pub struct LoadedInterior {
 /// Floor/ceiling triangles and door entities are untouched
 /// (doors carry no panel collision by design). Returns the
 /// number of triangles cut; always diagnosed by the caller.
-fn cut_portal_blocking_collision(conv: &mut InteriorConversion) -> usize {
-    // Portal quads in MLO frame: (origin b0, u axis, v axis,
-    // normal, width, height).
-    let mut quads: Vec<([f32; 3], [f32; 3], [f32; 3], [f32; 3], f32, f32)> = Vec::new();
-    for portal in &conv.portals {
+/// Portal opening quad in MLO frame.
+#[derive(Clone, Copy)]
+pub(crate) struct PortalQuad {
+    origin: [f32; 3],
+    u: [f32; 3],
+    v: [f32; 3],
+    n: [f32; 3],
+    width: f32,
+    height: f32,
+}
+
+/// Portal quads from declared corners. `only_unattached`
+/// (_v15 portal guard) keeps only portals with NO attached
+/// entity: a portal with door entities attached spans a whole
+/// wall segment (bengkel portal 5 = glass partition x=-13.83
+/// with doors 9/10), and its glass partition must keep
+/// collision/visual — only door-less openings (garage
+/// portals 0-3, portal 7) must be completely empty.
+pub(crate) fn portal_quads(
+    portals: &[super::InteriorPortalIr], only_unattached: bool,
+) -> Vec<PortalQuad> {
+    let mut quads = Vec::new();
+    for portal in portals {
+        if only_unattached && !portal.attached_entity_indices.is_empty() {
+            continue;
+        }
         if portal.corners.len() != 4 { continue; }
         let c = &portal.corners;
         let mut idx: Vec<usize> = (0..4).collect();
@@ -749,62 +771,72 @@ fn cut_portal_blocking_collision(conv: &mut InteriorConversion) -> usize {
         if vl < 1e-6 { continue; }
         for x in &mut v { *x /= vl; }
         let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
-        quads.push((b0, u, v, n, width, height));
+        quads.push(PortalQuad { origin: b0, u, v, n, width, height });
     }
-    if quads.is_empty() { return 0; }
-    let tri_blocks_portal = |t: [[f32; 3]; 3]| -> bool {
-        // Vertical only: floor/ceiling never cut.
-        let u = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]];
-        let v = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
-        let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
-        let da = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
-        if da == 0.0 || (n[2] / da).abs() > 0.5 { return false; }
-        for (origin, qu, qv, qn, width, height) in &quads {
-            // Triangle in portal (u, v, w) coordinates, clipped
-            // to the shrunk opening rectangle; blocked when the
-            // clipped polygon crosses the portal plane w = 0.
-            let mut poly: Vec<[f32; 3]> = t.iter().map(|p| {
-                let d = [p[0]-origin[0], p[1]-origin[1], p[2]-origin[2]];
-                [d[0]*qu[0]+d[1]*qu[1]+d[2]*qu[2],
-                 d[0]*qv[0]+d[1]*qv[1]+d[2]*qv[2],
-                 d[0]*qn[0]+d[1]*qn[1]+d[2]*qn[2]]
-            }).collect();
-            for (axis, lo, hi) in [(0usize, 0.25f32, width - 0.25),
-                                   (1usize, 0.25f32, height - 0.15)] {
-                for (bound, keep_above) in [(lo, true), (hi, false)] {
-                    let mut out: Vec<[f32; 3]> = Vec::new();
-                    if poly.is_empty() { break; }
-                    for i in 0..poly.len() {
-                        let cur = poly[i];
-                        let prev = poly[(i + poly.len() - 1) % poly.len()];
-                        let inside = |p: [f32; 3]| if keep_above {
-                            p[axis] >= bound
-                        } else {
-                            p[axis] <= bound
-                        };
-                        if inside(cur) != inside(prev) {
-                            let denom = cur[axis] - prev[axis];
-                            let tt = if denom.abs() < 1e-9 { 0.0 }
-                                else { (bound - prev[axis]) / denom };
-                            out.push([
-                                prev[0] + (cur[0]-prev[0]) * tt,
-                                prev[1] + (cur[1]-prev[1]) * tt,
-                                prev[2] + (cur[2]-prev[2]) * tt,
-                            ]);
-                        }
-                        if inside(cur) { out.push(cur); }
+    quads
+}
+
+/// True when a VERTICAL triangle (MLO frame) intersects a
+/// portal opening shrunk 0.25 m at sides/bottom, 0.15 m at
+/// top (frames/thresholds stay). Floor/ceiling triangles
+/// (nz > 0.5) never block: garage floor stays solid.
+pub(crate) fn tri_blocks_portal(t: [[f32; 3]; 3], quads: &[PortalQuad]) -> bool {
+    let u = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]];
+    let v = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
+    let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+    let da = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
+    if da == 0.0 || (n[2] / da).abs() > 0.5 { return false; }
+    for q in quads {
+        // Triangle in portal (u, v, w) coordinates, clipped
+        // to the shrunk opening rectangle; blocked when the
+        // clipped polygon crosses the portal plane w = 0.
+        let mut poly: Vec<[f32; 3]> = t.iter().map(|p| {
+            let d = [p[0]-q.origin[0], p[1]-q.origin[1], p[2]-q.origin[2]];
+            [d[0]*q.u[0]+d[1]*q.u[1]+d[2]*q.u[2],
+             d[0]*q.v[0]+d[1]*q.v[1]+d[2]*q.v[2],
+             d[0]*q.n[0]+d[1]*q.n[1]+d[2]*q.n[2]]
+        }).collect();
+        for (axis, lo, hi) in [(0usize, 0.25f32, q.width - 0.25),
+                               (1usize, 0.25f32, q.height - 0.15)] {
+            for (bound, keep_above) in [(lo, true), (hi, false)] {
+                let mut out: Vec<[f32; 3]> = Vec::new();
+                if poly.is_empty() { break; }
+                for i in 0..poly.len() {
+                    let cur = poly[i];
+                    let prev = poly[(i + poly.len() - 1) % poly.len()];
+                    let inside = |p: [f32; 3]| if keep_above {
+                        p[axis] >= bound
+                    } else {
+                        p[axis] <= bound
+                    };
+                    if inside(cur) != inside(prev) {
+                        let denom = cur[axis] - prev[axis];
+                        let tt = if denom.abs() < 1e-9 { 0.0 }
+                            else { (bound - prev[axis]) / denom };
+                        out.push([
+                            prev[0] + (cur[0]-prev[0]) * tt,
+                            prev[1] + (cur[1]-prev[1]) * tt,
+                            prev[2] + (cur[2]-prev[2]) * tt,
+                        ]);
                     }
-                    poly = out;
+                    if inside(cur) { out.push(cur); }
                 }
-            }
-            if poly.len() >= 3 {
-                let wmin = poly.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
-                let wmax = poly.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
-                if wmin <= 0.05 && wmax >= -0.05 { return true; }
+                poly = out;
             }
         }
-        false
-    };
+        if poly.len() >= 3 {
+            let wmin = poly.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
+            let wmax = poly.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
+            if wmin <= 0.05 && wmax >= -0.05 { return true; }
+        }
+    }
+    false
+}
+
+fn cut_portal_blocking_collision(conv: &mut InteriorConversion) -> usize {
+    let quads = portal_quads(&conv.portals, false);
+    if quads.is_empty() { return 0; }
+    let tri_blocks_portal = |t: [[f32; 3]; 3]| tri_blocks_portal(t, &quads);
     fn cut_tree(
         node: &mut IrCollision,
         xform: &dyn Fn([f32; 3]) -> [f32; 3],
@@ -854,6 +886,245 @@ fn cut_portal_blocking_collision(conv: &mut InteriorConversion) -> usize {
         }
     }
     total_cut
+}
+
+/// _v15 portal guard for DERIVED collision + visual glass
+/// (Bent: garage openings portal 0-3, plane y=-1 z 0..4.68,
+/// are door-less passages — not glass — and must be truly
+/// empty/passable; audit _v14 found them already empty, this
+/// closes the gap that cut_portal_blocking_collision only cut
+/// source YBN while derived collision (KeptGlassPanel) and
+/// the YBN supplement never knew portals). Marks, per entity
+/// before part splitting, in MLO frame:
+/// - KeptGlassPanel triangles intersecting a door-less
+///   portal's shrunk rect -> `drop_derived_collision`
+///   (derived + supplement both skip marked triangles;
+///   floor nz > 0.5 is never marked).
+/// - Glass-class visual triangles intersecting the same
+///   rect -> `drop_visual`, unless this entity is attached
+///   to a portal (door entity: portal 4 bg_doormain glass
+///   stays visual, still no panel collision by verdict).
+/// Portals WITH attached entities are not guarded (portal 5
+/// glass partition x=-13.83 keeps collision). Returns
+/// (portal_derived_cut, portal_glass_visual_dropped,
+/// kept_glass_panel remaining).
+pub(crate) fn mark_portal_guard(
+    asset: &mut IrAsset,
+    position: [f32; 3],
+    rotation_quat: [f32; 4],
+    quads: &[PortalQuad],
+    door_attached_entity: bool,
+) -> (usize, usize, usize) {
+    if quads.is_empty() {
+        // Still count kept glass panels for the manifest.
+        let mut kept = 0usize;
+        for s in select_submeshes(asset, &DffOptions::default()) {
+            for tri in s.indices.chunks_exact(3) {
+                if collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]])
+                    == CollisionTriVerdict::KeptGlassPanel {
+                    kept += 1;
+                }
+            }
+        }
+        return (0, 0, kept);
+    }
+    let selected: Vec<usize> = {
+        let refs = select_submeshes(asset, &DffOptions::default());
+        asset.submeshes.iter().enumerate()
+            .filter(|(_, s)| refs.iter().any(|r| std::ptr::eq(*r, *s)))
+            .map(|(i, _)| i).collect()
+    };
+    let (mut derived_cut, mut glass_dropped, mut kept_panel) = (0usize, 0usize, 0usize);
+    // Collect marks first (verdict needs &asset).
+    let mut marks: Vec<(usize, usize, bool)> = Vec::new(); // (sub, tri, visual)
+    for &si in &selected {
+        let s = &asset.submeshes[si];
+        let glass_class = s.material_index
+            .and_then(|i| asset.materials.get(i))
+            .map(|m| sa_material_class(asset, m) == SaMatClass::Glass)
+            .unwrap_or(false);
+        for (ti, tri) in s.indices.chunks_exact(3).enumerate() {
+            if tri.iter().any(|&i| i as usize >= s.positions.len()) { continue; }
+            let verdict = collision_triangle_verdict(
+                asset, s, [tri[0], tri[1], tri[2]]);
+            if verdict != CollisionTriVerdict::KeptGlassPanel && !glass_class {
+                continue;
+            }
+            let mut t = [[0.0f32; 3]; 3];
+            for (k, &vi) in tri.iter().enumerate() {
+                let r = quat_rotate(rotation_quat, s.positions[vi as usize]);
+                t[k] = [position[0] + r[0], position[1] + r[1], position[2] + r[2]];
+            }
+            if tri_blocks_portal(t, quads) {
+                if verdict == CollisionTriVerdict::KeptGlassPanel {
+                    marks.push((si, ti, false));
+                    derived_cut += 1;
+                }
+                if glass_class && !door_attached_entity {
+                    marks.push((si, ti, true));
+                    glass_dropped += 1;
+                } else if verdict == CollisionTriVerdict::KeptGlassPanel
+                    && door_attached_entity {
+                    kept_panel += 1;
+                }
+            } else if verdict == CollisionTriVerdict::KeptGlassPanel {
+                kept_panel += 1;
+            }
+        }
+    }
+    for (si, ti, visual) in marks {
+        let s = &mut asset.submeshes[si];
+        s.ensure_tri_marks();
+        if visual {
+            s.drop_visual[ti] = true;
+        } else {
+            s.drop_derived_collision[ti] = true;
+        }
+    }
+    (derived_cut, glass_dropped, kept_panel)
+}
+
+/// _v15 isolated prop-top derived-collision filter (Bent
+/// gambar6 Room5: no vertical collision without visual in
+/// the corridor; candidate = front-row chair seats, 128
+/// horizontal triangles z 5.03..5.23 whose backrests carry
+/// no collision, so the seat slab reads as an invisible
+/// wall/step). Connected components (shared quantized
+/// vertices) of upward KeptStructural triangles per entity;
+/// a component is marked `drop_derived_collision` only when
+/// ALL hold: area < 0.6 m2, footprint <= 1.1 x 1.1 m, z
+/// thickness < 0.65 m, and raised > 0.2 m above the nearest
+/// floor band below it (z bins holding >= 1.0 m2 of upward
+/// area in this entity). Floors/stairs/ramps/carlift are
+/// large or long components and stay; visual is untouched.
+/// Returns (components dropped, triangles, area m2, examples).
+pub(crate) fn mark_prop_top_derived(
+    asset: &mut IrAsset,
+) -> (usize, usize, f32, Vec<String>) {
+    struct Rec {
+        submesh: usize,
+        tri: usize,
+        pts: [[f32; 3]; 3],
+        area: f32,
+        centroid_z: f32,
+    }
+    let selected: Vec<usize> = {
+        let refs = select_submeshes(asset, &DffOptions::default());
+        asset.submeshes.iter().enumerate()
+            .filter(|(_, s)| refs.iter().any(|r| std::ptr::eq(*r, *s)))
+            .map(|(i, _)| i).collect()
+    };
+    let mut recs: Vec<Rec> = Vec::new();
+    for &si in &selected {
+        let s = &asset.submeshes[si];
+        for (ti, tri) in s.indices.chunks_exact(3).enumerate() {
+            if tri.iter().any(|&i| i as usize >= s.positions.len()) { continue; }
+            if crate::convert14::ir::IrSubmesh::tri_marked(
+                &s.drop_derived_collision, ti) {
+                continue;
+            }
+            if collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]])
+                != CollisionTriVerdict::KeptStructural {
+                continue; // upward floor/tread/ramp/prop-top only
+            }
+            let pts = [s.positions[tri[0] as usize],
+                       s.positions[tri[1] as usize],
+                       s.positions[tri[2] as usize]];
+            let u = [pts[1][0]-pts[0][0], pts[1][1]-pts[0][1], pts[1][2]-pts[0][2]];
+            let v = [pts[2][0]-pts[0][0], pts[2][1]-pts[0][1], pts[2][2]-pts[0][2]];
+            let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+            let area = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt() / 2.0;
+            recs.push(Rec {
+                submesh: si, tri: ti, pts, area,
+                centroid_z: (pts[0][2] + pts[1][2] + pts[2][2]) / 3.0,
+            });
+        }
+    }
+    if recs.is_empty() {
+        return (0, 0, 0.0, Vec::new());
+    }
+    // Floor bands: 0.1 m z bins with >= 1.0 m2 upward area.
+    let mut band_area: BTreeMap<i32, f32> = BTreeMap::new();
+    for r in &recs {
+        *band_area.entry((r.centroid_z * 10.0).round() as i32).or_default() += r.area;
+    }
+    let bands: Vec<f32> = band_area.iter()
+        .filter(|(_, a)| **a >= 1.0)
+        .map(|(z, _)| *z as f32 / 10.0).collect();
+    if bands.is_empty() {
+        return (0, 0, 0.0, Vec::new());
+    }
+    // Components via shared quantized (0.5 mm) vertices.
+    let quant = |p: [f32; 3]| [(p[0] * 2000.0).round() as i32,
+                               (p[1] * 2000.0).round() as i32,
+                               (p[2] * 2000.0).round() as i32];
+    let mut parent: Vec<usize> = (0..recs.len()).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut by_vertex: std::collections::HashMap<[i32; 3], usize> = Default::default();
+    for (ri, r) in recs.iter().enumerate() {
+        for p in &r.pts {
+            match by_vertex.get(&quant(*p)) {
+                Some(&other) => {
+                    let (a, b) = (find(&mut parent, ri), find(&mut parent, other));
+                    if a != b { parent[a] = b; }
+                }
+                None => { by_vertex.insert(quant(*p), ri); }
+            }
+        }
+    }
+    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for ri in 0..recs.len() {
+        let root = find(&mut parent, ri);
+        components.entry(root).or_default().push(ri);
+    }
+    let (mut dropped_comps, mut dropped_tris, mut dropped_area) = (0usize, 0usize, 0.0f32);
+    let mut examples: Vec<String> = Vec::new();
+    let mut to_mark: Vec<(usize, usize)> = Vec::new();
+    for comp in components.values() {
+        let area: f32 = comp.iter().map(|&ri| recs[ri].area).sum();
+        if area >= 0.6 { continue; }
+        let mut mn = [f32::INFINITY; 3];
+        let mut mx = [f32::NEG_INFINITY; 3];
+        for &ri in comp {
+            for p in &recs[ri].pts {
+                for k in 0..3 {
+                    mn[k] = mn[k].min(p[k]);
+                    mx[k] = mx[k].max(p[k]);
+                }
+            }
+        }
+        if mx[0] - mn[0] > 1.1 || mx[1] - mn[1] > 1.1 { continue; }
+        if mx[2] - mn[2] >= 0.65 { continue; }
+        // Raised > 0.2 m above nearest floor band at/below it.
+        let Some(band) = bands.iter().copied()
+            .filter(|z| *z <= mn[2] + 0.05)
+            .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        else { continue };
+        if mn[2] - band <= 0.2 { continue; }
+        dropped_comps += 1;
+        dropped_tris += comp.len();
+        dropped_area += area;
+        if examples.len() < 8 {
+            examples.push(format!(
+                "area={area:.2}m2 tris={} bounds=({:.2},{:.2},{:.2})..({:.2},{:.2},{:.2}) band_z={band:.1}",
+                comp.len(), mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]));
+        }
+        for &ri in comp {
+            to_mark.push((recs[ri].submesh, recs[ri].tri));
+        }
+    }
+    for (si, ti) in to_mark {
+        let s = &mut asset.submeshes[si];
+        s.ensure_tri_marks();
+        s.drop_derived_collision[ti] = true;
+    }
+    (dropped_comps, dropped_tris, dropped_area, examples)
 }
 
 pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
@@ -1251,8 +1522,9 @@ pub(crate) fn split_asset_bisect(
     // tembok tak terlihat; audit COL bersih, dugaan part shell
     // besar sesekali tak ter-render): the asset carrying real
     // source collision (the MLO shell) splits at half cap, so
-    // wall parts are smaller and more localized. YBN itself
-    // is untouched — every part still embeds it.
+    // wall parts are smaller and more localized. _v15: the
+    // YBN is localized per part (nearest + margin), no longer
+    // duplicated whole into every part.
     let cap = if asset.collision.is_some() && max_vertices > 3_000 {
         3_000
     } else {
@@ -1298,7 +1570,8 @@ pub(crate) fn split_asset_bisect(
         small_part_stem(base)
     };
     let mut range_counts: Vec<((usize, usize), usize)> = Vec::new();
-    bins.into_iter().map(|(_, first, last, mut submeshes)| {
+    let mut parts: Vec<(String, IrAsset, usize, usize)> =
+        bins.into_iter().map(|(_, first, last, mut submeshes)| {
         // One oversized submesh can yield several bins with the
         // same range; suffix b/c/... keeps basenames unique.
         let count = match range_counts.iter_mut().find(|(r, _)| *r == (first, last)) {
@@ -1316,7 +1589,166 @@ pub(crate) fn split_asset_bisect(
         part.name = Some(basename.clone());
         part.submeshes = submeshes;
         (basename, part, first, last)
-    }).collect()
+        }).collect();
+    // _v15: source collision localized per part (shell YBN
+    // no longer duplicated whole into every part).
+    {
+        let mut refs: Vec<&mut IrAsset> =
+            parts.iter_mut().map(|p| &mut p.1).collect();
+        localize_part_collision(&mut refs);
+    }
+    parts
+}
+
+/// Count triangle primitives in an asset's collision tree.
+pub(crate) fn collision_triangle_count(asset: &IrAsset) -> usize {
+    fn count(node: &IrCollision) -> usize {
+        node.primitives.iter()
+            .filter(|p| p.kind.to_ascii_lowercase() == "triangle"
+                && p.vertex_indices.len() == 3)
+            .count()
+            + node.children.iter().map(count).sum::<usize>()
+    }
+    asset.collision.as_ref().map(count).unwrap_or(0)
+}
+
+/// _v15 shell COL localization (audit _v14: full YBN 557
+/// faces embedded in EVERY one of 30 shell parts = 18,287
+/// COL faces for 2,134 unique — a candidate engine-side
+/// invisible wall: every part object at the same transform
+/// carried the whole perimeter). Each source-collision
+/// triangle now goes only to the spatially nearest part
+/// (centroid to part visual AABB), plus neighbour parts
+/// whose AABB is within 0.25 m (seam overlap margin), so the
+/// union across parts at the shared transform is identical
+/// and the total drops drastically. The derived supplement
+/// in the DFF writer already only uses the part's own
+/// submeshes. Non-triangle primitives (spheres/boxes) are
+/// kept in every part (few, and their extent is not a
+/// triangle centroid). A part left with no collision
+/// primitives at all drops its collision tree so the writer
+/// falls back to derived/minimal COL3 instead of an empty
+/// COL. Single-part models are unchanged.
+fn localize_part_collision(parts: &mut [&mut IrAsset]) {
+    if parts.len() < 2 {
+        return;
+    }
+    let Some(source) = parts[0].collision.clone() else { return };
+    if parts.iter().any(|a| a.collision.is_none()) {
+        return; // mixed carriers: leave as-is, do not guess
+    }
+    // Part visual bounds.
+    let bounds: Vec<Option<([f32; 3], [f32; 3])>> = parts.iter().map(|a| {
+        let mut mn = [f32::INFINITY; 3];
+        let mut mx = [f32::NEG_INFINITY; 3];
+        let mut any = false;
+        for s in &a.submeshes {
+            for p in &s.positions {
+                if p.iter().all(|c| c.is_finite()) {
+                    any = true;
+                    for k in 0..3 {
+                        mn[k] = mn[k].min(p[k]);
+                        mx[k] = mx[k].max(p[k]);
+                    }
+                }
+            }
+        }
+        any.then_some((mn, mx))
+    }).collect();
+    if bounds.iter().any(|b| b.is_none()) {
+        return;
+    }
+    // Triangle centroids in deterministic traversal order.
+    fn collect(node: &IrCollision, out: &mut Vec<Option<[f32; 3]>>) {
+        for prim in &node.primitives {
+            if prim.kind.to_ascii_lowercase() == "triangle"
+                && prim.vertex_indices.len() == 3 {
+                let mut cen = [0.0f32; 3];
+                let mut ok = true;
+                for &vi in &prim.vertex_indices {
+                    match node.vertices.get(vi as usize) {
+                        Some(p) => for k in 0..3 { cen[k] += p[k] / 3.0; },
+                        None => ok = false,
+                    }
+                }
+                out.push(ok.then_some(cen));
+            }
+        }
+        for child in &node.children {
+            collect(child, out);
+        }
+    }
+    let mut centroids: Vec<Option<[f32; 3]>> = Vec::new();
+    collect(&source, &mut centroids);
+    if centroids.is_empty() {
+        return;
+    }
+    let aabb_dist = |cen: [f32; 3], mn: [f32; 3], mx: [f32; 3]| -> f32 {
+        let mut d2 = 0.0f32;
+        for k in 0..3 {
+            let d = if cen[k] < mn[k] { mn[k] - cen[k] }
+                else if cen[k] > mx[k] { cen[k] - mx[k] } else { 0.0 };
+            d2 += d * d;
+        }
+        d2.sqrt()
+    };
+    // Assignment: nearest part + neighbours within margin.
+    let mut keep: Vec<std::collections::HashSet<usize>> =
+        vec![Default::default(); parts.len()];
+    for (ti, cen) in centroids.iter().enumerate() {
+        let Some(cen) = cen else {
+            // Unresolvable triangle: keep everywhere (never
+            // silently lose perimeter).
+            for set in &mut keep { set.insert(ti); }
+            continue;
+        };
+        let dists: Vec<f32> = bounds.iter()
+            .map(|b| { let (mn, mx) = b.unwrap(); aabb_dist(*cen, mn, mx) })
+            .collect();
+        let nearest = dists.iter().enumerate()
+            .min_by(|a, b| a.1.partial_cmp(b.1)
+                .unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(i, _)| i).unwrap_or(0);
+        keep[nearest].insert(ti);
+        for (pi, d) in dists.iter().enumerate() {
+            if *d <= 0.25 {
+                keep[pi].insert(ti);
+            }
+        }
+    }
+    fn prune(
+        node: &mut IrCollision,
+        keep: &std::collections::HashSet<usize>,
+        counter: &mut usize,
+    ) -> usize {
+        let mut remaining = 0usize;
+        node.primitives.retain(|prim| {
+            if prim.kind.to_ascii_lowercase() == "triangle"
+                && prim.vertex_indices.len() == 3 {
+                let ti = *counter;
+                *counter += 1;
+                if keep.contains(&ti) {
+                    remaining += 1;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                remaining += 1;
+                true
+            }
+        });
+        for child in &mut node.children {
+            remaining += prune(child, keep, counter);
+        }
+        remaining
+    }
+    for (pi, asset) in parts.iter_mut().enumerate() {
+        let mut tree = source.clone();
+        let mut counter = 0usize;
+        let remaining = prune(&mut tree, &keep[pi], &mut counter);
+        asset.collision = if remaining > 0 { Some(tree) } else { None };
+    }
 }
 
 /// Split an entity asset into DFF-sized part assets. SA-MP DL
@@ -1395,7 +1827,7 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
             None => bins.push((verts, vec![(piece.material_index, tris)], vec![piece])),
         }
     }
-    bins.into_iter()
+    let mut parts: Vec<(String, IrAsset)> = bins.into_iter()
         .enumerate()
         .map(|(i, (_, _, mut submeshes))| {
             let basename = cap_model_basename(&format!("{base}_part{}", i + 1));
@@ -1410,7 +1842,14 @@ pub(crate) fn split_asset_into_dff_parts(asset: &IrAsset, base: &str) -> Vec<(St
             part.submeshes = submeshes;
             (basename, part)
         })
-        .collect()
+        .collect();
+    // _v15: source collision localized per part.
+    {
+        let mut refs: Vec<&mut IrAsset> =
+            parts.iter_mut().map(|p| &mut p.1).collect();
+        localize_part_collision(&mut refs);
+    }
+    parts
 }
 
 pub(crate) fn pawn_source(conv: &InteriorConversion, manifest: &[ManifestEntry],
@@ -1554,6 +1993,13 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         });
     }
 
+    // _v15 portal guard quads: door-less portals only.
+    let guard_quads = portal_quads(&conv.portals, true);
+    let door_attached: BTreeSet<usize> = conv.portals.iter()
+        .flat_map(|p| p.attached_entity_indices.iter()
+            .filter(|i| **i >= 0).map(|i| *i as usize))
+        .collect();
+
     for entity in &work {
         let mut entry = ManifestEntry {
             entity_index: entity.entity_index,
@@ -1588,7 +2034,46 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
             manifest.push(entry);
             continue;
         }
-        let key = format!("{}|{:?}",
+        // _v15 per-entity marks before part splitting:
+        // portal guard (derived + visual glass), antiparallel
+        // sheet-pair copy suppression, isolated prop-top
+        // derived filter. Marks travel through
+        // split_submesh_capped into each part; the dedup key
+        // includes a mark hash so placement-specific portal
+        // marks never silently share another placement's model.
+        let mut marked_asset = asset.clone();
+        let (portal_derived_cut, portal_glass_dropped, kept_glass_panel) =
+            match entity.position {
+                Some(pos) => mark_portal_guard(
+                    &mut marked_asset, pos,
+                    entity.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+                    &guard_quads,
+                    door_attached.contains(&entity.entity_index)),
+                None => mark_portal_guard(
+                    &mut marked_asset, [0.0; 3], [0.0, 0.0, 0.0, 1.0],
+                    &[], false),
+            };
+        let (sheet_pairs, sheet_marked) =
+            mark_antiparallel_sheet_pairs(&mut marked_asset);
+        let (prop_top_comps, prop_top_tris, prop_top_area, prop_top_examples) =
+            mark_prop_top_derived(&mut marked_asset);
+        let asset = &marked_asset;
+        let mark_hash = {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for s in &marked_asset.submeshes {
+                for marks in [&s.suppress_backface_copy, &s.drop_visual,
+                              &s.drop_derived_collision] {
+                    for m in marks {
+                        h ^= *m as u64 + 1;
+                        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+                    }
+                    h ^= 0xff;
+                    h = h.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+            h
+        };
+        let key = format!("{}|{:?}|{mark_hash:016x}",
             entity.archetype_name.as_deref().unwrap_or("entity").to_ascii_lowercase(),
             entity.effective_scale);
         let parts = match model_keys.get(&key) {
@@ -1612,6 +2097,32 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                 let base = if taken(&base, &model_keys) {
                     format!("{base}_{}", entity.entity_index)
                 } else { base };
+                // _v15 manifest diagnostics (per exported model).
+                result_diagnostics.push(Diagnostic::new(
+                    "portal_derived_cut",
+                    format!("model {base} entity {} {:?}: portal_derived_cut={portal_derived_cut} (KeptGlassPanel triangles intersecting door-less portal openings dropped from derived collision + supplement; floor never cut)",
+                        entity.entity_index, entity.archetype_name)));
+                result_diagnostics.push(Diagnostic::new(
+                    "portal_glass_visual_dropped",
+                    format!("model {base} entity {} {:?}: portal_glass_visual_dropped={portal_glass_dropped} (glass visual crossing door-less portal openings not emitted; door-entity glass kept)",
+                        entity.entity_index, entity.archetype_name)));
+                result_diagnostics.push(Diagnostic::new(
+                    "kept_glass_panel",
+                    format!("model {base} entity {} {:?}: kept_glass_panel={kept_glass_panel} (large glass partition/window triangles keeping derived collision after portal guard)",
+                        entity.entity_index, entity.archetype_name)));
+                if sheet_marked > 0 {
+                    result_diagnostics.push(Diagnostic::new(
+                        "antiparallel_copy_suppressed",
+                        format!("model {base} entity {} {:?}: {sheet_pairs} antiparallel sheet pair(s), {sheet_marked} triangles marked suppress_backface_copy (front face only; offset copy would cover partner sheet)",
+                            entity.entity_index, entity.archetype_name)));
+                }
+                if prop_top_comps > 0 {
+                    result_diagnostics.push(Diagnostic::new(
+                        "prop_top_derived_dropped",
+                        format!("model {base} entity {} {:?}: {prop_top_comps} isolated prop-top component(s), {prop_top_tris} triangles, {prop_top_area:.2} m2 dropped from derived collision only (visual kept): {}",
+                            entity.entity_index, entity.archetype_name,
+                            prop_top_examples.join("; "))));
+                }
                 let bisect = opts.diagnostic_bisect_archetype.as_deref()
                     .filter(|name| entity.archetype_name.as_deref()
                         .map(|a| a.eq_ignore_ascii_case(name)).unwrap_or(false))
@@ -1635,6 +2146,17 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
                     }
                     None => split_asset_into_dff_parts(asset, &base),
                 };
+                // _v15 COL localization evidence.
+                let source_col_tris = collision_triangle_count(asset);
+                if source_col_tris > 0 && part_assets.len() > 1 {
+                    let localized: usize = part_assets.iter()
+                        .map(|(_, a)| collision_triangle_count(a)).sum();
+                    result_diagnostics.push(Diagnostic::new(
+                        "collision_localized_per_part",
+                        format!("model {base}: source collision {source_col_tris} triangles x {} parts = {} before localization, {localized} after (nearest part + 0.25 m neighbour margin; union perimeter unchanged)",
+                            part_assets.len(),
+                            source_col_tris * part_assets.len())));
+                }
                 if part_assets.len() > 1 && small_parts.is_none() {
                     result_diagnostics.push(Diagnostic::new(
                         "interior_model_split_parts",
@@ -1892,6 +2414,8 @@ fn synthetic_interior(rooms: usize, entities: usize)
             indices: vec![0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1,
                           1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0],
             status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }],
         materials: vec![IrMaterial {
             name: "mat".into(), shader_file: None, base_color: None,

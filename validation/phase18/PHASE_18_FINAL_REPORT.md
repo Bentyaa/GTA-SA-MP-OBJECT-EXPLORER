@@ -452,3 +452,44 @@ BELUM diuji — menunggu Bent: permukaan ungu jadi beton,
 jalan raya hilang, fasad OFFICE tidak flicker, blueprint
 tidak mirror, tembok Room5/gambar2 tampil, kaca partisi
 tidak tembus, pintu tetap bisa dilewati, 214 model diterima.
+
+## _v15 (2027-01-02, paket besar: portal-guard + COL shell lokal + papan/blueprint + prop-top)
+
+Diagnosis audit _v14 (214 model, 218 objek, chatlog bersih).
+`model_version "15"`, part kecil <=6.000 vertex ter-emit,
+nama <=24, pintu/kaca asli dipertahankan, jalan raya
+`dt1_rd1_r1_37`/`dt1_rd1_r1_03` tetap dikeluarkan, kualitas
+tekstur penuh. Tanda per-tri baru di `IrSubmesh`
+(`suppress_backface_copy`/`drop_visual`/
+`drop_derived_collision`, disalin `split_submesh_capped`,
+masuk dedup key model, budget vertex/tri akurat), ditandai
+per entity sebelum split.
+
+| Masalah | Perbaikan _v15 |
+|---|---|
+| A. Bukaan garasi portal 0-3 sudah kosong, tapi derived collision/visual kaca tak kenal portal | Portal-guard generik: portal TANPA entity pintu terpasang diteruskan ke derived collision + supplement dan visual kelas Glass; tri vertikal/`KeptGlassPanel` yang memotong rect portal menyusut dibuang, lantai tidak pernah dibuang. Portal berpintu (4 `bg_doormain`, 5 partisi, 8) tidak diguard: kaca pintu visual tetap tanpa collision, partisi kaca x~-14,03 tetap collide (`kept_glass_panel` room1 32, shell 28, room3 8, tak berubah). Bengkel: `portal_derived_cut=0`, `portal_glass_visual_dropped=0` (bukaan memang sudah kosong; guard = safeguard, dibuktikan regression test sintetis). Audit ekspor: portal 0-3 glass224=0; `portal_block` YBN 0% 9/9 |
+| B. COL shell terduplikasi penuh di semua part (18.287 face/30 part) | Lokalisasi per part: tiap tri collision sumber hanya di part terdekat spasial + margin tetangga 0,25 m, union perimeter identik, primitif non-tri dipertahankan, part tanpa sisa collision memakai derived/minimal COL3. Shell 27 part: sumber 558 x 27 = 15.066 -> 2.861 antar-part; embedded COL shell terukur **4.340 face** (dari 18.287), total embedded 35.309 -> 20.721. Satu part shell tanpa `.col` terpisah (collision tree kosong pasca-lokalisasi), DFF tetap ber-COL3 tertanam |
+| C. Papan tulis tertutup sheet blank: copy offset 12 mm sheet belakang mendarat 0,3 mm di depan sheet tulisan (jarak bidang 11,7 mm) | Suppression copy pasangan sheet antiparalel antar-submesh (dot<-0,98, jarak bidang 2-20 mm, overlap proyeksi >50% tri kecil), `DOUBLE_SIDE_OFFSET` tak diubah. Koreksi audit ekspor pertama _v15: partner tak harus Double — sheet tulisan submesh-nya solid tertutup (Single), sheet blank Double; syarat awal "keduanya Double" melewatkan papan asli (copy chrome masih 0,28 mm di depan). Kini partner mode apa pun, hanya tri Double ditandai. Hasil: overlap `BG_blackboard`/`prop_chrome_dirty_02` 40 pasangan/31,11 m2 -> **4 pasangan/0,04 m2** (sisa sliver tepi). Total ditandai 3.830 tri (room1 2.001, room3 805, room2 526, dt1 build/ns 318, shell 103, lain-lain) — front face tetap, risiko backface hilang di luar overlap pasangan belum terbukti in-game |
+| D. Blueprint Single tanpa lift, flip per submesh | Blueprint mode Decal (single-sided + lift 30 mm); flip UV per komponen lembar terhubung (lembar kecil mirror flip, lembar besar benar; regression test). Terukur ekspor: lembar utama 31,4 mm di depan bidang copy chrome = ~31,7 mm di depan sheet tulisan (sebelumnya ~1,7 mm); 240 tri, 3 lembar room2/3/5 |
+| E. Seat kursi Room5 terasa tembok tak terlihat (collision horizontal, sandaran tanpa collision) | Filter prop-top derived saja: komponen tri ke-atas terisolasi luas <0,6 m2, footprint <=1,1x1,1 m, tebal z <0,65 m, terangkat >0,2 m dari band lantai entity dibuang dari derived collision (visual tetap). Room5 46 komponen/276 tri/1,88 m2 termasuk seat baris depan (z 5,03-5,07, band 4,8); room1 35/103, shell 36/96, room3 28/88, room2 14/86, carlift hanya 6 strip tepi/8 tri/0,03 m2 (platform tetap). Gerbang audit collision: floorcov room/carlift/pintu 100%, bandcov ground 99,99%, upper 100%, high 100%, portal 0% terblokir, `kept_glass_panel` tak berubah. Catatan jujur: audit cakupan berbasis verdict sumber; filter menurut konstruksi hanya menyentuh komponen di atas band lantai, contoh manifest semua strip/seat/prop kecil |
+| F. Overlap koplanar beda tekstur opak | Script audit sama (bidang <2 mm, \|dot\|>0,999): 1.165 pasangan/80,76 m2 (_v14) -> **1.082/48,76 m2**. Terbesar sisa: eksterior `dt1_25_rsn_cmk_metal001`/`wall001` 172/8,32 m2, untextured vs `im_concrete29` 57/6,48, vs `wall_white_Albedo` 40/6,19 (tekstur kota absen-sumber, tidak dikarang). Atap `BG_roof3` tak lagi dominan di daftar atas |
+
+Regenerasi _v15: **210 model, 214 CreateObject, 449 file,
+138 MB**, round-trip OK (210 geometri, 816.383 vertex,
+346.063 tri, 385 material, 361/361 raster TXD ter-decode,
+26 model `.col` 2.859 face), **351 referensi tekstur DFF
+ada raster di TXD pasangan**, missing-pixel diagnostics 21
+(sama _v14), material alpha glass224=7/alpha254=21/
+opaque255=357, duplikat tri 0, prelit grayscale max 200
+(emissive200 13.701), part <=6.000, nama <=24 `_v15_s`.
+Test: convert (filter `convert`, Linux stub) **68 passed**
+(+ regression A portal-guard, B lokalisasi, C antiparalel
+termasuk partner Single, D blueprint per komponen, E
+prop-top, tanda selamat split), harness E2E bengkel
+1 passed, audit collision 1 passed, test:convert-bengkel
+26 checks LULUS. In-game BELUM diuji — menunggu Bent:
+bukaan garasi kosong bisa dilewati, tulisan papan terlihat,
+blueprint tidak mirror/tidak flicker, seat Room5 tak lagi
+tembok tak terlihat, lantai/tangga/carlift tetap berpijak,
+partisi kaca tetap collide, pintu tetap bisa dilewati,
+210 model diterima. Phase 18 tetap PARTIAL, belum merge.

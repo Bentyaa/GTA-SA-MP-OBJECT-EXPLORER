@@ -23,6 +23,8 @@ fn cube_asset(name: &str, texture: &str, with_pixels: bool) -> IrAsset {
             uvs: vec![[0.0, 0.0]; 8], colors: Vec::new(),
             bounds: IrBounds::from_positions(&positions),
             positions, indices, status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }],
         materials: vec![IrMaterial {
             name: "mat".into(), shader_file: None, base_color: None,
@@ -197,6 +199,8 @@ fn geometry_split_by_triangles_lossless() {
         tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
         colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
         positions, indices, status: BTreeMap::new(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     };
     let parts = split_submesh(&sub, DFF_MAX_VERTICES);
     assert!(parts.len() >= 2);
@@ -456,6 +460,9 @@ fn oversized_model_splits_into_single_geometry_parts() {
             tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
             colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
             positions, indices, status: BTreeMap::new(),
+        
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let check_part = |part_asset: &IrAsset| {
@@ -584,6 +591,8 @@ fn dl_model_name_cap_and_bisect_parts() {
             tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 300],
             colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
             positions, indices: (0..300).collect(), status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     asset.submeshes = (0..10).map(|i| sub(i as f32 * 10.0)).collect();
@@ -817,6 +826,8 @@ fn shell_asset_splits_at_half_cap() {
             tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 2000],
             colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
             positions, indices: (0..1998).collect(), status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
         }
     };
     let part_verts = |parts: &Vec<(String, IrAsset, usize, usize)>| -> Vec<usize> {
@@ -866,6 +877,8 @@ fn split_submesh_spatially_localized() {
         tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
         colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
         positions, indices, status: BTreeMap::new(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
     };
     let parts = split_submesh(&sub, 300);
     assert!(parts.len() >= 4, "parts: {}", parts.len());
@@ -875,5 +888,229 @@ fn split_submesh_spatially_localized() {
         let b = IrBounds::from_positions(&p.positions);
         let span = b.max.unwrap()[0] - b.min.unwrap()[0];
         assert!(span <= 1.0, "piece not localized: x span {span}");
+    }
+}
+
+/// _v15 portal guard (A): door-less garage portal — glass
+/// panel crossing it loses derived collision AND visual;
+/// floor never cut; partition outside the rect keeps
+/// collision; door-attached entity keeps its glass visual.
+#[test]
+fn portal_guard_derived_and_visual() {
+    use super::pipeline::{mark_portal_guard, portal_quads};
+    let portal = InteriorPortalIr {
+        portal_index: 0, room_from: Some(1), room_to: Some(0),
+        corners: vec![[-13.0, -1.0, 0.0], [-13.0, -1.0, 4.68],
+                      [-6.0, -1.0, 4.68], [-6.0, -1.0, 0.0]],
+        attached_entity_indices: vec![],
+        representation: "editor_metadata".into(),
+    };
+    let quads = portal_quads(&[portal], true);
+    assert_eq!(quads.len(), 1);
+    let glass_mat = IrMaterial {
+        name: "glass".into(), shader_file: Some("glass.sps".into()),
+        base_color: None, diffuse_texture: Some("diff".into()),
+        texture_slots: Default::default(), alpha: None,
+        blend: "alpha_blend".into(), flags: vec!["glass".into()],
+        unsupported_props: vec![], status: BTreeMap::new(),
+    };
+    let panel = |x0: f32, x1: f32, y: f32| {
+        let positions = vec![[x0, y, 0.0], [x1, y, 0.0],
+                             [x1, y, 3.0], [x0, y, 3.0]];
+        IrSubmesh {
+            material_index: Some(0), source_shader_index: None,
+            lod: "High".into(), normals: vec![[0.0, -1.0, 0.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: Vec::new(), indices: vec![0, 1, 2, 0, 2, 3],
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
+        }
+    };
+    let asset = |submeshes: Vec<IrSubmesh>| IrAsset {
+        name: Some("room".into()), submeshes,
+        materials: vec![glass_mat.clone()],
+        textures: vec![IrTexture {
+            name: "diff".into(), width: Some(2), height: Some(2),
+            source_format: None, mip_levels: Some(1),
+            has_alpha: Some(true),
+            rgba8: Some(vec![200, 200, 200, 80].repeat(4)),
+            pixel_status: PropStatus::Converted,
+            provenance: "synthetic".into(),
+        }],
+        collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(),
+        provenance: Provenance::file("room.ydr", 0),
+        diagnostics: Vec::new(),
+    };
+    // Glass panel across the garage opening.
+    let mut a = asset(vec![panel(-12.0, -8.0, -1.0)]);
+    let (cut, dropped, kept) = mark_portal_guard(
+        &mut a, [0.0; 3], [0.0, 0.0, 0.0, 1.0], &quads, false);
+    assert_eq!((cut, dropped, kept), (2, 2, 0),
+        "portal glass: derived cut + visual dropped");
+    assert!(a.submeshes[0].drop_derived_collision.iter().all(|m| *m));
+    assert!(a.submeshes[0].drop_visual.iter().all(|m| *m));
+    // Door-attached entity: visual kept.
+    let mut a = asset(vec![panel(-12.0, -8.0, -1.0)]);
+    let (_, dropped, _) = mark_portal_guard(
+        &mut a, [0.0; 3], [0.0, 0.0, 0.0, 1.0], &quads, true);
+    assert_eq!(dropped, 0, "door glass visual kept");
+    // Partition glass outside the opening: collision kept.
+    let mut a = asset(vec![panel(-20.0, -16.0, -1.0)]);
+    let (cut, dropped, kept) = mark_portal_guard(
+        &mut a, [0.0; 3], [0.0, 0.0, 0.0, 1.0], &quads, false);
+    assert_eq!((cut, dropped, kept), (0, 0, 2),
+        "partition glass keeps collision");
+}
+
+/// _v15 prop-top filter (E): isolated raised seat component
+/// dropped from derived collision only; floor band, wide
+/// stair tread, carlift platform and at-band patch stay.
+#[test]
+fn prop_top_derived_filter() {
+    use super::pipeline::mark_prop_top_derived;
+    let quad = |x0: f32, y0: f32, x1: f32, y1: f32, z: f32, base: u32| {
+        (vec![[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]],
+         vec![base, base + 1, base + 2, base, base + 2, base + 3])
+    };
+    let mut positions = Vec::new();
+    let mut indices = Vec::new();
+    // Floor band z=4.65 (10x10), seat 0.45x0.45 z=5.10,
+    // tread 1.5x0.3 z=5.0, carlift 3x5 z=5.2, patch at band.
+    for (x0, y0, x1, y1, z) in [
+        (0.0, 0.0, 10.0, 10.0, 4.65),
+        (2.0, 2.0, 2.45, 2.45, 5.10),
+        (4.0, 2.0, 5.5, 2.3, 5.0),
+        (6.0, 4.0, 9.0, 9.0, 5.2),
+        (1.0, 8.0, 1.4, 8.4, 4.65),
+    ] {
+        let (p, idx) = quad(x0, y0, x1, y1, z, positions.len() as u32);
+        positions.extend(p);
+        indices.extend(idx);
+    }
+    let mut asset = IrAsset {
+        name: Some("room5".into()),
+        submeshes: vec![IrSubmesh {
+            material_index: Some(0), source_shader_index: None,
+            lod: "High".into(),
+            normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+            colors: Vec::new(), indices,
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
+        }],
+        materials: vec![IrMaterial {
+            name: "mat".into(), shader_file: Some("default.sps".into()),
+            base_color: None, diffuse_texture: Some("tex".into()),
+            texture_slots: BTreeMap::new(), alpha: None,
+            blend: "opaque".into(), flags: Vec::new(),
+            unsupported_props: Vec::new(), status: BTreeMap::new(),
+        }],
+        textures: Vec::new(), collision: None, entities: Vec::new(),
+        interior: InteriorExtension::default(),
+        bounds: IrBounds::default(),
+        provenance: Provenance::file("room5.ydr", 0),
+        diagnostics: Vec::new(),
+    };
+    let (comps, tris, area, examples) = mark_prop_top_derived(&mut asset);
+    assert_eq!((comps, tris), (1, 2),
+        "only the seat component dropped: {examples:?}");
+    assert!(area < 0.6 && area > 0.15, "seat area {area}");
+    let marks = &asset.submeshes[0].drop_derived_collision;
+    assert_eq!(marks.iter().filter(|m| **m).count(), 2);
+    assert!(marks[2] && marks[3], "seat triangles (index 2,3) marked");
+    assert!(!marks[0] && !marks[4] && !marks[6] && !marks[8],
+        "floor/tread/carlift/patch kept: {marks:?}");
+}
+
+/// _v15 COL localization (B): source collision triangles go
+/// to the nearest part only; union preserved, total not
+/// duplicated per part.
+#[test]
+fn collision_localized_per_part() {
+    use super::pipeline::{collision_triangle_count, split_asset_bisect};
+    let quad = |x0: f32| {
+        let positions = vec![[x0, 0.0, 0.0], [x0 + 1.0, 0.0, 0.0],
+                             [x0 + 1.0, 1.0, 0.0], [x0, 1.0, 0.0]];
+        IrSubmesh {
+            material_index: Some(0), source_shader_index: None,
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 4],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 4],
+            colors: Vec::new(), indices: vec![0, 1, 2, 0, 2, 3],
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: BTreeMap::new(),
+            suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+            drop_derived_collision: Vec::new(),
+        }
+    };
+    let mut asset = cube_asset("shell", "wall_tex", true);
+    asset.submeshes = vec![quad(0.0), quad(100.0)];
+    asset.collision = Some(IrCollision {
+        node_type: "BoundComposite".into(),
+        vertices: vec![
+            [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
+            [100.0, 0.0, 0.0], [101.0, 0.0, 0.0], [100.0, 1.0, 0.0],
+        ],
+        primitives: vec![
+            IrCollisionPrimitive { kind: "Triangle".into(),
+                vertex_indices: vec![0, 1, 2], radius: None,
+                material_index: Some(0), room_id: None },
+            IrCollisionPrimitive { kind: "Triangle".into(),
+                vertex_indices: vec![3, 4, 5], radius: None,
+                material_index: Some(0), room_id: None },
+        ],
+        bounds: IrBounds::default(), children: Vec::new(),
+        status: PropStatus::Native,
+    });
+    assert_eq!(collision_triangle_count(&asset), 2);
+    let parts = split_asset_bisect(&asset, "shell_v15", 10);
+    assert_eq!(parts.len(), 2, "two localized parts");
+    let counts: Vec<usize> = parts.iter()
+        .map(|(_, a, _, _)| collision_triangle_count(a)).collect();
+    assert_eq!(counts, vec![1, 1],
+        "each part carries only its nearest collision triangle");
+}
+
+/// _v15 marks survive split_submesh_capped (Morton reorder).
+#[test]
+fn tri_marks_survive_split() {
+    let mut positions = Vec::new();
+    let mut indices = Vec::new();
+    for i in 0..100 {
+        let x = i as f32;
+        let b = positions.len() as u32;
+        positions.extend([[x, 0.0, 0.0], [x + 0.5, 0.0, 0.0], [x, 0.5, 0.0]]);
+        indices.extend([b, b + 1, b + 2]);
+    }
+    let mut sub = IrSubmesh {
+        material_index: Some(0), source_shader_index: None,
+        lod: "High".into(),
+        normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+        tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+        colors: Vec::new(), indices,
+        bounds: IrBounds::from_positions(&positions),
+        positions, status: BTreeMap::new(),
+        suppress_backface_copy: Vec::new(), drop_visual: Vec::new(),
+        drop_derived_collision: Vec::new(),
+    };
+    sub.ensure_tri_marks();
+    sub.suppress_backface_copy[7] = true;
+    sub.drop_visual[42] = true;
+    sub.drop_derived_collision[99] = true;
+    let chunks = split_submesh_capped(&sub, 30, 1000);
+    assert!(chunks.len() > 1);
+    let count = |f: &dyn Fn(&IrSubmesh) -> &Vec<bool>| -> usize {
+        chunks.iter().flat_map(|c| f(c).iter()).filter(|m| **m).count()
+    };
+    assert_eq!(count(&|c| &c.suppress_backface_copy), 1);
+    assert_eq!(count(&|c| &c.drop_visual), 1);
+    assert_eq!(count(&|c| &c.drop_derived_collision), 1);
+    for c in &chunks {
+        assert_eq!(c.suppress_backface_copy.len(), c.indices.len() / 3);
     }
 }
