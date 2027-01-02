@@ -419,3 +419,36 @@ prelit grayscale max 200, 16/16 YDR, pintu/kaca
 dipertahankan. Convert tests 55 passed, harness E2E
 1 passed, test:convert-bengkel 26 checks LULUS (Linux
 stub). In-game BELUM diuji.
+
+## _v14 (2027-01-02, paket besar: height-map ungu + jalan keluar + fasad + blueprint + shell/kaca)
+
+Bukti audit gambar Bent + parse ekspor _v13. `model_version
+"14"`, part kecil <=6.000 vertex ter-emit, nama <=24, pintu/
+kaca dipertahankan, kualitas tekstur penuh (tanpa kompresi
+lossy/downscale).
+
+| Masalah | Perbaikan _v14 |
+|---|---|
+| Permukaan ungu/"kaca" gambar2 = `dt1_25_build_ns` submesh5, fallback terrain-blend memilih height-map `nxg_im_concrete31_h` (magenta) karena sufiks `_h` tak dikecualikan | Fallback `convert14/material.rs` mengecualikan layer height/displacement (`_h`, `_height`, slot height). Layer warna asli kini terpilih: 426 tri bertekstur `im_concrete29` opak (lantai/jalan, collision lantai sudah ada). Tanpa layer warna sama sekali -> flag `terrain_no_colour_layer`: untextured warna konteks lantai beton (168,165,158), kelas opak paksa. Nol referensi `_h`/`_height` di DFF (assert harness) |
+| Jalan raya ikut terpasang | Opsi baru `exclude_exterior_archetypes: Vec<String>` (default kosong) di `InteriorExportOptions`; filter placed DAN unplaced di `scan_exterior_placements`, diagnostic `exterior_excluded_archetypes`, manifest `excludeExteriorArchetypes`. Harness mengecualikan `dt1_rd1_r1_37` (1 penempatan) + `dt1_rd1_r1_03` (1 unplaced); nol archetype jalan di manifest/Pawn (assert) |
+| Fasad OFFICE flicker: panel hitam terbelah 2 part, overlay gluea hanya 4 mm di depan panel | Tiga lapis sekaligus: (1) `DECAL_OFFSET` 12 -> 30 mm, overlay decal terangkat jelas dari panel; (2) grouping part: submesh yang muat satu part segar tidak lagi straddle batas bin; (3) split submesh urutan Morton spasial (`split_submesh_capped`) agar piece panel/dinding terlokalisasi, bukan scatter urutan indeks. Dinding shell tertutup fasad TIDAK dibuang (risiko lubang). `dt1_25_build` 26 part, gluea 1 part |
+| Blueprint mirror: copy double-sided tampil terbalik | Submesh diffuse `*blueprint*` single-sided (copy mirror dihapus; belakang menghadap dinding). Deteksi lembar mirror-depan (kovarians u vs arah kanan penonton, guard rentang u <=1,01): 3 lembar nyata (room2/3/5, 80 tri, u 0..1, normal menghadap ruangan) semuanya u-depan BENAR, jadi flip `u=1-u` tidak diterapkan di bengkel — mirror murni dari copy belakang. Mekanisme flip tetap ada + regression test; poster lain tak berubah (test) |
+| Tembok tak terlihat gambar1 Room5 + gambar2 (audit COL bersih, dugaan part shell besar sesekali tak ter-render); partisi kaca x=-13,83 tembus | Shell (aset pembawa collision YBN asli) split cap 3.000 vertex (30 part, max 3.000) + split spasial; YBN tidak diubah/dihapus. Collision panel kaca: segitiga vertikal kaca pada submesh panel besar (>=0,8 m tinggi & span horizontal) di aset non-pintu kini `KeptGlassPanel` (room1 32 tri, shell 28, room3 8; suplemen YBN dedup terhadap semua face YBN). Kaca pintu tetap tanpa collision panel (4 tri/pintu dropped, identitas pintu dari nama/provenance — part basename pun dikenali), kaca kecil (botol/streetlight/barglass) tetap dropped |
+| Sisa flicker/tembus | Dedup global kini antar-material (kunci posisi saja; decal bypass karena sudah terangkat) + dedup pasca-emisi untuk copy offset yang mendarat persis di segitiga lain (4 duplikat room1 di ekspor _v14 pertama). Audit harness: alpha material hanya 224 (kaca, 7) / 254 (alpha, 21) / 255 (opak, 362), nol segitiga duplikat persis per DFF, portal YBN 0% terblokir 9/9, cakupan lantai ground 99,99% / upper 100% / high 100% |
+
+Regenerasi _v14: **214 model, 218 CreateObject, 461 file,
+144 MB (139 MiB)**, round-trip OK (214 geometri, 349.758 tri, 390
+material, 366 raster TXD), **356/356 referensi tekstur DFF
+ada raster di TXD pasangan**, missing-pixel diagnostics 21
+(turun dari 69: jalan kota keluar), prelit grayscale max
+200, part <=6.000 (shell <=3.000), nama <=24. Proyeksi
+sebelum perubahan split 196 model/200 objek; angka akhir
+naik karena cap shell 3.000 + grouping. Test: convert14+16
+**59 passed** (Linux stub; +5 regression _v14: height-map,
+panel kaca, blueprint, cap shell, split spasial, dedup
+offset), harness E2E bengkel 1 passed, audit collision
+1 passed, test:convert-bengkel 26 checks LULUS. In-game
+BELUM diuji — menunggu Bent: permukaan ungu jadi beton,
+jalan raya hilang, fasad OFFICE tidak flicker, blueprint
+tidak mirror, tembok Room5/gambar2 tampil, kaca partisi
+tidak tembus, pintu tetap bisa dilewati, 214 model diterima.

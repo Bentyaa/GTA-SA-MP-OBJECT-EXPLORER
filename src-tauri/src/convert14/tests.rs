@@ -303,8 +303,225 @@ fn collision_verdict_v12_floor_complete() {
         "small stair tread (0.005 m2) collides (_v11 room4 hole)");
     assert_eq!(verdict(floor, 2), CollisionTriVerdict::DroppedEmissive,
         "emissive lamp top stays non-colliding");
-    assert_eq!(verdict(wall.clone(), 1), CollisionTriVerdict::DroppedGlass,
-        "vertical glass pane: no invisible wall");
+    assert_eq!(verdict(wall.clone(), 1), CollisionTriVerdict::KeptGlassPanel,
+        "_v14: 1x1 m vertical glass pane is a partition panel and collides; small/door glass covered in collision_verdict_v14_glass_panel");
     assert_eq!(verdict(wall, 3), CollisionTriVerdict::DroppedVertical,
         "vertical opaque: no derived wall collision");
+}
+
+/// _v14 terrain height-map exclusion (Bent gambar2: purple
+/// "glass" floor = nxg_im_concrete31_h height map picked by
+/// the _v13 blend-layer fallback). Height layers are never
+/// diffuse; with no colour layer the material is flagged
+/// terrain_no_colour_layer (untextured opaque floor colour
+/// in the DFF writer); a real colour layer still wins.
+#[test]
+fn terrain_height_layer_never_diffuse() {
+    let mat = |params: Vec<(&str, &str)>| Material {
+        name: "terrain".into(),
+        shader_file: Some("terrain_cb_w_4lyr.sps".into()),
+        render_bucket: Some(0),
+        parameters: params.into_iter().map(|(name, tex)| ShaderParameter {
+            name: name.into(), kind: "Texture".into(),
+            texture_name: Some(tex.into()), vector: None,
+        }).collect(),
+    };
+    let mut diags = Vec::new();
+    // Height + bump only (bengkel dt1_25_build_ns submesh5):
+    // no diffuse, flagged, diagnosed.
+    let m = material::convert_material(&mat(vec![
+        ("HeightSampler", "nxg_im_concrete31_h"),
+        ("BumpSampler", "nxg_im_concrete31_n"),
+    ]), &mut diags);
+    assert_eq!(m.diffuse_texture, None,
+        "height map must not become diffuse: {:?}", m.diffuse_texture);
+    assert!(m.flags.iter().any(|f| f == "terrain_no_colour_layer"),
+        "flags: {:?}", m.flags);
+    assert!(diags.iter().any(|d| d.code == "material_terrain_no_colour_layer"
+        && d.message.contains("nxg_im_concrete31_h")), "{diags:?}");
+    // `_h` suffix alone (innocent slot name) is also excluded.
+    let m = material::convert_material(&mat(vec![
+        ("LayerSampler", "nxg_im_concrete31_h"),
+    ]), &mut diags);
+    assert_eq!(m.diffuse_texture, None);
+    // Real colour layer present: it wins over the height map.
+    let m = material::convert_material(&mat(vec![
+        ("HeightSampler", "nxg_im_concrete31_h"),
+        ("LayerSampler", "im_concrete31"),
+    ]), &mut diags);
+    assert_eq!(m.diffuse_texture.as_deref(), Some("im_concrete31"));
+    assert!(!m.flags.iter().any(|f| f == "terrain_no_colour_layer"));
+}
+
+/// _v14 glass partition collision (Bent: tembus kaca partisi
+/// x=-13.83; YBN berlubang di sana): large glass panel in a
+/// non-door asset keeps vertical collision; door-asset glass
+/// and small glass stay dropped so doorways remain passable.
+#[test]
+fn collision_verdict_v14_glass_panel() {
+    use super::export::{collision_triangle_verdict, CollisionTriVerdict};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let glass_mat = IrMaterial {
+        name: "glass".into(), shader_file: Some("glass.sps".into()),
+        base_color: None, diffuse_texture: Some("diff".into()),
+        texture_slots: Default::default(), alpha: None,
+        blend: "alpha_blend".into(), flags: vec!["glass".into()],
+        unsupported_props: vec![], status: Default::default(),
+    };
+    // Partition pane: 2 m wide, 2.2 m tall, in the x=-13.83 plane.
+    let panel_positions = vec![
+        [-13.83, 0.0, 0.0], [-13.83, 2.0, 0.0],
+        [-13.83, 2.0, 2.2], [-13.83, 0.0, 2.2],
+    ];
+    let panel = IrSubmesh {
+        material_index: Some(0), source_shader_index: None,
+        lod: "High".into(), normals: vec![], tangents: vec![],
+        uvs: vec![], colors: vec![], indices: vec![0, 1, 2, 0, 2, 3],
+        bounds: IrBounds::from_positions(&panel_positions),
+        positions: panel_positions, status: Default::default(),
+    };
+    let asset = |name: &str, source: &str| IrAsset {
+        name: Some(name.into()), submeshes: vec![],
+        materials: vec![glass_mat.clone()], textures: vec![],
+        collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: Provenance::file(source, 0), diagnostics: vec![],
+    };
+    assert_eq!(
+        collision_triangle_verdict(&asset("noyagarage_shell", "noyagarage_shell.ydr"),
+            &panel, [0, 1, 2]),
+        CollisionTriVerdict::KeptGlassPanel,
+        "glass partition panel must collide (no pass-through)");
+    assert_eq!(
+        collision_triangle_verdict(&asset("bg_doormain", "bg_doormain.ydr"),
+            &panel, [0, 1, 2]),
+        CollisionTriVerdict::DroppedGlass,
+        "door glass stays passable");
+    // Part asset (name overwritten with part basename) still
+    // recognised as door via provenance source.
+    assert_eq!(
+        collision_triangle_verdict(&asset("b_d_v14_s00_01", "bg_doorsecond.ydr"),
+            &panel, [0, 1, 2]),
+        CollisionTriVerdict::DroppedGlass,
+        "door part glass stays passable via provenance");
+    // Small glass (bottle/streetlight scale) stays dropped.
+    let small_positions = vec![[0.0, 0.0, 0.0], [0.3, 0.0, 0.0], [0.0, 0.0, 0.4]];
+    let small = IrSubmesh {
+        bounds: IrBounds::from_positions(&small_positions),
+        positions: small_positions, indices: vec![0, 1, 2],
+        ..panel.clone()
+    };
+    assert_eq!(
+        collision_triangle_verdict(&asset("room", "room.ydr"), &small, [0, 1, 2]),
+        CollisionTriVerdict::DroppedGlass,
+        "small glass prop: no invisible wall");
+}
+
+/// _v14 blueprint sheet: front-mirrored UV (u toward viewer
+/// left) is flipped and the sheet is single-sided (no mirror
+/// copy); a poster with identical geometry is unchanged
+/// (double-sided, UV untouched).
+#[test]
+fn blueprint_sheet_flip_and_single_sided_poster_unchanged() {
+    use super::export::{write_dff, DffOptions};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let sheet = |tex: &str| {
+        // Quad facing -Y (viewer south looking north, viewer
+        // right = +X); u decreases with +X = mirrored front.
+        let positions = vec![
+            [0.0, 0.0, 0.0], [2.0, 0.0, 0.0],
+            [2.0, 0.0, 2.0], [0.0, 0.0, 2.0],
+        ];
+        IrAsset {
+            name: Some("sheet".into()),
+            submeshes: vec![IrSubmesh {
+                material_index: Some(0), source_shader_index: None,
+                lod: "High".into(), normals: vec![[0.0, -1.0, 0.0]; 4],
+                tangents: vec![],
+                uvs: vec![[1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [1.0, 0.0]],
+                colors: vec![], indices: vec![0, 1, 2, 0, 2, 3],
+                bounds: IrBounds::from_positions(&positions),
+                positions, status: Default::default(),
+            }],
+            materials: vec![IrMaterial {
+                name: "mat".into(), shader_file: Some("default.sps".into()),
+                base_color: None, diffuse_texture: Some(tex.into()),
+                texture_slots: Default::default(), alpha: None,
+                blend: "opaque".into(), flags: vec![],
+                unsupported_props: vec![], status: Default::default(),
+            }],
+            textures: vec![], collision: None, entities: vec![],
+            interior: InteriorExtension::default(),
+            bounds: IrBounds::default(), provenance: prov(),
+            diagnostics: vec![],
+        }
+    };
+    let (bytes, report) = write_dff(&sheet("BG_blueprint"), &DffOptions::default()).unwrap();
+    assert!(report.diagnostics.iter().any(|d| d.code == "export_dff_blueprint_uv_flip"),
+        "{:?}", report.diagnostics);
+    let dff = crate::assets::dff::parse(&bytes).unwrap();
+    let g = &dff.geometries[0];
+    assert_eq!(g.triangles.len(), 2, "blueprint single-sided, no mirror copy");
+    // Vertex at x=0 now u=0, vertex at x=2 now u=1 (reads
+    // correctly for the south viewer).
+    for (p, uv) in g.positions.iter().zip(&g.uvs[0]) {
+        assert!((uv[0] - p[0] / 2.0).abs() < 1e-6,
+            "blueprint u flipped: pos {p:?} uv {uv:?}");
+    }
+    let (bytes, report) = write_dff(&sheet("BG_poster1"), &DffOptions::default()).unwrap();
+    assert!(!report.diagnostics.iter().any(|d| d.code == "export_dff_blueprint_uv_flip"));
+    let dff = crate::assets::dff::parse(&bytes).unwrap();
+    let g = &dff.geometries[0];
+    assert_eq!(g.triangles.len(), 4, "poster keeps double-sided copy");
+    assert!(g.uvs[0].iter().any(|uv| uv[0] == 1.0)
+        && g.uvs[0].iter().any(|uv| uv[0] == 0.0),
+        "poster UV unchanged: {:?}", g.uvs[0]);
+}
+
+/// _v14 post-emission dedup: back-face offset copy of one
+/// sheet landing exactly on a parallel sheet 12 mm behind
+/// must not emit a coplanar duplicate triangle.
+#[test]
+fn offset_copy_landing_on_parallel_sheet_deduped() {
+    use super::export::{write_dff, DffOptions};
+    use super::ir::{InteriorExtension, IrAsset, IrBounds, IrMaterial, IrSubmesh};
+    let sheet = |z: f32| {
+        let positions = vec![[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]];
+        IrSubmesh {
+            material_index: Some(0), source_shader_index: None,
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 3],
+            tangents: vec![], uvs: vec![[0.0, 0.0]; 3], colors: vec![],
+            indices: vec![0, 1, 2],
+            bounds: IrBounds::from_positions(&positions),
+            positions, status: Default::default(),
+        }
+    };
+    let asset = IrAsset {
+        name: Some("sheets".into()),
+        submeshes: vec![sheet(0.0), sheet(-0.012)],
+        materials: vec![IrMaterial {
+            name: "mat".into(), shader_file: Some("default.sps".into()),
+            base_color: None, diffuse_texture: Some("wall".into()),
+            texture_slots: Default::default(), alpha: None,
+            blend: "opaque".into(), flags: vec![],
+            unsupported_props: vec![], status: Default::default(),
+        }],
+        textures: vec![], collision: None, entities: vec![],
+        interior: InteriorExtension::default(), bounds: IrBounds::default(),
+        provenance: prov(), diagnostics: vec![],
+    };
+    let (bytes, _) = write_dff(&asset, &DffOptions::default()).unwrap();
+    let g = &crate::assets::dff::parse(&bytes).unwrap().geometries[0];
+    // A front + A copy/B front (one of the coincident pair) +
+    // B copy = 3, not 4 with a coplanar duplicate.
+    assert_eq!(g.triangles.len(), 3, "coincident emitted duplicate dropped");
+    let mut seen = std::collections::HashSet::new();
+    for tri in &g.triangles {
+        let mut key: Vec<[u32; 3]> = tri.iter().map(|&vi| {
+            let p = g.positions[vi as usize];
+            [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()]
+        }).collect();
+        key.sort();
+        assert!(seen.insert(key), "duplicate position set {tri:?}");
+    }
 }

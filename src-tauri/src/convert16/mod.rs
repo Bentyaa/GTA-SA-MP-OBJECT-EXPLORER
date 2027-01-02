@@ -254,6 +254,40 @@ pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles:
     if src.positions.len() <= max_vertices && src.indices.len() / 3 <= max_triangles {
         return vec![src.clone()];
     }
+    // _v14 spatial locality: order triangles by Morton code of
+    // their centroid before chunking, so each piece is a
+    // contiguous region instead of index-order scatter. Audit:
+    // OFFICE facade panel (dt1_25_build submesh2) split across
+    // 2 parts and large shell wall parts occasionally not
+    // rendering (invisible wall) — localized pieces keep a
+    // seam/failure to one area and keep panel triangles
+    // together as far as the vertex cap allows. Lossless:
+    // same triangles, same attributes, only chunk order.
+    let bounds = IrBounds::from_positions(&src.positions);
+    let (bmin, bmax) = (bounds.min.unwrap_or([0.0; 3]), bounds.max.unwrap_or([0.0; 3]));
+    let morton = |c: [f32; 3]| -> u32 {
+        let mut code = 0u32;
+        for axis in 0..3 {
+            let span = (bmax[axis] - bmin[axis]).max(1e-6);
+            let q = (((c[axis] - bmin[axis]) / span).clamp(0.0, 1.0) * 1023.0) as u32;
+            for bit in 0..10 {
+                code |= ((q >> bit) & 1) << (bit * 3 + axis);
+            }
+        }
+        code
+    };
+    let mut tris: Vec<[u32; 3]> = src.indices.chunks_exact(3)
+        .map(|t| [t[0], t[1], t[2]]).collect();
+    tris.sort_by_key(|tri| {
+        if tri.iter().any(|&i| i as usize >= src.positions.len()) {
+            return u32::MAX;
+        }
+        let mut c = [0.0f32; 3];
+        for &i in tri {
+            for k in 0..3 { c[k] += src.positions[i as usize][k] / 3.0; }
+        }
+        morton(c)
+    });
     let mut chunks: Vec<IrSubmesh> = Vec::new();
     let mut remap: BTreeMap<u32, u32> = BTreeMap::new();
     let mut cur = empty_like(src);
@@ -265,7 +299,7 @@ pub fn split_submesh_capped(src: &IrSubmesh, max_vertices: usize, max_triangles:
         if src.uvs.len() == src.positions.len() { cur.uvs.push(src.uvs[i]); }
         if src.colors.len() == src.positions.len() { cur.colors.push(src.colors[i]); }
     };
-    for tri in src.indices.chunks_exact(3) {
+    for tri in &tris {
         if tri.iter().any(|&i| i as usize >= src.positions.len()) {
             continue; // invalid index: dropped, counted by caller diag
         }

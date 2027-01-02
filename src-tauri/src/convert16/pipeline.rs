@@ -96,6 +96,13 @@ pub struct InteriorExportOptions {
     /// the resource (base-game city props) stay unexported and are
     /// counted in diagnostics. Default false = interior only.
     pub include_exterior_ymap: bool,
+    /// Exterior archetypes to exclude even when
+    /// `include_exterior_ymap` is set (_v14, Bent: jalan raya
+    /// dt1_rd1_r1_37 + dt1_rd1_r1_03 dikeluarkan). Matched
+    /// case-insensitively against the YDR stem; applies to
+    /// placed AND unplaced models. Default empty = exclude
+    /// nothing (previous behaviour).
+    pub exclude_exterior_archetypes: Vec<String>,
 }
 
 impl Default for InteriorExportOptions {
@@ -109,6 +116,7 @@ impl Default for InteriorExportOptions {
             diagnostic_bisect_max_vertices: None,
             part_max_vertices: None,
             include_exterior_ymap: false,
+            exclude_exterior_archetypes: Vec::new(),
         }
     }
 }
@@ -583,7 +591,9 @@ pub(crate) fn relative_transform(
 /// declared entity name/hash set; the MLO instance itself is
 /// never a placement. Unresolved placements (archetype file
 /// absent — base-game city props) are counted, not exported.
-fn scan_exterior_placements(root: &Path, arch: &MloArchetype) -> ExteriorScan {
+fn scan_exterior_placements(
+    root: &Path, arch: &MloArchetype, exclude: &BTreeSet<String>,
+) -> ExteriorScan {
     let dir = if root.is_dir() { root.to_path_buf() }
         else { root.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
     let mut files = Vec::new();
@@ -635,12 +645,20 @@ fn scan_exterior_placements(root: &Path, arch: &MloArchetype) -> ExteriorScan {
     let mut placements = Vec::new();
     let mut placed_stems: BTreeSet<String> = BTreeSet::new();
     let (mut unresolved_total, mut unresolved_near) = (0usize, 0usize);
+    // _v14 exclusion (placed + unplaced): excluded stems are
+    // counted for the diagnostic, never exported, and an
+    // excluded placed stem must not reappear as unplaced.
+    let mut excluded_placed: Vec<String> = Vec::new();
     for (name, d) in &maps {
         for e in &d.entities {
             if e.entity_type == "CMloInstanceDef" { continue; }
             let stem = ydr_stems.iter()
                 .find(|s| crate::gta5::rsc7bin::joaat(s) == e.archetype_hash);
             match stem {
+                Some(stem) if !is_interior(stem) && exclude.contains(stem) => {
+                    placed_stems.insert(stem.clone());
+                    excluded_placed.push(stem.clone());
+                }
                 Some(stem) if !is_interior(stem) => {
                     placed_stems.insert(stem.clone());
                     placements.push((stem.clone(), name.clone(),
@@ -656,9 +674,21 @@ fn scan_exterior_placements(root: &Path, arch: &MloArchetype) -> ExteriorScan {
             }
         }
     }
-    let unplaced_stems: Vec<String> = ydr_stems.iter()
-        .filter(|s| !is_interior(s) && !placed_stems.contains(*s))
+    let excluded_unplaced: Vec<String> = ydr_stems.iter()
+        .filter(|s| !is_interior(s) && !placed_stems.contains(*s)
+            && exclude.contains(*s))
         .cloned().collect();
+    let unplaced_stems: Vec<String> = ydr_stems.iter()
+        .filter(|s| !is_interior(s) && !placed_stems.contains(*s)
+            && !exclude.contains(*s))
+        .cloned().collect();
+    if !exclude.is_empty() {
+        diagnostics.push(Diagnostic::new("exterior_excluded_archetypes",
+            format!("exterior archetypes excluded by option ({}): {} placed placement(s) ({}) and {} unplaced model(s) ({}) not exported",
+                exclude.iter().cloned().collect::<Vec<_>>().join(", "),
+                excluded_placed.len(), excluded_placed.join(", "),
+                excluded_unplaced.len(), excluded_unplaced.join(", "))));
+    }
     diagnostics.push(Diagnostic::new("exterior_ymap_scan",
         format!("exterior YMAP scan: {} placements of resource models ({}), {} unplaced resource models ({}), {} placements unresolved (archetype file absent from resource; {} within 100 m of the MLO) — unresolved are base-game city props, not exported, not invented",
             placements.len(),
@@ -836,7 +866,10 @@ pub fn analyze_interior(path: &str, opts: &InteriorExportOptions)
     let mut report = loaded.interiors.into_iter().next().ok_or_else(|| Diagnostic::new(
         "mlo_none_found", "no MLO archetype in path; nothing to convert"))?;
     let exterior_scan = if opts.include_exterior_ymap {
-        Some(scan_exterior_placements(Path::new(path), &report.archetype))
+        let exclude: BTreeSet<String> = opts.exclude_exterior_archetypes.iter()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty()).collect();
+        Some(scan_exterior_placements(Path::new(path), &report.archetype, &exclude))
     } else { None };
     let extra_names: BTreeSet<String> = exterior_scan.as_ref().map(|scan| {
         scan.placements.iter().map(|p| p.0.clone())
@@ -1214,10 +1247,35 @@ pub(crate) fn split_asset_bisect(
     asset: &IrAsset, base: &str, max_vertices: usize,
 ) -> Vec<(String, IrAsset, usize, usize)> {
     let selected = select_submeshes(asset, &DffOptions::default());
-    let cap = max_vertices.max(3);
+    // _v14 shell localization (Bent gambar1 Room5 + gambar2
+    // tembok tak terlihat; audit COL bersih, dugaan part shell
+    // besar sesekali tak ter-render): the asset carrying real
+    // source collision (the MLO shell) splits at half cap, so
+    // wall parts are smaller and more localized. YBN itself
+    // is untouched — every part still embeds it.
+    let cap = if asset.collision.is_some() && max_vertices > 3_000 {
+        3_000
+    } else {
+        max_vertices.max(3)
+    };
     let mut bins: Vec<(usize, usize, usize, Vec<IrSubmesh>)> = Vec::new();
     for (idx, sub) in selected.iter().enumerate() {
-        for piece in split_piece_budgeted(asset, sub, cap, DL_MATERIAL_MAX_TRIANGLES) {
+        let pieces = split_piece_budgeted(asset, sub, cap, DL_MATERIAL_MAX_TRIANGLES);
+        // _v14 facade grouping: when a whole submesh fits in one
+        // fresh part but not in the current bin's remainder,
+        // start a new bin instead of straddling the boundary —
+        // panel triangles stay in one part whenever the cap
+        // allows (OFFICE facade panel was split across parts).
+        let group_verts: usize = pieces.iter()
+            .map(|p| effective_vertices(asset, p)).sum();
+        if group_verts <= cap {
+            if let Some((used, _, _, _)) = bins.last() {
+                if *used > 0 && *used + group_verts > cap {
+                    bins.push((0, idx, idx, Vec::new()));
+                }
+            }
+        }
+        for piece in pieces {
             let verts = effective_vertices(asset, &piece);
             match bins.last_mut() {
                 Some((used, _, last, bin)) if *used + verts <= cap => {
@@ -1229,6 +1287,7 @@ pub(crate) fn split_asset_bisect(
             }
         }
     }
+    bins.retain(|(_, _, _, bin)| !bin.is_empty());
     // Full base when it fits with the `_s{first}_{last}` range
     // suffix (<= 24 chars, incl. possible b/c letter), else the
     // abbreviated stem — abbreviations alone collide across
@@ -1673,6 +1732,7 @@ pub fn export_interior(path: &str, folder: &str, opts: &InteriorExportOptions,
         "modelVersion": model_version,
         "partMaxVertices": opts.part_max_vertices,
         "includeExteriorYmap": opts.include_exterior_ymap,
+        "excludeExteriorArchetypes": opts.exclude_exterior_archetypes,
         "rooms": conv.rooms, "portals": conv.portals, "doors": conv.doors,
         "budget": conv.budget, "compatibility": conv.compatibility,
         "txdGroups": conv.txd_groups, "entries": manifest,

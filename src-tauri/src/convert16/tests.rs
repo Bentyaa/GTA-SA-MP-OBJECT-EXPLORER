@@ -802,3 +802,78 @@ fn crc32_ieee_known_vectors() {
     assert_eq!(super::pipeline::crc32_ieee(b""), 0);
     assert_eq!(super::pipeline::crc32_ieee(b"123456789"), 0xCBF4_3926);
 }
+
+/// _v14 shell localization: asset carrying real source
+/// collision (MLO shell) splits at half the small-parts cap
+/// (3000), other assets keep the full cap. YBN untouched.
+#[test]
+fn shell_asset_splits_at_half_cap() {
+    let sub = |x0: f32| {
+        let positions: Vec<[f32; 3]> = (0..2000)
+            .map(|i| [x0 + i as f32 * 0.01, 0.0, 0.0]).collect();
+        IrSubmesh {
+            material_index: Some(0), source_shader_index: Some(0),
+            lod: "High".into(), normals: vec![[0.0, 0.0, 1.0]; 2000],
+            tangents: Vec::new(), uvs: vec![[0.0, 0.0]; 2000],
+            colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+            positions, indices: (0..1998).collect(), status: BTreeMap::new(),
+        }
+    };
+    let part_verts = |parts: &Vec<(String, IrAsset, usize, usize)>| -> Vec<usize> {
+        parts.iter().map(|(_, part, _, _)| part.submeshes.iter()
+            .map(|s| crate::convert14::export::effective_vertices(part, s))
+            .sum()).collect()
+    };
+    // Shell: collision present (cube_asset) -> cap 3000.
+    let mut shell = cube_asset("noyagarage_shell", "wall_tex", true);
+    assert!(shell.collision.is_some());
+    shell.submeshes = vec![sub(0.0), sub(100.0)];
+    let parts = split_asset_bisect(&shell, "noyagarage_shell_v14", 6_000);
+    let verts = part_verts(&parts);
+    assert!(verts.iter().all(|v| *v <= 3_000),
+        "shell part over half cap: {verts:?}");
+    assert!(parts.len() >= 3, "shell must split smaller: {}", parts.len());
+    for (name, _, _, _) in &parts {
+        assert!(name.len() <= 24, "{name}");
+    }
+    // Non-shell: same geometry, no collision -> full 6000 cap,
+    // one submesh per part (grouping keeps panels whole).
+    let mut room = cube_asset("room", "wall_tex", true);
+    room.collision = None;
+    room.submeshes = vec![sub(0.0), sub(100.0)];
+    let parts = split_asset_bisect(&room, "room_v14", 6_000);
+    let verts = part_verts(&parts);
+    assert_eq!(parts.len(), 2, "room parts: {verts:?}");
+    assert!(verts.iter().all(|v| *v > 3_000 && *v <= 6_000), "{verts:?}");
+}
+
+/// _v14 spatial split: interleaved far-apart triangles chunk
+/// into localized pieces (Morton centroid order), lossless.
+#[test]
+fn split_submesh_spatially_localized() {
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    // Alternate cluster A (x~0) and cluster B (x~100).
+    for i in 0..400 {
+        let x = if i % 2 == 0 { 0.0 } else { 100.0 };
+        let b = positions.len() as u32;
+        positions.extend([[x, 0.0, 0.0], [x + 0.5, 0.0, 0.0], [x, 0.5, 0.0]]);
+        indices.extend([b, b + 1, b + 2]);
+    }
+    let sub = IrSubmesh {
+        material_index: Some(0), source_shader_index: None, lod: "High".into(),
+        normals: vec![[0.0, 0.0, 1.0]; positions.len()],
+        tangents: Vec::new(), uvs: vec![[0.0, 0.0]; positions.len()],
+        colors: Vec::new(), bounds: IrBounds::from_positions(&positions),
+        positions, indices, status: BTreeMap::new(),
+    };
+    let parts = split_submesh(&sub, 300);
+    assert!(parts.len() >= 4, "parts: {}", parts.len());
+    assert_eq!(parts.iter().map(|p| p.indices.len() / 3).sum::<usize>(), 400,
+        "lossless triangle count");
+    for p in &parts {
+        let b = IrBounds::from_positions(&p.positions);
+        let span = b.max.unwrap()[0] - b.min.unwrap()[0];
+        assert!(span <= 1.0, "piece not localized: x span {span}");
+    }
+}

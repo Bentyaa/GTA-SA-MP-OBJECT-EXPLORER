@@ -63,13 +63,31 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
     // rendered flat grey. Use the first colour layer slot
     // (not bump/normal/spec/height/env) as diffuse — its
     // pixels are embedded in the resource (im_concrete31).
-    if diffuse_texture.is_none() {
+    // _v14 (Bent gambar2: permukaan ungu "kaca" yang seharusnya
+    // jalan/lantai): the _v13 fallback picked
+    // nxg_im_concrete31_h — a HEIGHT map (magenta, mean
+    // 101,48,101) — because the exclusion list missed the `_h`
+    // suffix. Height/displacement layers are never colour:
+    // exclude `_h` / `_height` texture names too. When no real
+    // colour layer exists the material stays diffuse-less and
+    // is flagged `terrain_no_colour_layer`, so the DFF writer
+    // renders it untextured in opaque floor-context colour
+    // instead of a magenta height map.
+    let mut terrain_no_colour_layer = false;
+    if diffuse_texture.is_none() && !texture_slots.is_empty() {
         let mut cands: Vec<_> = texture_slots.iter().collect();
         cands.sort_by_key(|(_, tex)| !tex.to_ascii_lowercase().contains("concrete"));
+        let mut excluded_height: Vec<String> = Vec::new();
         for (slot, tex) in cands {
             let sl = slot.to_ascii_lowercase();
             let tl = tex.to_ascii_lowercase();
-            if ["bump","normal","spec","height","env","reflect"].iter().any(|k| sl.contains(k))
+            let is_height = sl.contains("height") || sl.contains("displace")
+                || tl.ends_with("_h") || tl.contains("_height");
+            if is_height {
+                excluded_height.push(format!("{slot}={tex}"));
+                continue;
+            }
+            if ["bump","normal","spec","env","reflect"].iter().any(|k| sl.contains(k))
                 || tl.ends_with("_n") || tl.ends_with("_s") { continue; }
             diffuse_texture = Some(tex.clone());
             diagnostics.push(Diagnostic::new(
@@ -77,6 +95,16 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
                 format!("material '{}': no DiffuseSampler; blend layer {slot}={tex} used as diffuse", mat.name),
             ));
             break;
+        }
+        if diffuse_texture.is_none() {
+            terrain_no_colour_layer = true;
+            diagnostics.push(Diagnostic::new(
+                "material_terrain_no_colour_layer",
+                format!("material '{}': no DiffuseSampler and no colour blend layer (height layers excluded: {}); written untextured opaque floor-context colour, height map never used as diffuse",
+                    mat.name,
+                    if excluded_height.is_empty() { "-".to_string() }
+                    else { excluded_height.join(", ") }),
+            ));
         }
     }
     status.insert(
@@ -112,6 +140,9 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
     // decal/cutout/alpha surfaces are not solid, glass is.
     let shader = mat.shader_file.clone().unwrap_or_default().to_ascii_lowercase();
     let mut flags = Vec::new();
+    if terrain_no_colour_layer {
+        flags.push("terrain_no_colour_layer".to_string());
+    }
     let blend = if shader.contains("cutout") || shader.contains("alpha") && shader.contains("test") {
         flags.push("alpha_test_heuristic".to_string());
         flags.push("cutout".to_string());

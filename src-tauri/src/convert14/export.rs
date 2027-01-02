@@ -174,6 +174,14 @@ fn diffuse_alpha_stats(asset: &IrAsset, name: &str) -> Option<(f32, f32, f32)> {
 pub(crate) enum SaMatClass { Opaque, Alpha, Glass }
 
 pub(crate) fn sa_material_class(asset: &IrAsset, m: &super::ir::IrMaterial) -> SaMatClass {
+    // _v14: terrain blend material whose only layers are
+    // height/bump/spec (no colour layer) is an opaque floor/
+    // ground surface written untextured — never alpha/glass,
+    // whatever the blend shader bucket says (Bent gambar2
+    // purple "glass" floor).
+    if m.flags.iter().any(|f| f == "terrain_no_colour_layer") {
+        return SaMatClass::Opaque;
+    }
     let stats = m.diffuse_texture.as_deref().and_then(|t| diffuse_alpha_stats(asset, t));
     let has_pixels = m.diffuse_texture.as_deref().map(|t| diffuse_has_pixels(asset, t)).unwrap_or(false);
     // Explicit uniform translucency from the source material
@@ -282,15 +290,89 @@ fn absent_diffuse_colour(name: &str) -> [u8; 3] {
 /// triangles share a vertex set, and every opposite-winding
 /// pair is separated by the offset — zero coplanar pairs.
 pub(crate) const DOUBLE_SIDE_OFFSET: f32 = 0.012;
-pub(crate) const DECAL_OFFSET: f32 = 0.012;
+/// _v14: 0.012 -> 0.030. OFFICE facade audit: gluea overlay
+/// sat only 4 mm in front of the black facade panel
+/// (y=-1.194 vs -1.190), inside z-fight range at distance.
+/// A 30 mm decal lift gives clear separation from the host
+/// panel while staying visually flush.
+pub(crate) const DECAL_OFFSET: f32 = 0.030;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SideMode { Single, Double, Decal }
+
+/// _v14 blueprint sheets (BG_blueprint, 3 copies in bengkel):
+/// the offset reversed copy of a printed sheet reads mirrored
+/// from behind, and one sheet's UV u increases toward the
+/// viewer's left (mirrored from the front). Blueprint submeshes
+/// are therefore single-sided (no mirror copy; the back faces
+/// a wall) and a front-mirrored sheet gets u flipped (see
+/// [`blueprint_uv_mirrored`]). Other posters are untouched.
+pub(crate) fn is_blueprint_submesh(asset: &IrAsset, s: &super::ir::IrSubmesh) -> bool {
+    s.material_index.and_then(|i| asset.materials.get(i))
+        .and_then(|m| m.diffuse_texture.as_deref())
+        .map(|t| t.to_ascii_lowercase().contains("blueprint"))
+        .unwrap_or(false)
+}
+
+/// True when a blueprint sheet's u decreases toward the
+/// viewer's right (texture mirrored from the front). Viewer
+/// right = up x face-normal (average winding normal);
+/// covariance of u against position along that axis decides.
+/// Guarded to single-sheet UV ranges (u span <= 1.01) so tiled
+/// surfaces never flip.
+pub(crate) fn blueprint_uv_mirrored(s: &super::ir::IrSubmesh) -> bool {
+    if s.uvs.len() != s.positions.len() || s.positions.is_empty() {
+        return false;
+    }
+    let (mut umin, mut umax) = (f32::INFINITY, f32::NEG_INFINITY);
+    for uv in &s.uvs { umin = umin.min(uv[0]); umax = umax.max(uv[0]); }
+    if !(0.05..=1.01).contains(&(umax - umin)) {
+        return false;
+    }
+    // Average winding normal.
+    let mut n = [0.0f32; 3];
+    for tri in s.indices.chunks_exact(3) {
+        if tri.iter().any(|&i| i as usize >= s.positions.len()) { continue; }
+        let (a, b, c) = (s.positions[tri[0] as usize],
+                         s.positions[tri[1] as usize],
+                         s.positions[tri[2] as usize]);
+        let u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+        let v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+        n[0] += u[1]*v[2]-u[2]*v[1];
+        n[1] += u[2]*v[0]-u[0]*v[2];
+        n[2] += u[0]*v[1]-u[1]*v[0];
+    }
+    let nl = (n[0]*n[0] + n[1]*n[1] + n[2]*n[2]).sqrt();
+    if nl < 1e-9 { return false; }
+    let n = [n[0]/nl, n[1]/nl, n[2]/nl];
+    // right = up x n; near-horizontal sheet: no viewer right.
+    let r = [-n[1], n[0], 0.0];
+    let rl = (r[0]*r[0] + r[1]*r[1]).sqrt();
+    if rl < 0.2 { return false; }
+    let r = [r[0]/rl, r[1]/rl, 0.0];
+    let count = s.positions.len() as f32;
+    let (mut mean_x, mut mean_u) = (0.0f32, 0.0f32);
+    for (p, uv) in s.positions.iter().zip(&s.uvs) {
+        mean_x += p[0]*r[0] + p[1]*r[1];
+        mean_u += uv[0];
+    }
+    mean_x /= count; mean_u /= count;
+    let (mut cov, mut var_x) = (0.0f32, 0.0f32);
+    for (p, uv) in s.positions.iter().zip(&s.uvs) {
+        let dx = p[0]*r[0] + p[1]*r[1] - mean_x;
+        cov += dx * (uv[0] - mean_u);
+        var_x += dx * dx;
+    }
+    var_x > 0.01 && cov < 0.0
+}
 
 fn side_mode(asset: &IrAsset, s: &super::ir::IrSubmesh) -> SideMode {
     let mat = s.material_index.and_then(|i| asset.materials.get(i));
     if mat.map(|m| m.flags.iter().any(|f| f == "decal")).unwrap_or(false) {
         return SideMode::Decal;
+    }
+    if is_blueprint_submesh(asset, s) {
+        return SideMode::Single;
     }
     // Open sheet only, whatever the material class: a closed
     // solid has every undirected edge shared by exactly 2
@@ -409,7 +491,15 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, untextured_mis
                 // the neon orange/pink planes in Bent's video.
                 // 128 (not _v8's 160) with neutral prelit 104
                 // lands mid-grey under SA daylight, road-like.
-                let rgb = m.diffuse_texture.as_deref().map(absent_diffuse_colour).unwrap_or([128, 128, 128]);
+                // _v14: terrain material with no colour layer
+                // (height map excluded) gets opaque concrete
+                // floor-context colour, not neutral grey and
+                // never the magenta height pixels.
+                let rgb = if m.flags.iter().any(|f| f == "terrain_no_colour_layer") {
+                    [168, 165, 158]
+                } else {
+                    m.diffuse_texture.as_deref().map(absent_diffuse_colour).unwrap_or([128, 128, 128])
+                };
                 color = [rgb[0], rgb[1], rgb[2], 255];
             }
             // _v7 SA material classes: alpha_blend (glass/decal/
@@ -523,6 +613,7 @@ pub enum CollisionTriVerdict {
     DroppedCeiling,      // downward-facing underside / plafon
     DroppedSmallProp,    // small triangle: prop detail
     DroppedVertical,     // _v10: wall/prop side — invisible wall
+    KeptGlassPanel,      // _v14: large glass partition/window panel
 }
 
 /// _v9 structural-only derived collision (Bent 2027-01-02:
@@ -594,9 +685,41 @@ pub fn collision_triangle_verdict(
     // alpha / emissive keep their specific verdicts for audit
     // statistics; every other vertical triangle is dropped so
     // room geometry carries no derived wall collision at all.
+    // _v14 exception (Bent: tembus kaca partisi x=-13.83, YBN
+    // berlubang di partisi kaca): a LARGE glass panel submesh
+    // (partition/window: height and horizontal span >= 0.8 m)
+    // in a non-door asset keeps its vertical triangles as
+    // collision — the pane is visible, so this is not an
+    // invisible wall. Door assets (archetype/provenance name
+    // contains "door") keep no panel collision, so doorways
+    // stay passable until a door script exists; small glass
+    // (bottles, streetlight, barglass) stays dropped.
     if let Some(m) = mat {
-        if m.flags.iter().any(|f| f == "glass") {
-            return CollisionTriVerdict::DroppedGlass;
+        if m.flags.iter().any(|f| f == "glass")
+            || sa_material_class(asset, m) == SaMatClass::Glass
+        {
+            let door_asset = asset.name.as_deref().unwrap_or_default()
+                    .to_ascii_lowercase().contains("door")
+                || asset.provenance.source.to_ascii_lowercase().contains("door");
+            let computed;
+            let b = if submesh.bounds.min.is_some() && submesh.bounds.max.is_some() {
+                &submesh.bounds
+            } else {
+                computed = super::ir::IrBounds::from_positions(&submesh.positions);
+                &computed
+            };
+            let large_panel = match (b.min, b.max) {
+                (Some(mn), Some(mx)) => {
+                    mx[2] - mn[2] >= 0.8
+                        && (mx[0] - mn[0]).max(mx[1] - mn[1]) >= 0.8
+                }
+                _ => false,
+            };
+            return if !door_asset && large_panel && double_area / 2.0 >= 0.002 {
+                CollisionTriVerdict::KeptGlassPanel
+            } else {
+                CollisionTriVerdict::DroppedGlass
+            };
         }
         if m.flags.iter().any(|f| f == "emissive") {
             return CollisionTriVerdict::DroppedEmissive;
@@ -638,9 +761,11 @@ fn derived_geometry_collision(
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 continue; // degenerate
             }
-            if collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]])
-                != CollisionTriVerdict::KeptStructural
-            {
+            if !matches!(
+                collision_triangle_verdict(asset, s, [tri[0], tri[1], tri[2]]),
+                CollisionTriVerdict::KeptStructural
+                    | CollisionTriVerdict::KeptGlassPanel
+            ) {
                 continue;
             }
             let t = [
@@ -733,10 +858,21 @@ fn embedded_col3_ext(
             let existing: Vec<[f32; 3]> = sa.faces.iter()
                 .filter(|f| face_nz(&sa.vertices, f.indices) > 0.5)
                 .map(|f| centroid(&sa.vertices, f.indices)).collect();
+            // _v14: derived glass-panel faces supplement YBN
+            // holes (partition x=-13.83); dedup vertical
+            // candidates against ALL YBN faces so a pane the
+            // YBN already covers is not doubled.
+            let existing_all: Vec<[f32; 3]> = sa.faces.iter()
+                .map(|f| centroid(&sa.vertices, f.indices)).collect();
             let mut candidates: Vec<usize> = derived.faces.iter().enumerate()
                 .filter(|(_, f)| {
                     let c = centroid(&derived.vertices, f.indices);
-                    !existing.iter().any(|e| (0..3).all(|k| (e[k] - c[k]).abs() < 0.05))
+                    let pool = if face_nz(&derived.vertices, f.indices) > 0.5 {
+                        &existing
+                    } else {
+                        &existing_all
+                    };
+                    !pool.iter().any(|e| (0..3).all(|k| (e[k] - c[k]).abs() < 0.05))
                 })
                 .map(|(i, _)| i).collect();
             let area_of = |i: usize| {
@@ -800,7 +936,7 @@ fn embedded_col3_ext(
             diagnostics.push(Diagnostic::new(
                 "collision_derived_geometry",
                 format!(
-                    "no writable source collision; embedded COL3 derived from floor geometry only ({} vertices, {} faces; upward floor/tread/ramp incl. alpha/glass/small kept, vertical/ceiling/emissive excluded), not source collision",
+                    "no writable source collision; embedded COL3 derived from floor geometry + large glass panels ({} vertices, {} faces; upward floor/tread/ramp incl. alpha/glass/small and non-door glass partition/window panels kept, other vertical/ceiling/emissive excluded), not source collision",
                     sa.vertices.len(), sa.faces.len()
                 ),
             ));
@@ -1035,8 +1171,14 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     // _v12 dedup was per-submesh, leaving 11,489 exact duplicate
     // triangles (101 m2) between submeshes of the same model
     // (prop_tool_draw_01, prop_chrome_dirty_02) z-fighting.
-    // Key: material index + quantized (0.5 mm) sorted positions.
-    let mut global_seen: std::collections::HashMap<(Option<usize>, [[i32; 3]; 3]), [[i32; 3]; 3]> =
+    // _v14: key is quantized (0.5 mm) sorted positions ONLY —
+    // the _v13 key also included material index, leaving
+    // cross-material coplanar duplicates (audit _v14 export:
+    // 4 exact duplicate triangles) still z-fighting. Decal
+    // triangles bypass dedup: they are lifted DECAL_OFFSET off
+    // the host surface, so a decal sharing the host triangle's
+    // source positions is not coplanar with it.
+    let mut global_seen: std::collections::HashMap<[[i32; 3]; 3], [[i32; 3]; 3]> =
         Default::default();
     let quant = |p: [f32; 3]| [(p[0] * 2000.0).round() as i32,
                                (p[1] * 2000.0).round() as i32,
@@ -1060,8 +1202,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                      quant(s.positions[tri[1] as usize]),
                      quant(s.positions[tri[2] as usize])];
             let mut key_q = q; key_q.sort();
-            let key = (s.material_index, key_q);
-            match global_seen.get(&key) {
+            let key = key_q;
+            match if mode == SideMode::Decal { None } else { global_seen.get(&key) } {
                 Some(&first) if first == q => { deduped_tris += 1; continue; }
                 Some(_) if mode == SideMode::Double => { deduped_tris += 1; continue; }
                 Some(_) => {
@@ -1081,7 +1223,11 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                     }
                     continue;
                 }
-                None => { global_seen.insert(key, q); }
+                None => {
+                    if mode != SideMode::Decal {
+                        global_seen.insert(key, q);
+                    }
+                }
             }
             if mode == SideMode::Decal {
                 // Per-face lift along exact face normal.
@@ -1118,6 +1264,30 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             }
         }
         expanded.push(tris);
+    }
+    // _v14 post-emission dedup: a generated offset copy (or
+    // decal lift) can land exactly on another emitted triangle
+    // (audit _v14 export: 4 such duplicates in room1, tiny
+    // tris) — source-level dedup cannot see those. Drop later
+    // emitted triangles whose quantized position set duplicates
+    // an earlier one, across submeshes/materials.
+    {
+        let mut emitted_seen: std::collections::HashSet<[[i32; 3]; 3]> =
+            Default::default();
+        for tris in &mut expanded {
+            tris.retain(|tri| {
+                let mut key = [quant(positions[tri[0] as usize]),
+                               quant(positions[tri[1] as usize]),
+                               quant(positions[tri[2] as usize])];
+                key.sort();
+                if emitted_seen.insert(key) {
+                    true
+                } else {
+                    deduped_tris += 1;
+                    false
+                }
+            });
+        }
     }
     let total_vertices = positions.len();
     if total_vertices > DFF_MAX_VERTICES {
@@ -1234,6 +1404,20 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
             }
         }
     }
+    // _v14: blueprint sheet whose u runs toward the viewer's
+    // left is mirrored from the front; flip u=1-u for that
+    // submesh only (single-sided already, so no mirror copy).
+    let blueprint_flip: Vec<bool> = submeshes.iter()
+        .map(|s| is_blueprint_submesh(asset, s) && blueprint_uv_mirrored(s))
+        .collect();
+    if blueprint_flip.iter().any(|f| *f) {
+        diagnostics.push(Diagnostic::new(
+            "export_dff_blueprint_uv_flip",
+            format!("blueprint sheet(s) {:?} front-mirrored (u toward viewer left): u flipped 1-u, single-sided without mirror copy; other posters unchanged",
+                blueprint_flip.iter().enumerate()
+                    .filter(|(_, f)| **f).map(|(i, _)| i).collect::<Vec<_>>()),
+        ));
+    }
     if has_uv {
         for &(gi, li, _flip) in &vsrc {
             let s = submeshes[gi];
@@ -1244,7 +1428,8 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
                     // carlift/corner smear) wrapped to [0,1);
                     // legit tiling (<=20) untouched.
                     let fix = |v: f32| if v.abs() > 20.0 { v - v.floor() } else { v };
-                    st.extend(fix(uv[0]).to_le_bytes());
+                    let u = if blueprint_flip[gi] { 1.0 - fix(uv[0]) } else { fix(uv[0]) };
+                    st.extend(u.to_le_bytes());
                     st.extend(fix(uv[1]).to_le_bytes());
                 }
             } else {

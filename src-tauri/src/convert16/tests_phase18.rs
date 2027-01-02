@@ -88,10 +88,13 @@ fn phase18_bengkel_e2e_export() {
         // to empty ocean south of LS instead of the LSIA apron
         // it visually swallowed; interior/exterior relation
         // and /bengkel teleport offset unchanged.
-        model_version: Some("13".into()),
+        model_version: Some("14".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
+        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        exclude_exterior_archetypes: vec![
+            "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()
     };
     let started = Instant::now();
@@ -205,7 +208,7 @@ fn phase18_bengkel_e2e_export() {
             let Some(asset) = &e.export_asset else { continue };
             let pos = e.position.unwrap_or([0.0; 3]);
             let rot = e.rotation_quat.unwrap_or([0.0, 0.0, 0.0, 1.0]);
-            let mut counts = [0usize; 7];
+            let mut counts = [0usize; 8];
             for sub in &asset.submeshes {
                 for tri in sub.indices.chunks_exact(3) {
                     let verdict = collision_triangle_verdict(
@@ -219,9 +222,9 @@ fn phase18_bengkel_e2e_export() {
                     tris.push((e.entity_index, cen, verdict));
                 }
             }
-            println!("colstat entity {} {:?} kept_floor={} alpha={} glass={} emissive={} ceiling={} smallprop={} vertical={}",
+            println!("colstat entity {} {:?} kept_floor={} alpha={} glass={} emissive={} ceiling={} smallprop={} vertical={} kept_glass_panel={}",
                 e.entity_index, e.archetype_name, counts[0], counts[1],
-                counts[2], counts[3], counts[4], counts[5], counts[6]);
+                counts[2], counts[3], counts[4], counts[5], counts[6], counts[7]);
         }
         for portal in &conv.portals {
             if portal.corners.is_empty() { continue; }
@@ -234,7 +237,8 @@ fn phase18_bengkel_e2e_export() {
             for (entity, cen, verdict) in &tris {
                 if portal.attached_entity_indices.contains(&(*entity as i64)) { continue; }
                 if (0..3).all(|i| cen[i] >= mn[i] - 0.1 && cen[i] <= mx[i] + 0.1) {
-                    if *verdict == CollisionTriVerdict::KeptStructural {
+                    if matches!(verdict, CollisionTriVerdict::KeptStructural
+                        | CollisionTriVerdict::KeptGlassPanel) {
                         kept += 1;
                         if cen[2] > mn[2] + 0.5 { kept_above_floor += 1; }
                     }
@@ -243,6 +247,23 @@ fn phase18_bengkel_e2e_export() {
             }
             println!("portal {} rooms {:?}->{:?} bbox={mn:?}..{mx:?} kept_tris_in_opening={kept} kept_above_floor={kept_above_floor} dropped_tris_in_opening={dropped}",
                 portal.portal_index, portal.room_from, portal.room_to);
+        }
+    }
+    // _v14 blueprint audit: per entity, blueprint submeshes
+    // and whether the front-mirrored sheet was detected.
+    for e in &conv.entities {
+        if let Some(asset) = &e.export_asset {
+            for (i, sub) in asset.submeshes.iter().enumerate() {
+                if crate::convert14::export::is_blueprint_submesh(asset, sub) {
+                    let (mut umin, mut umax) = (f32::INFINITY, f32::NEG_INFINITY);
+                    for uv in &sub.uvs { umin = umin.min(uv[0]); umax = umax.max(uv[0]); }
+                    println!("blueprint entity {} {:?} submesh={} tris={} mirrored_front={} u_range={umin:.3}..{umax:.3} bounds={:?}..{:?}",
+                        e.entity_index, e.archetype_name, i,
+                        sub.indices.len() / 3,
+                        crate::convert14::export::blueprint_uv_mirrored(sub),
+                        sub.bounds.min, sub.bounds.max);
+                }
+            }
         }
     }
     println!("budget={:?}", conv.budget);
@@ -324,15 +345,26 @@ fn phase18_bengkel_e2e_export() {
     let ext_names: Vec<&str> = loaded.exterior.iter()
         .map(|e| e.archetype_name.as_str()).collect();
     for want in ["bg_lampfront", "dt1_25_build", "dt1_25_build_ns",
-                 "dt1_25_build_gluea", "dt1_rd1_r1_37", "dt1_rd1_r1_03"] {
+                 "dt1_25_build_gluea"] {
         assert!(ext_names.contains(&want), "exterior missing {want}: {ext_names:?}");
     }
+    // _v14: both road archetypes excluded, placed and unplaced.
+    for road in ["dt1_rd1_r1_37", "dt1_rd1_r1_03"] {
+        assert!(!ext_names.contains(&road),
+            "excluded road {road} still exterior: {ext_names:?}");
+    }
+    assert!(conv.diagnostics.iter().any(|d|
+        d.code == "exterior_excluded_archetypes"
+            && d.message.contains("dt1_rd1_r1_37")
+            && d.message.contains("dt1_rd1_r1_03")),
+        "exclusion diagnostic missing: {:?}", conv.diagnostics);
     assert_eq!(ext_names.iter().filter(|n| **n == "bg_lampfront").count(), 3,
         "three lampfront placements");
     let unplaced: Vec<_> = loaded.exterior.iter()
         .filter(|e| e.ymap_file.is_none()).collect();
-    assert_eq!(unplaced.len(), 1, "only dt1_rd1_r1_03 unplaced");
-    assert_eq!(unplaced[0].archetype_name, "dt1_rd1_r1_03");
+    assert_eq!(unplaced.len(), 0,
+        "no unplaced models left after road exclusion: {:?}",
+        unplaced.iter().map(|e| &e.archetype_name).collect::<Vec<_>>());
     assert!(loaded.exterior.iter().all(|e| e.export_asset.is_some()
         && e.triangle_count > 0), "every exterior model decoded");
 
@@ -350,9 +382,9 @@ fn phase18_bengkel_e2e_export() {
     let written: Vec<_> = result.files.iter().filter(|f| f.status == "written").collect();
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
-    // Cache versioning _v9 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v13_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("13"));
+    // Cache versioning + DL model-name cap + small parts:
+    // every model basename <= 24 chars and carries _v14_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("14"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -361,13 +393,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v13_s"),
-            "model file not a _v13 small part: {}", f.file_name);
+        assert!(stem.contains("_v14_s"),
+            "model file not a _v14 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v13_s"),
-                "manifest basename not a _v13 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v14_s"),
+                "manifest basename not a _v14 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -378,23 +410,48 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "13");
+    assert_eq!(manifest_json["modelVersion"], "14");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
+    assert_eq!(manifest_json["excludeExteriorArchetypes"],
+        serde_json::json!(["dt1_rd1_r1_37", "dt1_rd1_r1_03"]));
+    // _v14: no road archetype anywhere in manifest entries.
+    for entry in &result.manifest {
+        assert!(!matches!(entry.archetype_name.as_deref(),
+            Some("dt1_rd1_r1_37") | Some("dt1_rd1_r1_03")),
+            "excluded road in manifest: {:?}", entry.archetype_name);
+    }
+    // Model/object counts: objects = models + 2 extra lampfront
+    // placements (3 placements share one model set; no unplaced
+    // model remains). Projection before _v14 split changes was
+    // 196 models / 200 objects; shell half-cap + grouping move
+    // the exact numbers, printed for the report.
+    let model_count = result.manifest.iter()
+        .flat_map(|e| e.parts.iter().map(|p| p.model_basename.clone()))
+        .collect::<std::collections::BTreeSet<_>>().len();
+    let object_count: usize = result.manifest.iter()
+        .filter(|e| e.placed).map(|e| e.parts.len()).sum();
+    println!("v14stat models={model_count} objects={object_count} files_written={}",
+        written.len());
+    assert!(object_count >= model_count,
+        "objects {object_count} < models {model_count}");
+    assert!((150..=300).contains(&model_count), "model count {model_count}");
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v13_s"), "AddSimpleModel not a _v13 small part: {line}");
+        assert!(line.contains("_v14_s"), "AddSimpleModel not a _v14 small part: {line}");
     }
     assert!(pawn.contains("SetPlayerPos(playerid, 0.0000, -2708.0000, 15.0000)"),
         "teleport must land at shifted origin, clear of LSIA: {pawn}");
+    assert!(!pawn.contains("dt1_rd1") && !pawn.contains("d_r_r"),
+        "excluded road model in Pawn: {pawn}");
     let room1 = result.manifest.iter()
         .find(|e| e.archetype_name.as_deref() == Some("int_noyagarage_room1"))
         .expect("room1 manifest entry");
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v13_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v14_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -437,6 +494,12 @@ fn phase18_bengkel_e2e_export() {
     // source-absent diffuse (nxg_im_branches_44b) is written
     // untextured, so it must NOT appear as a DFF reference.
     let mut dff_refs = 0usize;
+    // _v14 sisa flicker/tembus audit: material alpha only
+    // 224 (glass) / 254 (alpha class) / 255 (opaque), and zero
+    // exact duplicate triangle position sets per DFF (coplanar
+    // z-fight pairs).
+    let (mut alpha224, mut alpha254, mut alpha255, mut dup_tris) =
+        (0usize, 0usize, 0usize, 0usize);
     for f in written.iter().filter(|f| f.file_name.ends_with(".dff")) {
         let stem = f.file_name.trim_end_matches(".dff");
         let dff = crate::assets::dff::parse(
@@ -448,16 +511,45 @@ fn phase18_bengkel_e2e_export() {
             .collect();
         for g in &dff.geometries {
             for m in &g.materials {
+                match m.color[3] {
+                    224 => alpha224 += 1,
+                    254 => alpha254 += 1,
+                    255 => alpha255 += 1,
+                    other => panic!("{stem}: material alpha {other} outside 224/254/255"),
+                }
                 if let Some(name) = &m.texture_name {
                     dff_refs += 1;
                     assert!(rasters.contains(&name.to_ascii_lowercase()),
                         "{stem}: DFF texture '{name}' has no raster in paired TXD");
                     assert_ne!(name.to_ascii_lowercase(), "nxg_im_branches_44b",
                         "source-absent texture must be untextured, not referenced");
+                    // _v14: height map never a diffuse reference.
+                    assert!(!name.to_ascii_lowercase().ends_with("_h")
+                        && !name.to_ascii_lowercase().contains("_height"),
+                        "{stem}: height map '{name}' referenced as diffuse");
+                }
+            }
+            let quant = |p: [f32; 3]| [(p[0] * 2000.0).round() as i32,
+                                       (p[1] * 2000.0).round() as i32,
+                                       (p[2] * 2000.0).round() as i32];
+            let mut seen: std::collections::HashSet<[[i32; 3]; 3]> = Default::default();
+            for (ti, tri) in g.triangles.iter().enumerate() {
+                let mut key = [quant(g.positions[tri[0] as usize]),
+                               quant(g.positions[tri[1] as usize]),
+                               quant(g.positions[tri[2] as usize])];
+                key.sort();
+                if !seen.insert(key) {
+                    dup_tris += 1;
+                    println!("dupdetail {stem} tri={ti} material={:?} positions={:?}",
+                        g.triangle_materials.get(ti),
+                        tri.iter().map(|&vi| g.positions[vi as usize])
+                            .collect::<Vec<_>>());
                 }
             }
         }
     }
+    println!("v14audit material_alpha glass224={alpha224} alpha254={alpha254} opaque255={alpha255} duplicate_tris={dup_tris}");
+    assert_eq!(dup_tris, 0, "exact duplicate triangles remain (z-fight)");
     println!("dff texture references all present in paired TXD: {dff_refs}");
     assert!(dff_refs > 0);
     // _v10 prelit proof: every exported vertex prelit is
@@ -749,15 +841,44 @@ fn phase18_bengkel_ymap_audit() {
 fn phase18_bengkel_collision_audit() {
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("13".into()),
+        model_version: Some("14".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
+        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        exclude_exterior_archetypes: vec![
+            "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()
     };
     let loaded = analyze_interior(&src.to_string_lossy(), &opts)
         .unwrap_or_else(|d| panic!("analyze failed: {d:?}"));
     let conv = &loaded.conversion;
+    for e in &conv.entities {
+        if let Some(asset) = &e.export_asset {
+            for (i, sub) in asset.submeshes.iter().enumerate() {
+                if crate::convert14::export::is_blueprint_submesh(asset, sub) {
+                    let (mut umin, mut umax) = (f32::INFINITY, f32::NEG_INFINITY);
+                    for uv in &sub.uvs { umin = umin.min(uv[0]); umax = umax.max(uv[0]); }
+                    let mut n = [0.0f32; 3];
+                    for tri in sub.indices.chunks_exact(3) {
+                        let (a, b, c) = (sub.positions[tri[0] as usize],
+                                         sub.positions[tri[1] as usize],
+                                         sub.positions[tri[2] as usize]);
+                        let u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+                        let v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+                        n[0] += u[1]*v[2]-u[2]*v[1];
+                        n[1] += u[2]*v[0]-u[0]*v[2];
+                        n[2] += u[0]*v[1]-u[1]*v[0];
+                    }
+                    println!("blueprint entity {} {:?} submesh={} tris={} mirrored_front={} u_range={umin:.3}..{umax:.3} bounds={:?}..{:?} avg_normal={n:?} asset_bounds={:?}..{:?}",
+                        e.entity_index, e.archetype_name, i, sub.indices.len() / 3,
+                        crate::convert14::export::blueprint_uv_mirrored(sub),
+                        sub.bounds.min, sub.bounds.max,
+                        asset.bounds.min, asset.bounds.max);
+                }
+            }
+        }
+    }
     use crate::convert14::export::{collision_triangle_verdict, CollisionTriVerdict};
     let rotate = |q: [f32; 4], v: [f32; 3]| {
         let [x, y, z, w] = q;
@@ -804,8 +925,9 @@ fn phase18_bengkel_collision_audit() {
             let mut kept = 0usize;
             for sub in &asset.submeshes {
                 for tri in sub.indices.chunks_exact(3) {
-                    if collision_triangle_verdict(asset, sub, [tri[0], tri[1], tri[2]])
-                        == CollisionTriVerdict::KeptStructural {
+                    if matches!(collision_triangle_verdict(asset, sub, [tri[0], tri[1], tri[2]]),
+                        CollisionTriVerdict::KeptStructural
+                            | CollisionTriVerdict::KeptGlassPanel) {
                         kept += 1;
                         coll.push(([
                             xform(e, sub.positions[tri[0] as usize]),
@@ -871,7 +993,7 @@ fn phase18_bengkel_collision_audit() {
     for e in &conv.entities {
         let Some(asset) = &e.export_asset else { continue };
         let (mut total, mut cov) = (0usize, 0usize);
-        let mut by_verdict = [0usize; 7];
+        let mut by_verdict = [0usize; 8];
         let mut uncovered_z: Vec<f32> = Vec::new();
         let mut uncovered_pts: Vec<[f32; 3]> = Vec::new();
         for sub in &asset.submeshes {
@@ -1139,8 +1261,9 @@ fn phase18_bengkel_collision_audit() {
         let mut examples: Vec<[f32; 3]> = Vec::new();
         for sub in &asset.submeshes {
             for tri in sub.indices.chunks_exact(3) {
-                if collision_triangle_verdict(asset, sub, [tri[0], tri[1], tri[2]])
-                    != CollisionTriVerdict::KeptStructural { continue; }
+                if !matches!(collision_triangle_verdict(asset, sub, [tri[0], tri[1], tri[2]]),
+                    CollisionTriVerdict::KeptStructural
+                        | CollisionTriVerdict::KeptGlassPanel) { continue; }
                 kept += 1;
                 let mut cen = [0.0f32; 3];
                 let mut t = [[0.0f32; 3]; 3];
@@ -1178,10 +1301,13 @@ fn phase18_bengkel_transparency_audit() {
     use crate::convert14::export::{sa_material_class, select_submeshes, DffOptions, SaMatClass};
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("13".into()),
+        model_version: Some("14".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
+        // _v14 (Bent): jalan raya dikeluarkan dari paket.
+        exclude_exterior_archetypes: vec![
+            "dt1_rd1_r1_37".into(), "dt1_rd1_r1_03".into()],
         ..Default::default()
     };
     let loaded = analyze_interior(&src.to_string_lossy(), &opts)

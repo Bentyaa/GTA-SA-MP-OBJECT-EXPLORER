@@ -743,14 +743,16 @@ fn sa_material_classes_alpha_emissive_missing_texture() {
     // (Vertex order includes _v12 offset copies, so search.)
     assert!(g.prelit.contains(&[200, 200, 200, 255]), "emissive prelit 200");
     assert_eq!(g.prelit[0], [104, 104, 104, 255], "packed neutral curve");
-    // Derived collision _v10 floor-only: every quad here is
-    // vertical, so no derived faces at all — only the minimal
-    // base box (invisible-wall fix).
+    // Derived collision _v10 floor-only + _v14 glass panel:
+    // every quad here is vertical; only the large glass quad
+    // (1 m wide, 2 m tall, non-door asset) keeps its 2 panel
+    // faces — decal/cutout/emissive/opaque vertical stays
+    // collision-free (invisible-wall fix).
     let col_at = bytes.windows(4).position(|w| w == b"COL3").expect("embedded COL3");
     let col = crate::assets::col::parse(&bytes[col_at..]).unwrap();
     let body = col.models[0].body.as_ref().expect("COL3 body");
-    assert_eq!(body.faces.len(), 0, "no vertical derived collision");
-    assert_eq!(body.boxes.len(), 1, "minimal base box only");
+    assert_eq!(body.faces.len(), 2, "only glass panel faces collide");
+    assert_eq!(body.boxes.len(), 0, "no minimal base box when panel faces exist");
 }
 
 /// DL validator regression (bengkel _v2, 2027-01-01): room1
@@ -1010,11 +1012,12 @@ fn v12_anti_flicker_offset_copies_and_decal_lift() {
         pkey.sort();
         assert!(position_sets.insert(pkey), "coplanar identical triangle {tri:?}");
     }
-    // Decal quad lifted 8 mm along its -y face normal; alpha
-    // sheet front stays at y=0, its back copy sits at y=+8 mm
-    // (behind the -y-facing front).
+    // Decal quad lifted 30 mm (_v14: was 12 mm; OFFICE facade
+    // overlay sat 4 mm from its panel) along its -y face
+    // normal; alpha sheet front stays at y=0, its back copy
+    // sits at y=+12 mm (behind the -y-facing front).
     let ys: Vec<f32> = g.positions.iter().map(|p| p[1]).collect();
-    assert!(ys.iter().any(|&y| (y + 0.012).abs() < 1e-6), "decal lift: {ys:?}");
+    assert!(ys.iter().any(|&y| (y + 0.030).abs() < 1e-6), "decal lift: {ys:?}");
     assert!(ys.iter().any(|&y| (y - 0.012).abs() < 1e-6), "back-face offset: {ys:?}");
 }
 

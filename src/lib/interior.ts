@@ -173,6 +173,9 @@ export interface InteriorExportOptions {
   writePawn: boolean; origin: Vec3; firstNewId: number; baseModelId: number;
   overwrite: { fileName: string; existingSize: number | null;
     existingModifiedMs: number | null }[];
+  // _v14: exterior archetypes excluded from YMAP inclusion
+  // (placed + unplaced); absent/empty = exclude nothing.
+  excludeExteriorArchetypes?: string[];
 }
 export interface InteriorConversion {
   interior_name: string; overall_status: string;
