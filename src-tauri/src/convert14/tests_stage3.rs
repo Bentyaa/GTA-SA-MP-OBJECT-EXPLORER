@@ -127,7 +127,7 @@ fn pipeline_export_round_trip_conflict_and_format_selection() {
     assert_eq!(a.round_trip.dff_materials, 2);
     // 8 source + 8 shared offset-copy vertices: glass quad and
     // open opaque wall quad both double-sided (_v12).
-    assert_eq!(a.round_trip.dff_vertices, 16);
+    assert_eq!(a.round_trip.dff_vertices, 20); // _v13 per-face copies
     assert_eq!(a.round_trip.dff_triangles, 8, "_v12 open sheets double-sided");
     assert_eq!(a.round_trip.col_models, 1);
     assert!(a.round_trip.col_faces >= 2);
@@ -261,7 +261,7 @@ fn round_trip_fixture_matrix() {
     let (dff, _) = write_dff(&a, &DffOptions::default()).unwrap();
     let proof = round_trip(Some(&dff), None, None);
     // _v12: open quad double-sided (offset back copy).
-    assert_eq!((proof.dff_geometries, proof.dff_vertices, proof.dff_triangles), (1, 8, 4));
+    assert_eq!((proof.dff_geometries, proof.dff_vertices, proof.dff_triangles), (1, 10, 4));
     // textured + alpha + collision mesh/primitive
     let a = ir_asset(true, true, true);
     let (dff, _) = write_dff(&a, &DffOptions::default()).unwrap();

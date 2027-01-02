@@ -124,7 +124,7 @@ fn txd_npot_alpha_6x4_uncompressed_levels() {
 
 #[test]
 fn txd_single_level_1x1_unchanged_shape() {
-    let t = tex("dot", 1, 1, vec![10, 20, 30, 40]);
+    let t = tex("dot", 1, 1, vec![10, 20, 30, 40]); // _v13 alpha boost -> 64
     let (bytes, _) = write_txd(std::slice::from_ref(&t), TxdFormat::Auto).unwrap();
     let parsed = txd::parse(&bytes).unwrap();
     let raster = &parsed.textures[0].rasters[0];
@@ -133,7 +133,7 @@ fn txd_single_level_1x1_unchanged_shape() {
     assert_eq!(raster.mip_levels.len(), 1);
     assert_eq!(raster.mip_levels[0].len, 4);
     let rgba = txd::decode_mip_rgba8(raster, &bytes, 0).unwrap().unwrap();
-    assert_eq!(rgba, vec![10, 20, 30, 40]);
+    assert_eq!(rgba, vec![10, 20, 30, 64]);
 }
 
 #[test]

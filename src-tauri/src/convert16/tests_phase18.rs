@@ -88,7 +88,7 @@ fn phase18_bengkel_e2e_export() {
         // to empty ocean south of LS instead of the LSIA apron
         // it visually swallowed; interior/exterior relation
         // and /bengkel teleport offset unchanged.
-        model_version: Some("12".into()),
+        model_version: Some("13".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
@@ -351,8 +351,8 @@ fn phase18_bengkel_e2e_export() {
     assert!(written.iter().any(|f| f.file_name.ends_with(".dff")));
     assert!(written.iter().any(|f| f.file_name.ends_with("_manifest.json")));
     // Cache versioning _v9 + DL model-name cap + small parts:
-    // every model basename <= 24 chars and carries _v12_s{range}.
-    assert_eq!(result.model_version.as_deref(), Some("12"));
+    // every model basename <= 24 chars and carries _v13_s{range}.
+    assert_eq!(result.model_version.as_deref(), Some("13"));
     let model_files: Vec<_> = written.iter()
         .filter(|f| [".dff", ".txd", ".col"].iter()
             .any(|ext| f.file_name.ends_with(ext)))
@@ -361,13 +361,13 @@ fn phase18_bengkel_e2e_export() {
     for f in &model_files {
         let stem = f.file_name.rsplit_once('.').unwrap().0;
         assert!(stem.len() <= 24, "model basename over DL 24-char cap: {}", f.file_name);
-        assert!(stem.contains("_v12_s"),
-            "model file not a _v12 small part: {}", f.file_name);
+        assert!(stem.contains("_v13_s"),
+            "model file not a _v13 small part: {}", f.file_name);
     }
     for entry in &result.manifest {
         for part in &entry.parts {
-            assert!(part.model_basename.contains("_v12_s"),
-                "manifest basename not a _v12 small part: {}", part.model_basename);
+            assert!(part.model_basename.contains("_v13_s"),
+                "manifest basename not a _v13 small part: {}", part.model_basename);
             assert!(part.model_basename.len() <= 24,
                 "manifest basename over DL 24-char cap: {}", part.model_basename);
             assert!(part.vertices <= 6_000,
@@ -378,13 +378,13 @@ fn phase18_bengkel_e2e_export() {
         .find(|f| f.file_name.ends_with("_manifest.json")).unwrap();
     let manifest_json: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(out.join(&manifest_name.file_name)).unwrap()).unwrap();
-    assert_eq!(manifest_json["modelVersion"], "12");
+    assert_eq!(manifest_json["modelVersion"], "13");
     assert_eq!(manifest_json["partMaxVertices"], 6_000);
     let pawn = std::fs::read_to_string(
         out.join(result.pawn_file.as_ref().unwrap())).unwrap();
     for line in pawn.lines()
         .filter(|l| l.trim_start().starts_with("AddSimpleModel")) {
-        assert!(line.contains("_v12_s"), "AddSimpleModel not a _v12 small part: {line}");
+        assert!(line.contains("_v13_s"), "AddSimpleModel not a _v13 small part: {line}");
     }
     assert!(pawn.contains("SetPlayerPos(playerid, 0.0000, -2708.0000, 15.0000)"),
         "teleport must land at shifted origin, clear of LSIA: {pawn}");
@@ -394,7 +394,7 @@ fn phase18_bengkel_e2e_export() {
     assert!(room1.parts.len() >= 10,
         "room1 small parts must be many: {}", room1.parts.len());
     for part in &room1.parts {
-        assert!(part.model_basename.starts_with("i_n_r1_v12_s"),
+        assert!(part.model_basename.starts_with("i_n_r1_v13_s"),
             "room1 part name lacks submesh range: {}", part.model_basename);
     }
     // Every resolved entity is small-part split, not just room1.
@@ -749,7 +749,7 @@ fn phase18_bengkel_ymap_audit() {
 fn phase18_bengkel_collision_audit() {
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("12".into()),
+        model_version: Some("13".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,
@@ -1178,7 +1178,7 @@ fn phase18_bengkel_transparency_audit() {
     use crate::convert14::export::{sa_material_class, select_submeshes, DffOptions, SaMatClass};
     let src = env_dir("PHASE18_BENGKEL_DIR").expect("set PHASE18_BENGKEL_DIR");
     let opts = InteriorExportOptions {
-        model_version: Some("12".into()),
+        model_version: Some("13".into()),
         origin: [0.0, -2700.0, 13.5],
         part_max_vertices: Some(6_000),
         include_exterior_ymap: true,

@@ -369,3 +369,53 @@ pasangan, missing-pixel 69 (47 nama kota absen-sumber),
 prelit grayscale max 200. 16/16 YDR, nama <=24, pintu/kaca
 dipertahankan. Convert tests 52 passed, test:convert-bengkel
 26 checks LULUS (Linux stub). In-game BELUM diuji.
+
+## _v13 (2027-01-02, paket besar: flicker antar-submesh + tembus + kelengkapan)
+
+Bukti _v12 Bent: masih flicker ngebling, tembus, tembok tak
+terlihat beberapa tempat, minta model/tekstur belum masuk
+dimasukkan; 1 bad checksum lagi.
+
+Audit (parse ekspor _v12 + YBN + resource):
+- Flicker: dedup _v12 hanya intra-submesh; 11.489 segitiga
+  duplikat persis antar-submesh (101 m2) + copy bersama
+  rata-rata normal ter-warp di tepi (separasi efektif ~0).
+- Tembus: alpha berlipat (glass material 128 x diffuse mean
+  80 = efektif ~40); cutout alpha-blend terencerkan mip.
+- Tembok tak terlihat: YBN shell TIDAK menutup bukaan —
+  95,8% permukaan vertikal didukung visual opaque, 0% kaca,
+  partisi kaca justru berlubang di YBN, portal 0% terblokir.
+  Jadi YBN tidak dipotong; dugaan sisa = dinding batas room
+  yang visualnya flicker/tembus terasa tak terlihat.
+- Kelengkapan: 16/16 YDR masuk; YTD 139 terpakai/132 tidak
+  (62 bump, 40 spec, 4 env, 5 tint, 21 tak dirujuk shader —
+  SA tidak punya slotnya); 877 penempatan YMAP + 47 diffuse
+  absen-sumber (base-game GTA V, tidak ada file-nya);
+  satu-satunya yang bisa ditambah: terrain blend
+  dt1_25_build_ns 428 tris.
+- Bad checksum: pola konten BG_poster3 1256x1256 NPOT DXT1
+  (file sama gagal di _v11/_v12), bukan ukuran/format kelas.
+
+Perbaikan _v13:
+- Dedup global per part (material + posisi terkuantisasi
+  0,5 mm) antar-submesh; copy sisi-ganda per-face offset
+  12 mm sepanjang normal face persis; decal lift per-face
+  12 mm; packing part menghitung vertex ter-emit per-face.
+- Glass material alpha 128 -> 224; raster alpha-class
+  diskalakan x1,6 (lubang mask tetap lubang).
+- Terrain blend: layer warna (im_concrete) jadi diffuse.
+- NPOT besar (>1024, poster3) ditulis A8R8G8B8 lossless,
+  bukan NPOT DXT1.
+- YBN tidak berubah (audit di atas); pintu/kaca dipertahankan.
+
+Regenerasi + validasi: lihat laporan akhir paket (Linux stub,
+in-game BELUM diuji).
+
+Regenerasi _v13: 200 model part kecil (<=6.000 vertex
+ter-emit, nama <=24), 416 file, 138 MB, 202 CreateObject,
+round-trip OK, 342/342 referensi tekstur ada raster di TXD
+pasangan, missing-pixel 69 (47 nama kota absen-sumber),
+prelit grayscale max 200, 16/16 YDR, pintu/kaca
+dipertahankan. Convert tests 55 passed, harness E2E
+1 passed, test:convert-bengkel 26 checks LULUS (Linux
+stub). In-game BELUM diuji.

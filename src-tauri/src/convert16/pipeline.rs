@@ -1178,16 +1178,26 @@ fn split_piece_budgeted(
     } else {
         (vert_cap, tri_cap)
     };
-    let mut out = Vec::new();
-    for piece in split_submesh_capped(sub, sv, st) {
-        if effective_vertices(asset, &piece) > vert_cap
-            || emitted_triangles(asset, &piece) > tri_cap
-        {
-            out.extend(split_submesh_capped(
-                &piece, (vert_cap / 2).max(3), (tri_cap / 2).max(1)));
-        } else {
-            out.push(piece);
+    // _v13 per-face copy vertices: emitted = positions + 3/tris,
+    // up to ~4x source, so halving once is not enough — keep
+    // re-splitting over-budget pieces at shrinking source caps.
+    let mut out = split_submesh_capped(sub, sv, st);
+    for _ in 0..6 {
+        if out.iter().all(|piece| effective_vertices(asset, piece) <= vert_cap
+            && emitted_triangles(asset, piece) <= tri_cap) { break; }
+        let mut next = Vec::new();
+        for piece in out {
+            if effective_vertices(asset, &piece) > vert_cap
+                || emitted_triangles(asset, &piece) > tri_cap
+            {
+                let pv = (piece.positions.len() / 2).max(3);
+                let pt = (piece.indices.len() / 6).max(1);
+                next.extend(split_submesh_capped(&piece, pv, pt));
+            } else {
+                next.push(piece);
+            }
         }
+        out = next;
     }
     out
 }

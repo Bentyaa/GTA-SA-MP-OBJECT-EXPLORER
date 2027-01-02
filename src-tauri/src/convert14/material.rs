@@ -58,6 +58,27 @@ pub fn convert_material(mat: &Material, diagnostics: &mut Vec<Diagnostic>) -> Ir
             }
         }
     }
+    // _v13: terrain-blend shaders (dt1_25_build_ns, 428 tris)
+    // have no DiffuseSampler, only blend layers; the surface
+    // rendered flat grey. Use the first colour layer slot
+    // (not bump/normal/spec/height/env) as diffuse — its
+    // pixels are embedded in the resource (im_concrete31).
+    if diffuse_texture.is_none() {
+        let mut cands: Vec<_> = texture_slots.iter().collect();
+        cands.sort_by_key(|(_, tex)| !tex.to_ascii_lowercase().contains("concrete"));
+        for (slot, tex) in cands {
+            let sl = slot.to_ascii_lowercase();
+            let tl = tex.to_ascii_lowercase();
+            if ["bump","normal","spec","height","env","reflect"].iter().any(|k| sl.contains(k))
+                || tl.ends_with("_n") || tl.ends_with("_s") { continue; }
+            diffuse_texture = Some(tex.clone());
+            diagnostics.push(Diagnostic::new(
+                "material_terrain_layer_diffuse",
+                format!("material '{}': no DiffuseSampler; blend layer {slot}={tex} used as diffuse", mat.name),
+            ));
+            break;
+        }
+    }
     status.insert(
         "diffuse_texture",
         if diffuse_texture.is_some() { PropStatus::Native } else { PropStatus::Missing },

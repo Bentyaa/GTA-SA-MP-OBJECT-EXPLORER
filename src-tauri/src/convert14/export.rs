@@ -281,8 +281,8 @@ fn absent_diffuse_colour(name: &str) -> [u8; 3] {
 /// Result invariant, regression-tested: no two emitted
 /// triangles share a vertex set, and every opposite-winding
 /// pair is separated by the offset — zero coplanar pairs.
-pub(crate) const DOUBLE_SIDE_OFFSET: f32 = 0.008;
-pub(crate) const DECAL_OFFSET: f32 = 0.008;
+pub(crate) const DOUBLE_SIDE_OFFSET: f32 = 0.012;
+pub(crate) const DECAL_OFFSET: f32 = 0.012;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SideMode { Single, Double, Decal }
@@ -318,8 +318,13 @@ fn side_mode(asset: &IrAsset, s: &super::ir::IrSubmesh) -> SideMode {
 /// can exceed the u16 geometry cap once copies are added.
 pub(crate) fn effective_vertices(asset: &IrAsset, s: &super::ir::IrSubmesh) -> usize {
     match side_mode(asset, s) {
-        SideMode::Double => s.positions.len() * 2,
-        _ => s.positions.len(),
+        // _v13: copy vertices are per-face (3 per triangle),
+        // offset along the exact face normal — shared averaged-
+        // normal copies warped at edges and separation shrank
+        // to ~0, leaving flicker (audit _v12: overlap <=2mm).
+        SideMode::Double => s.positions.len() + s.indices.len(),
+        SideMode::Decal => s.indices.len(),
+        SideMode::Single => s.positions.len(),
     }
 }
 
@@ -437,7 +442,7 @@ fn write_material(asset: &IrAsset, material_index: Option<usize>, untextured_mis
             // material alpha 128 so it is see-through even if
             // the raster alpha is ignored by the client.
             if class == SaMatClass::Glass {
-                color = [210, 220, 225, 128];
+                color = [210, 220, 225, 224]; // _v13: 128 x diffuse mean 80 = ~40 effective, near-invisible
             }
             let emissive = m.flags.iter().any(|f| f == "emissive");
             (
@@ -1026,117 +1031,90 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     let mut expanded: Vec<Vec<[u32; 3]>> = Vec::with_capacity(submeshes.len());
     let (mut double_tris, mut decal_verts, mut deduped_tris, mut source_reversed) =
         (0usize, 0usize, 0usize, 0usize);
+    // _v13 global dedup across submeshes of this asset part:
+    // _v12 dedup was per-submesh, leaving 11,489 exact duplicate
+    // triangles (101 m2) between submeshes of the same model
+    // (prop_tool_draw_01, prop_chrome_dirty_02) z-fighting.
+    // Key: material index + quantized (0.5 mm) sorted positions.
+    let mut global_seen: std::collections::HashMap<(Option<usize>, [[i32; 3]; 3]), [[i32; 3]; 3]> =
+        Default::default();
+    let quant = |p: [f32; 3]| [(p[0] * 2000.0).round() as i32,
+                               (p[1] * 2000.0).round() as i32,
+                               (p[2] * 2000.0).round() as i32];
     for (gi, s) in submeshes.iter().enumerate() {
         let mode = side_mode(asset, s);
         let base = positions.len() as u32;
-        // Decal lift: averaged (area-weighted) face normal per
-        // vertex, from winding — the facing direction SA culls
-        // by, independent of possibly stale vertex normals.
-        let decal_shift: Vec<[f32; 3]> = if mode == SideMode::Decal {
-            let mut acc = vec![[0f32; 3]; s.positions.len()];
-            for tri in s.indices.chunks_exact(3) {
-                if let Some(n) = face_normal(&s.positions, [tri[0], tri[1], tri[2]]) {
-                    for &vi in tri {
-                        for k in 0..3 { acc[vi as usize][k] += n[k]; }
-                    }
-                }
+        if mode != SideMode::Decal {
+            for (li, p) in s.positions.iter().enumerate() {
+                positions.push(*p);
+                vsrc.push((gi, li as u32, false));
             }
-            acc.iter().map(|n| {
-                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                if len > 0.0 {
-                    [n[0] / len * DECAL_OFFSET, n[1] / len * DECAL_OFFSET, n[2] / len * DECAL_OFFSET]
-                } else { [0.0; 3] }
-            }).collect()
-        } else {
-            Vec::new()
-        };
-        for (li, p) in s.positions.iter().enumerate() {
-            let shift = decal_shift.get(li).copied().unwrap_or([0.0; 3]);
-            if shift != [0.0; 3] { decal_verts += 1; }
-            positions.push([p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]]);
-            vsrc.push((gi, li as u32, false));
         }
-        // Offset copy of `tri` (already in final winding).
-        // Copy vertices are SHARED per source vertex (offset
-        // along the averaged front-face normal, like the decal
-        // lift), so a double-sided part at most doubles its
-        // vertex count instead of adding 3 vertices per
-        // triangle — part vertex caps stay meaningful. Both a
-        // generated back face and a source reversed face sit
-        // behind the front face: offset against the averaged
-        // front normal (first occurrence per vertex set, so a
-        // reversed pair does not cancel the average).
-        let avg_normal: Vec<[f32; 3]> = {
-            let mut acc = vec![[0f32; 3]; s.positions.len()];
-            let mut seen_sets: std::collections::HashSet<[u32; 3]> = Default::default();
-            for tri in s.indices.chunks_exact(3) {
-                let mut key = [tri[0], tri[1], tri[2]];
-                key.sort();
-                if !seen_sets.insert(key) { continue; }
-                if let Some(n) = face_normal(&s.positions, [tri[0], tri[1], tri[2]]) {
-                    for &vi in tri {
-                        for k in 0..3 { acc[vi as usize][k] += n[k]; }
-                    }
-                }
-            }
-            acc.iter().map(|n| {
-                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                if len > 0.0 { [n[0] / len, n[1] / len, n[2] / len] } else { [0.0, 0.0, 1.0] }
-            }).collect()
-        };
-        let mut copy_of: std::collections::HashMap<u32, u32> = Default::default();
-        let mut push_offset_copy = |positions: &mut Vec<[f32; 3]>,
-                                    vsrc: &mut Vec<(usize, u32, bool)>,
-                                    copy_of: &mut std::collections::HashMap<u32, u32>,
-                                    tri: [u32; 3], sign: f32| -> [u32; 3] {
-            let mut out = [0u32; 3];
-            for (k, &vi) in tri.iter().enumerate() {
-                out[k] = *copy_of.entry(vi).or_insert_with(|| {
-                    let p = s.positions[vi as usize];
-                    let n = avg_normal[vi as usize];
-                    let idx = positions.len() as u32;
-                    positions.push([
-                        p[0] + sign * n[0] * DOUBLE_SIDE_OFFSET,
-                        p[1] + sign * n[1] * DOUBLE_SIDE_OFFSET,
-                        p[2] + sign * n[2] * DOUBLE_SIDE_OFFSET,
-                    ]);
-                    vsrc.push((gi, vi, true));
-                    idx
-                });
-            }
-            out
-        };
+        // Per-face offset copy (_v13): 3 fresh vertices shifted
+        // exactly DOUBLE_SIDE_OFFSET along the face normal, so
+        // separation is uniform even at sharp edges.
         let mut tris: Vec<[u32; 3]> = Vec::new();
-        let mut seen: std::collections::HashMap<[u32; 3], [u32; 3]> = Default::default();
         for tri in s.indices.chunks_exact(3) {
             let tri = [tri[0], tri[1], tri[2]];
-            let mut key = tri;
-            key.sort();
-            match seen.get(&key) {
-                Some(&first) if first == tri => {
-                    deduped_tris += 1; // exact duplicate: z-fight
-                    continue;
-                }
-                Some(_) if mode == SideMode::Double => {
-                    deduped_tris += 1; // generated copy covers it
-                    continue;
-                }
+            let q = [quant(s.positions[tri[0] as usize]),
+                     quant(s.positions[tri[1] as usize]),
+                     quant(s.positions[tri[2] as usize])];
+            let mut key_q = q; key_q.sort();
+            let key = (s.material_index, key_q);
+            match global_seen.get(&key) {
+                Some(&first) if first == q => { deduped_tris += 1; continue; }
+                Some(_) if mode == SideMode::Double => { deduped_tris += 1; continue; }
                 Some(_) => {
-                    // Source reversed pair, single-sided submesh:
-                    // keep the back face, offset off the front.
-                    let copy = push_offset_copy(&mut positions, &mut vsrc, &mut copy_of, tri, -1.0);
-                    tris.push(copy);
-                    source_reversed += 1;
+                    // Source reversed pair: emit offset back face only.
+                    if let Some(n) = face_normal(&s.positions, tri) {
+                        let mut out = [0u32; 3];
+                        for (k, &vi) in tri.iter().enumerate() {
+                            let p = s.positions[vi as usize];
+                            out[k] = positions.len() as u32;
+                            positions.push([p[0] - n[0] * DOUBLE_SIDE_OFFSET,
+                                            p[1] - n[1] * DOUBLE_SIDE_OFFSET,
+                                            p[2] - n[2] * DOUBLE_SIDE_OFFSET]);
+                            vsrc.push((gi, vi, true));
+                        }
+                        tris.push(out);
+                        source_reversed += 1;
+                    }
                     continue;
                 }
-                None => { seen.insert(key, tri); }
+                None => { global_seen.insert(key, q); }
+            }
+            if mode == SideMode::Decal {
+                // Per-face lift along exact face normal.
+                let n = face_normal(&s.positions, tri).unwrap_or([0.0, 0.0, 1.0]);
+                let mut out = [0u32; 3];
+                for (k, &vi) in tri.iter().enumerate() {
+                    let p = s.positions[vi as usize];
+                    out[k] = positions.len() as u32;
+                    positions.push([p[0] + n[0] * DECAL_OFFSET,
+                                    p[1] + n[1] * DECAL_OFFSET,
+                                    p[2] + n[2] * DECAL_OFFSET]);
+                    vsrc.push((gi, vi, false));
+                    decal_verts += 1;
+                }
+                tris.push(out);
+                continue;
             }
             tris.push([tri[0] + base, tri[1] + base, tri[2] + base]);
             if mode == SideMode::Double {
-                let copy = push_offset_copy(
-                    &mut positions, &mut vsrc, &mut copy_of, [tri[0], tri[2], tri[1]], -1.0);
-                tris.push(copy);
-                double_tris += 1;
+                if let Some(n) = face_normal(&s.positions, tri) {
+                    let rev = [tri[0], tri[2], tri[1]];
+                    let mut out = [0u32; 3];
+                    for (k, &vi) in rev.iter().enumerate() {
+                        let p = s.positions[vi as usize];
+                        out[k] = positions.len() as u32;
+                        positions.push([p[0] - n[0] * DOUBLE_SIDE_OFFSET,
+                                        p[1] - n[1] * DOUBLE_SIDE_OFFSET,
+                                        p[2] - n[2] * DOUBLE_SIDE_OFFSET]);
+                        vsrc.push((gi, vi, true));
+                    }
+                    tris.push(out);
+                    double_tris += 1;
+                }
             }
         }
         expanded.push(tris);
@@ -1151,7 +1129,7 @@ pub fn write_dff(asset: &IrAsset, opts: &DffOptions) -> Result<(Vec<u8>, ExportR
     if double_tris + decal_verts + deduped_tris + source_reversed > 0 {
         diagnostics.push(Diagnostic::new(
             "export_dff_anti_flicker",
-            format!("_v12 anti-flicker: {double_tris} double-sided triangles with reversed copy offset {DOUBLE_SIDE_OFFSET} m behind the front face, {decal_verts} decal vertices lifted {DECAL_OFFSET} m, {deduped_tris} exact duplicate triangles dropped, {source_reversed} source reversed faces offset; zero coplanar opposite-winding pairs"),
+            format!("_v13 anti-flicker: {double_tris} double-sided triangles with reversed copy offset {DOUBLE_SIDE_OFFSET} m behind the front face, {decal_verts} decal vertices lifted {DECAL_OFFSET} m, {deduped_tris} exact duplicate triangles dropped, {source_reversed} source reversed faces offset; zero coplanar opposite-winding pairs"),
         ));
     }
     let triangles: usize = expanded.iter().map(|t| t.len()).sum();
@@ -1674,6 +1652,20 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, force_opaque: bool, diagnost
         owned_rgba = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
         &owned_rgba
     } else { rgba };
+    // _v13: alpha-class rasters (cutout/overlay/glass) rendered
+    // too see-through: material alpha x diffuse alpha (glass
+    // 128 x mean 80 = ~40) and mip dilution of cutout masks.
+    // Scale raster alpha x1.6 (holes stay holes); glass material
+    // alpha also raised 128 -> 224.
+    let boosted_rgba: Vec<u8>;
+    let rgba: &[u8] = if !force_opaque && !near_opaque
+        && rgba.chunks_exact(4).any(|p| p[3] != 255) {
+        boosted_rgba = rgba.chunks_exact(4)
+            .flat_map(|p| [p[0], p[1], p[2],
+                if p[3] <= 10 { p[3] } else { ((p[3] as u32 * 8 / 5).min(255)) as u8 }])
+            .collect();
+        &boosted_rgba
+    } else { rgba };
     let alpha_used = rgba.chunks_exact(4).any(|p| p[3] != 255);
     let use_dxt1 = match format {
         TxdFormat::Dxt1 => {
@@ -1689,7 +1681,11 @@ fn write_raster(tex: &IrTexture, format: TxdFormat, force_opaque: bool, diagnost
             true
         }
         TxdFormat::Uncompressed => false,
-        TxdFormat::Auto => !alpha_used && w % 4 == 0 && h % 4 == 0,
+        TxdFormat::Auto => !alpha_used && w % 4 == 0 && h % 4 == 0
+            // _v13: large NPOT (BG_poster3 1256x1256, the repeat
+            // bad-checksum file in _v11/_v12) goes uncompressed
+            // A8R8G8B8 lossless instead of NPOT DXT1.
+            && !((!w.is_power_of_two() || !h.is_power_of_two()) && w.max(h) > 1024),
     };
     // Regenerate the full mip chain from level 0 (premultiplied box
     // filter) and encode every level; fidelity over size, including
